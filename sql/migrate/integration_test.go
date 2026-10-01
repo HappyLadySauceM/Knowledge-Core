@@ -18,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/options"
 )
 
@@ -105,27 +106,27 @@ func TestMigrationEngineWithDisposableSchema(t *testing.T) {
 
 // migrationTestConfig maps one explicitly supplied disposable PostgreSQL URL to validated test settings.
 // migrationTestConfig 将显式提供的一次性 PostgreSQL URL 转换为已校验的测试配置。
-func migrationTestConfig(dsn string) (options.Config, error) {
+func migrationTestConfig(dsn string) (config.DatabaseConfig, error) {
 	u, err := url.Parse(dsn)
 	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.User == nil || u.Hostname() == "" || u.Path == "" {
-		return options.Config{}, errors.New("a PostgreSQL URL with user, host, database, and port is required")
+		return config.DatabaseConfig{}, errors.New("a PostgreSQL URL with user, host, database, and port is required")
 	}
 	port, err := strconv.Atoi(u.Port())
 	if err != nil || port < 1 || port > 65535 {
-		return options.Config{}, errors.New("test database port is invalid")
+		return config.DatabaseConfig{}, errors.New("test database port is invalid")
 	}
-	cfg := options.DefaultConfig()
-	cfg.Database.Host = u.Hostname()
-	cfg.Database.Port = port
-	cfg.Database.User = u.User.Username()
-	cfg.Database.Password, _ = u.User.Password()
-	cfg.Database.Name = strings.TrimPrefix(u.Path, "/")
-	cfg.Database.SSLMode = u.Query().Get("sslmode")
-	if cfg.Database.SSLMode == "" {
-		cfg.Database.SSLMode = "disable"
+	cfg := config.DatabaseConfig(options.NewPostgreSQLOptions())
+	cfg.Host = u.Hostname()
+	cfg.Port = port
+	cfg.User = u.User.Username()
+	cfg.Password, _ = u.User.Password()
+	cfg.Name = strings.TrimPrefix(u.Path, "/")
+	cfg.SSLMode = u.Query().Get("sslmode")
+	if cfg.SSLMode == "" {
+		cfg.SSLMode = "disable"
 	}
 	if err := cfg.Validate(); err != nil {
-		return options.Config{}, fmt.Errorf("validate test settings: %w", err)
+		return config.DatabaseConfig{}, fmt.Errorf("validate test settings: %w", err)
 	}
 	return cfg, nil
 }

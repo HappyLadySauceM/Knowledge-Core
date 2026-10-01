@@ -70,6 +70,14 @@ go run ./cmd --config configs/config.yaml --http-port 8082 --log-level debug
 
 环境变量名称使用大写下划线，例如 `KNOWLEDGE_CORE_SERVER_MAX_CONCURRENT_REQUESTS`。示例配置的完整字段见 [`configs/config-example.yaml`](configs/config-example.yaml)；本地 `configs/config.yaml` 不提交版本控制。仅在确实通过可信反向代理提供服务时设置 `server.trusted-proxies`。
 
+API 命令为每个配置域提供同域前缀的 Flags。原有 `--http-address`、`--http-port`、`--postgres-host`、`--postgres-port`、`--redis-host`、`--redis-port` 和 `--log-level` 保持不变；HTTP、PostgreSQL、Redis 其余字段分别使用 `--http-*`、`--postgres-*`、`--redis-*`，Swagger 使用 `--swagger-enabled`。例如：
+
+```powershell
+go run ./cmd --config configs/config.yaml --http-port 8082 --postgres-max-open-conns 60 --redis-pool-size 48 --swagger-enabled=false
+```
+
+各域 Options 文件负责自己的默认值、Flags 和环境变量映射；`pkg/config.Config` 是解析后的运行时配置。迁移命令独立读取 PostgreSQL 配置，可使用 `KNOWLEDGE_CORE_DATABASE_*` 环境变量，但不接受 API Flags。
+
 ## SQL 迁移
 
 将递增版本 SQL 文件放入 `sql/migrations/<domain>/NNN_description.sql`。数字版本必须全库唯一。每份文件在单独的事务中执行。迁移程序使用单个 PostgreSQL 会话级 advisory lock，记录 SHA-256 校验和，并拒绝修改已应用的迁移；服务启动不会自动执行迁移。

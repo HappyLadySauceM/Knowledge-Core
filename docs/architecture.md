@@ -30,7 +30,7 @@ PostgreSQL 和 Redis 在单一启动期限内并发进行连接检查，连接�
 
 ## 配置与安全
 
-`pkg/config` 每次创建独立 Viper 实例，依照默认值、YAML、`KNOWLEDGE_CORE_` 环境变量和显式 CLI 覆盖加载设置。完整连接 URL 经组件转义构造；日志记录依赖名称而不记录凭据、完整 DSN、请求正文或认证请求头。
+`pkg/options` 按配置域管理来源选项；每个域在自己的文件中定义默认值、Flags 和明确的 `KNOWLEDGE_CORE_` 环境变量映射。`cmd/app/options` 为每条 API 命令创建独立 Viper 并汇总各域绑定，`pkg/config` 只表示解析完成的运行时模型，并从预配置的 Viper 读取 YAML、解码和校验。配置优先级为默认值、YAML、环境变量、显式 Flags。`sql/migrate` 独立加载 PostgreSQL 配置，不依赖 API 命令包。完整连接 URL 经组件转义构造；日志记录依赖名称而不记录凭据、完整 DSN、请求正文或认证请求头。
 
 默认只监听本机，禁止代理伪造客户端来源，不配置宽泛的跨域策略。生产环境设置随机数据库密码，限制代理信任范围，并通过部署平台密钥管理注入敏感配置。Swagger 适合本地及受控开发环境；生产部署可设置 `swagger.enabled: false`。
 

@@ -15,8 +15,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/database"
-	"github.com/HappyLadySauceM/Knowledge-Core/pkg/options"
 )
 
 // ServiceContext groups dependencies shared by handlers and health probes.
@@ -51,7 +51,7 @@ type ServiceContext struct {
 //		return err
 //	}
 //	defer service.Close()
-func NewServiceContext(parent context.Context, cfg options.Config) (*ServiceContext, error) {
+func NewServiceContext(parent context.Context, cfg config.Config) (*ServiceContext, error) {
 	if parent == nil {
 		return nil, errors.New("startup context is required")
 	}

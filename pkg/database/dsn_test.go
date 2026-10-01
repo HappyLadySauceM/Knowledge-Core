@@ -4,13 +4,14 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/options"
 )
 
 // TestPostgreSQLDSNEscapesEachURLComponent prevents credentials and database names from corrupting DSNs.
 // TestPostgreSQLDSNEscapesEachURLComponent 验证用户名、密码和数据库名称都经过 URL 转义。
 func TestPostgreSQLDSNEscapesEachURLComponent(t *testing.T) {
-	cfg := options.DefaultConfig().Database
+	cfg := config.DatabaseConfig(options.NewPostgreSQLOptions())
 	cfg.User = "reader@local"
 	cfg.Password = "secret/a?b#c"
 	cfg.Name = "notes/archive"

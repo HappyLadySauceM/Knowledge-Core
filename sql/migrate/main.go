@@ -25,7 +25,6 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/database"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/logging"
-	"github.com/HappyLadySauceM/Knowledge-Core/pkg/options"
 )
 
 const migrationLockID int64 = 6431702489026314811
@@ -40,8 +39,8 @@ type migrationFile struct {
 	checksum string
 }
 
-// main loads shared application settings and exits nonzero for every failed migration.
-// main 加载应用共享配置，并在迁移失败时返回非零退出码。
+// main loads PostgreSQL settings and exits nonzero for every failed migration.
+// main 加载 PostgreSQL 配置，并在迁移失败时返回非零退出码。
 func main() {
 	if err := runCLI(); err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "Error: %v\n", err)
@@ -58,7 +57,7 @@ func runCLI() error {
 	if strings.TrimSpace(*migrationsDir) == "" {
 		return errors.New("migration directory cannot be empty")
 	}
-	cfg, err := config.LoadForDatabase(*configPath)
+	cfg, err := loadDatabaseConfig(*configPath)
 	if err != nil {
 		return err
 	}
@@ -75,27 +74,27 @@ func runCLI() error {
 
 // runMigrations holds one session lock and one transaction per migration file.
 // runMigrations 持有一个会话锁，并对每份迁移文件使用独立事务。
-func runMigrations(ctx context.Context, cfg options.Config, migrationsDir string, log *slog.Logger) (retErr error) {
+func runMigrations(ctx context.Context, cfg config.DatabaseConfig, migrationsDir string, log *slog.Logger) (retErr error) {
 	return runMigrationsInSchema(ctx, cfg, migrationsDir, log, "public")
 }
 
 // runMigrationsInSchema isolates migration bookkeeping within one validated PostgreSQL schema.
 // runMigrationsInSchema 在经过校验的 PostgreSQL schema 中隔离迁移记录。
-func runMigrationsInSchema(ctx context.Context, cfg options.Config, migrationsDir string, log *slog.Logger, schema string) (retErr error) {
+func runMigrationsInSchema(ctx context.Context, cfg config.DatabaseConfig, migrationsDir string, log *slog.Logger, schema string) (retErr error) {
 	if ctx == nil || log == nil {
 		return errors.New("migration context and logger are required")
 	}
 	if !schemaNamePattern.MatchString(schema) {
 		return errors.New("migration schema must be a plain SQL identifier")
 	}
-	if err := cfg.Database.Validate(); err != nil {
+	if err := cfg.Validate(); err != nil {
 		return fmt.Errorf("validate database configuration: %w", err)
 	}
 	files, err := loadMigrations(migrationsDir)
 	if err != nil {
 		return err
 	}
-	dsn := database.PostgreSQLDSN(cfg.Database)
+	dsn := database.PostgreSQLDSN(cfg)
 	connCfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		return errors.New("parse PostgreSQL connection configuration")

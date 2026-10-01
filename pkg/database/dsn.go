@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/HappyLadySauceM/Knowledge-Core/pkg/options"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
 )
 
 // PostgreSQLDSN builds a URL-encoded PostgreSQL DSN from validated settings.
@@ -18,7 +18,7 @@ import (
 //
 // Example:
 //
-//	cfg := options.DefaultConfig().Database
+//	cfg := config.DatabaseConfig{Host: "127.0.0.1", Port: 5433, User: "app", Name: "knowledge"}
 //	conn, err := pgx.Connect(ctx, database.PostgreSQLDSN(cfg))
 //	if err != nil {
 //		return err
@@ -27,13 +27,13 @@ import (
 //
 // 示例：
 //
-//	cfg := options.DefaultConfig().Database
+//	cfg := config.DatabaseConfig{Host: "127.0.0.1", Port: 5433, User: "app", Name: "knowledge"}
 //	conn, err := pgx.Connect(ctx, database.PostgreSQLDSN(cfg))
 //	if err != nil {
 //		return err
 //	}
 //	defer conn.Close(context.Background())
-func PostgreSQLDSN(cfg options.DatabaseConfig) string {
+func PostgreSQLDSN(cfg config.DatabaseConfig) string {
 	path := "/" + cfg.Name
 	escapedPath := "/" + url.PathEscape(cfg.Name)
 	u := &url.URL{

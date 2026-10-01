@@ -20,7 +20,6 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/svc"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/logging"
-	"github.com/HappyLadySauceM/Knowledge-Core/pkg/options"
 )
 
 // NewRootCommand constructs the CLI without relying on process-wide mutable state.
@@ -41,7 +40,7 @@ import (
 //	defer stop()
 //	return app.NewRootCommand().ExecuteContext(ctx)
 func NewRootCommand() *cobra.Command {
-	var overrides *appoptions.Overrides
+	appOptions := appoptions.NewOptions()
 	cmd := &cobra.Command{
 		Use:           "knowledge-core",
 		Short:         "Start the Knowledge-Core API server",
@@ -49,16 +48,9 @@ func NewRootCommand() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if cmd.Flags().Changed("config") && strings.TrimSpace(overrides.ConfigPath) == "" {
-				return errors.New("explicit configuration path cannot be empty")
-			}
-			cfg, err := config.Load(overrides.ConfigPath)
+			cfg, err := appOptions.Load(cmd)
 			if err != nil {
 				return err
-			}
-			overrides.Apply(cmd, &cfg)
-			if err := cfg.Validate(); err != nil {
-				return fmt.Errorf("validate configuration: %w", err)
 			}
 			ginMode := gin.ReleaseMode
 			if strings.EqualFold(cfg.Logging.Level, "debug") {
@@ -72,13 +64,13 @@ func NewRootCommand() *cobra.Command {
 			return run(cmd.Context(), cfg, log)
 		},
 	}
-	overrides = appoptions.AddFlags(cmd)
+	appOptions.AddFlags(cmd)
 	return cmd
 }
 
 // run creates dependencies, serves HTTP, and drains requests before closing pools.
 // run 创建依赖、提供 HTTP 服务，并在关闭连接池前等待请求结束。
-func run(ctx context.Context, cfg options.Config, log *slog.Logger) (runErr error) {
+func run(ctx context.Context, cfg config.Config, log *slog.Logger) (runErr error) {
 	startupCtx, cancelStartup := context.WithTimeout(ctx, cfg.Server.StartupTimeout)
 	service, err := svc.NewServiceContext(startupCtx, cfg)
 	cancelStartup()

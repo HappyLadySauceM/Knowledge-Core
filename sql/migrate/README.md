@@ -20,7 +20,7 @@ docker compose up -d postgres redis
 bash ./sql/migrate.sh --config configs/config.yaml
 ```
 
-环境变量 `KNOWLEDGE_CORE_DATABASE_*` 覆盖 YAML 中的数据库设置。迁移操作设有 15 分钟执行期限，并在中断退出前释放 advisory lock。
+迁移命令独立加载 PostgreSQL 配置，不依赖 API 命令或其他配置域。环境变量 `KNOWLEDGE_CORE_DATABASE_*` 覆盖 YAML 中的数据库设置；迁移 CLI 接受 `--config` 与 `--dir`，不接受 API 服务 Flags。迁移操作设有 15 分钟执行期限，并在中断退出前释放 advisory lock。
 
 ## PostgreSQL 集成测试
 

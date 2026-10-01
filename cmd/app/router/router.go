@@ -17,7 +17,7 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/system"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/svc"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
-	"github.com/HappyLadySauceM/Knowledge-Core/pkg/options"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
 )
 
 // ServerRouter owns one HTTP engine and its readiness state.
@@ -48,7 +48,7 @@ type ServerRouter struct {
 //		return err
 //	}
 //	http.ListenAndServe(address, httpRoutes.Engine)
-func New(cfg options.Config, log *slog.Logger, service *svc.ServiceContext) (*ServerRouter, error) {
+func New(cfg config.Config, log *slog.Logger, service *svc.ServiceContext) (*ServerRouter, error) {
 	if log == nil || service == nil {
 		return nil, errors.New("logger and service context are required")
 	}

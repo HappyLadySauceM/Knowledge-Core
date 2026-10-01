@@ -1,70 +1,103 @@
-// Package options binds explicit Cobra overrides to runtime settings.
-// Package options 将 Cobra 显式参数绑定到运行时配置。
+// Package options composes application flags and configuration sources.
+// Package options 汇总应用程序标志与配置来源。
 package options
 
 import (
-	"github.com/spf13/cobra"
+	"errors"
+	"fmt"
+	"strings"
 
-	"github.com/HappyLadySauceM/Knowledge-Core/pkg/options"
+	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
+
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
+	pkgoptions "github.com/HappyLadySauceM/Knowledge-Core/pkg/options"
 )
 
-// Overrides records only flags supplied by the operator on the command line.
-// Overrides 仅记录运维人员在命令行中显式指定的参数。
-type Overrides struct {
-	ConfigPath   string
-	HTTPAddress  string
-	HTTPPort     int
-	DatabaseHost string
-	DatabasePort int
-	CacheHost    string
-	CachePort    int
-	LogLevel     string
+// Options aggregates each configuration domain's source options for the API command.
+// Options 汇总 API 命令各配置域的来源选项。
+type Options struct {
+	ConfigPath string
+	Server     pkgoptions.ServerOptions
+	Database   pkgoptions.PostgreSQLOptions
+	Cache      pkgoptions.RedisOptions
+	Logging    pkgoptions.LoggingOptions
+	Swagger    pkgoptions.SwaggerOptions
 }
 
-// AddFlags installs narrow, explicit command-line overrides on the root command.
-// AddFlags 为根命令添加简洁明确的命令行参数。
-//
-// Parameters contain the actual Cobra root command. The returned options are populated by its registered flags.
-// 参数为实际的 Cobra 根命令；返回对象的字段由已注册的命令行标志填充。
-func AddFlags(cmd *cobra.Command) *Overrides {
-	o := &Overrides{}
-	cmd.Flags().StringVar(&o.ConfigPath, "config", "", "Path to a YAML configuration file")
-	cmd.Flags().StringVar(&o.HTTPAddress, "http-address", "", "HTTP bind address")
-	cmd.Flags().IntVar(&o.HTTPPort, "http-port", 0, "HTTP listen port")
-	cmd.Flags().StringVar(&o.DatabaseHost, "postgres-host", "", "PostgreSQL hostname or IP")
-	cmd.Flags().IntVar(&o.DatabasePort, "postgres-port", 0, "PostgreSQL port")
-	cmd.Flags().StringVar(&o.CacheHost, "redis-host", "", "Redis hostname or IP")
-	cmd.Flags().IntVar(&o.CachePort, "redis-port", 0, "Redis port")
-	cmd.Flags().StringVar(&o.LogLevel, "log-level", "", "Structured log level: debug, info, warn, or error")
-	return o
+// NewOptions constructs an application options value with all domain defaults.
+// NewOptions 创建包含各配置域默认值的应用选项。
+func NewOptions() *Options {
+	return &Options{
+		Server:   pkgoptions.NewServerOptions(),
+		Database: pkgoptions.NewPostgreSQLOptions(),
+		Cache:    pkgoptions.NewRedisOptions(),
+		Logging:  pkgoptions.NewLoggingOptions(),
+		Swagger:  pkgoptions.NewSwaggerOptions(),
+	}
 }
 
-// Apply updates settings only for flags that were explicitly supplied.
-// Apply 只覆盖命令行中明确指定的配置项。
-//
-// Parameters contain the parsed command and the base configuration. Unchanged flags preserve environment and YAML values.
-// 参数为已解析的命令与基础配置；未显式设置的标志会保留环境变量和 YAML 配置。
-func (o *Overrides) Apply(cmd *cobra.Command, cfg *options.Config) {
-	set := cmd.Flags().Changed
-	if set("http-address") {
-		cfg.Server.Address = o.HTTPAddress
+// AddFlags registers the config path and each domain's flags on the root command.
+// AddFlags 在根命令上注册配置文件路径和各配置域的标志。
+func (o *Options) AddFlags(cmd *cobra.Command) {
+	fs := cmd.Flags()
+	fs.StringVar(&o.ConfigPath, "config", "", "Path to a YAML configuration file")
+	o.Server.AddFlags(fs)
+	o.Database.AddFlags(fs)
+	o.Cache.AddFlags(fs)
+	o.Logging.AddFlags(fs)
+	o.Swagger.AddFlags(fs)
+}
+
+// Load creates isolated configuration bindings and returns the validated runtime settings.
+// Load 创建隔离的配置绑定并返回校验通过的运行时设置。
+func (o *Options) Load(cmd *cobra.Command) (config.Config, error) {
+	if o == nil || cmd == nil {
+		return config.Config{}, errors.New("application options and command are required")
 	}
-	if set("http-port") {
-		cfg.Server.Port = o.HTTPPort
+	if cmd.Flags().Changed("config") && strings.TrimSpace(o.ConfigPath) == "" {
+		return config.Config{}, errors.New("explicit configuration path cannot be empty")
 	}
-	if set("postgres-host") {
-		cfg.Database.Host = o.DatabaseHost
+
+	v := viper.New()
+	fs := cmd.Flags()
+	for _, bind := range []func(*viper.Viper) error{
+		o.Server.BindViper,
+		o.Database.BindViper,
+		o.Cache.BindViper,
+		o.Logging.BindViper,
+		o.Swagger.BindViper,
+	} {
+		if err := bind(v); err != nil {
+			return config.Config{}, fmt.Errorf("bind configuration defaults and environment: %w", err)
+		}
 	}
-	if set("postgres-port") {
-		cfg.Database.Port = o.DatabasePort
+	if err := o.Server.BindFlags(v, fs); err != nil {
+		return config.Config{}, fmt.Errorf("bind HTTP flags: %w", err)
 	}
-	if set("redis-host") {
-		cfg.Cache.Host = o.CacheHost
+	if err := o.Database.BindFlags(v, fs); err != nil {
+		return config.Config{}, fmt.Errorf("bind PostgreSQL flags: %w", err)
 	}
-	if set("redis-port") {
-		cfg.Cache.Port = o.CachePort
+	if err := o.Cache.BindFlags(v, fs); err != nil {
+		return config.Config{}, fmt.Errorf("bind Redis flags: %w", err)
 	}
-	if set("log-level") {
-		cfg.Logging.Level = o.LogLevel
+	if err := o.Logging.BindFlags(v, fs); err != nil {
+		return config.Config{}, fmt.Errorf("bind logging flags: %w", err)
+	}
+	if err := o.Swagger.BindFlags(v, fs); err != nil {
+		return config.Config{}, fmt.Errorf("bind Swagger flags: %w", err)
+	}
+	return config.Load(v, o.ConfigPath)
+}
+
+// RuntimeConfig converts constructor defaults into the resolved runtime model.
+// RuntimeConfig 将构造器默认值转换为解析后的运行时配置模型。
+func (o *Options) RuntimeConfig() config.Config {
+	return config.Config{
+		Server:   config.ServerConfig(o.Server),
+		Database: config.DatabaseConfig(o.Database),
+		Cache:    config.CacheConfig(o.Cache),
+		Logging:  config.LoggingConfig(o.Logging),
+		Swagger:  config.SwaggerConfig(o.Swagger),
 	}
 }
