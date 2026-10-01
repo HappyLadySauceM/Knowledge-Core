@@ -1,0 +1,27 @@
+# 数据库迁移
+
+迁移程序位于 [`main.go`](main.go)，按数字版本顺序执行 `sql/migrations/` 下的递归 SQL 文件。它使用数据库配置建立独立 PostgreSQL 连接，以会话级 advisory lock 保证迁移互斥，并在 `schema_migrations` 中记录版本和 SHA-256 校验和。每份迁移在独立事务中执行。
+
+迁移名称必须符合 `NNN_name.sql` 格式，例如 `sql/migrations/identity/001_users.sql`。编号必须唯一；程序拒绝空文件和非法文件名。已执行迁移的内容不可修改。更新数据库结构时请新增后续迁移。
+
+Windows：
+
+```powershell
+Copy-Item configs/config-example.yaml configs/config.yaml
+docker compose up -d postgres redis
+.\sql\migrate.ps1 -config configs/config.yaml
+```
+
+Linux / macOS：
+
+```bash
+cp configs/config-example.yaml configs/config.yaml
+docker compose up -d postgres redis
+bash ./sql/migrate.sh --config configs/config.yaml
+```
+
+环境变量 `KNOWLEDGE_CORE_DATABASE_*` 覆盖 YAML 中的数据库设置。迁移操作设有 15 分钟执行期限，并在中断退出前释放 advisory lock。
+
+## PostgreSQL 集成测试
+
+`go test ./...` 不要求外部数据库。需要运行迁移器的 PostgreSQL 集成用例时，将 `KNOWLEDGE_CORE_MIGRATION_TEST_DSN` 指向专用测试数据库。测试会创建随机临时 schema，并在结束时删除该 schema；该连接串只能指向可创建和删除测试 schema 的数据库，不要指向生产环境。

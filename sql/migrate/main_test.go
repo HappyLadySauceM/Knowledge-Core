@@ -1,0 +1,76 @@
+// Package main tests filesystem validation without connecting to a database.
+// Package main 在不连接数据库的情况下测试迁移文件校验。
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// TestLoadMigrationsSortsNumbersAndKeepsChecksums verifies numeric ordering and stable metadata.
+// TestLoadMigrationsSortsNumbersAndKeepsChecksums 验证数字排序和稳定迁移信息。
+func TestLoadMigrationsSortsNumbersAndKeepsChecksums(t *testing.T) {
+	root := t.TempDir()
+	writeMigration(t, root, "knowledge/010_index.sql", "CREATE INDEX sample_idx ON samples (id);")
+	writeMigration(t, root, "identity/002_accounts.sql", "CREATE TABLE accounts (id bigint PRIMARY KEY);")
+	writeMigration(t, root, "README.md", "ignored documentation")
+
+	files, err := loadMigrations(root)
+	if err != nil {
+		t.Fatalf("load migrations: %v", err)
+	}
+	got := []string{files[0].version, files[1].version}
+	want := []string{"identity/002_accounts", "knowledge/010_index"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("versions = %v, want %v", got, want)
+	}
+	if len(files[0].checksum) != 64 || files[0].sql == "" {
+		t.Fatalf("migration metadata was incomplete: %#v", files[0])
+	}
+}
+
+// TestLoadMigrationsRejectsDuplicateNumericVersions prevents unstable application order.
+// TestLoadMigrationsRejectsDuplicateNumericVersions 阻止重复数字版本造成应用顺序不确定。
+func TestLoadMigrationsRejectsDuplicateNumericVersions(t *testing.T) {
+	root := t.TempDir()
+	writeMigration(t, root, "identity/001_accounts.sql", "SELECT 1;")
+	writeMigration(t, root, "knowledge/001_items.sql", "SELECT 2;")
+	_, err := loadMigrations(root)
+	if err == nil || !strings.Contains(err.Error(), "duplicate migration number") {
+		t.Fatalf("error = %v, want duplicate migration number", err)
+	}
+}
+
+// TestLoadMigrationsRejectsMalformedAndEmptySQL rejects migration files that cannot be safely tracked.
+// TestLoadMigrationsRejectsMalformedAndEmptySQL 拒绝无法安全追踪的格式错误或空 SQL 文件。
+func TestLoadMigrationsRejectsMalformedAndEmptySQL(t *testing.T) {
+	for name, body := range map[string]string{
+		"invalid.sql":       "SELECT 1;",
+		"003_empty.sql":     "  \n\t",
+		"004_Uppercase.sql": "SELECT 2;",
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			writeMigration(t, root, name, body)
+			if _, err := loadMigrations(root); err == nil {
+				t.Fatal("expected invalid migration to be rejected")
+			}
+		})
+	}
+}
+
+// writeMigration writes one numbered SQL file for isolated filesystem tests.
+// writeMigration 为隔离的文件系统测试写入一份带编号的 SQL 文件。
+func writeMigration(t *testing.T, root, name, body string) {
+	t.Helper()
+	path := filepath.Join(root, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatalf("create migration directory: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatalf("write migration: %v", err)
+	}
+}

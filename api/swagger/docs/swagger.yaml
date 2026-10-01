@@ -1,0 +1,108 @@
+basePath: /
+definitions:
+  common.BaseResponse:
+    properties:
+      code:
+        type: integer
+      data: {}
+      message:
+        type: string
+    type: object
+  v1.HealthResponse:
+    properties:
+      status:
+        enum:
+        - alive
+        - ready
+        example: ready
+        type: string
+    type: object
+  v1.VersionResponse:
+    properties:
+      build_date:
+        type: string
+      commit:
+        type: string
+      go_version:
+        type: string
+      name:
+        type: string
+      version:
+        type: string
+    type: object
+info:
+  contact: {}
+  description: |-
+    Knowledge-Core versioned REST API.
+    Knowledge-Core 版本化 REST API。
+  title: Knowledge-Core API
+  version: "1.0"
+paths:
+  /api/v1/version:
+    get:
+      description: |-
+        Returns public version metadata and does not expose runtime configuration.
+        返回公开版本信息，不暴露运行时配置。
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.VersionResponse'
+              type: object
+      summary: 获取构建信息
+      tags:
+      - system
+  /livez:
+    get:
+      description: |-
+        This probe reports whether the HTTP process can handle requests.
+        此探针报告 HTTP 进程是否可以处理请求。
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.HealthResponse'
+              type: object
+      summary: 检查进程存活状态
+      tags:
+      - system
+  /readyz:
+    get:
+      description: |-
+        This probe checks PostgreSQL and Redis within one shared timeout.
+        此探针在统一超时期限内检查 PostgreSQL 与 Redis。
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.HealthResponse'
+              type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      summary: 检查依赖就绪状态
+      tags:
+      - system
+schemes:
+- http
+- https
+swagger: "2.0"

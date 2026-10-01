@@ -1,0 +1,28 @@
+// Package main starts the Knowledge-Core HTTP API.
+// Package main 启动 Knowledge-Core HTTP API。
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app"
+)
+
+// @title       Knowledge-Core API
+// @version     1.0
+// @description Knowledge-Core versioned REST API.
+// @description Knowledge-Core 版本化 REST API。
+// @BasePath    /
+// @schemes     http https
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := app.NewRootCommand().ExecuteContext(ctx); err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
+}

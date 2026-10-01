@@ -1,1 +1,89 @@
 # Knowledge-Core
+
+Knowledge-Core 是面向个人知识内容与检索能力的后端服务基础工程。当前仓库提供 Go REST API、PostgreSQL 与 Redis 运行底座、健康探针、API 文档和独立 SQL 迁移工具。
+
+## 技术栈
+
+| 层 | 技术 |
+| --- | --- |
+| HTTP API | Go 1.26、Gin、Cobra、Viper、结构化 `slog` |
+| 持久化与缓存 | PostgreSQL、GORM、pgx、Redis |
+| API 文档 | Swaggo、gin-swagger |
+| 本地服务 | Docker Compose（PostgreSQL 16、Redis 8） |
+
+## 项目结构
+
+```text
+Knowledge-Core/
+├── cmd/                 # 进程入口、应用编排、HTTP 路由与 API 类型
+├── pkg/                 # 配置、基础设施辅助工具与版本信息
+├── configs/             # 可提交的 config-example.yaml
+├── api/swagger/docs/    # 生成并提交的 Swagger 文档
+├── sql/migrate/         # 独立 SQL 迁移 CLI
+├── sql/migrations/      # 按数字版本排序的 SQL 迁移
+├── scripts/api/         # Swagger 生成脚本
+├── docker-compose.yaml  # PostgreSQL、Redis 与可选 API 容器
+└── docs/                # 架构与开发说明
+```
+
+进程入口保持轻量。`cmd/app` 负责配置加载、依赖装配和 HTTP 生命周期；路由将共享服务显式传入处理器；PostgreSQL 和 Redis 连接由 ServiceContext 创建并在停止时释放。共享 `pkg` 不依赖 `cmd`。
+
+## 本地启动
+
+要求安装 Go 1.26、Docker Compose v2。首先准备本地配置：
+
+```powershell
+Copy-Item configs/config-example.yaml configs/config.yaml
+```
+
+启动 PostgreSQL 与 Redis；数据保存在忽略版本控制的仓库 `data/` 目录：
+
+```powershell
+docker compose up -d postgres redis
+```
+
+应用 SQL 迁移，然后启动 API：
+
+```powershell
+.\sql\migrate.ps1 -config configs/config.yaml
+go run ./cmd --config configs/config.yaml
+```
+
+默认监听 `127.0.0.1:8081`。`/livez` 返回进程存活状态，`/readyz` 检查 PostgreSQL 与 Redis，`/api/v1/version` 返回非敏感构建信息，`/swagger/index.html` 提供 API 文档。
+
+也可使用 Compose 同时构建并启动 API：
+
+```powershell
+docker compose --profile app up --build -d
+```
+
+本地端口 `8081`、`5433`、`6380` 仅绑定回环地址，避免与 Beehive-Blog 的默认端口冲突。Compose 中的 `knowledge_core_local` 数据库密码仅供本地开发；生产环境必须设置 `KNOWLEDGE_CORE_DATABASE_PASSWORD` 并通过部署平台密钥管理注入，不能沿用示例值。
+
+## 配置
+
+设置加载优先级为：**默认值 → YAML 文件 → `KNOWLEDGE_CORE_` 环境变量 → 显式命令行参数**。例如：
+
+```powershell
+$env:KNOWLEDGE_CORE_DATABASE_PASSWORD = 'development-only-secret'
+go run ./cmd --config configs/config.yaml --http-port 8082 --log-level debug
+```
+
+环境变量名称使用大写下划线，例如 `KNOWLEDGE_CORE_SERVER_MAX_CONCURRENT_REQUESTS`。示例配置的完整字段见 [`configs/config-example.yaml`](configs/config-example.yaml)；本地 `configs/config.yaml` 不提交版本控制。仅在确实通过可信反向代理提供服务时设置 `server.trusted-proxies`。
+
+## SQL 迁移
+
+将递增版本 SQL 文件放入 `sql/migrations/<domain>/NNN_description.sql`。数字版本必须全库唯一。每份文件在单独的事务中执行。迁移程序使用单个 PostgreSQL 会话级 advisory lock，记录 SHA-256 校验和，并拒绝修改已应用的迁移；服务启动不会自动执行迁移。
+
+PowerShell：
+
+```powershell
+.\sql\migrate.ps1 -config configs/config.yaml
+```
+
+Linux / macOS：
+
+```bash
+bash ./sql/migrate.sh --config configs/config.yaml
+```
+
+完整约定与开发检查见 [`sql/migrate/README.md`](sql/migrate/README.md) 和 [`docs/architecture.md`](docs/architecture.md)。重新生成 Swagger 可执行 `scripts/api/swag.ps1` 或运行 `bash ./scripts/api/swag.sh`。

@@ -1,0 +1,9 @@
+.git
+.env
+data
+configs/config.yaml
+ui
+bin
+coverage.out
+coverage.html
+*.log

@@ -1,0 +1,45 @@
+server:
+  address: 127.0.0.1
+  port: 8081
+  trusted-proxies: []
+  read-header-timeout: 5s
+  read-timeout: 15s
+  write-timeout: 30s
+  idle-timeout: 60s
+  shutdown-timeout: 15s
+  startup-timeout: 10s
+  health-check-timeout: 1s
+  max-body-bytes: 1048576
+  max-concurrent-requests: 256
+
+database:
+  host: 127.0.0.1
+  port: 5433
+  user: knowledge_core
+  # Local development default only. Set KNOWLEDGE_CORE_DATABASE_PASSWORD in production.
+  # 仅供本地开发使用。生产环境请通过 KNOWLEDGE_CORE_DATABASE_PASSWORD 注入。
+  password: knowledge_core_local
+  name: knowledge_core
+  ssl-mode: disable
+  max-idle-conns: 10
+  max-open-conns: 50
+  conn-max-lifetime: 1h
+  conn-max-idle-time: 5m
+
+cache:
+  host: 127.0.0.1
+  port: 6380
+  password: ""
+  db: 0
+  pool-size: 32
+  min-idle-conns: 4
+  dial-timeout: 2s
+  read-timeout: 1s
+  write-timeout: 1s
+  pool-timeout: 2s
+
+logging:
+  level: info
+
+swagger:
+  enabled: true

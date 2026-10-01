@@ -1,0 +1,68 @@
+name: knowledge-core
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: knowledge_core
+      POSTGRES_PASSWORD: ${KNOWLEDGE_CORE_DATABASE_PASSWORD:-knowledge_core_local}
+      POSTGRES_DB: knowledge_core
+      TZ: UTC
+      PGTZ: UTC
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U knowledge_core -d knowledge_core"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks: [knowledge-core]
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6380:6379"
+    volumes:
+      - ./data/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks: [knowledge-core]
+
+  api:
+    profiles: ["app"]
+    build: .
+    restart: unless-stopped
+    environment:
+      GIN_MODE: release
+      KNOWLEDGE_CORE_SERVER_ADDRESS: 0.0.0.0
+      KNOWLEDGE_CORE_DATABASE_HOST: postgres
+      KNOWLEDGE_CORE_DATABASE_PORT: 5432
+      KNOWLEDGE_CORE_DATABASE_PASSWORD: ${KNOWLEDGE_CORE_DATABASE_PASSWORD:-knowledge_core_local}
+      KNOWLEDGE_CORE_CACHE_HOST: redis
+      KNOWLEDGE_CORE_CACHE_PORT: 6379
+    ports:
+      - "127.0.0.1:8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+    networks: [knowledge-core]
+
+networks:
+  knowledge-core:
+    driver: bridge
