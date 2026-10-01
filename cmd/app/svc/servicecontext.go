@@ -78,15 +78,16 @@ func NewServiceContext(parent context.Context, cfg config.Config) (*ServiceConte
 	sqlDB.SetConnMaxIdleTime(cfg.Database.ConnMaxIdleTime)
 
 	cache := redis.NewClient(&redis.Options{
-		Addr:         net.JoinHostPort(cfg.Cache.Host, strconv.Itoa(cfg.Cache.Port)),
-		Password:     cfg.Cache.Password,
-		DB:           cfg.Cache.DB,
-		PoolSize:     cfg.Cache.PoolSize,
-		MinIdleConns: cfg.Cache.MinIdleConns,
-		DialTimeout:  cfg.Cache.DialTimeout,
-		ReadTimeout:  cfg.Cache.ReadTimeout,
-		WriteTimeout: cfg.Cache.WriteTimeout,
-		PoolTimeout:  cfg.Cache.PoolTimeout,
+		ContextTimeoutEnabled: true,
+		Addr:                  net.JoinHostPort(cfg.Cache.Host, strconv.Itoa(cfg.Cache.Port)),
+		Password:              cfg.Cache.Password,
+		DB:                    cfg.Cache.DB,
+		PoolSize:              cfg.Cache.PoolSize,
+		MinIdleConns:          cfg.Cache.MinIdleConns,
+		DialTimeout:           cfg.Cache.DialTimeout,
+		ReadTimeout:           cfg.Cache.ReadTimeout,
+		WriteTimeout:          cfg.Cache.WriteTimeout,
+		PoolTimeout:           cfg.Cache.PoolTimeout,
 	})
 
 	type probeResult struct {

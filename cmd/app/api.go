@@ -11,9 +11,11 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/gin-gonic/gin"
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 
 	appoptions "github.com/HappyLadySauceM/Knowledge-Core/cmd/app/options"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/router"
@@ -48,7 +50,7 @@ func NewRootCommand() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := appOptions.Load(cmd)
+			cfg, settings, err := appOptions.Load(cmd)
 			if err != nil {
 				return err
 			}
@@ -56,21 +58,37 @@ func NewRootCommand() *cobra.Command {
 			if strings.EqualFold(cfg.Logging.Level, "debug") {
 				ginMode = gin.DebugMode
 			}
+			// Gin's mode is process-wide and not safe to mutate at runtime:
+			// it stays fixed at the startup level while the slog level reloads.
+			// gin 的模式是进程级且不便于运行时修改：它保持启动时的级别，
+			// 而 slog 级别可以热更新。
 			gin.SetMode(ginMode)
-			log, err := logging.New(cfg.Logging.Level, cmd.ErrOrStderr())
+			log, levels, err := logging.New(cfg.Logging.Level, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
-			return run(cmd.Context(), cfg, log)
+			return run(cmd.Context(), runtime{config: cfg, settings: settings, path: appOptions.ConfigPath, log: log, levels: levels})
 		},
 	}
 	appOptions.AddFlags(cmd)
 	return cmd
 }
 
+// runtime groups the startup configuration with everything needed to watch it.
+// runtime 将启动配置与监听它所需的全部部件聚合在一起。
+type runtime struct {
+	config   config.Config
+	settings *viper.Viper
+	path     string
+	log      *slog.Logger
+	levels   *slog.LevelVar
+}
+
 // run creates dependencies, serves HTTP, and drains requests before closing pools.
 // run 创建依赖、提供 HTTP 服务，并在关闭连接池前等待请求结束。
-func run(ctx context.Context, cfg config.Config, log *slog.Logger) (runErr error) {
+func run(ctx context.Context, rt runtime) (runErr error) {
+	cfg := rt.config
+	log := rt.log
 	startupCtx, cancelStartup := context.WithTimeout(ctx, cfg.Server.StartupTimeout)
 	service, err := svc.NewServiceContext(startupCtx, cfg)
 	cancelStartup()
@@ -83,10 +101,15 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) (runErr error
 		}
 	}()
 
+	// Routes and middleware consume the startup configuration; only whitelisted
+	// keys are applied live through the provider's subscriptions.
+	// 路由与中间件消费启动配置；只有白名单键会通过 Provider 的订阅实时生效。
 	routes, err := router.New(cfg, log, service)
 	if err != nil {
 		return fmt.Errorf("configure HTTP routes: %w", err)
 	}
+	stopWatching := rt.watchConfiguration(ctx)
+	defer stopWatching()
 	address := net.JoinHostPort(cfg.Server.Address, strconv.Itoa(cfg.Server.Port))
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
@@ -125,4 +148,48 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) (runErr error
 		}
 	}
 	return runErr
+}
+
+// watchConfiguration starts the dynamic configuration source and returns a stop
+// function that safely ends watching, even on repeated calls, and waits for the
+// source to close. Unexpected exits are reported immediately. Watching is
+// optional: failures are logged and the process keeps serving with the last
+// validated configuration instead of exiting.
+// watchConfiguration 启动动态配置源并返回可重复调用的停止函数，结束监听并等待源关闭。
+// 监听意外退出时立即报告。
+// 监听是可选的：失败时只记录日志，进程会继续使用最后一次校验通过的配置提供服务，
+// 而不是退出。
+func (rt runtime) watchConfiguration(ctx context.Context) (stop func()) {
+	provider := config.NewProvider(rt.config, rt.log)
+	provider.OnChange(func(old, next config.Config) {
+		if old.Logging.Level == next.Logging.Level {
+			return
+		}
+		if err := logging.SetLevel(rt.levels, next.Logging.Level); err != nil {
+			rt.log.Warn("rejected logging level change", "level", next.Logging.Level, "error", err)
+			return
+		}
+		rt.log.Info("logging level updated", "level", next.Logging.Level)
+	})
+
+	source, err := config.NewFileSource(rt.settings, rt.path, rt.log)
+	if err != nil {
+		rt.log.Warn("configuration watching disabled; startup configuration stays in effect", "error", err)
+		return func() {}
+	}
+	watchCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := provider.Run(watchCtx, source); err != nil {
+			// Degrade instead of failing: the last known configuration stays active.
+			// 降级而非失败：继续使用最后一次已知的配置。
+			rt.log.Warn("configuration watching stopped; keeping last known configuration", "error", err)
+		}
+	}()
+	var stopOnce sync.Once
+	return func() {
+		stopOnce.Do(cancel)
+		<-done
+	}
 }

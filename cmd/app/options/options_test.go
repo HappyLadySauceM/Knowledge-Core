@@ -24,9 +24,12 @@ func TestLoadHonorsDefaultsYAMLEnvironmentAndExplicitFlags(t *testing.T) {
 	setFlag(t, cmd, "config", path)
 	setFlag(t, cmd, "http-port", "8383")
 	setFlag(t, cmd, "log-level", "debug")
-	cfg, err := opts.Load(cmd)
+	cfg, settings, err := opts.Load(cmd)
 	if err != nil {
 		t.Fatalf("load configuration: %v", err)
+	}
+	if settings == nil {
+		t.Fatal("viper instance was not returned for dynamic configuration sources")
 	}
 	if cfg.Server.Port != 8383 {
 		t.Errorf("HTTP port = %d, want explicit flag 8383", cfg.Server.Port)
@@ -59,7 +62,7 @@ func TestLoadUsesFreshViperStateForEachInvocation(t *testing.T) {
 	for path, want := range map[string]int{firstPath: 8181, secondPath: 8282} {
 		cmd, opts := newCommand()
 		setFlag(t, cmd, "config", path)
-		cfg, err := opts.Load(cmd)
+		cfg, _, err := opts.Load(cmd)
 		if err != nil {
 			t.Fatalf("load %s: %v", path, err)
 		}
@@ -74,7 +77,7 @@ func TestLoadUsesFreshViperStateForEachInvocation(t *testing.T) {
 func TestLoadRejectsExplicitEmptyConfigPath(t *testing.T) {
 	cmd, opts := newCommand()
 	setFlag(t, cmd, "config", "")
-	if _, err := opts.Load(cmd); err == nil || !strings.Contains(err.Error(), "cannot be empty") {
+	if _, _, err := opts.Load(cmd); err == nil || !strings.Contains(err.Error(), "cannot be empty") {
 		t.Fatalf("error = %v, want explicit empty path error", err)
 	}
 }

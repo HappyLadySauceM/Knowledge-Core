@@ -25,7 +25,7 @@ func Load(v *viper.Viper, explicitPath string) (Config, error) {
 	}
 	configPath := explicitPath
 	if configPath == "" {
-		configPath = "configs/config.yaml"
+		configPath = DefaultConfigPath
 	}
 	info, statErr := os.Stat(configPath)
 	switch {

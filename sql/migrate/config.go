@@ -41,7 +41,9 @@ func loadDatabaseConfig(explicitPath string) (config.DatabaseConfig, error) {
 		return config.DatabaseConfig{}, fmt.Errorf("inspect configuration file: %w", statErr)
 	}
 
-	var runtimeConfig config.Config
+	var runtimeConfig struct {
+		Database config.DatabaseConfig `mapstructure:"database"`
+	}
 	if err := v.Unmarshal(&runtimeConfig); err != nil {
 		return config.DatabaseConfig{}, fmt.Errorf("decode PostgreSQL configuration: %w", err)
 	}

@@ -49,14 +49,19 @@ func (o *Options) AddFlags(cmd *cobra.Command) {
 	o.Swagger.AddFlags(fs)
 }
 
-// Load creates isolated configuration bindings and returns the validated runtime settings.
-// Load 创建隔离的配置绑定并返回校验通过的运行时设置。
-func (o *Options) Load(cmd *cobra.Command) (config.Config, error) {
+// Load creates isolated configuration bindings and returns the validated runtime
+// settings together with the Viper instance used. Dynamic configuration sources
+// reuse that instance so defaults, environment variables, and flags keep their
+// precedence in every later snapshot.
+// Load 创建隔离的配置绑定，并返回校验通过的运行时设置以及所使用的 Viper 实例。
+// 动态配置源会复用该实例，因此默认值、环境变量与标志的优先级在后续每个快照中
+// 都会保持。
+func (o *Options) Load(cmd *cobra.Command) (config.Config, *viper.Viper, error) {
 	if o == nil || cmd == nil {
-		return config.Config{}, errors.New("application options and command are required")
+		return config.Config{}, nil, errors.New("application options and command are required")
 	}
 	if cmd.Flags().Changed("config") && strings.TrimSpace(o.ConfigPath) == "" {
-		return config.Config{}, errors.New("explicit configuration path cannot be empty")
+		return config.Config{}, nil, errors.New("explicit configuration path cannot be empty")
 	}
 
 	v := viper.New()
@@ -69,25 +74,29 @@ func (o *Options) Load(cmd *cobra.Command) (config.Config, error) {
 		o.Swagger.BindViper,
 	} {
 		if err := bind(v); err != nil {
-			return config.Config{}, fmt.Errorf("bind configuration defaults and environment: %w", err)
+			return config.Config{}, nil, fmt.Errorf("bind configuration defaults and environment: %w", err)
 		}
 	}
 	if err := o.Server.BindFlags(v, fs); err != nil {
-		return config.Config{}, fmt.Errorf("bind HTTP flags: %w", err)
+		return config.Config{}, nil, fmt.Errorf("bind HTTP flags: %w", err)
 	}
 	if err := o.Database.BindFlags(v, fs); err != nil {
-		return config.Config{}, fmt.Errorf("bind PostgreSQL flags: %w", err)
+		return config.Config{}, nil, fmt.Errorf("bind PostgreSQL flags: %w", err)
 	}
 	if err := o.Cache.BindFlags(v, fs); err != nil {
-		return config.Config{}, fmt.Errorf("bind Redis flags: %w", err)
+		return config.Config{}, nil, fmt.Errorf("bind Redis flags: %w", err)
 	}
 	if err := o.Logging.BindFlags(v, fs); err != nil {
-		return config.Config{}, fmt.Errorf("bind logging flags: %w", err)
+		return config.Config{}, nil, fmt.Errorf("bind logging flags: %w", err)
 	}
 	if err := o.Swagger.BindFlags(v, fs); err != nil {
-		return config.Config{}, fmt.Errorf("bind Swagger flags: %w", err)
+		return config.Config{}, nil, fmt.Errorf("bind Swagger flags: %w", err)
 	}
-	return config.Load(v, o.ConfigPath)
+	cfg, err := config.Load(v, o.ConfigPath)
+	if err != nil {
+		return config.Config{}, nil, err
+	}
+	return cfg, v, nil
 }
 
 // RuntimeConfig converts constructor defaults into the resolved runtime model.

@@ -11,7 +11,7 @@ import (
 // TestLoadDatabaseConfigIgnoresUnrelatedDomains 确保迁移不依赖 API 与 Redis 配置。
 func TestLoadDatabaseConfigIgnoresUnrelatedDomains(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	body := "server:\n  port: 0\ncache:\n  port: 0\nlogging:\n  level: invalid\ndatabase:\n  port: 5444\n"
+	body := "server:\n  port: invalid-port\n  read-timeout: invalid-duration\ncache:\n  port: [invalid]\nlogging:\n  level: invalid\ndatabase:\n  port: 5444\n"
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}

@@ -78,6 +78,12 @@ go run ./cmd --config configs/config.yaml --http-port 8082 --postgres-max-open-c
 
 各域 Options 文件负责自己的默认值、Flags 和环境变量映射；`pkg/config.Config` 是解析后的运行时配置。迁移命令独立读取 PostgreSQL 配置，可使用 `KNOWLEDGE_CORE_DATABASE_*` 环境变量，但不接受 API Flags。
 
+## 动态配置
+
+服务启动后会监听配置文件，改动无需重启即可生效的字段由热更新白名单控制，当前仅 `logging.level`：保存 `configs/config.yaml` 后日志级别在秒级生效。其余字段属于重启型字段，运行时变更只会被记录为 `configuration changes require restart to take effect` 告警，进程继续使用启动值。所有变更只记录键名、不记录取值，避免敏感信息进入日志。
+
+配置源是可插拔的：`Source` 接口产出快照，`Provider` 负责解码、校验与原子替换，本地文件源内置防抖与轮询看门狗兜底。Nacos 集群接入点与 `pkg/registry` 服务注册发现接口已预留但当前未启用，契约见 [`docs/dynamic-config.md`](docs/dynamic-config.md)。
+
 ## SQL 迁移
 
 将递增版本 SQL 文件放入 `sql/migrations/<domain>/NNN_description.sql`。数字版本必须全库唯一。每份文件在单独的事务中执行。迁移程序使用单个 PostgreSQL 会话级 advisory lock，记录 SHA-256 校验和，并拒绝修改已应用的迁移；服务启动不会自动执行迁移。

@@ -1,7 +1,11 @@
+# 动态配置说明：修改本文件后无需重启即可生效的键见 docs/dynamic-config.md。
+# 当前热更新白名单仅包含 logging.level；其余字段变更后需重启才能生效，
+# 运行时会输出 "configuration changes require restart to take effect" 告警。
 server:
   address: 127.0.0.1
   port: 8081
   trusted-proxies: []
+  # 以下 server 字段属于重启型字段：变更需重启后生效。
   read-header-timeout: 5s
   read-timeout: 15s
   write-timeout: 30s
@@ -12,6 +16,7 @@ server:
   max-body-bytes: 1048576
   max-concurrent-requests: 256
 
+# database 全部字段均为重启型字段：连接串与连接池在启动期固化。
 database:
   host: 127.0.0.1
   port: 5433
@@ -26,6 +31,7 @@ database:
   conn-max-lifetime: 1h
   conn-max-idle-time: 5m
 
+# cache 全部字段均为重启型字段：Redis 客户端在启动期固化。
 cache:
   host: 127.0.0.1
   port: 6380
@@ -39,7 +45,9 @@ cache:
   pool-timeout: 2s
 
 logging:
+  # 支持热更新：保存文件后日志级别会在秒级生效，无需重启进程。
   level: info
 
+# swagger.enabled 目前属于重启型字段（路由在启动期注册）。
 swagger:
   enabled: true

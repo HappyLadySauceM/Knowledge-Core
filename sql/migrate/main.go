@@ -61,7 +61,9 @@ func runCLI() error {
 	if err != nil {
 		return err
 	}
-	log, err := logging.New("info", os.Stderr)
+	// The migration CLI never changes severity; the level variable is discarded.
+	// 迁移 CLI 不会改变日志级别，因此忽略级别变量。
+	log, _, err := logging.New("info", os.Stderr)
 	if err != nil {
 		return err
 	}
