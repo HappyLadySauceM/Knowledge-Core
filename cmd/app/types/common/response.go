@@ -40,7 +40,12 @@ func (e *AppError) Error() string { return e.Message }
 //
 // Returns Err so errors.Is and errors.As can inspect private diagnostics.
 // 返回 Err，供 errors.Is 和 errors.As 在内部检查诊断原因。
-func (e *AppError) Unwrap() error { return e.Err }
+func (e *AppError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
 
 // NewBadRequest returns a safe 400 error from a public message and optional private cause.
 // NewBadRequest 根据对外信息和可选的内部原因返回安全的 400 错误。
@@ -158,7 +163,7 @@ func newError(status int, message string, err error) *AppError {
 // publicError 将所有未知内部错误隐藏在通用的 500 响应之后。
 func publicError(err error) (int, string) {
 	var appErr *AppError
-	if errors.As(err, &appErr) && appErr.HTTPStatus >= 400 && appErr.HTTPStatus <= 599 && appErr.Message != "" {
+	if errors.As(err, &appErr) && appErr != nil && appErr.HTTPStatus >= 400 && appErr.HTTPStatus <= 599 && appErr.Message != "" {
 		return appErr.HTTPStatus, appErr.Message
 	}
 	return http.StatusInternalServerError, "internal server error"

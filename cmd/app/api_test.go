@@ -95,9 +95,6 @@ func TestWatchConfigurationReloadsLoggingLevel(t *testing.T) {
 		t.Fatalf("rewrite config: %v", err)
 	}
 	waitForOutput(t, &output, `"keys":["cache.host"]`)
-	if !strings.Contains(output.String(), "cache.host") {
-		t.Fatalf("restart warning missing cache.host: %s", output.String())
-	}
 	if rt.config.Cache.Host == "redis-internal" {
 		t.Fatal("startup configuration was mutated by a restart-required change")
 	}

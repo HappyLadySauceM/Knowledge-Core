@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -238,6 +237,14 @@ func TestFileSourceDebouncesWriteBurst(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	writeConfig(t, path, baseConfig("info"))
 	source, _ := newTestFileSource(t, path)
+	source.Debounce = 200 * time.Millisecond
+	source.PollInterval = time.Hour
+	if _, err := source.Initial(context.Background()); err != nil {
+		t.Fatalf("initial snapshot: %v", err)
+	}
+	// A startup catch-up delivery confirms Watch has registered the file watcher.
+	// 启动追平快照的投递确认 Watch 已完成文件监听器注册。
+	writeConfig(t, path, baseConfig("warn"))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	finished := make(chan error, 1)
@@ -252,21 +259,35 @@ func TestFileSourceDebouncesWriteBurst(t *testing.T) {
 			t.Error("watch did not stop")
 		}
 	})
-	var deliveries atomic.Int64
+	deliveries := make(chan Snapshot, 16)
 	go func() {
-		finished <- source.Watch(ctx, func(Snapshot) { deliveries.Add(1) })
+		finished <- source.Watch(ctx, func(snap Snapshot) { deliveries <- snap })
 	}()
 
-	time.Sleep(50 * time.Millisecond)
+	select {
+	case snap := <-deliveries:
+		if got := snap.Settings["logging"].(map[string]any)["level"]; got != "warn" {
+			t.Fatalf("startup snapshot level = %v, want warn", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("watch did not deliver startup catch-up snapshot")
+	}
 	for i := range 5 {
 		writeConfig(t, path, baseConfig([]string{"debug", "info", "warn", "error", "debug"}[i]))
 		time.Sleep(5 * time.Millisecond)
 	}
-	waitFor(t, "first delivery", func() bool { return deliveries.Load() > 0 })
-	time.Sleep(300 * time.Millisecond)
-
-	if got := deliveries.Load(); got >= 5 {
-		t.Fatalf("deliveries = %d, want fewer than the 5 writes (debounced)", got)
+	select {
+	case snap := <-deliveries:
+		if got := snap.Settings["logging"].(map[string]any)["level"]; got != "debug" {
+			t.Fatalf("debounced snapshot level = %v, want final value debug", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("file events did not deliver the final snapshot")
+	}
+	select {
+	case <-deliveries:
+		t.Fatal("write burst delivered more than one snapshot")
+	case <-time.After(2 * source.Debounce):
 	}
 }
 

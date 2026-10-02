@@ -43,8 +43,23 @@ func TestFailWritesTheRealHTTPStatusAndSharedEnvelope(t *testing.T) {
 // TestUnknownErrorsUseGenericPublicMessages 防止意外序列化未知内部错误。
 func TestUnknownErrorsUseGenericPublicMessages(t *testing.T) {
 	secret := errors.New("connection string contains a password")
-	status, message := StatusAndMessage(secret)
-	if status != 500 || message != "internal server error" {
-		t.Fatalf("unexpected unknown error response: %d %q", status, message)
+	var nilAppError *AppError
+	for name, err := range map[string]error{
+		"unknown":     secret,
+		"typed-nil":   nilAppError,
+		"wrapped-nil": errors.Join(secret, nilAppError),
+	} {
+		t.Run(name, func(t *testing.T) {
+			status, message := StatusAndMessage(err)
+			if status != http.StatusInternalServerError || message != "internal server error" {
+				t.Fatalf("unexpected unknown error response: %d %q", status, message)
+			}
+			recorder := httptest.NewRecorder()
+			ctx, _ := gin.CreateTestContext(recorder)
+			Fail(ctx, err)
+			if recorder.Code != http.StatusInternalServerError || strings.Contains(recorder.Body.String(), secret.Error()) {
+				t.Fatalf("unsafe error response: status=%d body=%s", recorder.Code, recorder.Body.String())
+			}
+		})
 	}
 }

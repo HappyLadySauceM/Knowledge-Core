@@ -117,11 +117,22 @@ func TestApplyDeduplicatesByVersionAndContent(t *testing.T) {
 		t.Fatalf("apply baseline: %v", err)
 	}
 
-	if changed, err := p.Apply(snapshot("v1", settings)); err != nil || changed != nil {
+	var notifications int
+	baselineLevel := p.Get().Logging.Level
+	p.OnChange(func(old, next Config) { notifications++ })
+	differentSettings := snapshotSettings(t)
+	setSetting(differentSettings, []string{"logging", "level"}, "debug")
+	if changed, err := p.Apply(snapshot("v1", differentSettings)); err != nil || changed != nil {
 		t.Fatalf("same-version snapshot changed=%v err=%v, want deduplication", changed, err)
+	}
+	if got := p.Get().Logging.Level; got != baselineLevel || notifications != 0 {
+		t.Fatalf("same-version snapshot was applied: level=%q notifications=%d", got, notifications)
 	}
 	if changed, err := p.Apply(snapshot("v2", settings)); err != nil || changed != nil {
 		t.Fatalf("same-content snapshot changed=%v err=%v, want deduplication", changed, err)
+	}
+	if notifications != 0 {
+		t.Fatalf("same-content snapshot notified subscribers %d times", notifications)
 	}
 }
 
@@ -146,8 +157,11 @@ func TestOnChangeDispatchAndUnsubscribe(t *testing.T) {
 	type event struct{ level string }
 	events := make(chan event, 4)
 	subscribe := func(old, next Config) { events <- event{level: next.Logging.Level} }
-	unsubscribe := p.OnChange(func(old, next Config) { panic("boom") })
-	unsubscribe()
+	var panicCalls int
+	unsubscribe := p.OnChange(func(old, next Config) {
+		panicCalls++
+		panic("boom")
+	})
 	p.OnChange(subscribe)
 
 	settings := snapshotSettings(t)
@@ -163,6 +177,10 @@ func TestOnChangeDispatchAndUnsubscribe(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("subscriber was not notified")
 	}
+	if panicCalls != 1 {
+		t.Fatalf("panicking subscriber called %d times, want 1", panicCalls)
+	}
+	unsubscribe()
 
 	settings = snapshotSettings(t)
 	setSetting(settings, []string{"logging", "level"}, "warn")
@@ -176,6 +194,9 @@ func TestOnChangeDispatchAndUnsubscribe(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("subscriber was not notified after unsubscribe")
+	}
+	if panicCalls != 1 {
+		t.Fatalf("unsubscribed callback ran again: calls=%d", panicCalls)
 	}
 }
 
