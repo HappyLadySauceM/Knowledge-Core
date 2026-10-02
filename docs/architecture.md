@@ -9,16 +9,25 @@ flowchart LR
   app --> service[ServiceContext]
   app --> router[Router and middleware]
   router --> handlers[HTTP handlers]
-  handlers --> service
-  service --> pg[(PostgreSQL)]
-  service --> redis[(Redis)]
+  handlers --> usecases[identity and organization application]
+  usecases --> domain[DDD domain models]
+  usecases --> repositories[repository ports]
+  repositories --> pg[(PostgreSQL)]
+  usecases --> redis[(Redis OAuth state and rate limits)]
+  repositories --> smtp[SMTP outbox worker]
   migrate[sql/migrate] --> config
   migrate --> pg
 ```
 
 `main` 只处理进程信号和退出码。应用层装载并校验配置、创建服务上下文、构造路由、启动监听，并在取消信号时等待在途请求后关闭连接。`cmd/app` 不通过全局变量或 `init()` 隐式装配共享依赖。
 
-新增业务时，沿用 `cmd/app/routes/<domain>`、`cmd/app/types/api/v1` 和 `pkg/<domain>` 的边界。处理器依赖由路由构造显式传递；数据库语句经服务和存储边界执行，API 响应映射由 HTTP 层负责。
+新增业务时，版本化公开 HTTP DTO 放入 `cmd/app/types/api/v1`，路由注册与 HTTP 处理器放入 `cmd/app/routes/<domain>`，包含业务规则的限界上下文放入 `internal/<domain>/{domain,application,infrastructure}`。处理器依赖由路由构造显式传递；GORM 查询仅存在于 infrastructure；领域层不依赖 HTTP、GORM 或 Redis。跨上下文通过 ID 与应用层契约协作，不共享可变领域对象。
+
+## 身份与组织上下文
+
+身份上下文管理邮箱注册、密码凭据、GitHub 外部身份和服务端会话。组织上下文管理组织、成员角色、部门树、成员部门关联和邀请。用户与成员关系是不同的聚合，账号不携带组织角色。组织及资源访问默认拒绝；内容模块必须同时核对组织 ID 和资源 ID，并调用授权端口。
+
+认证使用带 `Secure`、`HttpOnly`、`SameSite=Lax` 的不透明 host-only Cookie。PostgreSQL 保存会话令牌摘要，Redis 只保存短期 OAuth 流程状态和限流计数。Argon2id 使用独立的四任务非阻塞并发上限。注册验证与重置邮件由事务发件箱投递，邮件凭证以 AES-256-GCM 加密保存；SMTP 必须支持 STARTTLS。
 
 ## 请求与资源流程
 

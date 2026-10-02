@@ -5,16 +5,24 @@ package svc
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"strconv"
+	"sync"
 
 	"github.com/redis/go-redis/v9"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
+	idapp "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
+	idinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/infrastructure"
+	orgapp "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
+	orginfra "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/infrastructure"
+	"github.com/HappyLadySauceM/Knowledge-Core/internal/security/cryptoutil"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/database"
 )
@@ -22,9 +30,14 @@ import (
 // ServiceContext groups dependencies shared by handlers and health probes.
 // ServiceContext 聚合处理器与健康检查共用的依赖。
 type ServiceContext struct {
-	DB    *gorm.DB
-	Cache *redis.Client
-	SQL   *sql.DB
+	DB           *gorm.DB
+	Cache        *redis.Client
+	SQL          *sql.DB
+	Identity     *idapp.Service
+	Organization *orgapp.Service
+	workerCancel context.CancelFunc
+	workerDone   chan struct{}
+	workerMu     sync.Mutex
 }
 
 // NewServiceContext connects to PostgreSQL and Redis within one bounded startup period.
@@ -63,6 +76,7 @@ func NewServiceContext(parent context.Context, cfg config.Config) (*ServiceConte
 
 	db, err := gorm.Open(postgres.Open(database.PostgreSQLDSN(cfg.Database)), &gorm.Config{
 		DisableAutomaticPing: true,
+		TranslateError:       true,
 		Logger:               logger.Default.LogMode(logger.Silent),
 	})
 	if err != nil {
@@ -107,7 +121,49 @@ func NewServiceContext(parent context.Context, cfg config.Config) (*ServiceConte
 	if err := errors.Join(probeErrors...); err != nil {
 		return nil, errors.Join(err, sqlDB.Close(), cache.Close())
 	}
-	return &ServiceContext{DB: db, Cache: cache, SQL: sqlDB}, nil
+	service := &ServiceContext{DB: db, Cache: cache, SQL: sqlDB}
+	if cfg.Identity.Enabled {
+		key, err := base64.StdEncoding.DecodeString(cfg.Identity.TokenEncryptionKey)
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("decode identity encryption key: %w", err), sqlDB.Close(), cache.Close())
+		}
+		var github idapp.GitHubProvider
+		if cfg.Identity.GitHubClientID != "" {
+			github = idinfra.NewGitHubClient(cfg.Identity.GitHubClientID, cfg.Identity.GitHubSecret, cfg.Identity.GitHubCallback)
+		}
+		mailer := idinfra.NewSMTPMailer(cfg.Identity.SMTPHost, cfg.Identity.SMTPPort, cfg.Identity.SMTPUsername, cfg.Identity.SMTPPassword, cfg.Identity.SMTPFrom)
+		identityService, err := idapp.New(idinfra.NewStore(db, cache), mailer, github, key, cfg.Identity.WebBaseURL, cfg.Identity.SessionIdleTTL, cfg.Identity.SessionMaxTTL)
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("configure identity services: %w", err), sqlDB.Close(), cache.Close())
+		}
+		organizationService, err := orgapp.New(orginfra.NewStore(db), cryptoutil.NewCrypto(key), cfg.Identity.WebBaseURL)
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("configure organization services: %w", err), sqlDB.Close(), cache.Close())
+		}
+		service.Identity, service.Organization = identityService, organizationService
+	}
+	return service, nil
+}
+
+// Start launches the bounded email outbox worker for an enabled identity service.
+// Start 为启用的身份服务启动有界邮件发件箱 worker。
+func (s *ServiceContext) Start(ctx context.Context, log *slog.Logger) error {
+	if s == nil || ctx == nil {
+		return errors.New("service context and run context are required")
+	}
+	s.workerMu.Lock()
+	defer s.workerMu.Unlock()
+	if s.Identity == nil {
+		return nil
+	}
+	if s.workerCancel != nil {
+		return errors.New("service workers already started")
+	}
+	workerCtx, cancel := context.WithCancel(ctx)
+	s.workerCancel = cancel
+	s.workerDone = make(chan struct{})
+	go func() { defer close(s.workerDone); s.Identity.RunOutbox(workerCtx, log) }()
+	return nil
 }
 
 // CheckReady verifies both dependencies concurrently under the caller's deadline.
@@ -141,6 +197,15 @@ func (s *ServiceContext) CheckReady(ctx context.Context) error {
 func (s *ServiceContext) Close() error {
 	if s == nil {
 		return nil
+	}
+	s.workerMu.Lock()
+	cancel, done := s.workerCancel, s.workerDone
+	s.workerCancel = nil
+	s.workerDone = nil
+	s.workerMu.Unlock()
+	if cancel != nil {
+		cancel()
+		<-done
 	}
 	var errs []error
 	if s.SQL != nil {

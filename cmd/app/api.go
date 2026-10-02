@@ -100,6 +100,9 @@ func run(ctx context.Context, rt runtime) (runErr error) {
 			runErr = errors.Join(runErr, fmt.Errorf("close service dependencies: %w", err))
 		}
 	}()
+	if err := service.Start(ctx, log); err != nil {
+		return fmt.Errorf("start service workers: %w", err)
+	}
 
 	// Routes and middleware consume the startup configuration; only whitelisted
 	// keys are applied live through the provider's subscriptions.

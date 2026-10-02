@@ -14,7 +14,9 @@ import (
 
 	_ "github.com/HappyLadySauceM/Knowledge-Core/api/swagger/docs"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/middleware"
+	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/organization"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/system"
+	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/user"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/svc"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
@@ -73,6 +75,10 @@ func New(cfg config.Config, log *slog.Logger, service *svc.ServiceContext) (*Ser
 		middleware.LimitConcurrency(cfg.Server.MaxConcurrentRequests),
 	)
 	system.Register(engine, service, &r.read, cfg.Server.HealthCheckTimeout)
+	if cfg.Identity.Enabled {
+		user.Register(engine, service.Identity, service.Cache, cfg.Identity)
+		organization.Register(engine, service.Organization, service.Identity, service.Cache, cfg.Identity)
+	}
 	engine.NoRoute(func(c *gin.Context) {
 		common.Fail(c, common.NewNotFound("route not found", nil))
 	})

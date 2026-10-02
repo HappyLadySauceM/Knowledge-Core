@@ -1,6 +1,7 @@
 package options
 
 import (
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
@@ -82,11 +83,37 @@ func TestLoadRejectsExplicitEmptyConfigPath(t *testing.T) {
 	}
 }
 
+// TestLoadEnabledIdentityReadsSecretsFromEnvironment verifies identity secrets never require command-line flags.
+// TestLoadEnabledIdentityReadsSecretsFromEnvironment 验证身份秘密可从环境变量加载且无需命令行参数。
+func TestLoadEnabledIdentityReadsSecretsFromEnvironment(t *testing.T) {
+	t.Setenv("KNOWLEDGE_CORE_IDENTITY_ENABLED", "true")
+	t.Setenv("KNOWLEDGE_CORE_IDENTITY_COOKIE_SECURE", "true")
+	t.Setenv("KNOWLEDGE_CORE_IDENTITY_TOKEN_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	t.Setenv("KNOWLEDGE_CORE_IDENTITY_SMTP_HOST", "smtp.example.com")
+	t.Setenv("KNOWLEDGE_CORE_IDENTITY_SMTP_PORT", "587")
+	t.Setenv("KNOWLEDGE_CORE_IDENTITY_SMTP_FROM", "noreply@example.com")
+	t.Setenv("KNOWLEDGE_CORE_IDENTITY_WEB_BASE_URL", "https://app.example.com")
+
+	cmd, opts := newCommand()
+	cfg, _, err := opts.Load(cmd)
+	if err != nil {
+		t.Fatalf("load identity configuration: %v", err)
+	}
+	if !cfg.Identity.Enabled || cfg.Identity.TokenEncryptionKey == "" || cfg.Identity.SMTPHost != "smtp.example.com" {
+		t.Errorf("identity config was not loaded from environment: %+v", cfg.Identity)
+	}
+	for _, flag := range []string{"identity-token-encryption-key", "identity-github-client-secret", "identity-smtp-password"} {
+		if cmd.Flags().Lookup(flag) != nil {
+			t.Errorf("secret flag %q must not be registered", flag)
+		}
+	}
+}
+
 // TestDefaultOptionsRegisterDomainFlags verifies legacy and newly added flag names.
 // TestDefaultOptionsRegisterDomainFlags 验证原有标志名与新增域标志均已注册。
 func TestDefaultOptionsRegisterDomainFlags(t *testing.T) {
 	cmd, _ := newCommand()
-	for _, name := range []string{"config", "http-address", "http-port", "postgres-host", "postgres-port", "redis-host", "redis-port", "log-level", "swagger-enabled", "http-read-timeout", "postgres-password", "redis-pool-size"} {
+	for _, name := range []string{"config", "http-address", "http-port", "postgres-host", "postgres-port", "redis-host", "redis-port", "log-level", "swagger-enabled", "http-read-timeout", "postgres-password", "redis-pool-size", "identity-enabled", "identity-smtp-port"} {
 		if cmd.Flags().Lookup(name) == nil {
 			t.Errorf("flag %q was not registered", name)
 		}

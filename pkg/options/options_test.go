@@ -2,6 +2,7 @@ package options
 
 import (
 	"testing"
+	"time"
 
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
@@ -21,6 +22,7 @@ func TestDomainDefaultsAndEnvironmentBindings(t *testing.T) {
 	cache := NewRedisOptions()
 	logging := NewLoggingOptions()
 	swagger := NewSwaggerOptions()
+	identity := NewIdentityOptions()
 	v := viper.New()
 	for _, bind := range []func(*viper.Viper) error{
 		server.BindViper,
@@ -28,6 +30,7 @@ func TestDomainDefaultsAndEnvironmentBindings(t *testing.T) {
 		cache.BindViper,
 		logging.BindViper,
 		swagger.BindViper,
+		identity.BindViper,
 	} {
 		if err := bind(v); err != nil {
 			t.Fatalf("bind domain options: %v", err)
@@ -48,6 +51,9 @@ func TestDomainDefaultsAndEnvironmentBindings(t *testing.T) {
 	if got := v.GetBool("swagger.enabled"); got {
 		t.Error("Swagger remained enabled, want environment value false")
 	}
+	if got := v.GetDuration("identity.session-idle-ttl"); got != 30*time.Minute {
+		t.Errorf("identity idle TTL default = %s, want 30m", got)
+	}
 	if got := v.GetInt("cache.port"); got != 6380 {
 		t.Errorf("cache port default = %d, want 6380", got)
 	}
@@ -61,6 +67,7 @@ func TestConstructorsKeepDomainDefaults(t *testing.T) {
 	cache := NewRedisOptions()
 	logging := NewLoggingOptions()
 	swagger := NewSwaggerOptions()
+	identity := NewIdentityOptions()
 	if server.Address != "127.0.0.1" || server.Port != 8081 || server.MaxConcurrentRequests != 256 {
 		t.Errorf("HTTP defaults are incorrect: %+v", server)
 	}
@@ -72,6 +79,9 @@ func TestConstructorsKeepDomainDefaults(t *testing.T) {
 	}
 	if logging.Level != "info" || !swagger.Enabled {
 		t.Errorf("logging or Swagger defaults are incorrect: logging=%+v swagger=%+v", logging, swagger)
+	}
+	if identity.Enabled || !identity.CookieSecure || identity.SessionIdleTTL != 30*time.Minute || identity.SessionMaxTTL != 7*24*time.Hour {
+		t.Errorf("identity defaults are incorrect: %+v", identity)
 	}
 }
 

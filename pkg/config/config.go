@@ -10,6 +10,7 @@ type Config struct {
 	Server   ServerConfig   `mapstructure:"server"`
 	Database DatabaseConfig `mapstructure:"database"`
 	Cache    CacheConfig    `mapstructure:"cache"`
+	Identity IdentityConfig `mapstructure:"identity"`
 	Logging  LoggingConfig  `mapstructure:"logging"`
 	Swagger  SwaggerConfig  `mapstructure:"swagger"`
 }
@@ -34,6 +35,9 @@ func (c Config) Validate() error {
 		errs = append(errs, err)
 	}
 	if err := c.Cache.validate(); err != nil {
+		errs = append(errs, err)
+	}
+	if err := c.Identity.Validate(); err != nil {
 		errs = append(errs, err)
 	}
 	if err := c.Logging.validate(); err != nil {

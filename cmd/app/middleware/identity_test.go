@@ -1,0 +1,64 @@
+package middleware
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
+	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
+	"github.com/gin-gonic/gin"
+)
+
+type authStub struct{ token string }
+
+func (a authStub) Authenticate(_ context.Context, token string) (identity.User, identity.Session, error) {
+	if token != a.token {
+		return identity.User{}, identity.Session{}, errors.New("invalid session")
+	}
+	sum := sha256.Sum256([]byte("csrf-value"))
+	return identity.User{ID: "user-id", Email: "user@example.com"}, identity.Session{ID: "session-id", CSRFHash: hex.EncodeToString(sum[:])}, nil
+}
+func (authStub) VerifyCSRF(session identity.Session, token string) bool {
+	sum := sha256.Sum256([]byte(token))
+	return session.CSRFHash == hex.EncodeToString(sum[:])
+}
+
+func TestIdentityAuthAndOriginBoundCSRF(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	service := authStub{token: "opaque-session"}
+	engine.POST("/private", IdentityAuth(service), SameOriginCSRF("https://knowledge.example.com"), func(c *gin.Context) { common.Success(c, nil) })
+	request := httptest.NewRequest(http.MethodPost, "/private", nil)
+	request.Header.Set("Origin", "https://attacker.example")
+	request.AddCookie(&http.Cookie{Name: SessionCookie, Value: service.token})
+	request.AddCookie(&http.Cookie{Name: CSRFCookie, Value: "csrf-value"})
+	request.Header.Set("X-CSRF-Token", "csrf-value")
+	response := httptest.NewRecorder()
+	engine.ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("cross-origin request status = %d", response.Code)
+	}
+	request = httptest.NewRequest(http.MethodPost, "/private", nil)
+	request.Header.Set("Origin", "https://knowledge.example.com")
+	request.AddCookie(&http.Cookie{Name: SessionCookie, Value: service.token})
+	request.AddCookie(&http.Cookie{Name: CSRFCookie, Value: "csrf-value"})
+	request.Header.Set("X-CSRF-Token", "csrf-value")
+	response = httptest.NewRecorder()
+	engine.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("valid authenticated request status = %d, body=%s", response.Code, response.Body.String())
+	}
+	request = httptest.NewRequest(http.MethodPost, "/private", nil)
+	request.Header.Set("Origin", "https://knowledge.example.com")
+	request.AddCookie(&http.Cookie{Name: SessionCookie, Value: service.token})
+	response = httptest.NewRecorder()
+	engine.ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("missing CSRF token status = %d", response.Code)
+	}
+}

@@ -18,6 +18,10 @@ import (
 // @description Knowledge-Core 版本化 REST API。
 // @BasePath    /
 // @schemes     http https
+// @securityDefinitions.apikey SessionCookie
+// @in header
+// @name Cookie
+// @description Send the host-only __Host-kc_session cookie.
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

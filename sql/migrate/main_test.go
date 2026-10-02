@@ -32,6 +32,18 @@ func TestLoadMigrationsSortsNumbersAndKeepsChecksums(t *testing.T) {
 	}
 }
 
+// TestRepositoryMigrationCatalogIsUnique ensures the checked-in domain migrations load in one global order.
+// TestRepositoryMigrationCatalogIsUnique 确保仓库迁移文件可加载且全局编号唯一。
+func TestRepositoryMigrationCatalogIsUnique(t *testing.T) {
+	files, err := loadMigrations("../migrations")
+	if err != nil {
+		t.Fatalf("load repository migrations: %v", err)
+	}
+	if len(files) != 2 || files[0].version != "identity/001_identity" || files[1].version != "organizations/002_organizations" {
+		t.Fatalf("repository migration order = %#v", files)
+	}
+}
+
 // TestLoadMigrationsRejectsDuplicateNumericVersions prevents unstable application order.
 // TestLoadMigrationsRejectsDuplicateNumericVersions 阻止重复数字版本造成应用顺序不确定。
 func TestLoadMigrationsRejectsDuplicateNumericVersions(t *testing.T) {

@@ -95,6 +95,12 @@ func NewUnavailable(message string, err error) *AppError {
 	return newError(http.StatusServiceUnavailable, message, err)
 }
 
+// NewTooManyRequests returns a safe 429 error for bounded request admission.
+// NewTooManyRequests 返回用于限制请求频率的安全 429 错误。
+func NewTooManyRequests(message string, err error) *AppError {
+	return newError(http.StatusTooManyRequests, message, err)
+}
+
 // NewInternal returns a safe 500 error with an optional private diagnostic cause.
 // NewInternal 返回带有可选内部诊断原因的安全 500 错误。
 //

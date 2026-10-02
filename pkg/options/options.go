@@ -41,6 +41,9 @@ func bindFlags(v *viper.Viper, fs *pflag.FlagSet, bindings []optionBinding) erro
 		return fmt.Errorf("viper instance and flag set are required")
 	}
 	for _, binding := range bindings {
+		if binding.flag == "" {
+			continue
+		}
 		flag := fs.Lookup(binding.flag)
 		if flag == nil {
 			return fmt.Errorf("configuration flag %q is not registered", binding.flag)
@@ -56,6 +59,9 @@ func bindFlags(v *viper.Viper, fs *pflag.FlagSet, bindings []optionBinding) erro
 // addFlags 根据单个配置域的字段绑定注册类型化标志。
 func addFlags(fs *pflag.FlagSet, bindings []optionBinding) {
 	for _, binding := range bindings {
+		if binding.target == nil {
+			continue
+		}
 		switch target := binding.target.(type) {
 		case *string:
 			fs.StringVar(target, binding.flag, binding.value.(string), binding.usage)

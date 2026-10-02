@@ -8,6 +8,70 @@ definitions:
       message:
         type: string
     type: object
+  v1.AcceptInvitationRequest:
+    properties:
+      token:
+        maxLength: 128
+        type: string
+    required:
+    - token
+    type: object
+  v1.ChangePasswordRequest:
+    properties:
+      current_password:
+        type: string
+      new_password:
+        type: string
+    required:
+    - current_password
+    - new_password
+    type: object
+  v1.ConfirmRegistrationRequest:
+    properties:
+      display_name:
+        maxLength: 160
+        type: string
+      password:
+        type: string
+      token:
+        maxLength: 128
+        type: string
+    required:
+    - display_name
+    - password
+    - token
+    type: object
+  v1.DepartmentRequest:
+    properties:
+      name:
+        maxLength: 160
+        type: string
+      parent_id:
+        type: string
+      sort_order:
+        type: integer
+    required:
+    - name
+    type: object
+  v1.EmailRequest:
+    properties:
+      email:
+        maxLength: 254
+        type: string
+    required:
+    - email
+    type: object
+  v1.GitHubStartRequest:
+    properties:
+      intent:
+        enum:
+        - login
+        - link
+        - reauthenticate
+        type: string
+    required:
+    - intent
+    type: object
   v1.HealthResponse:
     properties:
       status:
@@ -16,6 +80,89 @@ definitions:
         - ready
         example: ready
         type: string
+    type: object
+  v1.InvitationRequest:
+    properties:
+      email:
+        maxLength: 254
+        type: string
+      role:
+        enum:
+        - admin
+        - member
+        type: string
+    required:
+    - email
+    - role
+    type: object
+  v1.LoginRequest:
+    properties:
+      email:
+        maxLength: 254
+        type: string
+      password:
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  v1.MemberRequest:
+    properties:
+      role:
+        enum:
+        - admin
+        - member
+        type: string
+      status:
+        enum:
+        - active
+        - suspended
+        type: string
+    required:
+    - role
+    - status
+    type: object
+  v1.MembershipDepartmentsRequest:
+    properties:
+      department_ids:
+        items:
+          type: string
+        type: array
+      primary_department_id:
+        type: string
+    type: object
+  v1.OrganizationRequest:
+    properties:
+      name:
+        maxLength: 160
+        type: string
+    required:
+    - name
+    type: object
+  v1.OwnershipRequest:
+    properties:
+      membership_id:
+        type: string
+    required:
+    - membership_id
+    type: object
+  v1.PasswordResetRequest:
+    properties:
+      new_password:
+        type: string
+      token:
+        maxLength: 128
+        type: string
+    required:
+    - new_password
+    - token
+    type: object
+  v1.ReauthenticateRequest:
+    properties:
+      password:
+        type: string
+    required:
+    - password
     type: object
   v1.VersionResponse:
     properties:
@@ -38,6 +185,877 @@ info:
   title: Knowledge-Core API
   version: "1.0"
 paths:
+  /api/v1/auth/csrf:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      summary: 获取 CSRF 令牌
+      tags:
+      - identity
+  /api/v1/auth/email-verification/confirm:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Email token, password, and display name
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.ConfirmRegistrationRequest'
+      - description: Token returned by GET /auth/csrf
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      summary: 完成注册并设置密码
+      tags:
+      - identity
+  /api/v1/auth/email-verification/resend:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Email address
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.EmailRequest'
+      - description: Token returned by GET /auth/csrf
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      summary: 重新发送邮箱验证邮件
+      tags:
+      - identity
+  /api/v1/auth/github/callback:
+    get:
+      parameters:
+      - description: GitHub authorization code
+        in: query
+        name: code
+        required: true
+        type: string
+      - description: One-time OAuth state
+        in: query
+        name: state
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "303":
+          description: Redirect to the configured web application
+      summary: 处理 GitHub OAuth 回调
+      tags:
+      - identity
+  /api/v1/auth/github/start:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Login, link, or reauthenticate intent
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.GitHubStartRequest'
+      - description: Current CSRF token for linking
+        in: header
+        name: X-CSRF-Token
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      summary: 发起 GitHub 登录或账号绑定
+      tags:
+      - identity
+  /api/v1/auth/login:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Verified account credentials
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.LoginRequest'
+      - description: Token returned by GET /auth/csrf
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      summary: 使用邮箱和密码登录
+      tags:
+      - identity
+  /api/v1/auth/logout:
+    post:
+      parameters:
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 退出当前会话
+      tags:
+      - identity
+  /api/v1/auth/logout-all:
+    post:
+      parameters:
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 退出所有会话
+      tags:
+      - identity
+  /api/v1/auth/password/forgot:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Account email address
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.EmailRequest'
+      - description: Token returned by GET /auth/csrf
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      summary: 申请密码重置邮件
+      tags:
+      - identity
+  /api/v1/auth/password/reset:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Reset token and new password
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.PasswordResetRequest'
+      - description: Token returned by GET /auth/csrf
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      summary: 使用一次性重置令牌设置新密码
+      tags:
+      - identity
+  /api/v1/auth/reauthenticate:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Current password
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.ReauthenticateRequest'
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 重新认证并轮换当前会话
+      tags:
+      - identity
+  /api/v1/auth/register:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Email address
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.EmailRequest'
+      - description: Token returned by GET /auth/csrf
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      summary: 申请注册账号
+      tags:
+      - identity
+  /api/v1/organization-invitations/accept:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Invitation token
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.AcceptInvitationRequest'
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 接受组织邀请
+      tags:
+      - organization
+  /api/v1/organizations:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 列出当前用户加入的组织
+      tags:
+      - organization
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization name
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.OrganizationRequest'
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 创建组织并成为 owner
+      tags:
+      - organization
+  /api/v1/organizations/{organization_id}:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 获取组织信息
+      tags:
+      - organization
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: New organization name
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.OrganizationRequest'
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 修改组织名称
+      tags:
+      - organization
+  /api/v1/organizations/{organization_id}/departments:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 列出组织部门
+      tags:
+      - organization
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Department details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.DepartmentRequest'
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 创建部门
+      tags:
+      - organization
+  /api/v1/organizations/{organization_id}/departments/{department_id}:
+    delete:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Department ID
+        in: path
+        name: department_id
+        required: true
+        type: string
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 删除没有子部门或成员的部门
+      tags:
+      - organization
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Department ID
+        in: path
+        name: department_id
+        required: true
+        type: string
+      - description: Department details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.DepartmentRequest'
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 修改部门
+      tags:
+      - organization
+  /api/v1/organizations/{organization_id}/invitations:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 列出待处理的组织邀请
+      tags:
+      - organization
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Invitation email and role
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.InvitationRequest'
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 邀请已验证账号加入组织
+      tags:
+      - organization
+  /api/v1/organizations/{organization_id}/invitations/{invitation_id}:
+    delete:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Invitation ID
+        in: path
+        name: invitation_id
+        required: true
+        type: string
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 撤销待处理的组织邀请
+      tags:
+      - organization
+  /api/v1/organizations/{organization_id}/members:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Page offset
+        in: query
+        name: offset
+        type: integer
+      - description: Page size, at most 100
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 列出组织成员
+      tags:
+      - organization
+  /api/v1/organizations/{organization_id}/members/{membership_id}:
+    delete:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Membership ID
+        in: path
+        name: membership_id
+        required: true
+        type: string
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 移除成员或退出组织
+      tags:
+      - organization
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Membership ID
+        in: path
+        name: membership_id
+        required: true
+        type: string
+      - description: Role and status
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.MemberRequest'
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 修改成员角色或状态
+      tags:
+      - organization
+  /api/v1/organizations/{organization_id}/members/{membership_id}/departments:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Membership ID
+        in: path
+        name: membership_id
+        required: true
+        type: string
+      - description: Department IDs and primary department
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.MembershipDepartmentsRequest'
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 替换成员的部门归属
+      tags:
+      - organization
+  /api/v1/organizations/{organization_id}/ownership/transfer:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Target membership
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.OwnershipRequest'
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 转移组织所有权
+      tags:
+      - organization
+  /api/v1/users/me:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 获取当前用户
+      tags:
+      - identity
+  /api/v1/users/me/identities/github:
+    delete:
+      parameters:
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 解绑当前用户的 GitHub 身份
+      tags:
+      - identity
+  /api/v1/users/me/password:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Current and new password
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.ChangePasswordRequest'
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 修改当前用户密码
+      tags:
+      - identity
+  /api/v1/users/me/sessions:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 列出有效浏览器会话
+      tags:
+      - identity
+  /api/v1/users/me/sessions/{id}:
+    delete:
+      parameters:
+      - description: Session ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 撤销一个浏览器会话
+      tags:
+      - identity
   /api/v1/version:
     get:
       description: |-
@@ -105,4 +1123,10 @@ paths:
 schemes:
 - http
 - https
+securityDefinitions:
+  SessionCookie:
+    description: Send the host-only __Host-kc_session cookie.
+    in: header
+    name: Cookie
+    type: apiKey
 swagger: "2.0"

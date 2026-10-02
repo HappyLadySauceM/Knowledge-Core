@@ -1,10 +1,28 @@
 package config
 
 import (
+	"encoding/base64"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestIdentityConfigRequiresSecureCompleteSettings(t *testing.T) {
+	key := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	cfg := IdentityConfig{Enabled: true, CookieSecure: true, SessionIdleTTL: 30 * time.Minute, SessionMaxTTL: 7 * 24 * time.Hour, TokenEncryptionKey: key, SMTPHost: "smtp.example.com", SMTPPort: 587, SMTPFrom: "noreply@example.com", WebBaseURL: "https://knowledge.example.com"}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("valid identity configuration rejected: %v", err)
+	}
+	cfg.CookieSecure = false
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "cookie-secure") {
+		t.Fatalf("insecure cookie setting error = %v", err)
+	}
+	cfg.CookieSecure = true
+	cfg.GitHubClientID = "client"
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "configured together") {
+		t.Fatalf("partial GitHub credentials error = %v", err)
+	}
+}
 
 // TestConfigValidateChecksEveryRuntimeDomain covers invalid values after source loading.
 // TestConfigValidateChecksEveryRuntimeDomain 覆盖配置来源解析后的各运行时域非法值。

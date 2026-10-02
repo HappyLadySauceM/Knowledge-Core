@@ -16,6 +16,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
+	"github.com/HappyLadySauceM/Knowledge-Core/internal/audit"
 )
 
 var safeRequestID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
@@ -47,6 +48,7 @@ func RequestID() gin.HandlerFunc {
 			}
 		}
 		c.Set("request_id", requestID)
+		c.Request = c.Request.WithContext(audit.WithRequestID(c.Request.Context(), requestID))
 		c.Writer.Header().Set("X-Request-ID", requestID)
 		c.Next()
 	}

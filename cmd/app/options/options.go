@@ -21,6 +21,7 @@ type Options struct {
 	Server     pkgoptions.ServerOptions
 	Database   pkgoptions.PostgreSQLOptions
 	Cache      pkgoptions.RedisOptions
+	Identity   pkgoptions.IdentityOptions
 	Logging    pkgoptions.LoggingOptions
 	Swagger    pkgoptions.SwaggerOptions
 }
@@ -32,6 +33,7 @@ func NewOptions() *Options {
 		Server:   pkgoptions.NewServerOptions(),
 		Database: pkgoptions.NewPostgreSQLOptions(),
 		Cache:    pkgoptions.NewRedisOptions(),
+		Identity: pkgoptions.NewIdentityOptions(),
 		Logging:  pkgoptions.NewLoggingOptions(),
 		Swagger:  pkgoptions.NewSwaggerOptions(),
 	}
@@ -45,6 +47,7 @@ func (o *Options) AddFlags(cmd *cobra.Command) {
 	o.Server.AddFlags(fs)
 	o.Database.AddFlags(fs)
 	o.Cache.AddFlags(fs)
+	o.Identity.AddFlags(fs)
 	o.Logging.AddFlags(fs)
 	o.Swagger.AddFlags(fs)
 }
@@ -70,6 +73,7 @@ func (o *Options) Load(cmd *cobra.Command) (config.Config, *viper.Viper, error) 
 		o.Server.BindViper,
 		o.Database.BindViper,
 		o.Cache.BindViper,
+		o.Identity.BindViper,
 		o.Logging.BindViper,
 		o.Swagger.BindViper,
 	} {
@@ -85,6 +89,9 @@ func (o *Options) Load(cmd *cobra.Command) (config.Config, *viper.Viper, error) 
 	}
 	if err := o.Cache.BindFlags(v, fs); err != nil {
 		return config.Config{}, nil, fmt.Errorf("bind Redis flags: %w", err)
+	}
+	if err := o.Identity.BindFlags(v, fs); err != nil {
+		return config.Config{}, nil, fmt.Errorf("bind identity flags: %w", err)
 	}
 	if err := o.Logging.BindFlags(v, fs); err != nil {
 		return config.Config{}, nil, fmt.Errorf("bind logging flags: %w", err)
@@ -106,6 +113,7 @@ func (o *Options) RuntimeConfig() config.Config {
 		Server:   config.ServerConfig(o.Server),
 		Database: config.DatabaseConfig(o.Database),
 		Cache:    config.CacheConfig(o.Cache),
+		Identity: config.IdentityConfig(o.Identity),
 		Logging:  config.LoggingConfig(o.Logging),
 		Swagger:  config.SwaggerConfig(o.Swagger),
 	}
