@@ -2,18 +2,23 @@
 // Package config 定义解析后的运行时配置，并从已配置的来源读取设置。
 package config
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/observability"
+)
 
 // Config collects settings required to start the Knowledge-Core API.
 // Config 汇总启动 Knowledge-Core API 所需的运行时配置。
 type Config struct {
-	Server       ServerConfig       `mapstructure:"server"`
-	Database     DatabaseConfig     `mapstructure:"database"`
-	Cache        CacheConfig        `mapstructure:"cache"`
-	Identity     IdentityConfig     `mapstructure:"identity"`
-	Notification NotificationConfig `mapstructure:"notification"`
-	Logging      LoggingConfig      `mapstructure:"logging"`
-	Swagger      SwaggerConfig      `mapstructure:"swagger"`
+	Observability observability.Config `mapstructure:"observability"`
+	Server        ServerConfig         `mapstructure:"server"`
+	Database      DatabaseConfig       `mapstructure:"database"`
+	Cache         CacheConfig          `mapstructure:"cache"`
+	Identity      IdentityConfig       `mapstructure:"identity"`
+	Notification  NotificationConfig   `mapstructure:"notification"`
+	Logging       LoggingConfig        `mapstructure:"logging"`
+	Swagger       SwaggerConfig        `mapstructure:"swagger"`
 }
 
 // SwaggerConfig controls the interactive OpenAPI documentation endpoint.
@@ -29,6 +34,9 @@ type SwaggerConfig struct {
 // 本方法只校验接收值，不会修改接收值；错误会列出所有无效子系统。
 func (c Config) Validate() error {
 	var errs []error
+	if err := c.Observability.Validate(); err != nil {
+		errs = append(errs, err)
+	}
 	if err := c.Server.validate(); err != nil {
 		errs = append(errs, err)
 	}

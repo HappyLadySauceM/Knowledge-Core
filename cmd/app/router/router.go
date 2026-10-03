@@ -68,6 +68,7 @@ func New(cfg config.Config, log *slog.Logger, service *svc.ServiceContext) (*Ser
 	r := &ServerRouter{Engine: engine}
 	engine.Use(
 		middleware.RequestID(),
+		middleware.ObserveHTTP(service.Observability),
 		middleware.AccessLog(log),
 		errorLog(log),
 		middleware.Recover(log),
@@ -113,7 +114,6 @@ func errorLog(log *slog.Logger) gin.HandlerFunc {
 		}
 		log.ErrorContext(c.Request.Context(), "HTTP request failed",
 			"status", c.Writer.Status(),
-			"request_id", c.GetString("request_id"),
 			"message", common.ErrorMessage(firstError(c.Errors)),
 		)
 	}

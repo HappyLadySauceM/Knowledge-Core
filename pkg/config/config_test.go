@@ -27,7 +27,7 @@ func TestNotificationConfigRequiresSecureCompleteSettings(t *testing.T) {
 	key := base64.StdEncoding.EncodeToString(make([]byte, 32))
 	cfg := NotificationConfig{
 		SMTPHost: "smtp.example.com", SMTPPort: 587, SMTPUsername: "mailer", SMTPPassword: "secret", SMTPFrom: "noreply@example.com", PayloadEncryptionKey: key,
-		WorkerCount: 4, PollInterval: time.Second, SendTimeout: 10 * time.Second, MetricsListenAddress: "127.0.0.1:9090",
+		WorkerCount: 4, PollInterval: time.Second, SendTimeout: 10 * time.Second,
 	}
 	if err := cfg.Validate(true); err != nil {
 		t.Fatalf("valid notification configuration rejected: %v", err)
@@ -54,7 +54,7 @@ func TestNotificationRuntimeSettingsAreBoundedAndPrivate(t *testing.T) {
 	key := base64.StdEncoding.EncodeToString(make([]byte, 32))
 	base := NotificationConfig{
 		SMTPHost: "smtp.example.com", SMTPPort: 587, SMTPUsername: "mailer", SMTPPassword: "secret", SMTPFrom: "noreply@example.com", PayloadEncryptionKey: key,
-		WorkerCount: 4, PollInterval: time.Second, SendTimeout: 10 * time.Second, MetricsListenAddress: "127.0.0.1:9090",
+		WorkerCount: 4, PollInterval: time.Second, SendTimeout: 10 * time.Second,
 	}
 	if err := base.Validate(true); err != nil {
 		t.Fatalf("valid notification runtime settings rejected: %v", err)
@@ -69,9 +69,6 @@ func TestNotificationRuntimeSettingsAreBoundedAndPrivate(t *testing.T) {
 		{name: "poll interval above maximum", update: func(c *NotificationConfig) { c.PollInterval = 31 * time.Second }},
 		{name: "send timeout below minimum", update: func(c *NotificationConfig) { c.SendTimeout = time.Second - time.Nanosecond }},
 		{name: "send timeout above maximum", update: func(c *NotificationConfig) { c.SendTimeout = time.Minute + time.Nanosecond }},
-		{name: "public metrics listener", update: func(c *NotificationConfig) { c.MetricsListenAddress = "0.0.0.0:9090" }},
-		{name: "hostname metrics listener", update: func(c *NotificationConfig) { c.MetricsListenAddress = "metrics.local:9090" }},
-		{name: "invalid metrics port", update: func(c *NotificationConfig) { c.MetricsListenAddress = "127.0.0.1:0" }},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -81,11 +78,6 @@ func TestNotificationRuntimeSettingsAreBoundedAndPrivate(t *testing.T) {
 				t.Fatal("invalid notification runtime settings were accepted")
 			}
 		})
-	}
-	private := base
-	private.MetricsListenAddress = "10.8.0.5:9090"
-	if err := private.Validate(true); err != nil {
-		t.Fatalf("private metrics listener rejected: %v", err)
 	}
 }
 

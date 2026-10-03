@@ -1,0 +1,43 @@
+# Merge UIDs and credentials with existing provisioning; this does not deploy Grafana.
+# 将 UID 和凭据与既有 provisioning 合并；此文件不会部署 Grafana。
+apiVersion: 1
+datasources:
+  - name: Knowledge Core Prometheus
+    uid: kc-prometheus
+    type: prometheus
+    access: proxy
+    url: ${PROMETHEUS_QUERY_URL}
+    jsonData:
+      exemplarTraceIdDestinations:
+        - datasourceUid: kc-tempo
+          name: trace_id
+  - name: Knowledge Core Loki
+    uid: kc-loki
+    type: loki
+    access: proxy
+    url: ${LOKI_QUERY_URL}
+    jsonData:
+      derivedFields:
+        - datasourceUid: kc-tempo
+          matcherType: label
+          matcherRegex: '^trace_id$'
+          name: Trace
+          url: '$${__value.raw}'
+        - datasourceUid: kc-tempo
+          matcherType: label
+          matcherRegex: '^source_trace_id$'
+          name: Enqueue trace
+          url: '$${__value.raw}'
+  - name: Knowledge Core Tempo
+    uid: kc-tempo
+    type: tempo
+    access: proxy
+    url: ${TEMPO_QUERY_URL}
+    jsonData:
+      tracesToLogsV2:
+        datasourceUid: kc-loki
+        spanStartTimeShift: '-1m'
+        spanEndTimeShift: '1m'
+        tags: [{key: 'service.name', value: 'service_name'}]
+        filterByTraceID: true
+        filterBySpanID: false

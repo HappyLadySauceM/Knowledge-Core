@@ -1,4 +1,4 @@
-package integration_test
+package assembly_test
 
 import (
 	"context"
@@ -34,7 +34,7 @@ func legacyDatabase(t *testing.T) (*gorm.DB, context.Context) {
 }
 func applyDDD(t *testing.T, db *gorm.DB, ctx context.Context) error {
 	t.Helper()
-	body, e := os.ReadFile("../../sql/migrations/organizations/005_ddd_boundaries.sql")
+	body, e := os.ReadFile("../../../sql/migrations/organizations/005_ddd_boundaries.sql")
 	if e != nil {
 		t.Fatal(e)
 	}

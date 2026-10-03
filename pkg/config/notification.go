@@ -3,9 +3,7 @@ package config
 import (
 	"encoding/base64"
 	"errors"
-	"net"
 	"net/mail"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -23,7 +21,6 @@ type NotificationConfig struct {
 	WorkerCount              int           `mapstructure:"worker-count"`
 	PollInterval             time.Duration `mapstructure:"poll-interval"`
 	SendTimeout              time.Duration `mapstructure:"send-timeout"`
-	MetricsListenAddress     string        `mapstructure:"metrics-listen-address"`
 }
 
 // Validate requires complete secure delivery settings when identity features can enqueue email.
@@ -41,9 +38,6 @@ func (c NotificationConfig) Validate(required bool) error {
 	}
 	if c.SendTimeout < time.Second || c.SendTimeout > time.Minute {
 		errs = append(errs, errors.New("notification.send-timeout must be between 1s and 1m"))
-	}
-	if !validPrivateListenAddress(c.MetricsListenAddress) {
-		errs = append(errs, errors.New("notification.metrics-listen-address must use a loopback or private IP and a valid port"))
 	}
 	if strings.TrimSpace(c.SMTPHost) == "" || c.SMTPPort < 1 || c.SMTPPort > 65535 || strings.TrimSpace(c.SMTPFrom) == "" {
 		errs = append(errs, errors.New("notification SMTP host, port, and sender are required"))
@@ -63,17 +57,4 @@ func (c NotificationConfig) Validate(required bool) error {
 		errs = append(errs, errors.New("notification.payload-encryption-key must be base64 encoded 32-byte key"))
 	}
 	return errors.Join(errs...)
-}
-
-func validPrivateListenAddress(address string) bool {
-	host, rawPort, err := net.SplitHostPort(address)
-	if err != nil {
-		return false
-	}
-	port, err := strconv.Atoi(rawPort)
-	if err != nil || port < 1 || port > 65535 {
-		return false
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && (ip.IsLoopback() || ip.IsPrivate())
 }

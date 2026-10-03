@@ -1,0 +1,15 @@
+# Merge into the existing Loki configuration; requires structured metadata-compatible storage.
+# 合并到既有 Loki 配置；存储必须支持结构化元数据。
+limits_config:
+  allow_structured_metadata: true
+  otlp_config:
+    resource_attributes:
+      ignore_defaults: true
+      attributes_config:
+        - action: index_label
+          attributes: [service.name, deployment.environment.name]
+        - action: structured_metadata
+          attributes: [service.instance.id, service.version]
+    log_attributes:
+      - action: structured_metadata
+        attributes: [trace_id, span_id, source_trace_id, request_id, messaging.message.id, delivery.attempt]

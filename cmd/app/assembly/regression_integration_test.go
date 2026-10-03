@@ -1,4 +1,4 @@
-package integration_test
+package assembly_test
 
 import (
 	"context"
@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/assembly"
 	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	idomain "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
 	idinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/infrastructure"
-	"github.com/HappyLadySauceM/Knowledge-Core/internal/integration"
 	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
 	orgdomain "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/domain"
 	"github.com/redis/go-redis/v9"
@@ -37,7 +37,7 @@ func TestAccountSaveRejectsStaleCredentials(t *testing.T) {
 	if err := stale.ResetPassword("hashed:stale replacement"); err != nil {
 		t.Fatal(err)
 	}
-	work := integration.NewIdentityWork(f.db)
+	work := assembly.NewIdentityWork(f.db, nil)
 	if err := work.Within(f.ctx, func(tx identity.Transaction) error { return tx.Accounts.SaveAccount(f.ctx, first) }); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestPasswordChangeRacingWithLogin(t *testing.T) {
 	a := f.account(t, "race@example.com")
 	old := f.login(t, a)
 	p := pausedPasswords{entered: make(chan struct{}), release: make(chan struct{})}
-	s, e := identity.New(identity.Dependencies{Accounts: f.ids, Sessions: f.ids, Tokens: f.ids, Flows: f.ids, Work: integration.NewIdentityWork(f.db), Passwords: p, EmailPreparer: f.mail}, "https://example.com", 30*time.Minute, 24*time.Hour)
+	s, e := identity.New(identity.Dependencies{Accounts: f.ids, Sessions: f.ids, Tokens: f.ids, Flows: f.ids, Work: assembly.NewIdentityWork(f.db, nil), Passwords: p, EmailPreparer: f.mail}, "https://example.com", 30*time.Minute, 24*time.Hour)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -204,7 +204,7 @@ func TestInvitationMemberWriteFailurePreservesConsumption(t *testing.T) {
 		t.Fatal(e)
 	}
 	raw := f.mail.token(t)
-	s, e := organization.New(organization.Dependencies{Work: memberFailureWork{integration.NewOrganizationWork(f.db)}, Queries: f.orgs, Invitations: f.orgs, Directory: f.ids, EmailPreparer: f.mail}, "https://example.com")
+	s, e := organization.New(organization.Dependencies{Work: memberFailureWork{assembly.NewOrganizationWork(f.db, nil)}, Queries: f.orgs, Invitations: f.orgs, Directory: f.ids, EmailPreparer: f.mail}, "https://example.com")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -248,7 +248,7 @@ func TestGitHubBindingFailureKeepsCredentialsAndSession(t *testing.T) {
 		}
 		return s
 	}
-	broken := newService(failingIdentityWork{integration.NewIdentityWork(f.db)})
+	broken := newService(failingIdentityWork{assembly.NewIdentityWork(f.db, nil)})
 	begin := func(s *identity.Service) identity.CompleteGitHubCommand {
 		link, browser, e := s.BeginGitHub(f.ctx, identity.BeginGitHubCommand{Intent: "link", UserID: old.User.ID, SessionID: old.Session.ID, AuthTime: old.Session.AuthTime})
 		if e != nil {
@@ -274,7 +274,7 @@ func TestGitHubBindingFailureKeepsCredentialsAndSession(t *testing.T) {
 	if _, e := broken.CompleteGitHub(f.ctx, cmd); !errors.Is(e, identity.ErrInvalidToken) {
 		t.Fatal("OAuth flow replayed", e)
 	}
-	good := newService(integration.NewIdentityWork(f.db))
+	good := newService(assembly.NewIdentityWork(f.db, nil))
 	next, e := good.CompleteGitHub(f.ctx, begin(good))
 	if e != nil {
 		t.Fatal(e)
@@ -292,7 +292,7 @@ func TestMigrationRejectsInvalidLegacyOwnership(t *testing.T) {
 	if e := db.Exec("INSERT INTO organizations(id,name,created_at,updated_at) VALUES(?,?,clock_timestamp(),clock_timestamp())", "00000000-0000-4000-8000-000000000001", "Invalid").Error; e != nil {
 		t.Fatal(e)
 	}
-	body, e := os.ReadFile("../../sql/migrations/organizations/005_ddd_boundaries.sql")
+	body, e := os.ReadFile("../../../sql/migrations/organizations/005_ddd_boundaries.sql")
 	if e != nil {
 		t.Fatal(e)
 	}

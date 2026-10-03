@@ -28,9 +28,9 @@ var sqlComments = regexp.MustCompile(`(?s)/\*.*?\*/|--[^\r\n]*`)
 var sqlCTEs = regexp.MustCompile(`(?i)(?:\bwith(?:\s+recursive)?|,)\s+("?[a-z_][a-z0-9_]*"?)\s+as\s*\(`)
 var snapshotTypes = map[string]bool{"AccountState": true, "SessionState": true, "TokenState": true, "OrganizationState": true, "MembershipState": true, "DepartmentState": true, "InvitationState": true, "DeliverySnapshot": true, "Event": true, "EmailCommand": true}
 var adapterTags = regexp.MustCompile(`(?:gorm|json|binding):`)
-var assemblyPackages = map[string]bool{module + "cmd/app/svc": true, module + "internal/integration": true}
+var assemblyPackages = map[string]bool{module + "cmd/app/svc": true, module + "cmd/app/assembly": true}
 
-const transactionAssembly = module + "internal/integration"
+const transactionAssembly = module + "cmd/app/assembly"
 
 func location(path string) (string, string) {
 	p := strings.Split(strings.TrimPrefix(path, module+"internal/"), "/")
@@ -52,6 +52,9 @@ func inspect(path string, f *ast.File, info *types.Info) []string {
 			fail("runtime imports development tool: " + target)
 		}
 		other, otherLayer := location(target)
+		if strings.HasPrefix(path, module+"pkg/") && (strings.HasPrefix(target, module+"internal/") || strings.HasPrefix(target, module+"cmd/")) {
+			fail("public technical package imports application code: " + target)
+		}
 		if path == transactionAssembly && otherLayer == "domain" {
 			fail("transaction assembly imports business model: " + target)
 		}
@@ -67,7 +70,7 @@ func inspect(path string, f *ast.File, info *types.Info) []string {
 		if layer == "contracts" && strings.Contains(strings.Split(target, "/")[0], ".") {
 			fail("contract external dependency: " + target)
 		}
-		if layer == "application" && (otherLayer == "infrastructure" || target == "gorm.io/gorm" || strings.Contains(target, "gin-gonic") || strings.Contains(target, "go-redis")) {
+		if layer == "application" && (strings.HasPrefix(target, "go.opentelemetry.io/") || target == module+"pkg/observability" || otherLayer == "infrastructure" || target == "gorm.io/gorm" || strings.Contains(target, "gin-gonic") || strings.Contains(target, "go-redis")) {
 			fail("application infrastructure dependency: " + target)
 		}
 		if strings.HasPrefix(path, module+"cmd/app/routes/") || path == module+"cmd/app/middleware" {
@@ -443,6 +446,8 @@ func TestRepositoryBoundaries(t *testing.T) {
 // TestInvalidFixtures 证明检查会拒绝隔离违规样例，无需改变生产规则。
 func TestInvalidFixtures(t *testing.T) {
 	fixtures := []struct{ layer, source string }{
+		{"domain", `package domain; import "github.com/HappyLadySauceM/Knowledge-Core/pkg/observability"`},
+		{"application", `package application; import "go.opentelemetry.io/otel/trace"`},
 		{"domain", `package domain; import "gorm.io/gorm"; type Account struct { ID string ` + "`json:\"id\"`" + `; DB *gorm.DB }`},
 		{"application", `package application; import other "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/infrastructure"; var _ = other.NewStore`},
 		{"contracts", `package contracts; import "gorm.io/gorm"; type Request struct { DB *gorm.DB }`},
@@ -466,11 +471,25 @@ func TestInvalidFixtures(t *testing.T) {
 // TestTransactionAssemblyRejectsDomainImports keeps business decisions inside their owning contexts.
 // TestTransactionAssemblyRejectsDomainImports 确保业务决策留在其所属上下文。
 func TestTransactionAssemblyRejectsDomainImports(t *testing.T) {
-	f, err := parser.ParseFile(token.NewFileSet(), "fixture.go", `package integration;import "`+module+`internal/identity/domain"`, 0)
+	f, err := parser.ParseFile(token.NewFileSet(), "fixture.go", `package assembly;import "`+module+`internal/identity/domain"`, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if failures := inspect(transactionAssembly, f, nil); len(failures) == 0 {
 		t.Fatal("assembly domain import accepted")
+	}
+}
+
+// TestTechnicalPackageFixtures rejects reverse business dependencies.
+// TestTechnicalPackageFixtures 拒绝技术包反向依赖业务。
+func TestTechnicalPackageFixtures(t *testing.T) {
+	for _, target := range []string{"internal/notification/application", "internal/identity/contracts", "cmd/app/assembly"} {
+		f, e := parser.ParseFile(token.NewFileSet(), "fixture.go", `package observability;import "`+module+target+`"`, 0)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if len(inspect(module+"pkg/observability", f, nil)) == 0 {
+			t.Fatal("reverse dependency accepted", target)
+		}
 	}
 }

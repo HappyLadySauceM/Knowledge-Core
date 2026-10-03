@@ -2,6 +2,7 @@ package router
 
 import (
 	"bytes"
+	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 
 	appoptions "github.com/HappyLadySauceM/Knowledge-Core/cmd/app/options"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/svc"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/observability"
 )
 
 // TestRouterUsesSharedStatusesAndKeepsSensitiveQueryValuesOutOfLogs.
@@ -17,7 +19,7 @@ import (
 func TestRouterUsesSharedStatusesAndKeepsSensitiveQueryValuesOutOfLogs(t *testing.T) {
 	var logs bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&logs, nil))
-	routes, err := New(appoptions.NewOptions().RuntimeConfig(), log, &svc.ServiceContext{})
+	routes, err := New(appoptions.NewOptions().RuntimeConfig(), log, testService(t))
 	if err != nil {
 		t.Fatalf("create router: %v", err)
 	}
@@ -41,7 +43,7 @@ func TestRouterUsesSharedStatusesAndKeepsSensitiveQueryValuesOutOfLogs(t *testin
 func TestRouterSwaggerCanBeDisabledForProduction(t *testing.T) {
 	cfg := appoptions.NewOptions().RuntimeConfig()
 	cfg.Swagger.Enabled = false
-	routes, err := New(cfg, slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), &svc.ServiceContext{})
+	routes, err := New(cfg, slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), testService(t))
 	if err != nil {
 		t.Fatalf("create router with disabled Swagger: %v", err)
 	}
@@ -55,7 +57,7 @@ func TestRouterSwaggerCanBeDisabledForProduction(t *testing.T) {
 // TestRouterLiveProbeIsIndependentOfExternalDependencies verifies liveness remains available during dependency startup.
 // TestRouterLiveProbeIsIndependentOfExternalDependencies 验证外部依赖尚未连接时仍可检查进程存活。
 func TestRouterLiveProbeIsIndependentOfExternalDependencies(t *testing.T) {
-	routes, err := New(appoptions.NewOptions().RuntimeConfig(), slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), &svc.ServiceContext{})
+	routes, err := New(appoptions.NewOptions().RuntimeConfig(), slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), testService(t))
 	if err != nil {
 		t.Fatalf("create router: %v", err)
 	}
@@ -64,4 +66,14 @@ func TestRouterLiveProbeIsIndependentOfExternalDependencies(t *testing.T) {
 	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "alive") {
 		t.Fatalf("unexpected liveness response: %d %s", recorder.Code, recorder.Body.String())
 	}
+}
+
+func testService(t *testing.T) *svc.ServiceContext {
+	t.Helper()
+	r, e := observability.New(context.Background(), observability.Config{}, "test")
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { _ = r.Shutdown(context.Background()) })
+	return &svc.ServiceContext{Observability: r}
 }

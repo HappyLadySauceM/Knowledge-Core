@@ -66,9 +66,6 @@ notification:
   worker-count: 4
   poll-interval: 1s
   send-timeout: 10s
-  # The metrics listener must use loopback or a private IP and stay outside public ingress.
-  # 指标监听器必须使用回环或私网 IP，且不得接入公网入口。
-  metrics-listen-address: 127.0.0.1:9090
   # SMTP authentication is required unless this is explicitly set true for a trusted relay.
   # 除非明确为可信中继设为 true，否则必须配置 SMTP 认证。
   smtp-allow-unauthenticated: false
@@ -80,6 +77,21 @@ notification:
   # KNOWLEDGE_CORE_NOTIFICATION_SMTP_PASSWORD.
   # SMTP 凭据仅从环境变量 KNOWLEDGE_CORE_NOTIFICATION_SMTP_USERNAME 和
   # KNOWLEDGE_CORE_NOTIFICATION_SMTP_PASSWORD 读取。
+
+# Telemetry export is disabled until the existing Collector endpoint is provisioned.
+# 未配置既有 Collector 地址前，遥测导出默认关闭；以下配置变更均需重启。
+observability:
+  enabled: false
+  service-name: knowledge-core
+  environment: development
+  otlp-endpoint: ""
+  ca-file: ""
+  cert-file: ""
+  # Inject KNOWLEDGE_CORE_OBSERVABILITY_KEY_FILE for an optional mounted client private key.
+  # 可选的客户端私钥由挂载文件和 KNOWLEDGE_CORE_OBSERVABILITY_KEY_FILE 注入。
+  sample-ratio: 1.0
+  # Authentication headers are environment-only: KNOWLEDGE_CORE_OBSERVABILITY_OTLP_HEADERS.
+  # 鉴权头仅由 KNOWLEDGE_CORE_OBSERVABILITY_OTLP_HEADERS 注入，不放入配置或日志。
 
 logging:
   # 支持热更新：保存文件后日志级别会在秒级生效，无需重启进程。

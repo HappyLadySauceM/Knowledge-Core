@@ -69,6 +69,8 @@ func addFlags(fs *pflag.FlagSet, bindings []optionBinding) {
 			fs.BoolVar(target, binding.flag, binding.value.(bool), binding.usage)
 		case *int:
 			fs.IntVar(target, binding.flag, binding.value.(int), binding.usage)
+		case *float64:
+			fs.Float64Var(target, binding.flag, binding.value.(float64), binding.usage)
 		case *int64:
 			fs.Int64Var(target, binding.flag, binding.value.(int64), binding.usage)
 		case *time.Duration:

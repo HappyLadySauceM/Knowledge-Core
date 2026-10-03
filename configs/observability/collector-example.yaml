@@ -1,0 +1,48 @@
+# Reference fragments for an EXISTING contrib Collector; merge and review before use.
+# 既有 contrib Collector 的参考配置；合并并审查后使用，本项目不自动部署。
+receivers:
+  otlp/knowledge_core:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+        # Use the existing authenticated TLS gateway or configure receiver TLS/auth extensions.
+        # 使用已有鉴权 TLS 网关，或配置接收器 TLS/鉴权扩展；不得直接暴露公网。
+processors:
+  memory_limiter/knowledge_core:
+    check_interval: 1s
+    limit_mib: 256
+    spike_limit_mib: 64
+  batch/knowledge_core:
+    timeout: 5s
+    send_batch_size: 512
+    send_batch_max_size: 512
+exporters:
+  otlphttp/tempo:
+    endpoint: ${env:TEMPO_OTLP_ENDPOINT}
+    timeout: 5s
+  prometheusremotewrite/knowledge_core:
+    endpoint: ${env:PROMETHEUS_REMOTE_WRITE_ENDPOINT}
+    translation_strategy: UnderscoreEscapingWithSuffixes
+    # Keep resource attributes out of every metric's dimensions.
+    # 不把全部资源属性复制到每条指标的维度。
+    resource_to_telemetry_conversion:
+      enabled: false
+  otlphttp/loki:
+    # The base must end with /otlp; the exporter appends /v1/logs.
+    # 基础地址以 /otlp 结尾，导出器自动追加 /v1/logs。
+    endpoint: ${env:LOKI_OTLP_ENDPOINT}
+    timeout: 5s
+service:
+  pipelines:
+    traces/knowledge_core:
+      receivers: [otlp/knowledge_core]
+      processors: [memory_limiter/knowledge_core, batch/knowledge_core]
+      exporters: [otlphttp/tempo]
+    metrics/knowledge_core:
+      receivers: [otlp/knowledge_core]
+      processors: [memory_limiter/knowledge_core, batch/knowledge_core]
+      exporters: [prometheusremotewrite/knowledge_core]
+    logs/knowledge_core:
+      receivers: [otlp/knowledge_core]
+      processors: [memory_limiter/knowledge_core, batch/knowledge_core]
+      exporters: [otlphttp/loki]

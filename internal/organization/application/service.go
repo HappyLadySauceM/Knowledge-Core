@@ -15,7 +15,7 @@ import (
 	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/contracts"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/organization/contracts"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/organization/domain"
-	"github.com/HappyLadySauceM/Knowledge-Core/internal/security/cryptoutil"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
 )
 
 type Service struct {
@@ -108,7 +108,9 @@ func (s *Service) read(ctx context.Context, org, actor string, action domain.Act
 		return fn(tx, o, a)
 	}))
 }
-func (s *Service) Create(ctx context.Context, in CreateCommand) (Organization, error) {
+func (s *Service) Create(ctx context.Context, in CreateCommand) (ret0 Organization, retErr error) {
+	ctx, finish := s.startTrace(ctx, "Create")
+	defer func() { finish(retErr) }()
 	user, name := in.UserID, in.Name
 	if !domain.ValidID(user) {
 		return Organization{}, domain.ErrInvalid
@@ -157,12 +159,16 @@ func (s *Service) Create(ctx context.Context, in CreateCommand) (Organization, e
 	}
 	return Organization{ID: orgID, Name: o.Snapshot().Name, Role: domain.RoleOwner}, nil
 }
-func (s *Service) List(ctx context.Context, user string) ([]Organization, error) {
+func (s *Service) List(ctx context.Context, user string) (ret0 []Organization, retErr error) {
+	ctx, finish := s.startTrace(ctx, "List")
+	defer func() { finish(retErr) }()
 	var out []Organization
 	e := s.deps.Work.Read(ctx, func(tx Transaction) error { var e error; out, e = tx.Queries.Organizations(ctx, user); return e })
 	return out, operationError(e)
 }
-func (s *Service) Get(ctx context.Context, in OrganizationQuery) (Organization, error) {
+func (s *Service) Get(ctx context.Context, in OrganizationQuery) (ret0 Organization, retErr error) {
+	ctx, finish := s.startTrace(ctx, "Get")
+	defer func() { finish(retErr) }()
 	user, org := in.UserID, in.OrganizationID
 	var out Organization
 	e := s.read(ctx, org, user, domain.Read, func(_ Transaction, o domain.Organization, a domain.Membership) error {
@@ -171,10 +177,14 @@ func (s *Service) Get(ctx context.Context, in OrganizationQuery) (Organization, 
 	})
 	return out, e
 }
-func (s *Service) CheckAccess(ctx context.Context, in contracts.AccessRequest) error {
+func (s *Service) CheckAccess(ctx context.Context, in contracts.AccessRequest) (retErr error) {
+	ctx, finish := s.startTrace(ctx, "CheckAccess")
+	defer func() { finish(retErr) }()
 	return s.read(ctx, in.OrganizationID, in.UserID, domain.Action(in.Action), func(Transaction, domain.Organization, domain.Membership) error { return nil })
 }
-func (s *Service) Rename(ctx context.Context, in RenameCommand) error {
+func (s *Service) Rename(ctx context.Context, in RenameCommand) (retErr error) {
+	ctx, finish := s.startTrace(ctx, "Rename")
+	defer func() { finish(retErr) }()
 	user, org, name := in.ActorID, in.OrganizationID, in.Name
 	return s.mutate(ctx, org, user, "", domain.Rename, ExclusiveLock, NoLock, func(tx Transaction, o domain.Organization, a, _ domain.Membership) error {
 		if e := o.Rename(a, name); e != nil {
@@ -186,7 +196,9 @@ func (s *Service) Rename(ctx context.Context, in RenameCommand) error {
 		return auditEvents(ctx, tx, o.Events())
 	})
 }
-func (s *Service) Transfer(ctx context.Context, in TransferCommand) error {
+func (s *Service) Transfer(ctx context.Context, in TransferCommand) (retErr error) {
+	ctx, finish := s.startTrace(ctx, "Transfer")
+	defer func() { finish(retErr) }()
 	user, org, target, authTime := in.ActorID, in.OrganizationID, in.MembershipID, in.AuthTime
 	if !recentAuthentication(authTime, time.Now()) {
 		return domain.ErrReauthenticationRequired
@@ -207,7 +219,9 @@ func (s *Service) Transfer(ctx context.Context, in TransferCommand) error {
 		return auditEvents(ctx, tx, o.Events())
 	})
 }
-func (s *Service) Members(ctx context.Context, in MembersQuery) ([]Member, int64, error) {
+func (s *Service) Members(ctx context.Context, in MembersQuery) (ret0 []Member, ret1 int64, retErr error) {
+	ctx, finish := s.startTrace(ctx, "Members")
+	defer func() { finish(retErr) }()
 	user, org, offset, limit := in.UserID, in.OrganizationID, in.Offset, in.Limit
 	if limit < 1 || limit > 100 {
 		limit = 50
@@ -251,7 +265,9 @@ func (s *Service) Members(ctx context.Context, in MembersQuery) ([]Member, int64
 	}
 	return items, total, nil
 }
-func (s *Service) UpdateMember(ctx context.Context, in MemberCommand) error {
+func (s *Service) UpdateMember(ctx context.Context, in MemberCommand) (retErr error) {
+	ctx, finish := s.startTrace(ctx, "UpdateMember")
+	defer func() { finish(retErr) }()
 	return s.mutate(ctx, in.OrganizationID, in.ActorID, in.MembershipID, domain.ManageMembers, SharedLock, NoLock, func(tx Transaction, o domain.Organization, a, t domain.Membership) error {
 		if e := t.Update(o, a, domain.Role(in.Role), domain.MembershipStatus(in.Status)); e != nil {
 			return e
@@ -262,7 +278,9 @@ func (s *Service) UpdateMember(ctx context.Context, in MemberCommand) error {
 		return auditEvents(ctx, tx, t.Events())
 	})
 }
-func (s *Service) RemoveMember(ctx context.Context, in RemoveMemberCommand) error {
+func (s *Service) RemoveMember(ctx context.Context, in RemoveMemberCommand) (retErr error) {
+	ctx, finish := s.startTrace(ctx, "RemoveMember")
+	defer func() { finish(retErr) }()
 	user, org, id := in.ActorID, in.OrganizationID, in.MembershipID
 	return s.mutate(ctx, org, user, id, domain.Read, SharedLock, NoLock, func(tx Transaction, o domain.Organization, a, t domain.Membership) error {
 		if e := t.Remove(o, a); e != nil {
@@ -274,7 +292,9 @@ func (s *Service) RemoveMember(ctx context.Context, in RemoveMemberCommand) erro
 		return auditEvents(ctx, tx, t.Events())
 	})
 }
-func (s *Service) Departments(ctx context.Context, in OrganizationQuery) ([]Department, error) {
+func (s *Service) Departments(ctx context.Context, in OrganizationQuery) (ret0 []Department, retErr error) {
+	ctx, finish := s.startTrace(ctx, "Departments")
+	defer func() { finish(retErr) }()
 	user, org := in.UserID, in.OrganizationID
 	var out []Department
 	e := s.read(ctx, org, user, domain.Read, func(tx Transaction, _ domain.Organization, _ domain.Membership) error {
@@ -284,7 +304,9 @@ func (s *Service) Departments(ctx context.Context, in OrganizationQuery) ([]Depa
 	})
 	return out, e
 }
-func (s *Service) CreateDepartment(ctx context.Context, in DepartmentCommand) error {
+func (s *Service) CreateDepartment(ctx context.Context, in DepartmentCommand) (retErr error) {
+	ctx, finish := s.startTrace(ctx, "CreateDepartment")
+	defer func() { finish(retErr) }()
 	if in.ParentID != "" && !domain.ValidID(in.ParentID) {
 		return domain.ErrInvalid
 	}
@@ -313,7 +335,9 @@ func (s *Service) CreateDepartment(ctx context.Context, in DepartmentCommand) er
 		return auditEvents(ctx, tx, d.Events())
 	})
 }
-func (s *Service) UpdateDepartment(ctx context.Context, in DepartmentCommand) error {
+func (s *Service) UpdateDepartment(ctx context.Context, in DepartmentCommand) (retErr error) {
+	ctx, finish := s.startTrace(ctx, "UpdateDepartment")
+	defer func() { finish(retErr) }()
 	if !domain.ValidID(in.DepartmentID) || (in.ParentID != "" && !domain.ValidID(in.ParentID)) {
 		return domain.ErrInvalid
 	}
@@ -338,7 +362,9 @@ func (s *Service) UpdateDepartment(ctx context.Context, in DepartmentCommand) er
 		return auditEvents(ctx, tx, d.Events())
 	})
 }
-func (s *Service) DeleteDepartment(ctx context.Context, in DeleteDepartmentCommand) error {
+func (s *Service) DeleteDepartment(ctx context.Context, in DeleteDepartmentCommand) (retErr error) {
+	ctx, finish := s.startTrace(ctx, "DeleteDepartment")
+	defer func() { finish(retErr) }()
 	if !domain.ValidID(in.DepartmentID) {
 		return domain.ErrInvalid
 	}
@@ -361,7 +387,9 @@ func (s *Service) DeleteDepartment(ctx context.Context, in DeleteDepartmentComma
 		return auditEvents(ctx, tx, d.Events())
 	})
 }
-func (s *Service) SetMemberDepartments(ctx context.Context, in AssignDepartmentsCommand) error {
+func (s *Service) SetMemberDepartments(ctx context.Context, in AssignDepartmentsCommand) (retErr error) {
+	ctx, finish := s.startTrace(ctx, "SetMemberDepartments")
+	defer func() { finish(retErr) }()
 	for _, id := range in.DepartmentIDs {
 		if !domain.ValidID(id) {
 			return domain.ErrInvalid
@@ -385,7 +413,9 @@ func (s *Service) SetMemberDepartments(ctx context.Context, in AssignDepartments
 		return auditEvents(ctx, tx, t.Events())
 	})
 }
-func (s *Service) Invite(ctx context.Context, in InviteCommand) error {
+func (s *Service) Invite(ctx context.Context, in InviteCommand) (retErr error) {
+	ctx, finish := s.startTrace(ctx, "Invite")
+	defer func() { finish(retErr) }()
 	email, e := domain.NormalizeInvitationEmail(in.Email)
 	if e != nil {
 		return e
@@ -418,7 +448,9 @@ func (s *Service) Invite(ctx context.Context, in InviteCommand) error {
 		return auditEvents(ctx, tx, i.Events())
 	})
 }
-func (s *Service) Accept(ctx context.Context, in AcceptCommand) error {
+func (s *Service) Accept(ctx context.Context, in AcceptCommand) (retErr error) {
+	ctx, finish := s.startTrace(ctx, "Accept")
+	defer func() { finish(retErr) }()
 	if !domain.ValidID(in.UserID) {
 		return domain.ErrInvalid
 	}
@@ -489,7 +521,9 @@ func (s *Service) Accept(ctx context.Context, in AcceptCommand) error {
 		return auditEvents(ctx, tx, i.Events())
 	}))
 }
-func (s *Service) Invitations(ctx context.Context, in OrganizationQuery) ([]Invitation, error) {
+func (s *Service) Invitations(ctx context.Context, in OrganizationQuery) (ret0 []Invitation, retErr error) {
+	ctx, finish := s.startTrace(ctx, "Invitations")
+	defer func() { finish(retErr) }()
 	user, org := in.UserID, in.OrganizationID
 	var out []Invitation
 	e := s.read(ctx, org, user, domain.ManageInvitations, func(tx Transaction, o domain.Organization, a domain.Membership) error {
@@ -511,7 +545,9 @@ func (s *Service) Invitations(ctx context.Context, in OrganizationQuery) ([]Invi
 	})
 	return out, e
 }
-func (s *Service) RevokeInvitation(ctx context.Context, in RevokeInvitationCommand) error {
+func (s *Service) RevokeInvitation(ctx context.Context, in RevokeInvitationCommand) (retErr error) {
+	ctx, finish := s.startTrace(ctx, "RevokeInvitation")
+	defer func() { finish(retErr) }()
 	if !domain.ValidID(in.InvitationID) {
 		return domain.ErrInvalid
 	}
@@ -549,4 +585,13 @@ func operationError(e error) error {
 		}
 	}
 	return fmt.Errorf("%w: organization dependency", domain.ErrUnavailable)
+}
+
+// startTrace keeps instrumentation optional for isolated application tests.
+// startTrace 使独立应用测试可不装配观测实现。
+func (s *Service) startTrace(ctx context.Context, op string) (context.Context, func(error)) {
+	if s.deps.Tracer == nil {
+		return ctx, func(error) {}
+	}
+	return s.deps.Tracer.Start(ctx, op)
 }

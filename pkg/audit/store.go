@@ -4,16 +4,24 @@ import (
 	"context"
 	"time"
 
-	"github.com/HappyLadySauceM/Knowledge-Core/internal/security/cryptoutil"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/observability"
+
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
 	"gorm.io/gorm"
 )
 
+// Entry contains the neutral identifiers of an authorized successful business action.
+// Entry 包含已授权且成功的业务动作的中立标识。
 type Entry struct{ OrganizationID, ActorID, Action, TargetID string }
+
+// Store appends audit records using the transaction-bound database connection.
+// Store 使用绑定事务的数据库连接追加审计记录。
 type Store struct{ db *gorm.DB }
 type row struct {
 	ID                                  string `gorm:"primaryKey;type:uuid"`
 	OrganizationID, ActorUserID         *string
 	Action, TargetID, Result, RequestID string
+	TraceID, SpanID                     string
 	CreatedAt                           time.Time
 }
 
@@ -30,5 +38,6 @@ func (s *Store) Append(ctx context.Context, v Entry) error {
 	if e != nil {
 		return e
 	}
-	return s.db.WithContext(ctx).Create(&row{ID: id, OrganizationID: &v.OrganizationID, ActorUserID: &v.ActorID, Action: v.Action, TargetID: v.TargetID, Result: "success", RequestID: RequestID(ctx), CreatedAt: time.Now().UTC()}).Error
+	traceID, spanID := observability.IDs(ctx)
+	return s.db.WithContext(ctx).Create(&row{ID: id, OrganizationID: &v.OrganizationID, ActorUserID: &v.ActorID, Action: v.Action, TargetID: v.TargetID, Result: "success", RequestID: observability.RequestID(ctx), TraceID: traceID, SpanID: spanID, CreatedAt: time.Now().UTC()}).Error
 }

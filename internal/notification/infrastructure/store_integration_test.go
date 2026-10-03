@@ -16,7 +16,7 @@ import (
 
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/notification/domain"
-	"github.com/HappyLadySauceM/Knowledge-Core/internal/security/cryptoutil"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
 	"github.com/jackc/pgx/v5"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"

@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
-	"github.com/HappyLadySauceM/Knowledge-Core/internal/security/cryptoutil"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
 )
 
 // Passwords bounds CPU-intensive Argon2 work and rejects overload without queuing.

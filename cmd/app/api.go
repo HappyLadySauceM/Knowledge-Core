@@ -22,6 +22,7 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/svc"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/logging"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/observability"
 )
 
 // NewRootCommand constructs the CLI without relying on process-wide mutable state.
@@ -90,6 +91,7 @@ func run(ctx context.Context, rt runtime) (runErr error) {
 	cfg := rt.config
 	log := rt.log
 	startupCtx, cancelStartup := context.WithTimeout(ctx, cfg.Server.StartupTimeout)
+	observability.InstallDiagnostics(log)
 	service, err := svc.NewServiceContext(startupCtx, cfg)
 	cancelStartup()
 	if err != nil {
@@ -100,6 +102,8 @@ func run(ctx context.Context, rt runtime) (runErr error) {
 			runErr = errors.Join(runErr, fmt.Errorf("close service dependencies: %w", err))
 		}
 	}()
+	log = logging.Correlate(log, service.Observability.Logs)
+	rt.log = log
 	if err := service.Start(ctx, log); err != nil {
 		return fmt.Errorf("start service workers: %w", err)
 	}

@@ -95,7 +95,7 @@ func TestConstructorsKeepDomainDefaults(t *testing.T) {
 	if identity.Enabled || !identity.CookieSecure || identity.SessionIdleTTL != 30*time.Minute || identity.SessionMaxTTL != 7*24*time.Hour {
 		t.Errorf("identity defaults are incorrect: %+v", identity)
 	}
-	if notification.WorkerCount != 4 || notification.PollInterval != time.Second || notification.SendTimeout != 10*time.Second || notification.MetricsListenAddress != "127.0.0.1:9090" {
+	if notification.WorkerCount != 4 || notification.PollInterval != time.Second || notification.SendTimeout != 10*time.Second {
 		t.Errorf("notification defaults are incorrect: %+v", notification)
 	}
 }

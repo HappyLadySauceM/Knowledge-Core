@@ -113,7 +113,7 @@ SMTP 接受 DATA 后数据库确认仍可能失败，系统提供至少一次投
 
 身份与组织的 Within(ctx, func(Transaction) error) 显式提供绑定同一事务的端口；
 不暴露 GORM，不把事务放入 context。Organization.Read 提供只读 Repeatable Read。
-跨上下文事务绑定集中在 internal/integration，仅装配，不承载业务判断。
+跨上下文事务绑定集中在 cmd/app/assembly，仅装配，不承载业务判断。
 通知投递的 Claim/Complete/Retry/Sweep 是原子端口，各自以通知工作单元绑定的仓储执行。
 SMTP 在事务外执行，不能用数据库事务包装网络投递。
 
@@ -151,8 +151,8 @@ owner 持久化角色、增加版本和拓扑保护、去掉跨上下文外键�
 私有状态及静态 SQL/TableName 所有权。检查识别 GORM 方法而非仅匹配方法名，
 SQL 入口要求常量字符串（包括接口参数），Model 要求本适配包的明确表模型；
 业务适配器禁止迁移、提取底层连接和直接访问 ConnPool。运行时代码不能依赖 tools。
-装配例外仅 cmd/app/svc 与 internal/integration；后者只能绑定事务与端口，
-不能导入 domain 或直接执行持久化操作。internal/integration 的回归测试验证运行时绑定，
+装配例外仅 cmd/app/svc 与 cmd/app/assembly；后者只能绑定事务与端口，
+不能导入 domain 或直接执行持久化操作。cmd/app/assembly 的回归测试验证运行时绑定，
 不属于开发工具；通知租约回归执行完整迁移链，不另建简化业务表。
 技术限流例外为 cmd/app/middleware 的 Redis 适配，handler 只使用限流组件。
 迁移脚本独立运行。隔离违规样例证明检查会失败；此检查不证明任意动态 SQL 或事务
@@ -165,3 +165,7 @@ PG/Redis 集成依赖必须指向专用测试实例；缺少实例导致跳过�
 [聚合设计](https://www.dddcommunity.org/library/vernon_2011/)、
 [CQRS 适用边界](https://martinfowler.com/bliki/CQRS.html)。不默认引入 Saga、事件溯源、
 资料投影或独立查询数据库，也不把所有 SQL 判断或跨聚合事务绝对禁止。
+
+### 技术追踪载体
+
+追踪信息不属于领域聚合或业务决策。应用追踪端口使用 `Start(context.Context, operation) → context.Context, end(error)`；装配负责 SDK 实现。通知应用载体携带 outbox 来源元数据，持久化适配器在同一入队事务保存 traceparent/tracestate/request_id，worker 每次尝试与来源建立 Link。审计存储保存 trace/span/request 关联标识；审计失败仍使业务事务回滚，遥测导出失败不影响业务事务。技术依赖和运行配置见[架构约定](architecture.md)与[可观测性接入](observability.md)。

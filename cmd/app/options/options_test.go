@@ -117,7 +117,7 @@ func TestLoadEnabledIdentityReadsNotificationSecretsFromEnvironment(t *testing.T
 // TestDefaultOptionsRegisterDomainFlags 验证原有标志名与新增域标志均已注册。
 func TestDefaultOptionsRegisterDomainFlags(t *testing.T) {
 	cmd, _ := newCommand()
-	for _, name := range []string{"config", "http-address", "http-port", "postgres-host", "postgres-port", "redis-host", "redis-port", "log-level", "swagger-enabled", "http-read-timeout", "postgres-password", "redis-pool-size", "identity-enabled", "notification-smtp-port", "notification-smtp-allow-unauthenticated", "notification-worker-count", "notification-poll-interval", "notification-send-timeout", "notification-metrics-listen-address"} {
+	for _, name := range []string{"config", "http-address", "http-port", "postgres-host", "postgres-port", "redis-host", "redis-port", "log-level", "swagger-enabled", "http-read-timeout", "postgres-password", "redis-pool-size", "identity-enabled", "notification-smtp-port", "notification-smtp-allow-unauthenticated", "notification-worker-count", "notification-poll-interval", "notification-send-timeout", "observability-enabled", "observability-otlp-endpoint", "observability-sample-ratio"} {
 		if cmd.Flags().Lookup(name) == nil {
 			t.Errorf("flag %q was not registered", name)
 		}

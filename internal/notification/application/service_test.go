@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/notification/domain"
-	"github.com/HappyLadySauceM/Knowledge-Core/internal/security/cryptoutil"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
 )
 
 type outboxStub struct {
@@ -106,10 +106,12 @@ func newTestService(outbox OutboxStore, transport EmailTransport, key []byte) (*
 
 type observerStub struct{ terminalFailures uint64 }
 
-func (o *observerStub) RecordDelivery(DeliveryOutcome)           {}
-func (o *observerStub) RecordTerminalFailures(count uint64)      { o.terminalFailures += count }
-func (o *observerStub) RecordOutboxStats(OutboxStats, time.Time) {}
-func (o *observerStub) RecordOutboxStatsFailure()                {}
+func (o *observerStub) RecordDelivery(context.Context, DeliveryOutcome) {}
+func (o *observerStub) RecordTerminalFailures(ctx context.Context, count uint64) {
+	o.terminalFailures += count
+}
+func (o *observerStub) RecordOutboxStats(context.Context, OutboxStats, time.Time) {}
+func (o *observerStub) RecordOutboxStatsFailure(context.Context)                  {}
 
 func TestPrepareUsesAllowListedTemplateAndEncryptsBody(t *testing.T) {
 	key := make([]byte, 32)
@@ -309,7 +311,7 @@ func TestLeaseLostIsLoggedAtDebugWithSafeSentinel(t *testing.T) {
 		ID: "message-id", Recipient: "user@example.com", Subject: "subject", Ciphertext: ciphertext,
 		LeaseRemaining: time.Minute, ExpiresIn: time.Hour, Attempts: 1,
 	})
-	service.retry(log, OutboxMessage{ID: "retry-id", Attempts: 1}, context.DeadlineExceeded)
+	service.retry(context.Background(), log, OutboxMessage{ID: "retry-id", Attempts: 1}, context.DeadlineExceeded)
 	output := logs.String()
 	if strings.Count(output, "level=DEBUG") != 2 || !strings.Contains(output, "error_sentinel=\"notification outbox lease lost\"") {
 		t.Fatalf("lease loss logs = %q, want two debug records with safe sentinel name", output)
@@ -674,5 +676,47 @@ func TestRunRetriesDeliveryFailureWithBackoff(t *testing.T) {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("worker did not stop after cancellation")
+	}
+}
+
+type deliveryContextKey struct{}
+type contextObserver struct {
+	observerStub
+	endErr error
+}
+
+func (o *contextObserver) StartDelivery(ctx context.Context, _ OutboxMessage) (context.Context, func(error)) {
+	return context.WithValue(ctx, deliveryContextKey{}, "attempt-context"), func(err error) { o.endErr = err }
+}
+
+type cleanupOutbox struct {
+	outboxStub
+	associated, bounded, live bool
+}
+
+func (s *cleanupOutbox) Retry(ctx context.Context, _ string, _ int, _ time.Duration) (RetryResult, error) {
+	s.associated = ctx.Value(deliveryContextKey{}) == "attempt-context"
+	_, s.bounded = ctx.Deadline()
+	s.live = ctx.Err() == nil
+	return RetryScheduled, nil
+}
+
+// TestCanceledDeliveryPreservesAttemptContextForBoundedRetry prevents shutdown from losing association or skipping retry updates.
+// TestCanceledDeliveryPreservesAttemptContextForBoundedRetry 防止停机丢失关联或跳过重试更新。
+func TestCanceledDeliveryPreservesAttemptContextForBoundedRetry(t *testing.T) {
+	outbox := &cleanupOutbox{}
+	observer := &contextObserver{}
+	service, err := NewService(outbox, transportStub(func(context.Context, string, string, string) error {
+		t.Fatal("canceled attempt must not send")
+		return nil
+	}), make([]byte, 32), WorkerConfig{WorkerCount: 1, PollInterval: time.Second, SendTimeout: time.Second}, observer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	service.deliver(ctx, slog.New(slog.NewJSONHandler(io.Discard, nil)), OutboxMessage{ID: "task", Attempts: 1})
+	if !outbox.associated || !outbox.bounded || !outbox.live || !errors.Is(observer.endErr, context.Canceled) {
+		t.Fatalf("retry lost context/deadline or attempt outcome: %+v %v", outbox, observer.endErr)
 	}
 }

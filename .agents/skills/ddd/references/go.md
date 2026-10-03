@@ -4,7 +4,7 @@
 
 domain 仅依赖标准库；contracts 只定义稳定 DTO 和接口。application 依赖本上下文 domain、contracts、端口及其他上下文 contracts；infrastructure 实现端口。HTTP 只能通过 application 和 contracts 调用用例，不能调用仓储、引用领域对象或拼装事务。
 
-internal/integration 是精确的装配例外：允许创建绑定事务的具体适配器，不包含权限矩阵、状态机或业务 SQL。技术工具与配置不必套用 DDD 分层。
+cmd/app/assembly 是精确的装配例外：允许创建绑定事务的具体适配器，不包含权限矩阵、状态机或业务 SQL。技术工具与配置不必套用 DDD 分层。
 
 ## 状态和接口
 
@@ -60,7 +60,7 @@ type UnitOfWork interface {
 ```
 
 回调只能使用 tx 内端口执行需要原子提交的读写。不能调用服务字段上的根仓储来保存，
-不能在回调结束后保留 tx 端口继续使用。绑定实现置于 integration 或本上下文事务适配器，
+不能在回调结束后保留 tx 端口继续使用。绑定实现置于 `cmd/app/assembly` 或本上下文事务适配器，
 使用数据库事务和 GORM 映射，不让业务服务 import GORM。
 
 读接口与写仓储分别设计；分页需要固定上限与稳定排序。返回列表时复制切片、指针和 map。

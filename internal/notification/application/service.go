@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/notification/domain"
-	"github.com/HappyLadySauceM/Knowledge-Core/internal/security/cryptoutil"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
 )
 
 const (
@@ -74,7 +74,14 @@ func NewService(outbox OutboxStore, transport EmailTransport, encryptionKey []by
 
 // Prepare renders an allow-listed template and encrypts its body before the caller's database transaction.
 // Prepare 在调用方开启数据库事务前渲染白名单模板并加密正文。
-func (s *Service) Prepare(ctx context.Context, command EmailCommand) (PreparedEmail, error) {
+func (s *Service) Prepare(ctx context.Context, command EmailCommand) (result PreparedEmail, retErr error) {
+	if observer, ok := s.observer.(interface {
+		Start(context.Context, string) (context.Context, func(error))
+	}); ok {
+		var end func(error)
+		ctx, end = observer.Start(ctx, "Prepare")
+		defer func() { end(retErr) }()
+	}
 	if s == nil || s.crypto == nil || ctx == nil {
 		return PreparedEmail{}, ErrInvalidCommand
 	}
@@ -181,8 +188,16 @@ func (s *Service) Run(ctx context.Context, log *slog.Logger) {
 }
 
 func (s *Service) deliver(ctx context.Context, log *slog.Logger, message OutboxMessage) {
+	log = log.With("attempt", message.Attempts)
+	var deliveryErr error
+	if observer, ok := s.observer.(DeliveryTracer); ok {
+		var end func(error)
+		ctx, end = observer.StartDelivery(ctx, message)
+		defer func() { end(deliveryErr) }()
+	}
 	if err := ctx.Err(); err != nil {
-		s.retry(log, message, err)
+		deliveryErr = err
+		s.retry(ctx, log, message, err)
 		return
 	}
 	sendTimeout := s.sendTimeout
@@ -193,8 +208,9 @@ func (s *Service) deliver(ctx context.Context, log *slog.Logger, message OutboxM
 		sendTimeout = message.ExpiresIn
 	}
 	if sendTimeout <= 0 {
-		s.recordDelivery(DeliveryFailed)
-		s.retry(log, message, context.DeadlineExceeded)
+		deliveryErr = context.DeadlineExceeded
+		s.recordDelivery(ctx, DeliveryFailed)
+		s.retry(ctx, log, message, context.DeadlineExceeded)
 		return
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, sendTimeout)
@@ -204,39 +220,41 @@ func (s *Service) deliver(ctx context.Context, log *slog.Logger, message OutboxM
 	}
 	cancel()
 	if err != nil {
-		s.recordDelivery(DeliveryFailed)
-		s.retry(log, message, err)
+		deliveryErr = err
+		s.recordDelivery(ctx, DeliveryFailed)
+		s.retry(ctx, log, message, err)
 		return
 	}
-	s.recordDelivery(DeliverySucceeded)
-	stateCtx, stateCancel := context.WithTimeout(context.Background(), operationTimeout)
+	s.recordDelivery(ctx, DeliverySucceeded)
+	stateCtx, stateCancel := context.WithTimeout(context.WithoutCancel(ctx), operationTimeout)
 	err = s.outbox.Complete(stateCtx, message.ID, message.Attempts)
 	stateCancel()
 	if err != nil {
+		deliveryErr = err
 		if errors.Is(err, domain.ErrLeaseLost) {
-			logOutboxError(log, context.Background(), slog.LevelDebug, "email outbox lease lost before completion", message.ID, err)
+			logOutboxError(log, ctx, slog.LevelDebug, "email outbox lease lost before completion", message.ID, err)
 			return
 		}
-		logOutboxError(log, context.Background(), slog.LevelError, "email accepted but outbox acknowledgement failed", message.ID, err)
+		logOutboxError(log, ctx, slog.LevelError, "email accepted but outbox acknowledgement failed", message.ID, err)
 	}
 }
 
-func (s *Service) retry(log *slog.Logger, message OutboxMessage, cause error) {
-	retryCtx, cancel := context.WithTimeout(context.Background(), operationTimeout)
+func (s *Service) retry(ctx context.Context, log *slog.Logger, message OutboxMessage, cause error) {
+	retryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), operationTimeout)
 	result, err := s.outbox.Retry(retryCtx, message.ID, message.Attempts, domain.RetryDelay(message.Attempts))
 	cancel()
 	if err != nil {
 		if errors.Is(err, domain.ErrLeaseLost) {
-			logOutboxError(log, context.Background(), slog.LevelDebug, "email outbox lease lost before retry", message.ID, err)
+			logOutboxError(log, ctx, slog.LevelDebug, "email outbox lease lost before retry", message.ID, err)
 			return
 		}
-		logOutboxError(log, context.Background(), slog.LevelError, "email outbox retry update failed", message.ID, err)
+		logOutboxError(log, ctx, slog.LevelError, "email outbox retry update failed", message.ID, err)
 		return
 	}
 	if result == RetryTerminal && s.observer != nil {
-		s.observer.RecordTerminalFailures(1)
+		s.observer.RecordTerminalFailures(ctx, 1)
 	}
-	logOutboxError(log, context.Background(), slog.LevelError, "email delivery failed", message.ID, cause)
+	logOutboxError(log, ctx, slog.LevelError, "email delivery failed", message.ID, cause)
 }
 
 func (s *Service) sweepLoop(ctx context.Context, log *slog.Logger) {
@@ -264,7 +282,7 @@ func (s *Service) sweepOnce(ctx context.Context, log *slog.Logger) {
 	} else if count > 0 {
 		log.InfoContext(ctx, "expired email outbox rows cleared", "count", count)
 		if s.observer != nil {
-			s.observer.RecordTerminalFailures(uint64(count))
+			s.observer.RecordTerminalFailures(ctx, uint64(count))
 		}
 	}
 	if ctx.Err() == nil {
@@ -278,7 +296,7 @@ func (s *Service) refreshOutboxStats(ctx context.Context, log *slog.Logger) {
 	cancel()
 	if err != nil {
 		if s.observer != nil {
-			s.observer.RecordOutboxStatsFailure()
+			s.observer.RecordOutboxStatsFailure(ctx)
 		}
 		if ctx.Err() == nil {
 			logOutboxError(log, ctx, slog.LevelError, "email outbox metrics refresh failed", "", err)
@@ -286,13 +304,13 @@ func (s *Service) refreshOutboxStats(ctx context.Context, log *slog.Logger) {
 		return
 	}
 	if s.observer != nil {
-		s.observer.RecordOutboxStats(stats, time.Now().UTC())
+		s.observer.RecordOutboxStats(ctx, stats, time.Now().UTC())
 	}
 }
 
-func (s *Service) recordDelivery(outcome DeliveryOutcome) {
+func (s *Service) recordDelivery(ctx context.Context, outcome DeliveryOutcome) {
 	if s.observer != nil {
-		s.observer.RecordDelivery(outcome)
+		s.observer.RecordDelivery(ctx, outcome)
 	}
 }
 

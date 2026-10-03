@@ -17,7 +17,7 @@ import (
 
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
 	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/contracts"
-	security "github.com/HappyLadySauceM/Knowledge-Core/internal/security/cryptoutil"
+	security "github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
 )
 
 type Service struct {
@@ -107,13 +107,19 @@ func (s *Service) issue(ctx context.Context, tx Transaction, a domain.Account, s
 	}
 	return AuthenticationResult{User: userResult(a), Session: sessionResult(session), SessionToken: seed.raw, CSRFToken: seed.csrf}, nil
 }
-func (s *Service) Register(ctx context.Context, email string) error {
+func (s *Service) Register(ctx context.Context, email string) (retErr error) {
+	ctx, finish := s.startTrace(ctx, "Register")
+	defer func() { finish(retErr) }()
 	return s.requestToken(ctx, email, domain.EmailVerification)
 }
-func (s *Service) ResendVerification(ctx context.Context, email string) error {
+func (s *Service) ResendVerification(ctx context.Context, email string) (retErr error) {
+	ctx, finish := s.startTrace(ctx, "ResendVerification")
+	defer func() { finish(retErr) }()
 	return s.Register(ctx, email)
 }
-func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
+func (s *Service) RequestPasswordReset(ctx context.Context, email string) (retErr error) {
+	ctx, finish := s.startTrace(ctx, "RequestPasswordReset")
+	defer func() { finish(retErr) }()
 	return s.requestToken(ctx, email, domain.PasswordReset)
 }
 func (s *Service) requestToken(ctx context.Context, email string, purpose domain.TokenPurpose) error {
@@ -195,7 +201,9 @@ func (s *Service) requestToken(ctx context.Context, email string, purpose domain
 	})
 	return dependencyError("queue operation email", e)
 }
-func (s *Service) ConfirmRegistration(ctx context.Context, in ConfirmRegistrationCommand) (User, error) {
+func (s *Service) ConfirmRegistration(ctx context.Context, in ConfirmRegistrationCommand) (ret0 User, retErr error) {
+	ctx, finish := s.startTrace(ctx, "ConfirmRegistration")
+	defer func() { finish(retErr) }()
 	token, password, name := in.Token, in.Password, in.DisplayName
 	if token == "" || len(token) > 128 {
 		return User{}, domain.ErrInvalidToken
@@ -259,7 +267,9 @@ func tokenError(e error) error {
 	}
 	return dependencyError("token lookup", e)
 }
-func (s *Service) ResetPassword(ctx context.Context, in ResetPasswordCommand) error {
+func (s *Service) ResetPassword(ctx context.Context, in ResetPasswordCommand) (retErr error) {
+	ctx, finish := s.startTrace(ctx, "ResetPassword")
+	defer func() { finish(retErr) }()
 	token, password := in.Token, in.Password
 	if token == "" || len(token) > 128 {
 		return domain.ErrInvalidToken
@@ -305,7 +315,9 @@ func (s *Service) ResetPassword(ctx context.Context, in ResetPasswordCommand) er
 	})
 	return dependencyError("reset password", e)
 }
-func (s *Service) Login(ctx context.Context, cmd LoginCommand) (AuthenticationResult, error) {
+func (s *Service) Login(ctx context.Context, cmd LoginCommand) (ret0 AuthenticationResult, retErr error) {
+	ctx, finish := s.startTrace(ctx, "Login")
+	defer func() { finish(retErr) }()
 	email, e := domain.NormalizeEmail(cmd.Email)
 	if e != nil {
 		return AuthenticationResult{}, domain.ErrInvalidCredentials
@@ -423,7 +435,9 @@ func (s *Service) withSession(ctx context.Context, expected domain.Account, seed
 	}
 	return result, nil
 }
-func (s *Service) ChangePassword(ctx context.Context, cmd ChangePasswordCommand) (AuthenticationResult, error) {
+func (s *Service) ChangePassword(ctx context.Context, cmd ChangePasswordCommand) (ret0 AuthenticationResult, retErr error) {
+	ctx, finish := s.startTrace(ctx, "ChangePassword")
+	defer func() { finish(retErr) }()
 	if !domain.ValidID(cmd.UserID) {
 		return AuthenticationResult{}, domain.ErrInvalidToken
 	}
@@ -454,7 +468,9 @@ func (s *Service) ChangePassword(ctx context.Context, cmd ChangePasswordCommand)
 		return locked.ChangePassword(v.SecurityVersion, v.PasswordHash, hash)
 	})
 }
-func (s *Service) Reauthenticate(ctx context.Context, in ReauthenticateCommand) (AuthenticationResult, error) {
+func (s *Service) Reauthenticate(ctx context.Context, in ReauthenticateCommand) (ret0 AuthenticationResult, retErr error) {
+	ctx, finish := s.startTrace(ctx, "Reauthenticate")
+	defer func() { finish(retErr) }()
 	userID, sessionID, password := in.UserID, in.SessionID, in.Password
 	if !domain.ValidID(userID) || !domain.ValidID(sessionID) {
 		return AuthenticationResult{}, domain.ErrInvalidToken
@@ -476,7 +492,9 @@ func (s *Service) Reauthenticate(ctx context.Context, in ReauthenticateCommand) 
 	}
 	return s.withSession(ctx, a, seed, sessionID, nil)
 }
-func (s *Service) Authenticate(ctx context.Context, cookie string) (User, Session, error) {
+func (s *Service) Authenticate(ctx context.Context, cookie string) (ret0 User, ret1 Session, retErr error) {
+	ctx, finish := s.startTrace(ctx, "Authenticate")
+	defer func() { finish(retErr) }()
 	if len(cookie) != 43 || strings.Contains(cookie, ".") {
 		return User{}, Session{}, domain.ErrInvalidToken
 	}
@@ -524,7 +542,9 @@ func (s *Service) VerifyCSRF(session Session, token string) bool {
 	return len(token) == 43 && len(session.CSRFHash) == 64 && subtle.ConstantTimeCompare([]byte(session.CSRFHash), []byte(digest(token))) == 1
 }
 func (s *Service) IssueAnonymousCSRF() (string, error) { return randomSecret() }
-func (s *Service) RotateCSRF(ctx context.Context, result Session) (string, error) {
+func (s *Service) RotateCSRF(ctx context.Context, result Session) (ret0 string, retErr error) {
+	ctx, finish := s.startTrace(ctx, "RotateCSRF")
+	defer func() { finish(retErr) }()
 	raw, e := randomSecret()
 	if e != nil {
 		return "", e
@@ -551,7 +571,9 @@ func (s *Service) RotateCSRF(ctx context.Context, result Session) (string, error
 	}
 	return raw, nil
 }
-func (s *Service) Logout(ctx context.Context, in RevokeSessionCommand) error {
+func (s *Service) Logout(ctx context.Context, in RevokeSessionCommand) (retErr error) {
+	ctx, finish := s.startTrace(ctx, "Logout")
+	defer func() { finish(retErr) }()
 	userID, sessionID := in.UserID, in.SessionID
 	return dependencyError("revoke session", s.deps.Work.Within(ctx, func(tx Transaction) error {
 		if _, e := tx.Accounts.Account(ctx, userID, true); e != nil {
@@ -571,7 +593,9 @@ func (s *Service) Logout(ctx context.Context, in RevokeSessionCommand) error {
 		return tx.Sessions.SaveSession(ctx, v)
 	}))
 }
-func (s *Service) LogoutAll(ctx context.Context, userID string) error {
+func (s *Service) LogoutAll(ctx context.Context, userID string) (retErr error) {
+	ctx, finish := s.startTrace(ctx, "LogoutAll")
+	defer func() { finish(retErr) }()
 	return dependencyError("revoke sessions", s.deps.Work.Within(ctx, func(tx Transaction) error {
 		if _, e := tx.Accounts.Account(ctx, userID, true); e != nil {
 			return e
@@ -590,7 +614,9 @@ func (s *Service) LogoutAll(ctx context.Context, userID string) error {
 		return nil
 	}))
 }
-func (s *Service) Sessions(ctx context.Context, userID string) ([]Session, error) {
+func (s *Service) Sessions(ctx context.Context, userID string) (ret0 []Session, retErr error) {
+	ctx, finish := s.startTrace(ctx, "Sessions")
+	defer func() { finish(retErr) }()
 	items, e := s.deps.Sessions.ActiveSessions(ctx, userID, time.Now().UTC(), s.idleTTL)
 	if e != nil {
 		return nil, dependencyError("list sessions", e)
@@ -601,14 +627,18 @@ func (s *Service) Sessions(ctx context.Context, userID string) ([]Session, error
 	}
 	return out, nil
 }
-func (s *Service) Me(ctx context.Context, id string) (User, error) {
+func (s *Service) Me(ctx context.Context, id string) (ret0 User, retErr error) {
+	ctx, finish := s.startTrace(ctx, "Me")
+	defer func() { finish(retErr) }()
 	a, e := s.deps.Accounts.Account(ctx, id, false)
 	if e != nil {
 		return User{}, dependencyError("load account", e)
 	}
 	return userResult(a), nil
 }
-func (s *Service) BeginGitHub(ctx context.Context, in BeginGitHubCommand) (string, string, error) {
+func (s *Service) BeginGitHub(ctx context.Context, in BeginGitHubCommand) (ret0 string, ret1 string, retErr error) {
+	ctx, finish := s.startTrace(ctx, "BeginGitHub")
+	defer func() { finish(retErr) }()
 	intent, userID, sessionID, authTime := in.Intent, in.UserID, in.SessionID, in.AuthTime
 	if s.deps.GitHub == nil {
 		return "", "", domain.ErrGitHubUnavailable
@@ -647,7 +677,9 @@ func (s *Service) BeginGitHub(ctx context.Context, in BeginGitHubCommand) (strin
 	return url, browser, nil
 }
 
-func (s *Service) CompleteGitHub(ctx context.Context, in CompleteGitHubCommand) (AuthenticationResult, error) {
+func (s *Service) CompleteGitHub(ctx context.Context, in CompleteGitHubCommand) (ret0 AuthenticationResult, retErr error) {
+	ctx, finish := s.startTrace(ctx, "CompleteGitHub")
+	defer func() { finish(retErr) }()
 	code, state, browser, cookie := in.Code, in.State, in.Browser, in.Cookie
 	if s.deps.GitHub == nil {
 		return AuthenticationResult{}, domain.ErrGitHubUnavailable
@@ -772,7 +804,9 @@ func (s *Service) CompleteGitHub(ctx context.Context, in CompleteGitHubCommand) 
 	}
 	return result, nil
 }
-func (s *Service) UnlinkGitHub(ctx context.Context, in UnlinkGitHubCommand) error {
+func (s *Service) UnlinkGitHub(ctx context.Context, in UnlinkGitHubCommand) (retErr error) {
+	ctx, finish := s.startTrace(ctx, "UnlinkGitHub")
+	defer func() { finish(retErr) }()
 	id, authTime := in.UserID, in.AuthTime
 	if !recentAuthentication(authTime, time.Now()) {
 		return domain.ErrReauthenticationRequired
@@ -841,4 +875,13 @@ func randomSecret() (string, error) {
 		return "", e
 	}
 	return base64.RawURLEncoding.EncodeToString(b[:]), nil
+}
+
+// startTrace keeps instrumentation optional for isolated application tests.
+// startTrace 使独立应用测试可不装配观测实现。
+func (s *Service) startTrace(ctx context.Context, op string) (context.Context, func(error)) {
+	if s.deps.Tracer == nil {
+		return ctx, func(error) {}
+	}
+	return s.deps.Tracer.Start(ctx, op)
 }

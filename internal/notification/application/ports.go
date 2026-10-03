@@ -14,6 +14,7 @@ type EmailCommand = contracts.EmailCommand
 type PreparedEmail = contracts.PreparedEmail
 type OutboxMessage struct {
 	ID, Recipient, Subject, Ciphertext string
+	Traceparent, Tracestate, RequestID string
 	LeaseRemaining, ExpiresIn          time.Duration
 	Attempts                           int
 }
@@ -58,10 +59,10 @@ const (
 // WorkerObserver receives delivery and outbox snapshots from concurrent workers.
 // WorkerObserver 接收并发 worker 上报的投递结果与发件箱快照。
 type WorkerObserver interface {
-	RecordDelivery(DeliveryOutcome)
-	RecordTerminalFailures(uint64)
-	RecordOutboxStats(OutboxStats, time.Time)
-	RecordOutboxStatsFailure()
+	RecordDelivery(context.Context, DeliveryOutcome)
+	RecordTerminalFailures(context.Context, uint64)
+	RecordOutboxStats(context.Context, OutboxStats, time.Time)
+	RecordOutboxStatsFailure(context.Context)
 }
 
 const (
@@ -97,4 +98,10 @@ type UnitOfWork interface {
 // EmailTransport 在有界期限内发送一封已渲染的纯文本邮件。
 type EmailTransport interface {
 	Send(context.Context, string, string, string) error
+}
+
+// DeliveryTracer observes attempts through standard-library types only.
+// DeliveryTracer 仅通过标准库类型观测投递尝试。
+type DeliveryTracer interface {
+	StartDelivery(context.Context, OutboxMessage) (context.Context, func(error))
 }

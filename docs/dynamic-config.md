@@ -31,7 +31,7 @@ flowchart LR
 ## 当前能力
 
 - 修改 `configs/config.yaml` 后无需重启即可生效的键由 `config.HotReloadKeys` 白名单控制，当前仅 `logging.level`。
-- 其余字段（服务地址/端口、数据库、缓存、超时、限流）属于**重启型字段**：运行时变更会被 `RestartRequiredFields` 识别并输出 `configuration changes require restart to take effect` 告警，进程继续使用启动值。
+- 其余字段（服务地址/端口、数据库、缓存、超时、限流、observability 全部字段）属于**重启型字段**：运行时变更会被 `RestartRequiredFields` 识别并输出 `configuration changes require restart to take effect` 告警，进程继续使用启动值。
 - 所有变更写入审计日志，只记录键名，不记录取值，避免密码等敏感信息泄漏。
 - 默认配置文件缺失时回退到默认值与环境变量（`configs/config.yaml` 不存在则不监听）；显式 `--config` 路径错误仍然快速失败。
 

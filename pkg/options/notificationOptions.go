@@ -20,7 +20,6 @@ type NotificationOptions struct {
 	WorkerCount              int           `mapstructure:"worker-count"`
 	PollInterval             time.Duration `mapstructure:"poll-interval"`
 	SendTimeout              time.Duration `mapstructure:"send-timeout"`
-	MetricsListenAddress     string        `mapstructure:"metrics-listen-address"`
 }
 
 // NewNotificationOptions returns defaults for SMTP delivery.
@@ -28,7 +27,7 @@ type NotificationOptions struct {
 func NewNotificationOptions() NotificationOptions {
 	return NotificationOptions{
 		SMTPPort: 587, WorkerCount: 4, PollInterval: time.Second,
-		SendTimeout: 10 * time.Second, MetricsListenAddress: "127.0.0.1:9090",
+		SendTimeout: 10 * time.Second,
 	}
 }
 
@@ -44,7 +43,6 @@ func (o *NotificationOptions) bindings() []optionBinding {
 		{key: "notification.worker-count", env: "KNOWLEDGE_CORE_NOTIFICATION_WORKER_COUNT", flag: "notification-worker-count", usage: "Maximum concurrent email deliveries", value: o.WorkerCount, target: &o.WorkerCount},
 		{key: "notification.poll-interval", env: "KNOWLEDGE_CORE_NOTIFICATION_POLL_INTERVAL", flag: "notification-poll-interval", usage: "Email outbox polling interval", value: o.PollInterval, target: &o.PollInterval},
 		{key: "notification.send-timeout", env: "KNOWLEDGE_CORE_NOTIFICATION_SEND_TIMEOUT", flag: "notification-send-timeout", usage: "Maximum duration of one SMTP delivery", value: o.SendTimeout, target: &o.SendTimeout},
-		{key: "notification.metrics-listen-address", env: "KNOWLEDGE_CORE_NOTIFICATION_METRICS_LISTEN_ADDRESS", flag: "notification-metrics-listen-address", usage: "Private Prometheus metrics listen address", value: o.MetricsListenAddress, target: &o.MetricsListenAddress},
 	}
 }
 

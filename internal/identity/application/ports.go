@@ -96,7 +96,12 @@ type PasswordHasher interface {
 	Hash(context.Context, string) (string, error)
 	Verify(context.Context, string, string) (bool, error)
 }
+type Tracer interface {
+	Start(context.Context, string) (context.Context, func(error))
+}
+
 type Dependencies struct {
+	Tracer        Tracer
 	Accounts      AccountRepository
 	Sessions      SessionRepository
 	Tokens        TokenRepository

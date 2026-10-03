@@ -20,8 +20,8 @@ type GitHubClient struct {
 	http                       *http.Client
 }
 
-func NewGitHubClient(clientID, secret, callback string) *GitHubClient {
-	return &GitHubClient{clientID: clientID, secret: secret, callback: callback, http: &http.Client{Timeout: 8 * time.Second}}
+func NewGitHubClient(clientID, secret, callback string, transport http.RoundTripper) *GitHubClient {
+	return &GitHubClient{clientID: clientID, secret: secret, callback: callback, http: &http.Client{Timeout: 8 * time.Second, Transport: transport}}
 }
 func (g *GitHubClient) AuthorizationURL(state, challenge string) (string, error) {
 	if g.clientID == "" {

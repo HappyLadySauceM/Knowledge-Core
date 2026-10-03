@@ -1,9 +1,11 @@
-// Package infrastructure provides PostgreSQL outbox and SMTP adapters.
-// Package infrastructure 提供 PostgreSQL 发件箱与 SMTP 适配器。
+// Package infrastructure provides the PostgreSQL notification outbox adapter.
+// Package infrastructure 提供 PostgreSQL 通知发件箱适配器。
 package infrastructure
 
 import (
 	"context"
+
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/observability"
 
 	"errors"
 	"time"
@@ -31,16 +33,17 @@ type Store struct {
 func NewStore(db *gorm.DB) *Store { return &Store{db: db} }
 
 type outboxRow struct {
-	ID          string `gorm:"primaryKey;type:uuid"`
-	Recipient   string
-	Subject     string
-	Ciphertext  string
-	State       string
-	Attempts    int
-	AvailableAt time.Time
-	LockedUntil *time.Time
-	ExpiresAt   time.Time
-	CreatedAt   time.Time
+	ID                                 string `gorm:"primaryKey;type:uuid"`
+	Recipient                          string
+	Subject                            string
+	Ciphertext                         string
+	State                              string
+	Attempts                           int
+	AvailableAt                        time.Time
+	LockedUntil                        *time.Time
+	ExpiresAt                          time.Time
+	Traceparent, Tracestate, RequestID string
+	CreatedAt                          time.Time
 }
 
 func (outboxRow) TableName() string { return "email_outbox" }
@@ -56,7 +59,8 @@ func (s *Store) Enqueue(ctx context.Context, message application.PreparedEmail) 
 		return err
 	}
 	v := delivery.Snapshot()
-	row := outboxRow{ID: v.ID, Recipient: message.Recipient, Subject: message.Subject, Ciphertext: message.Ciphertext, State: string(v.State), AvailableAt: v.AvailableAt.UTC(), ExpiresAt: v.ExpiresAt.UTC(), CreatedAt: time.Now().UTC()}
+	source := observability.Capture(ctx)
+	row := outboxRow{Traceparent: source.Traceparent, Tracestate: source.Tracestate, RequestID: source.RequestID, ID: v.ID, Recipient: message.Recipient, Subject: message.Subject, Ciphertext: message.Ciphertext, State: string(v.State), AvailableAt: v.AvailableAt.UTC(), ExpiresAt: v.ExpiresAt.UTC(), CreatedAt: time.Now().UTC()}
 	return s.db.WithContext(ctx).Create(&row).Error
 }
 
@@ -102,7 +106,7 @@ func (s *Store) Claim(ctx context.Context) (*application.OutboxMessage, error) {
 		if e != nil {
 			return e
 		}
-		message = &application.OutboxMessage{ID: row.ID, Recipient: row.Recipient, Subject: row.Subject, Ciphertext: row.Ciphertext, Attempts: v.Attempts, LeaseRemaining: v.LockedUntil.Sub(measured), ExpiresIn: v.ExpiresAt.Sub(measured)}
+		message = &application.OutboxMessage{Traceparent: row.Traceparent, Tracestate: row.Tracestate, RequestID: row.RequestID, ID: row.ID, Recipient: row.Recipient, Subject: row.Subject, Ciphertext: row.Ciphertext, Attempts: v.Attempts, LeaseRemaining: v.LockedUntil.Sub(measured), ExpiresIn: v.ExpiresAt.Sub(measured)}
 		return nil
 	})
 	return message, e

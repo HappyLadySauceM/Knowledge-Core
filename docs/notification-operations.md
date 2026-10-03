@@ -10,7 +10,7 @@
 
 通知 worker 默认并发数为 4、发件箱轮询间隔为 1 秒、单次 SMTP 超时为 10 秒。可分别使用 `notification.worker-count`、`notification.poll-interval` 和 `notification.send-timeout` 调整；有效范围为 1–32 个 worker、100 毫秒–30 秒轮询和 1–60 秒超时，修改后需重启。
 
-启用身份功能时，应用会在独立监听器的 `GET /metrics` 暴露通知指标，默认地址为 `127.0.0.1:9090`。跨容器抓取时只能绑定私网 IP，并通过网络策略限制 Prometheus 来源；不得经公网入口转发。该端点使用仅含通知指标的独立注册表，不发布邮箱、令牌、正文、任务 ID 或 Go 运行时指标。
+通知观察端口保留业务指标语义，由装配层转换为公共 OpenTelemetry 指标，经 OTLP HTTP/protobuf 推送至既有 Collector，再由 Collector 转换并写入 Prometheus。应用不提供 `/metrics` 监听器。启用配置、名称映射和 Grafana 关联见[可观测性接入](observability.md)。
 
 主要指标包括 `knowledge_core_notification_outbox_messages{state="pending|sending|failed"}`、`knowledge_core_notification_outbox_oldest_pending_age_seconds`、`knowledge_core_notification_delivery_attempts_total{outcome="success|failure"}`、`knowledge_core_notification_terminal_failures_total` 和 `knowledge_core_notification_outbox_stats_last_success_timestamp_seconds`。数据库快照每 30 秒刷新；快照失败次数通过 `knowledge_core_notification_outbox_stats_refresh_failures_total` 统计。
 
@@ -59,4 +59,4 @@ groups:
 
 验证、重置和邀请落地页应返回 `Referrer-Policy: no-referrer`，避免加载第三方资源，并在处理令牌后将浏览器导航到不含令牌的地址。反向代理、CDN、分析脚本和错误追踪配置不得记录邮件链接中的查询参数、请求正文、Cookie 或 `Authorization` 请求头。
 
-通知 worker 的日志只包含任务 ID、状态和错误类型。排查具体收件问题时，应通过受控邮件系统和任务状态进行，不得把令牌、正文、收件地址或 SMTP 凭据复制到日志中。
+通知 worker 的日志包含任务 ID、状态、错误类型及 request/trace/span/source_trace 关联标识；每次尝试使用独立 trace，以 Span Link 关联入队来源。排查具体收件问题时，应通过受控邮件系统和任务状态进行，不得把令牌、正文、收件地址或 SMTP 凭据复制到日志中。

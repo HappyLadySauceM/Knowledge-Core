@@ -1,4 +1,4 @@
-package integration_test
+package assembly_test
 
 import (
 	"context"
@@ -16,15 +16,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/assembly"
 	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	idomain "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
 	idinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/infrastructure"
-	"github.com/HappyLadySauceM/Knowledge-Core/internal/integration"
 	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/contracts"
 	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
 	orgdomain "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/domain"
 	orginfra "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/infrastructure"
-	"github.com/HappyLadySauceM/Knowledge-Core/internal/security/cryptoutil"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
 	"github.com/jackc/pgx/v5"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -71,7 +71,7 @@ func testDatabaseThrough(t *testing.T, ddd bool) (*gorm.DB, context.Context) {
 		t.Fatal(e)
 	}
 	var files []string
-	e = filepath.WalkDir("../../sql/migrations", func(path string, d os.DirEntry, e error) error {
+	e = filepath.WalkDir("../../../sql/migrations", func(path string, d os.DirEntry, e error) error {
 		if e != nil {
 			return e
 		}
@@ -85,7 +85,7 @@ func testDatabaseThrough(t *testing.T, ddd bool) (*gorm.DB, context.Context) {
 	}
 	sort.Slice(files, func(i, j int) bool { return filepath.Base(files[i]) < filepath.Base(files[j]) })
 	for _, path := range files {
-		if !ddd && strings.HasPrefix(filepath.Base(path), "005_") {
+		if !ddd && (strings.HasPrefix(filepath.Base(path), "005_") || strings.HasPrefix(filepath.Base(path), "006_")) {
 			continue
 		}
 		body, e := os.ReadFile(path)
@@ -180,11 +180,11 @@ func newFixture(t *testing.T) *fixture {
 	ids := idinfra.NewStore(db, nil)
 	orgs := orginfra.NewStore(db)
 	mail := &mailStub{}
-	id, e := identity.New(identity.Dependencies{Accounts: ids, Sessions: ids, Tokens: ids, Flows: ids, Work: integration.NewIdentityWork(db), Passwords: passwordStub{}, EmailPreparer: mail}, "https://example.com", 30*time.Minute, 24*time.Hour)
+	id, e := identity.New(identity.Dependencies{Accounts: ids, Sessions: ids, Tokens: ids, Flows: ids, Work: assembly.NewIdentityWork(db, nil), Passwords: passwordStub{}, EmailPreparer: mail}, "https://example.com", 30*time.Minute, 24*time.Hour)
 	if e != nil {
 		t.Fatal(e)
 	}
-	org, e := organization.New(organization.Dependencies{Work: integration.NewOrganizationWork(db), Queries: orgs, Invitations: orgs, Directory: ids, EmailPreparer: mail}, "https://example.com")
+	org, e := organization.New(organization.Dependencies{Work: assembly.NewOrganizationWork(db, nil), Queries: orgs, Invitations: orgs, Directory: ids, EmailPreparer: mail}, "https://example.com")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -200,7 +200,7 @@ func (f *fixture) account(t *testing.T, email string) idomain.Account {
 	if e != nil {
 		t.Fatal(e)
 	}
-	e = integration.NewIdentityWork(f.db).Within(f.ctx, func(tx identity.Transaction) error { return tx.Accounts.InsertAccount(f.ctx, a) })
+	e = assembly.NewIdentityWork(f.db, nil).Within(f.ctx, func(tx identity.Transaction) error { return tx.Accounts.InsertAccount(f.ctx, a) })
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -229,7 +229,7 @@ func (w failingIdentityWork) Within(ctx context.Context, fn func(identity.Transa
 }
 func (f *fixture) failingIdentity(t *testing.T) *identity.Service {
 	t.Helper()
-	s, e := identity.New(identity.Dependencies{Accounts: f.ids, Sessions: f.ids, Tokens: f.ids, Flows: f.ids, Work: failingIdentityWork{integration.NewIdentityWork(f.db)}, Passwords: passwordStub{}, EmailPreparer: f.mail}, "https://example.com", 30*time.Minute, 24*time.Hour)
+	s, e := identity.New(identity.Dependencies{Accounts: f.ids, Sessions: f.ids, Tokens: f.ids, Flows: f.ids, Work: failingIdentityWork{assembly.NewIdentityWork(f.db, nil)}, Passwords: passwordStub{}, EmailPreparer: f.mail}, "https://example.com", 30*time.Minute, 24*time.Hour)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -338,7 +338,7 @@ func TestRegistrationTokenAndEmailOutboxCommitAtomically(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	work := integration.NewIdentityWork(f.db)
+	work := assembly.NewIdentityWork(f.db, nil)
 	if e := work.Within(f.ctx, func(tx identity.Transaction) error {
 		if e := tx.Tokens.InsertToken(f.ctx, token); e != nil {
 			return e
@@ -388,7 +388,7 @@ func (w failingOrganizationWork) Read(ctx context.Context, fn func(organization.
 }
 func (f *fixture) brokenOrganization(t *testing.T) *organization.Service {
 	t.Helper()
-	s, e := organization.New(organization.Dependencies{Work: failingOrganizationWork{integration.NewOrganizationWork(f.db)}, Queries: f.orgs, Invitations: f.orgs, Directory: f.ids, EmailPreparer: f.mail}, "https://example.com")
+	s, e := organization.New(organization.Dependencies{Work: failingOrganizationWork{assembly.NewOrganizationWork(f.db, nil)}, Queries: f.orgs, Invitations: f.orgs, Directory: f.ids, EmailPreparer: f.mail}, "https://example.com")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -538,7 +538,7 @@ func TestOwnershipTransferAndPermissionRevocation(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e := integration.NewOrganizationWork(f.db).Within(f.ctx, func(tx organization.Transaction) error { return tx.Memberships.InsertMembership(f.ctx, m) }); e != nil {
+	if e := assembly.NewOrganizationWork(f.db, nil).Within(f.ctx, func(tx organization.Transaction) error { return tx.Memberships.InsertMembership(f.ctx, m) }); e != nil {
 		t.Fatal(e)
 	}
 	if e := f.brokenOrganization(t).Transfer(f.ctx, organization.TransferCommand{ActorID: user, OrganizationID: o.ID, MembershipID: id, AuthTime: time.Now().Unix()}); e == nil {

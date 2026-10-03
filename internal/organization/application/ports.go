@@ -108,7 +108,12 @@ type UnitOfWork interface {
 	Within(context.Context, func(Transaction) error) error
 	Read(context.Context, func(Transaction) error) error
 }
+type Tracer interface {
+	Start(context.Context, string) (context.Context, func(error))
+}
+
 type Dependencies struct {
+	Tracer        Tracer
 	Work          UnitOfWork
 	Queries       QueryRepository
 	Invitations   InvitationRepository

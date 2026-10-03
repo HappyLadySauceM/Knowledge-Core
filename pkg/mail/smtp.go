@@ -1,6 +1,6 @@
-// Package infrastructure provides PostgreSQL outbox and SMTP adapters.
-// Package infrastructure 提供 PostgreSQL 发件箱与 SMTP 适配器。
-package infrastructure
+// Package mail provides a bounded STARTTLS-only SMTP transport.
+// Package mail 提供有界且强制 STARTTLS 的 SMTP 传输。
+package mail
 
 import (
 	"context"
@@ -25,12 +25,22 @@ type SMTPOptions struct {
 	Password             string
 	From                 string
 	AllowUnauthenticated bool
+	Tracer               Tracer
 	Timeout              time.Duration
+}
+
+// Tracer instruments sends without exposing telemetry SDK types.
+// Tracer 观测发送过程，不暴露遥测 SDK 类型。
+type Tracer interface {
+	Start(context.Context, string) (context.Context, func(error))
 }
 
 // SMTPTransport sends plain-text messages over TLS-upgraded SMTP connections.
 // SMTPTransport 通过升级为 TLS 的 SMTP 连接发送纯文本邮件。
-type SMTPTransport struct{ options SMTPOptions }
+type SMTPTransport struct {
+	options SMTPOptions
+	tracer  Tracer
+}
 
 // NewSMTPTransport validates the selected authentication mode and creates a STARTTLS-only sender.
 // NewSMTPTransport 校验指定的认证模式，并创建强制使用 STARTTLS 的邮件发送器。
@@ -49,14 +59,19 @@ func NewSMTPTransport(options SMTPOptions) (*SMTPTransport, error) {
 	} else if options.Username == "" || options.Password == "" {
 		return nil, errors.New("SMTP username and password are required unless unauthenticated relay is explicitly enabled")
 	}
-	return &SMTPTransport{options: options}, nil
+	return &SMTPTransport{options: options, tracer: options.Tracer}, nil
 }
 
 // Send delivers one plain-text email and rejects invalid addresses or header injection.
 // Send 发送一封纯文本邮件，并拒绝非法地址和邮件头注入。
-func (m *SMTPTransport) Send(ctx context.Context, to, subject, body string) error {
+func (m *SMTPTransport) Send(ctx context.Context, to, subject, body string) (retErr error) {
 	if m == nil || ctx == nil || strings.ContainsAny(subject, "\r\n") {
 		return errors.New("invalid email message")
+	}
+	if m.tracer != nil {
+		var end func(error)
+		ctx, end = m.tracer.Start(ctx, "send")
+		defer func() { end(retErr) }()
 	}
 	toAddress, err := mail.ParseAddress(to)
 	if err != nil || toAddress.Address != to {
