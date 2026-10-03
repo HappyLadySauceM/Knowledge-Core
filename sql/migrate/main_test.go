@@ -39,8 +39,11 @@ func TestRepositoryMigrationCatalogIsUnique(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load repository migrations: %v", err)
 	}
-	if len(files) != 2 || files[0].version != "identity/001_identity" || files[1].version != "organizations/002_organizations" {
+	if len(files) != 4 || files[0].version != "identity/001_identity" || files[1].version != "organizations/002_organizations" || files[2].version != "notification/003_notification_outbox" || files[3].version != "notification/004_notification_outbox_metrics" {
 		t.Fatalf("repository migration order = %#v", files)
+	}
+	if strings.Contains(files[0].sql, "email_outbox") || !strings.Contains(files[2].sql, "CREATE TABLE email_outbox") || !strings.Contains(files[3].sql, "email_outbox_failed_idx") {
+		t.Fatal("email outbox schema must be owned by the notification migration")
 	}
 }
 

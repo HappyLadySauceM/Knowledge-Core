@@ -38,11 +38,12 @@ type Authenticator interface {
 	VerifyCSRF(identity.Session, string) bool
 }
 
-// NoStore marks personalized identity and organization responses as non-cacheable.
-// NoStore 将个性化身份和组织响应标记为不可缓存。
+// NoStore prevents caching and referrer leakage on identity and organization responses.
+// NoStore 阻止身份与组织响应被缓存或通过来源头泄露地址。
 func NoStore() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store, private")
+		c.Header("Referrer-Policy", "no-referrer")
 		c.Next()
 	}
 }
@@ -135,16 +136,20 @@ func equalHash(expected, value string) bool {
 // RateLimit 在指定 Redis 固定窗口额度耗尽时拒绝请求。
 func RateLimit(cache *redis.Client, prefix string, limit int64, window time.Duration, key func(*gin.Context) string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if cache == nil || limit < 1 || window <= 0 || key == nil {
+		if cache == nil || limit < 1 || window <= 0 {
 			common.Fail(c, common.NewUnavailable("request limiter is unavailable", nil))
 			c.Abort()
 			return
 		}
-		value := strings.TrimSpace(key(c))
+		value := c.ClientIP()
+		if key != nil {
+			value = key(c)
+		}
+		value = strings.TrimSpace(value)
 		if value == "" {
 			value = c.ClientIP()
 		}
-		redisKey := "http:rate:" + prefix + ":" + value
+		redisKey := rateKey(prefix, "request", value)
 		count, err := cache.Eval(c.Request.Context(), "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('PEXPIRE',KEYS[1],ARGV[1]) end; return n", []string{redisKey}, window.Milliseconds()).Int64()
 		if err != nil {
 			common.Fail(c, common.NewUnavailable("request limiter is unavailable", err))
@@ -181,14 +186,14 @@ func RateLimitIdentity(cache *redis.Client, prefix string, ipLimit, accountLimit
 			Email string `json:"email"`
 		}
 		_ = json.Unmarshal(body, &request)
-		keys := []string{rateKey("ip", c.ClientIP())}
+		keys := []string{rateKey(prefix, "ip", c.ClientIP())}
 		args := []any{ipLimit, ipWindow.Milliseconds()}
 		account := strings.ToLower(strings.TrimSpace(request.Email))
 		if account != "" {
-			keys = append(keys, rateKey("account", account))
+			keys = append(keys, rateKey(prefix, "account", account))
 			args = append(args, accountLimit, accountWindow.Milliseconds())
 			if minimumInterval > 0 {
-				keys = append(keys, rateKey("interval", account))
+				keys = append(keys, rateKey(prefix, "interval", account))
 				args = append(args, 1, minimumInterval.Milliseconds())
 			}
 		}
@@ -208,7 +213,7 @@ func RateLimitIdentity(cache *redis.Client, prefix string, ipLimit, accountLimit
 	}
 }
 
-func rateKey(kind, value string) string {
+func rateKey(prefix, kind, value string) string {
 	sum := sha256.Sum256([]byte(value))
-	return "http:rate:identity:" + kind + ":" + hex.EncodeToString(sum[:])
+	return "http:rate:" + prefix + ":" + kind + ":" + hex.EncodeToString(sum[:])
 }

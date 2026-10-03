@@ -2,15 +2,11 @@ package infrastructure
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/mail"
-	"net/smtp"
 	"net/url"
 	"strconv"
 	"strings"
@@ -18,88 +14,6 @@ import (
 
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 )
-
-type SMTPMailer struct {
-	host                     string
-	port                     int
-	username, password, from string
-	timeout                  time.Duration
-}
-
-// NewSMTPMailer creates a STARTTLS-only SMTP transport.
-// NewSMTPMailer 创建强制使用 STARTTLS 的 SMTP 传输。
-func NewSMTPMailer(host string, port int, username, password, from string) *SMTPMailer {
-	return &SMTPMailer{host: host, port: port, username: username, password: password, from: from, timeout: 10 * time.Second}
-}
-
-// Send delivers one plain-text message over authenticated TLS with a bounded deadline.
-// Send 通过带认证的 TLS 在有界期限内发送纯文本邮件。
-func (m *SMTPMailer) Send(ctx context.Context, to, subject, body string) error {
-	toAddress, err := mail.ParseAddress(to)
-	if err != nil {
-		return errors.New("invalid mail recipient")
-	}
-	fromAddress, err := mail.ParseAddress(m.from)
-	if err != nil {
-		return errors.New("invalid mail sender")
-	}
-	deadline := time.Now().Add(m.timeout)
-	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
-		deadline = d
-	}
-	conn, err := (&net.Dialer{Timeout: m.timeout}).DialContext(ctx, "tcp", net.JoinHostPort(m.host, strconv.Itoa(m.port)))
-	if err != nil {
-		return fmt.Errorf("connect to SMTP server: %w", err)
-	}
-	defer conn.Close()
-	if err := conn.SetDeadline(deadline); err != nil {
-		return err
-	}
-	done := make(chan struct{})
-	go func() {
-		select {
-		case <-ctx.Done():
-			_ = conn.SetDeadline(time.Now())
-		case <-done:
-		}
-	}()
-	defer close(done)
-	client, err := smtp.NewClient(conn, m.host)
-	if err != nil {
-		return fmt.Errorf("start SMTP client: %w", err)
-	}
-	defer client.Close()
-	if ok, _ := client.Extension("STARTTLS"); !ok {
-		return errors.New("SMTP server does not support STARTTLS")
-	}
-	if err := client.StartTLS(&tls.Config{ServerName: m.host, MinVersion: tls.VersionTLS12}); err != nil {
-		return fmt.Errorf("secure SMTP connection: %w", err)
-	}
-	if m.username != "" {
-		if err := client.Auth(smtp.PlainAuth("", m.username, m.password, m.host)); err != nil {
-			return fmt.Errorf("authenticate SMTP client: %w", err)
-		}
-	}
-	if err := client.Mail(fromAddress.Address); err != nil {
-		return fmt.Errorf("set SMTP sender: %w", err)
-	}
-	if err := client.Rcpt(toAddress.Address); err != nil {
-		return fmt.Errorf("set SMTP recipient: %w", err)
-	}
-	w, err := client.Data()
-	if err != nil {
-		return fmt.Errorf("start SMTP message: %w", err)
-	}
-	message := []byte("From: " + fromAddress.String() + "\r\nTo: " + toAddress.String() + "\r\nSubject: " + subject + "\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n" + strings.ReplaceAll(body, "\n", "\r\n"))
-	if _, err = w.Write(message); err != nil {
-		_ = w.Close()
-		return fmt.Errorf("write SMTP message: %w", err)
-	}
-	if err = w.Close(); err != nil {
-		return fmt.Errorf("finish SMTP message: %w", err)
-	}
-	return client.Quit()
-}
 
 type GitHubClient struct {
 	clientID, secret, callback string

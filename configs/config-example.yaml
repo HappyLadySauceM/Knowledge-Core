@@ -44,27 +44,42 @@ cache:
   write-timeout: 1s
   pool-timeout: 2s
 
-# Authenticated routes are disabled until mail and encryption settings are provisioned.
-# 认证路由默认关闭，完成邮件与加密密钥配置后再启用。
+# Authenticated routes are disabled until notification and identity settings are provisioned.
+# 认证路由默认关闭，完成通知和身份配置后再启用。
 identity:
   enabled: false
   cookie-secure: true
   session-idle-ttl: 30m
   session-max-ttl: 168h
-  # Set through KNOWLEDGE_CORE_IDENTITY_TOKEN_ENCRYPTION_KEY; use base64 for a random 32-byte key.
-  # 通过 KNOWLEDGE_CORE_IDENTITY_TOKEN_ENCRYPTION_KEY 注入；值为随机 32 字节密钥的 Base64。
-  smtp-host: smtp.example.com
-  smtp-port: 587
-  smtp-from: noreply@example.com
   web-base-url: https://knowledge.example.com
   # GitHub login is enabled when all three GitHub values are configured.
   # 同时配置以下三个 GitHub 值即可启用 GitHub 登录。
   # github-client-id:
   # github-callback-url: https://knowledge.example.com/api/v1/auth/github/callback
-  # Secrets are environment-only: KNOWLEDGE_CORE_IDENTITY_GITHUB_CLIENT_SECRET and
-  # KNOWLEDGE_CORE_IDENTITY_SMTP_PASSWORD; the SMTP username is also environment-only.
-  # 秘密仅从环境变量读取：KNOWLEDGE_CORE_IDENTITY_GITHUB_CLIENT_SECRET、
-  # KNOWLEDGE_CORE_IDENTITY_SMTP_USERNAME 与 KNOWLEDGE_CORE_IDENTITY_SMTP_PASSWORD。
+  # GitHub secrets are environment-only: KNOWLEDGE_CORE_IDENTITY_GITHUB_CLIENT_SECRET.
+  # GitHub 密钥仅通过环境变量 KNOWLEDGE_CORE_IDENTITY_GITHUB_CLIENT_SECRET 注入。
+
+notification:
+  smtp-host: smtp.example.com
+  smtp-port: 587
+  smtp-from: noreply@example.com
+  worker-count: 4
+  poll-interval: 1s
+  send-timeout: 10s
+  # The metrics listener must use loopback or a private IP and stay outside public ingress.
+  # 指标监听器必须使用回环或私网 IP，且不得接入公网入口。
+  metrics-listen-address: 127.0.0.1:9090
+  # SMTP authentication is required unless this is explicitly set true for a trusted relay.
+  # 除非明确为可信中继设为 true，否则必须配置 SMTP 认证。
+  smtp-allow-unauthenticated: false
+  # Set through KNOWLEDGE_CORE_NOTIFICATION_PAYLOAD_ENCRYPTION_KEY; use base64 for a random 32-byte key.
+  # 通过 KNOWLEDGE_CORE_NOTIFICATION_PAYLOAD_ENCRYPTION_KEY 注入；值为随机 32 字节密钥的 Base64。
+  # Generate a dedicated random 32-byte key and keep it in the deployment secret manager.
+  # 使用专用随机 32 字节密钥，并存放在部署平台的密钥管理服务中。
+  # SMTP credentials are environment-only: KNOWLEDGE_CORE_NOTIFICATION_SMTP_USERNAME and
+  # KNOWLEDGE_CORE_NOTIFICATION_SMTP_PASSWORD.
+  # SMTP 凭据仅从环境变量 KNOWLEDGE_CORE_NOTIFICATION_SMTP_USERNAME 和
+  # KNOWLEDGE_CORE_NOTIFICATION_SMTP_PASSWORD 读取。
 
 logging:
   # 支持热更新：保存文件后日志级别会在秒级生效，无需重启进程。

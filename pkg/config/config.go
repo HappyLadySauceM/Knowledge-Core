@@ -7,12 +7,13 @@ import "errors"
 // Config collects settings required to start the Knowledge-Core API.
 // Config 汇总启动 Knowledge-Core API 所需的运行时配置。
 type Config struct {
-	Server   ServerConfig   `mapstructure:"server"`
-	Database DatabaseConfig `mapstructure:"database"`
-	Cache    CacheConfig    `mapstructure:"cache"`
-	Identity IdentityConfig `mapstructure:"identity"`
-	Logging  LoggingConfig  `mapstructure:"logging"`
-	Swagger  SwaggerConfig  `mapstructure:"swagger"`
+	Server       ServerConfig       `mapstructure:"server"`
+	Database     DatabaseConfig     `mapstructure:"database"`
+	Cache        CacheConfig        `mapstructure:"cache"`
+	Identity     IdentityConfig     `mapstructure:"identity"`
+	Notification NotificationConfig `mapstructure:"notification"`
+	Logging      LoggingConfig      `mapstructure:"logging"`
+	Swagger      SwaggerConfig      `mapstructure:"swagger"`
 }
 
 // SwaggerConfig controls the interactive OpenAPI documentation endpoint.
@@ -38,6 +39,9 @@ func (c Config) Validate() error {
 		errs = append(errs, err)
 	}
 	if err := c.Identity.Validate(); err != nil {
+		errs = append(errs, err)
+	}
+	if err := c.Notification.Validate(c.Identity.Enabled); err != nil {
 		errs = append(errs, err)
 	}
 	if err := c.Logging.validate(); err != nil {

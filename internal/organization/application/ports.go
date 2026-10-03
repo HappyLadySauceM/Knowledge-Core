@@ -2,7 +2,11 @@
 // Package application 编排组织管理用例。
 package application
 
-import "context"
+import (
+	"context"
+
+	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
+)
 
 type Organization struct{ ID, Name, Role string }
 type Member struct {
@@ -17,10 +21,6 @@ type Department struct {
 type Invitation struct {
 	ID, OrganizationID, Email, Role, TokenHash string
 	ExpiresAt                                  int64
-}
-type Mail struct {
-	ID, Recipient, Subject, Ciphertext string
-	AvailableAt, ExpiresAt             int64
 }
 
 // Repository exposes aggregate operations whose implementations own SQL transactions.
@@ -38,7 +38,7 @@ type Repository interface {
 	SaveDepartment(context.Context, string, Department) error
 	DeleteDepartment(context.Context, string, string, string) error
 	SetMemberDepartments(context.Context, string, string, string, []string, string) error
-	Invite(context.Context, string, Invitation, Mail) error
+	Invite(context.Context, string, Invitation, notification.PreparedEmail) error
 	AcceptInvitation(context.Context, string, string, string) error
 	ListInvitations(context.Context, string, string) ([]Invitation, error)
 	RevokeInvitation(context.Context, string, string, string) error
@@ -46,7 +46,6 @@ type Repository interface {
 	Role(context.Context, string, string) (string, error)
 	MemberRole(context.Context, string, string) (string, error)
 }
-type MailCipher interface{ Seal(string) (string, error) }
 
 // ResourceAuthorizer is implemented by content contexts when resource ACLs exist.
 // ResourceAuthorizer 由内容上下文实现，用于在资源 ACL 建立后执行授权。

@@ -62,3 +62,18 @@ func TestIdentityAuthAndOriginBoundCSRF(t *testing.T) {
 		t.Fatalf("missing CSRF token status = %d", response.Code)
 	}
 }
+
+func TestNoStorePreventsCachingAndReferrerDisclosure(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	engine.Use(NoStore())
+	engine.GET("/auth", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	response := httptest.NewRecorder()
+	engine.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/auth?token=secret", nil))
+	if response.Header().Get("Cache-Control") != "no-store, private" {
+		t.Fatalf("Cache-Control = %q", response.Header().Get("Cache-Control"))
+	}
+	if response.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Fatalf("Referrer-Policy = %q", response.Header().Get("Referrer-Policy"))
+	}
+}

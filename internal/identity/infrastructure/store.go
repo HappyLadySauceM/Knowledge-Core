@@ -8,6 +8,8 @@ import (
 
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
+	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
+	notificationinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/infrastructure"
 	securitycrypto "github.com/HappyLadySauceM/Knowledge-Core/internal/security/cryptoutil"
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
@@ -15,13 +17,16 @@ import (
 )
 
 type Store struct {
-	db    *gorm.DB
-	cache *redis.Client
+	db     *gorm.DB
+	cache  *redis.Client
+	outbox *notificationinfra.Store
 }
 
-// NewStore builds a PostgreSQL identity repository with Redis OAuth state storage.
-// NewStore 构建 PostgreSQL 身份仓储和 Redis OAuth 状态存储。
-func NewStore(db *gorm.DB, cache *redis.Client) *Store { return &Store{db: db, cache: cache} }
+// NewStore builds an identity repository with Redis OAuth state and a transaction-aware notification outbox.
+// NewStore 构建身份仓储、Redis OAuth 状态存储与事务感知通知发件箱。
+func NewStore(db *gorm.DB, cache *redis.Client, outbox *notificationinfra.Store) *Store {
+	return &Store{db: db, cache: cache, outbox: outbox}
+}
 
 type userRow struct {
 	ID              string `gorm:"primaryKey;type:uuid"`
@@ -73,21 +78,6 @@ type sessionRow struct {
 
 func (sessionRow) TableName() string { return "sessions" }
 
-type outboxRow struct {
-	ID          string `gorm:"primaryKey;type:uuid"`
-	Recipient   string
-	Subject     string
-	Ciphertext  string
-	State       string `gorm:"index"`
-	Attempts    int
-	AvailableAt time.Time `gorm:"index"`
-	LockedUntil *time.Time
-	ExpiresAt   time.Time
-	CreatedAt   time.Time
-}
-
-func (outboxRow) TableName() string { return "email_outbox" }
-
 type identityRow struct {
 	ID        string `gorm:"primaryKey;type:uuid"`
 	UserID    string `gorm:"type:uuid;uniqueIndex:ux_external_identity_user_provider"`
@@ -104,17 +94,17 @@ func (s *Store) EmailExists(ctx context.Context, email string) (bool, error) {
 	e := s.db.WithContext(ctx).Model(&userRow{}).Where("normalized_email = ?", email).Count(&n).Error
 	return n > 0, e
 }
-func (s *Store) CreateTokenAndMail(ctx context.Context, t application.Token, m application.OutboxMessage) error {
+func (s *Store) CreateTokenAndMail(ctx context.Context, t application.Token, m notification.PreparedEmail) error {
+	if s.outbox == nil {
+		return errors.New("notification outbox is not configured")
+	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		now := time.Now().UTC()
 		if e := tx.Create(&tokenRow{ID: t.ID, Email: t.Email, Purpose: t.Purpose, TokenHash: t.Hash, ExpiresAt: time.Unix(t.ExpiresAt, 0).UTC(), CreatedAt: now}).Error; e != nil {
 			return e
 		}
-		return tx.Create(outbox(m)).Error
+		return s.outbox.Append(ctx, tx, m)
 	})
-}
-func outbox(m application.OutboxMessage) *outboxRow {
-	return &outboxRow{ID: m.ID, Recipient: m.Recipient, Subject: m.Subject, Ciphertext: m.Body, State: "pending", AvailableAt: time.Unix(m.AvailableAt, 0).UTC(), ExpiresAt: time.Unix(m.ExpiresAt, 0).UTC(), CreatedAt: time.Now().UTC()}
 }
 
 func (s *Store) ConsumeRegistration(ctx context.Context, hash, password, name, _ string) (application.User, error) {
@@ -246,7 +236,10 @@ func (s *Store) User(ctx context.Context, id string) (application.User, error) {
 	return user(u), missing(e)
 }
 
-func (s *Store) RequestReset(ctx context.Context, email string, t application.Token, m application.OutboxMessage) error {
+func (s *Store) RequestReset(ctx context.Context, email string, t application.Token, m notification.PreparedEmail) error {
+	if s.outbox == nil {
+		return errors.New("notification outbox is not configured")
+	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var u userRow
 		e := tx.Where("normalized_email = ? AND status = 'active' AND email_verified_at IS NOT NULL", email).First(&u).Error
@@ -265,7 +258,7 @@ func (s *Store) RequestReset(ctx context.Context, email string, t application.To
 		if e := tx.Create(&r).Error; e != nil {
 			return e
 		}
-		return tx.Create(outbox(m)).Error
+		return s.outbox.Append(ctx, tx, m)
 	})
 }
 func (s *Store) ResetPassword(ctx context.Context, hash, password string, now int64) (string, error) {
@@ -401,48 +394,6 @@ func (s *Store) UnlinkGitHub(ctx context.Context, id string) error {
 			return e
 		}
 		return tx.Model(&u).Update("security_version", gorm.Expr("security_version + 1")).Error
-	})
-}
-func (s *Store) ClaimMail(ctx context.Context, now int64) (*application.OutboxMessage, error) {
-	var msg *application.OutboxMessage
-	e := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		at := time.Unix(now, 0).UTC()
-		if e := tx.Model(&outboxRow{}).Where("expires_at <= ? AND state IN ?", at, []string{"pending", "sending"}).Updates(map[string]any{"state": "failed", "ciphertext": "", "locked_until": nil}).Error; e != nil {
-			return e
-		}
-		var r outboxRow
-		e := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).Where("expires_at > ? AND ((state = 'pending' AND available_at <= ?) OR (state = 'sending' AND locked_until < ?))", at, at, at).Order("available_at").First(&r).Error
-		if errors.Is(e, gorm.ErrRecordNotFound) {
-			return nil
-		}
-		if e != nil {
-			return e
-		}
-		until := at.Add(time.Minute)
-		if e := tx.Model(&r).Updates(map[string]any{"state": "sending", "attempts": r.Attempts + 1, "locked_until": until}).Error; e != nil {
-			return e
-		}
-		msg = &application.OutboxMessage{ID: r.ID, Recipient: r.Recipient, Subject: r.Subject, Body: r.Ciphertext, ExpiresAt: r.ExpiresAt.Unix(), Attempts: r.Attempts + 1}
-		return nil
-	})
-	return msg, e
-}
-func (s *Store) CompleteMail(ctx context.Context, id string) error {
-	return s.db.WithContext(ctx).Model(&outboxRow{}).Where("id = ?", id).Updates(map[string]any{"state": "sent", "ciphertext": "", "locked_until": nil}).Error
-}
-func (s *Store) RetryMail(ctx context.Context, id string, next int64) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var r outboxRow
-		if e := tx.First(&r, "id = ?", id).Error; e != nil {
-			return e
-		}
-		state := "pending"
-		fields := map[string]any{"state": state, "available_at": time.Unix(next, 0).UTC(), "locked_until": nil}
-		if r.Attempts >= 5 || !r.ExpiresAt.After(time.Now().UTC()) {
-			fields["state"] = "failed"
-			fields["ciphertext"] = ""
-		}
-		return tx.Model(&r).Updates(fields).Error
 	})
 }
 func (s *Store) SaveOAuthFlow(ctx context.Context, key string, f application.OAuthFlow) error {

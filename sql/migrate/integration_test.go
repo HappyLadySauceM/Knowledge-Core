@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -62,6 +63,17 @@ func TestMigrationEngineWithDisposableSchema(t *testing.T) {
 	})
 	if _, err := admin.Exec(ctx, "SET search_path TO "+quotedSchema); err != nil {
 		t.Fatalf("select isolated migration test schema: %v", err)
+	}
+	if err := runMigrationsInSchema(ctx, cfg, filepath.Join("..", "migrations"), slog.New(slog.NewJSONHandler(io.Discard, nil)), schema); err != nil {
+		t.Fatalf("apply repository SQL migrations: %v", err)
+	}
+	var notificationIndexes int
+	if err := admin.QueryRow(ctx, `SELECT count(*) FROM pg_indexes WHERE schemaname = $1 AND indexname IN ('email_outbox_ready_idx', 'email_outbox_expiry_idx', 'email_outbox_sending_lease_idx', 'email_outbox_failed_idx')`, schema).Scan(&notificationIndexes); err != nil || notificationIndexes != 4 {
+		t.Fatalf("notification outbox index count = %d, error = %v; want 4", notificationIndexes, err)
+	}
+	var outboxExists bool
+	if err := admin.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, schema+`.email_outbox`).Scan(&outboxExists); err != nil || !outboxExists {
+		t.Fatalf("notification migration did not create its outbox table: exists=%v error=%v", outboxExists, err)
 	}
 	root := t.TempDir()
 	writeMigration(t, root, "001_probe.sql", "CREATE TABLE migration_probe (id integer PRIMARY KEY); INSERT INTO migration_probe (id) VALUES (1), (2);")

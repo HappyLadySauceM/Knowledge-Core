@@ -59,7 +59,7 @@ go run ./cmd --config configs/config.yaml
 docker compose --profile app up --build -d
 ```
 
-认证路由默认关闭。启用前配置 `identity.enabled: true`、SMTP TLS 服务器、HTTPS 网页地址和随机 32 字节 Base64 发件箱密钥；秘密只通过 `KNOWLEDGE_CORE_IDENTITY_*` 环境变量注入。GitHub 登录还需设置 OAuth App ID、密钥和精确回调地址。
+认证路由默认关闭。启用前配置 `identity.enabled: true`、SMTP TLS 服务器、HTTPS 网页地址和随机 32 字节 Base64 邮件载荷密钥。通知密钥和 SMTP 凭据通过 `KNOWLEDGE_CORE_NOTIFICATION_*` 环境变量注入；GitHub 客户端密钥通过 `KNOWLEDGE_CORE_IDENTITY_GITHUB_CLIENT_SECRET` 注入。GitHub 登录还需设置 OAuth App ID 和精确回调地址。
 
 本地端口 `8081`、`5433`、`6380` 仅绑定回环地址，避免与 Beehive-Blog 的默认端口冲突。Compose 中的 `knowledge_core_local` 数据库密码仅供本地开发；生产环境必须设置 `KNOWLEDGE_CORE_DATABASE_PASSWORD` 并通过部署平台密钥管理注入，不能沿用示例值。
 

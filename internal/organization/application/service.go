@@ -12,23 +12,24 @@ import (
 	"strings"
 	"time"
 
+	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/organization/domain"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/security/cryptoutil"
 )
 
 type Service struct {
-	repo   Repository
-	cipher MailCipher
-	webURL string
+	repo          Repository
+	emailPreparer notification.EmailPreparer
+	webURL        string
 }
 
-// New creates an organization application service with its mail-payload cipher.
-// New 创建组织应用服务及邮件载荷加密器。
-func New(repo Repository, cipher MailCipher, webURL string) (*Service, error) {
-	if repo == nil || cipher == nil || strings.TrimSpace(webURL) == "" {
+// New creates an organization application service with its repository and notification composer.
+// New 使用组织仓储和通知内容生成器创建组织应用服务。
+func New(repo Repository, emailPreparer notification.EmailPreparer, webURL string) (*Service, error) {
+	if repo == nil || emailPreparer == nil || strings.TrimSpace(webURL) == "" {
 		return nil, errors.New("organization service dependencies are required")
 	}
-	return &Service{repo: repo, cipher: cipher, webURL: strings.TrimRight(webURL, "/")}, nil
+	return &Service{repo: repo, emailPreparer: emailPreparer, webURL: strings.TrimRight(webURL, "/")}, nil
 }
 
 func (s *Service) Create(ctx context.Context, userID, name string) (Organization, error) {
@@ -174,20 +175,15 @@ func (s *Service) Invite(ctx context.Context, userID, orgID, email, role string)
 	now := time.Now().UTC()
 	expires := now.Add(7 * 24 * time.Hour)
 	link := s.webURL + "/accept-invitation?token=" + url.QueryEscape(token)
-	body := "You have been invited to join an organization in Knowledge-Core. Accept the invitation: " + link
-	sealed, e := s.cipher.Seal(body)
-	if e != nil {
-		return e
-	}
 	invitationID, e := cryptoutil.NewID()
 	if e != nil {
 		return e
 	}
-	mailID, e := cryptoutil.NewID()
+	mail, e := s.emailPreparer.Prepare(ctx, notification.EmailCommand{Template: notification.TemplateOrganizationInvite, Recipient: email, Variables: map[string]string{"action_url": link}, AvailableAt: now, ExpiresAt: expires})
 	if e != nil {
 		return e
 	}
-	return s.repo.Invite(ctx, userID, Invitation{ID: invitationID, OrganizationID: orgID, Email: email, Role: role, TokenHash: hash(token), ExpiresAt: expires.Unix()}, Mail{ID: mailID, Recipient: email, Subject: "Organization invitation", Ciphertext: sealed, AvailableAt: now.Unix(), ExpiresAt: expires.Unix()})
+	return s.repo.Invite(ctx, userID, Invitation{ID: invitationID, OrganizationID: orgID, Email: email, Role: role, TokenHash: hash(token), ExpiresAt: expires.Unix()}, mail)
 }
 func (s *Service) Accept(ctx context.Context, userID, email, token string) error {
 	normalized, e := normalizeEmail(email)

@@ -217,18 +217,24 @@ func Register(engine *gin.Engine, service *application.Service, identity *idapp.
 		}
 		common.Success(c, out)
 	})
-	org.POST("/invitations", middleware.RateLimit(cache, "organization-invitations", 20, time.Hour, nil), func(c *gin.Context) {
-		p, _ := middleware.CurrentPrincipal(c)
-		var in v1.InvitationRequest
-		if !decode(c, &in) {
-			return
-		}
-		if err := service.Invite(c.Request.Context(), p.UserID, c.Param("organization_id"), in.Email, in.Role); err != nil {
-			fail(c, err)
-			return
-		}
-		common.Response(c, http.StatusAccepted, "invitation queued", gin.H{"status": "invitation queued"})
-	})
+	org.POST("/invitations",
+		middleware.RateLimit(cache, "organization-invitations", 20, time.Hour, nil),
+		middleware.RateLimit(cache, "organization-invitations-org", 20, time.Hour, func(c *gin.Context) string {
+			return c.Param("organization_id")
+		}),
+		func(c *gin.Context) {
+			p, _ := middleware.CurrentPrincipal(c)
+			var in v1.InvitationRequest
+			if !decode(c, &in) {
+				return
+			}
+			if err := service.Invite(c.Request.Context(), p.UserID, c.Param("organization_id"), in.Email, in.Role); err != nil {
+				fail(c, err)
+				return
+			}
+			common.Response(c, http.StatusAccepted, "invitation queued", gin.H{"status": "invitation queued"})
+		},
+	)
 	org.DELETE("/invitations/:invitation_id", func(c *gin.Context) {
 		p, _ := middleware.CurrentPrincipal(c)
 		if err := service.RevokeInvitation(c.Request.Context(), p.UserID, c.Param("organization_id"), c.Param("invitation_id")); err != nil {

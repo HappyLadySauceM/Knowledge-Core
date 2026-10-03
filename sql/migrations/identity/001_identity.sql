@@ -53,17 +53,3 @@ CREATE TABLE sessions (
     created_at timestamptz NOT NULL
 );
 CREATE INDEX sessions_active_user_idx ON sessions (user_id, created_at) WHERE revoked_at IS NULL;
-
-CREATE TABLE email_outbox (
-    id uuid PRIMARY KEY,
-    recipient text NOT NULL,
-    subject text NOT NULL,
-    ciphertext text NOT NULL,
-    state text NOT NULL CHECK (state IN ('pending', 'sending', 'sent', 'failed')),
-    attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
-    available_at timestamptz NOT NULL,
-    locked_until timestamptz,
-    expires_at timestamptz NOT NULL,
-    created_at timestamptz NOT NULL
-);
-CREATE INDEX email_outbox_ready_idx ON email_outbox (available_at, created_at) WHERE state IN ('pending', 'sending');

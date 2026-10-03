@@ -8,93 +8,95 @@ import (
 	"time"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
-	securitycrypto "github.com/HappyLadySauceM/Knowledge-Core/internal/security/cryptoutil"
+	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
 )
 
 type registrationStoreStub struct {
 	Store
 	token Token
-	mail  OutboxMessage
+	mail  notification.PreparedEmail
 }
 
 func (s *registrationStoreStub) EmailExists(context.Context, string) (bool, error) { return false, nil }
-func (s *registrationStoreStub) CreateTokenAndMail(_ context.Context, token Token, mail OutboxMessage) error {
+func (s *registrationStoreStub) CreateTokenAndMail(_ context.Context, token Token, mail notification.PreparedEmail) error {
 	s.token, s.mail = token, mail
 	return nil
 }
-func (s *registrationStoreStub) RequestReset(_ context.Context, _ string, token Token, mail OutboxMessage) error {
+func (s *registrationStoreStub) RequestReset(_ context.Context, _ string, token Token, mail notification.PreparedEmail) error {
 	s.token, s.mail = token, mail
 	return nil
 }
 
-// TestRegistrationOutboxContainsEncryptedVerificationLink protects the email token delivery contract.
-// TestRegistrationOutboxContainsEncryptedVerificationLink 确保验证链接正文加密后完整进入发件箱。
-func TestRegistrationOutboxContainsEncryptedVerificationLink(t *testing.T) {
+type emailPreparerStub struct{ command notification.EmailCommand }
+
+func (s *emailPreparerStub) Prepare(_ context.Context, command notification.EmailCommand) (notification.PreparedEmail, error) {
+	s.command = command
+	return notification.PreparedEmail{ID: "email-id", Recipient: command.Recipient, Subject: "fixed subject", Ciphertext: "protected-body", AvailableAt: command.AvailableAt, ExpiresAt: command.ExpiresAt}, nil
+}
+
+// TestRegistrationPreparesVerificationNotification protects the verification token handoff contract.
+// TestRegistrationPreparesVerificationNotification 确保验证令牌通过通知模板数据传递。
+func TestRegistrationPreparesVerificationNotification(t *testing.T) {
 	store := &registrationStoreStub{}
-	key := make([]byte, 32)
-	service, err := New(store, nil, nil, key, "https://app.example.com", 30*time.Minute, 7*24*time.Hour)
+	preparer := &emailPreparerStub{}
+	service, err := New(store, preparer, nil, "https://app.example.com", 30*time.Minute, 7*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := service.Register(context.Background(), "Alice@example.com"); err != nil {
 		t.Fatal(err)
 	}
-	crypto := securitycrypto.NewCrypto(key)
-	body, err := crypto.Open(store.mail.Body)
-	if err != nil {
-		t.Fatalf("decrypt queued email: %v", err)
+	link := preparer.command.Variables["action_url"]
+	if !strings.HasPrefix(link, "https://app.example.com/verify-email?token=") {
+		t.Fatalf("verification template URL = %q", link)
 	}
-	if !strings.Contains(body, "https://app.example.com/verify-email?token=") {
-		t.Fatalf("queued email does not contain the verification link: %q", body)
-	}
-	token := tokenFromMessage(t, body)
+	token := tokenFromURL(t, link)
 	if digest(token) != store.token.Hash {
-		t.Fatal("verification email token does not match the stored token digest")
+		t.Fatal("verification template token does not match the stored token digest")
+	}
+	if store.mail.Ciphertext != "protected-body" || preparer.command.Template != notification.TemplateEmailVerification {
+		t.Fatal("verification email was not handed to the selected notification template")
 	}
 }
 
-// TestPasswordResetOutboxContainsEncryptedResetLink protects password recovery delivery.
-// TestPasswordResetOutboxContainsEncryptedResetLink 确保密码重置链接正文加密后完整进入发件箱。
-func TestPasswordResetOutboxContainsEncryptedResetLink(t *testing.T) {
+// TestPasswordResetPreparesResetNotification protects the password recovery token handoff contract.
+// TestPasswordResetPreparesResetNotification 确保重置令牌通过通知模板数据传递。
+func TestPasswordResetPreparesResetNotification(t *testing.T) {
 	store := &registrationStoreStub{}
-	key := make([]byte, 32)
-	service, err := New(store, nil, nil, key, "https://app.example.com", 30*time.Minute, 7*24*time.Hour)
+	preparer := &emailPreparerStub{}
+	service, err := New(store, preparer, nil, "https://app.example.com", 30*time.Minute, 7*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := service.RequestPasswordReset(context.Background(), "Alice@example.com"); err != nil {
 		t.Fatal(err)
 	}
-	body, err := securitycrypto.NewCrypto(key).Open(store.mail.Body)
-	if err != nil {
-		t.Fatalf("decrypt queued email: %v", err)
+	link := preparer.command.Variables["action_url"]
+	if !strings.HasPrefix(link, "https://app.example.com/reset-password?token=") {
+		t.Fatalf("password reset template URL = %q", link)
 	}
-	if !strings.Contains(body, "https://app.example.com/reset-password?token=") {
-		t.Fatalf("queued email does not contain the reset link: %q", body)
-	}
-	if digest(tokenFromMessage(t, body)) != store.token.Hash {
+	if digest(tokenFromURL(t, link)) != store.token.Hash {
 		t.Fatal("reset email token does not match the stored token digest")
+	}
+	if preparer.command.Template != notification.TemplatePasswordReset {
+		t.Fatal("password reset email used the wrong notification template")
 	}
 }
 
-func tokenFromMessage(t *testing.T, body string) string {
+func tokenFromURL(t *testing.T, raw string) string {
 	t.Helper()
-	for _, line := range strings.Split(body, "\n") {
-		for _, word := range strings.Fields(line) {
-			parsed, err := url.Parse(word)
-			if err == nil && parsed.Query().Get("token") != "" {
-				return parsed.Query().Get("token")
-			}
-		}
+	parsed, err := url.Parse(raw)
+	if err == nil && parsed.Query().Get("token") != "" {
+		return parsed.Query().Get("token")
 	}
-	t.Fatal("message does not contain a one-time token URL")
+	t.Fatal("URL does not contain a one-time token")
 	return ""
 }
 
 // TestGitHubLinkRequiresRecentAuthentication protects account linking from stale sessions.
 // TestGitHubLinkRequiresRecentAuthentication 确保绑定 GitHub 必须使用近期认证的会话。
 func TestGitHubLinkRequiresRecentAuthentication(t *testing.T) {
-	service, err := New(&registrationStoreStub{}, nil, githubProviderStub{}, make([]byte, 32), "https://app.example.com", 30*time.Minute, 7*24*time.Hour)
+	service, err := New(&registrationStoreStub{}, &emailPreparerStub{}, githubProviderStub{}, "https://app.example.com", 30*time.Minute, 7*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

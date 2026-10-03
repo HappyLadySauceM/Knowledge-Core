@@ -10,33 +10,32 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/url"
 	"strings"
 	"time"
 
 	identitycrypto "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/cryptoutil"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
+	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
 	securitycrypto "github.com/HappyLadySauceM/Knowledge-Core/internal/security/cryptoutil"
 )
 
 type Service struct {
 	store           Store
-	crypto          *securitycrypto.Crypto
-	mailer          Mailer
+	emailPreparer   notification.EmailPreparer
 	github          GitHubProvider
 	webURL          string
 	idleTTL, maxTTL time.Duration
 	hashSlots       chan struct{}
 }
 
-// New constructs the identity application service with validated secret material.
-// New 使用已校验的密钥构造身份应用服务。
-func New(store Store, mailer Mailer, github GitHubProvider, encryptionKey []byte, webURL string, idleTTL, maxTTL time.Duration) (*Service, error) {
-	if store == nil || len(encryptionKey) != 32 || idleTTL <= 0 || maxTTL < idleTTL {
+// New constructs the identity application service with its persistence, notification, and authentication dependencies.
+// New 使用持久化、通知和认证依赖构造身份应用服务。
+func New(store Store, emailPreparer notification.EmailPreparer, github GitHubProvider, webURL string, idleTTL, maxTTL time.Duration) (*Service, error) {
+	if store == nil || emailPreparer == nil || idleTTL <= 0 || maxTTL < idleTTL {
 		return nil, errors.New("invalid identity service dependencies or settings")
 	}
-	return &Service{store: store, crypto: securitycrypto.NewCrypto(encryptionKey), mailer: mailer, github: github, webURL: strings.TrimRight(webURL, "/"), idleTTL: idleTTL, maxTTL: maxTTL, hashSlots: make(chan struct{}, 4)}, nil
+	return &Service{store: store, emailPreparer: emailPreparer, github: github, webURL: strings.TrimRight(webURL, "/"), idleTTL: idleTTL, maxTTL: maxTTL, hashSlots: make(chan struct{}, 4)}, nil
 }
 
 func (s *Service) Register(ctx context.Context, email string) error {
@@ -56,21 +55,17 @@ func (s *Service) Register(ctx context.Context, email string) error {
 		return err
 	}
 	link := s.webURL + "/verify-email?token=" + url.QueryEscape(token)
-	body := fmt.Sprintf("Verify your Knowledge-Core email address: %s\nThis link expires in 24 hours.", link)
-	sealedBody, err := s.crypto.Seal(body)
-	if err != nil {
-		return fmt.Errorf("protect verification email: %w", err)
-	}
 	now := time.Now().UTC()
 	tokenID, err := securitycrypto.NewID()
 	if err != nil {
 		return err
 	}
-	messageID, err := securitycrypto.NewID()
+	expiresAt := now.Add(24 * time.Hour)
+	message, err := s.emailPreparer.Prepare(ctx, notification.EmailCommand{Template: notification.TemplateEmailVerification, Recipient: normalized, Variables: map[string]string{"action_url": link}, AvailableAt: now, ExpiresAt: expiresAt})
 	if err != nil {
-		return err
+		return dependencyError("prepare verification email", err)
 	}
-	if err := s.store.CreateTokenAndMail(ctx, Token{ID: tokenID, Email: normalized, Purpose: "email-verification", Hash: digest(token), ExpiresAt: now.Add(24 * time.Hour).Unix()}, OutboxMessage{ID: messageID, Recipient: normalized, Subject: "Verify your email address", Body: sealedBody, AvailableAt: now.Unix(), ExpiresAt: now.Add(24 * time.Hour).Unix()}); err != nil {
+	if err := s.store.CreateTokenAndMail(ctx, Token{ID: tokenID, Email: normalized, Purpose: "email-verification", Hash: digest(token), ExpiresAt: expiresAt.Unix()}, message); err != nil {
 		return dependencyError("queue verification email", err)
 	}
 	return nil
@@ -208,20 +203,16 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email string) error 
 	}
 	now := time.Now().UTC()
 	link := s.webURL + "/reset-password?token=" + url.QueryEscape(token)
-	body := fmt.Sprintf("Reset your Knowledge-Core password: %s\nThis link expires in 30 minutes.", link)
-	sealedBody, err := s.crypto.Seal(body)
-	if err != nil {
-		return err
-	}
 	tokenID, err := securitycrypto.NewID()
 	if err != nil {
 		return err
 	}
-	messageID, err := securitycrypto.NewID()
+	expiresAt := now.Add(30 * time.Minute)
+	message, err := s.emailPreparer.Prepare(ctx, notification.EmailCommand{Template: notification.TemplatePasswordReset, Recipient: normalized, Variables: map[string]string{"action_url": link}, AvailableAt: now, ExpiresAt: expiresAt})
 	if err != nil {
-		return err
+		return dependencyError("prepare password reset email", err)
 	}
-	return dependencyError("queue password reset email", s.store.RequestReset(ctx, normalized, Token{ID: tokenID, Email: normalized, Purpose: "password-reset", Hash: digest(token), ExpiresAt: now.Add(30 * time.Minute).Unix()}, OutboxMessage{ID: messageID, Recipient: normalized, Subject: "Reset your password", Body: sealedBody, AvailableAt: now.Unix(), ExpiresAt: now.Add(30 * time.Minute).Unix()}))
+	return dependencyError("queue password reset email", s.store.RequestReset(ctx, normalized, Token{ID: tokenID, Email: normalized, Purpose: "password-reset", Hash: digest(token), ExpiresAt: expiresAt.Unix()}, message))
 }
 
 func (s *Service) ResetPassword(ctx context.Context, token, password string) error {
@@ -293,42 +284,6 @@ func (s *Service) Reauthenticate(ctx context.Context, userID, sessionID, passwor
 	}
 	_, session, secret, err := s.newSession(ctx, record.User)
 	return session, secret, err
-}
-
-func (s *Service) RunOutbox(ctx context.Context, log *slog.Logger) {
-	if s.mailer == nil {
-		return
-	}
-	for ctx.Err() == nil {
-		msg, err := s.store.ClaimMail(ctx, time.Now().UTC().Unix())
-		if err != nil {
-			if log != nil {
-				log.ErrorContext(ctx, "email outbox claim failed", "error_type", fmt.Sprintf("%T", err))
-			}
-			wait(ctx, time.Second)
-			continue
-		}
-		if msg == nil {
-			wait(ctx, time.Second)
-			continue
-		}
-		msg.Body, err = s.crypto.Open(msg.Body)
-		if err == nil {
-			err = s.mailer.Send(ctx, msg.Recipient, msg.Subject, msg.Body)
-		}
-		if err == nil {
-			err = s.store.CompleteMail(ctx, msg.ID)
-		}
-		if err != nil {
-			delays := []time.Duration{30 * time.Second, 2 * time.Minute, 5 * time.Minute, 10 * time.Minute, 15 * time.Minute}
-			attempt := min(max(msg.Attempts-1, 0), len(delays)-1)
-			if retryErr := s.store.RetryMail(ctx, msg.ID, time.Now().UTC().Add(delays[attempt]).Unix()); retryErr != nil && log != nil {
-				log.ErrorContext(ctx, "email outbox retry update failed", "message_id", msg.ID, "error_type", fmt.Sprintf("%T", retryErr))
-			} else if log != nil {
-				log.ErrorContext(ctx, "email delivery failed", "message_id", msg.ID, "error_type", fmt.Sprintf("%T", err))
-			}
-		}
-	}
 }
 
 func (s *Service) hashPassword(ctx context.Context, password string) (string, error) {
@@ -566,12 +521,4 @@ func randomSecret() (string, error) {
 		return "", e
 	}
 	return base64.RawURLEncoding.EncodeToString(b[:]), nil
-}
-func wait(ctx context.Context, d time.Duration) {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-	case <-timer.C:
-	}
 }

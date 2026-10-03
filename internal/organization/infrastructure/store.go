@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/audit"
+	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
+	notificationinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/infrastructure"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/organization/domain"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/security/cryptoutil"
@@ -13,9 +15,14 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-type Store struct{ db *gorm.DB }
+type Store struct {
+	db     *gorm.DB
+	outbox *notificationinfra.Store
+}
 
-func NewStore(db *gorm.DB) *Store { return &Store{db: db} }
+func NewStore(db *gorm.DB, outbox *notificationinfra.Store) *Store {
+	return &Store{db: db, outbox: outbox}
+}
 
 type orgRow struct {
 	ID                string `gorm:"primaryKey;type:uuid"`
@@ -74,21 +81,6 @@ type invitationRow struct {
 }
 
 func (invitationRow) TableName() string { return "organization_invitations" }
-
-type outboxRow struct {
-	ID          string `gorm:"primaryKey;type:uuid"`
-	Recipient   string
-	Subject     string
-	Ciphertext  string
-	State       string
-	Attempts    int
-	AvailableAt time.Time
-	LockedUntil *time.Time
-	ExpiresAt   time.Time
-	CreatedAt   time.Time
-}
-
-func (outboxRow) TableName() string { return "email_outbox" }
 
 type auditRow struct {
 	ID             string  `gorm:"primaryKey;type:uuid"`
@@ -475,7 +467,10 @@ func (s *Store) SetMemberDepartments(ctx context.Context, actor, org, id string,
 	})
 }
 
-func (s *Store) Invite(ctx context.Context, actorID string, i application.Invitation, m application.Mail) error {
+func (s *Store) Invite(ctx context.Context, actorID string, i application.Invitation, m notification.PreparedEmail) error {
+	if s.outbox == nil {
+		return errors.New("notification outbox is not configured")
+	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var o orgRow
 		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&o, "id=?", i.OrganizationID).Error; e != nil {
@@ -495,8 +490,7 @@ func (s *Store) Invite(ctx context.Context, actorID string, i application.Invita
 			}
 			return e
 		}
-		mail := outboxRow{ID: m.ID, Recipient: m.Recipient, Subject: m.Subject, Ciphertext: m.Ciphertext, State: "pending", AvailableAt: time.Unix(m.AvailableAt, 0).UTC(), ExpiresAt: time.Unix(m.ExpiresAt, 0).UTC(), CreatedAt: time.Now().UTC()}
-		if e := tx.Create(&mail).Error; e != nil {
+		if e := s.outbox.Append(ctx, tx, m); e != nil {
 			return e
 		}
 		return recordAudit(tx, ctx, i.OrganizationID, actorID, "organization.invitation_created", i.ID)

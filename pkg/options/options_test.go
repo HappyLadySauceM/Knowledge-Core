@@ -23,6 +23,7 @@ func TestDomainDefaultsAndEnvironmentBindings(t *testing.T) {
 	logging := NewLoggingOptions()
 	swagger := NewSwaggerOptions()
 	identity := NewIdentityOptions()
+	notification := NewNotificationOptions()
 	v := viper.New()
 	for _, bind := range []func(*viper.Viper) error{
 		server.BindViper,
@@ -31,6 +32,7 @@ func TestDomainDefaultsAndEnvironmentBindings(t *testing.T) {
 		logging.BindViper,
 		swagger.BindViper,
 		identity.BindViper,
+		notification.BindViper,
 	} {
 		if err := bind(v); err != nil {
 			t.Fatalf("bind domain options: %v", err)
@@ -57,6 +59,15 @@ func TestDomainDefaultsAndEnvironmentBindings(t *testing.T) {
 	if got := v.GetInt("cache.port"); got != 6380 {
 		t.Errorf("cache port default = %d, want 6380", got)
 	}
+	if got := v.GetInt("notification.worker-count"); got != 4 {
+		t.Errorf("notification worker count default = %d, want 4", got)
+	}
+	if got := v.GetDuration("notification.poll-interval"); got != time.Second {
+		t.Errorf("notification poll interval default = %s, want 1s", got)
+	}
+	if got := v.GetDuration("notification.send-timeout"); got != 10*time.Second {
+		t.Errorf("notification send timeout default = %s, want 10s", got)
+	}
 }
 
 // TestConstructorsKeepDomainDefaults verifies defaults live with each domain option type.
@@ -68,6 +79,7 @@ func TestConstructorsKeepDomainDefaults(t *testing.T) {
 	logging := NewLoggingOptions()
 	swagger := NewSwaggerOptions()
 	identity := NewIdentityOptions()
+	notification := NewNotificationOptions()
 	if server.Address != "127.0.0.1" || server.Port != 8081 || server.MaxConcurrentRequests != 256 {
 		t.Errorf("HTTP defaults are incorrect: %+v", server)
 	}
@@ -83,6 +95,9 @@ func TestConstructorsKeepDomainDefaults(t *testing.T) {
 	if identity.Enabled || !identity.CookieSecure || identity.SessionIdleTTL != 30*time.Minute || identity.SessionMaxTTL != 7*24*time.Hour {
 		t.Errorf("identity defaults are incorrect: %+v", identity)
 	}
+	if notification.WorkerCount != 4 || notification.PollInterval != time.Second || notification.SendTimeout != 10*time.Second || notification.MetricsListenAddress != "127.0.0.1:9090" {
+		t.Errorf("notification defaults are incorrect: %+v", notification)
+	}
 }
 
 // TestDomainFlagsBindToConfigurationKeys verifies flag names map to YAML and env keys.
@@ -93,12 +108,14 @@ func TestDomainFlagsBindToConfigurationKeys(t *testing.T) {
 	cache := NewRedisOptions()
 	logging := NewLoggingOptions()
 	swagger := NewSwaggerOptions()
+	notification := NewNotificationOptions()
 	fs := pflag.NewFlagSet("test", pflag.ContinueOnError)
 	server.AddFlags(fs)
 	database.AddFlags(fs)
 	cache.AddFlags(fs)
 	logging.AddFlags(fs)
 	swagger.AddFlags(fs)
+	notification.AddFlags(fs)
 	if err := fs.Set("http-port", "8183"); err != nil {
 		t.Fatalf("set HTTP port: %v", err)
 	}
@@ -114,10 +131,17 @@ func TestDomainFlagsBindToConfigurationKeys(t *testing.T) {
 	if err := fs.Set("swagger-enabled", "false"); err != nil {
 		t.Fatalf("set Swagger flag: %v", err)
 	}
+	if err := fs.Set("notification-worker-count", "8"); err != nil {
+		t.Fatalf("set notification worker count: %v", err)
+	}
+	if err := fs.Set("notification-poll-interval", "2s"); err != nil {
+		t.Fatalf("set notification poll interval: %v", err)
+	}
 
 	v := viper.New()
 	for _, bind := range []func(*viper.Viper) error{
 		server.BindViper, database.BindViper, cache.BindViper, logging.BindViper, swagger.BindViper,
+		notification.BindViper,
 	} {
 		if err := bind(v); err != nil {
 			t.Fatalf("bind domain defaults: %v", err)
@@ -125,6 +149,7 @@ func TestDomainFlagsBindToConfigurationKeys(t *testing.T) {
 	}
 	for _, bind := range []func(*viper.Viper, *pflag.FlagSet) error{
 		server.BindFlags, database.BindFlags, cache.BindFlags, logging.BindFlags, swagger.BindFlags,
+		notification.BindFlags,
 	} {
 		if err := bind(v, fs); err != nil {
 			t.Fatalf("bind domain flags: %v", err)
@@ -144,5 +169,11 @@ func TestDomainFlagsBindToConfigurationKeys(t *testing.T) {
 	}
 	if got := v.GetBool("swagger.enabled"); got {
 		t.Error("swagger.enabled = true, want false")
+	}
+	if got := v.GetInt("notification.worker-count"); got != 8 {
+		t.Errorf("notification.worker-count = %d, want 8", got)
+	}
+	if got := v.GetDuration("notification.poll-interval"); got != 2*time.Second {
+		t.Errorf("notification.poll-interval = %s, want 2s", got)
 	}
 }

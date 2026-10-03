@@ -17,25 +17,27 @@ import (
 // Options aggregates each configuration domain's source options for the API command.
 // Options 汇总 API 命令各配置域的来源选项。
 type Options struct {
-	ConfigPath string
-	Server     pkgoptions.ServerOptions
-	Database   pkgoptions.PostgreSQLOptions
-	Cache      pkgoptions.RedisOptions
-	Identity   pkgoptions.IdentityOptions
-	Logging    pkgoptions.LoggingOptions
-	Swagger    pkgoptions.SwaggerOptions
+	ConfigPath   string
+	Server       pkgoptions.ServerOptions
+	Database     pkgoptions.PostgreSQLOptions
+	Cache        pkgoptions.RedisOptions
+	Identity     pkgoptions.IdentityOptions
+	Notification pkgoptions.NotificationOptions
+	Logging      pkgoptions.LoggingOptions
+	Swagger      pkgoptions.SwaggerOptions
 }
 
 // NewOptions constructs an application options value with all domain defaults.
 // NewOptions 创建包含各配置域默认值的应用选项。
 func NewOptions() *Options {
 	return &Options{
-		Server:   pkgoptions.NewServerOptions(),
-		Database: pkgoptions.NewPostgreSQLOptions(),
-		Cache:    pkgoptions.NewRedisOptions(),
-		Identity: pkgoptions.NewIdentityOptions(),
-		Logging:  pkgoptions.NewLoggingOptions(),
-		Swagger:  pkgoptions.NewSwaggerOptions(),
+		Server:       pkgoptions.NewServerOptions(),
+		Database:     pkgoptions.NewPostgreSQLOptions(),
+		Cache:        pkgoptions.NewRedisOptions(),
+		Identity:     pkgoptions.NewIdentityOptions(),
+		Notification: pkgoptions.NewNotificationOptions(),
+		Logging:      pkgoptions.NewLoggingOptions(),
+		Swagger:      pkgoptions.NewSwaggerOptions(),
 	}
 }
 
@@ -48,6 +50,7 @@ func (o *Options) AddFlags(cmd *cobra.Command) {
 	o.Database.AddFlags(fs)
 	o.Cache.AddFlags(fs)
 	o.Identity.AddFlags(fs)
+	o.Notification.AddFlags(fs)
 	o.Logging.AddFlags(fs)
 	o.Swagger.AddFlags(fs)
 }
@@ -74,6 +77,7 @@ func (o *Options) Load(cmd *cobra.Command) (config.Config, *viper.Viper, error) 
 		o.Database.BindViper,
 		o.Cache.BindViper,
 		o.Identity.BindViper,
+		o.Notification.BindViper,
 		o.Logging.BindViper,
 		o.Swagger.BindViper,
 	} {
@@ -93,6 +97,9 @@ func (o *Options) Load(cmd *cobra.Command) (config.Config, *viper.Viper, error) 
 	if err := o.Identity.BindFlags(v, fs); err != nil {
 		return config.Config{}, nil, fmt.Errorf("bind identity flags: %w", err)
 	}
+	if err := o.Notification.BindFlags(v, fs); err != nil {
+		return config.Config{}, nil, fmt.Errorf("bind notification flags: %w", err)
+	}
 	if err := o.Logging.BindFlags(v, fs); err != nil {
 		return config.Config{}, nil, fmt.Errorf("bind logging flags: %w", err)
 	}
@@ -110,11 +117,12 @@ func (o *Options) Load(cmd *cobra.Command) (config.Config, *viper.Viper, error) 
 // RuntimeConfig 将构造器默认值转换为解析后的运行时配置模型。
 func (o *Options) RuntimeConfig() config.Config {
 	return config.Config{
-		Server:   config.ServerConfig(o.Server),
-		Database: config.DatabaseConfig(o.Database),
-		Cache:    config.CacheConfig(o.Cache),
-		Identity: config.IdentityConfig(o.Identity),
-		Logging:  config.LoggingConfig(o.Logging),
-		Swagger:  config.SwaggerConfig(o.Swagger),
+		Server:       config.ServerConfig(o.Server),
+		Database:     config.DatabaseConfig(o.Database),
+		Cache:        config.CacheConfig(o.Cache),
+		Identity:     config.IdentityConfig(o.Identity),
+		Notification: config.NotificationConfig(o.Notification),
+		Logging:      config.LoggingConfig(o.Logging),
+		Swagger:      config.SwaggerConfig(o.Swagger),
 	}
 }

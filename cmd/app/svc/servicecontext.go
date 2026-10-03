@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 	"gorm.io/driver/postgres"
@@ -20,9 +22,10 @@ import (
 
 	idapp "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	idinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/infrastructure"
+	notificationapp "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
+	notificationinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/infrastructure"
 	orgapp "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
 	orginfra "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/infrastructure"
-	"github.com/HappyLadySauceM/Knowledge-Core/internal/security/cryptoutil"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/database"
 )
@@ -30,14 +33,19 @@ import (
 // ServiceContext groups dependencies shared by handlers and health probes.
 // ServiceContext 聚合处理器与健康检查共用的依赖。
 type ServiceContext struct {
-	DB           *gorm.DB
-	Cache        *redis.Client
-	SQL          *sql.DB
-	Identity     *idapp.Service
-	Organization *orgapp.Service
-	workerCancel context.CancelFunc
-	workerDone   chan struct{}
-	workerMu     sync.Mutex
+	DB            *gorm.DB
+	Cache         *redis.Client
+	SQL           *sql.DB
+	Identity      *idapp.Service
+	Organization  *orgapp.Service
+	Notification  *notificationapp.Service
+	metrics       *notificationinfra.Metrics
+	metricsAddr   string
+	metricsServer *http.Server
+	metricsDone   chan struct{}
+	workerCancel  context.CancelFunc
+	workerDone    chan struct{}
+	workerMu      sync.Mutex
 }
 
 // NewServiceContext connects to PostgreSQL and Redis within one bounded startup period.
@@ -123,46 +131,96 @@ func NewServiceContext(parent context.Context, cfg config.Config) (*ServiceConte
 	}
 	service := &ServiceContext{DB: db, Cache: cache, SQL: sqlDB}
 	if cfg.Identity.Enabled {
-		key, err := base64.StdEncoding.DecodeString(cfg.Identity.TokenEncryptionKey)
+		key, err := base64.StdEncoding.DecodeString(cfg.Notification.PayloadEncryptionKey)
 		if err != nil {
-			return nil, errors.Join(fmt.Errorf("decode identity encryption key: %w", err), sqlDB.Close(), cache.Close())
+			return nil, errors.Join(fmt.Errorf("decode notification payload encryption key: %w", err), sqlDB.Close(), cache.Close())
+		}
+		outbox := notificationinfra.NewStore(db)
+		metrics, err := notificationinfra.NewMetrics()
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("configure notification metrics: %w", err), sqlDB.Close(), cache.Close())
+		}
+		mailer, err := notificationinfra.NewSMTPTransport(notificationinfra.SMTPOptions{
+			Host:                 cfg.Notification.SMTPHost,
+			Port:                 cfg.Notification.SMTPPort,
+			Username:             cfg.Notification.SMTPUsername,
+			Password:             cfg.Notification.SMTPPassword,
+			From:                 cfg.Notification.SMTPFrom,
+			AllowUnauthenticated: cfg.Notification.SMTPAllowUnauthenticated,
+			Timeout:              cfg.Notification.SendTimeout,
+		})
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("configure SMTP transport: %w", err), sqlDB.Close(), cache.Close())
+		}
+		notificationService, err := notificationapp.NewService(outbox, mailer, key, notificationapp.WorkerConfig{
+			WorkerCount:  cfg.Notification.WorkerCount,
+			PollInterval: cfg.Notification.PollInterval,
+			SendTimeout:  cfg.Notification.SendTimeout,
+		}, metrics)
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("configure notification services: %w", err), sqlDB.Close(), cache.Close())
 		}
 		var github idapp.GitHubProvider
 		if cfg.Identity.GitHubClientID != "" {
 			github = idinfra.NewGitHubClient(cfg.Identity.GitHubClientID, cfg.Identity.GitHubSecret, cfg.Identity.GitHubCallback)
 		}
-		mailer := idinfra.NewSMTPMailer(cfg.Identity.SMTPHost, cfg.Identity.SMTPPort, cfg.Identity.SMTPUsername, cfg.Identity.SMTPPassword, cfg.Identity.SMTPFrom)
-		identityService, err := idapp.New(idinfra.NewStore(db, cache), mailer, github, key, cfg.Identity.WebBaseURL, cfg.Identity.SessionIdleTTL, cfg.Identity.SessionMaxTTL)
+		identityService, err := idapp.New(idinfra.NewStore(db, cache, outbox), notificationService, github, cfg.Identity.WebBaseURL, cfg.Identity.SessionIdleTTL, cfg.Identity.SessionMaxTTL)
 		if err != nil {
 			return nil, errors.Join(fmt.Errorf("configure identity services: %w", err), sqlDB.Close(), cache.Close())
 		}
-		organizationService, err := orgapp.New(orginfra.NewStore(db), cryptoutil.NewCrypto(key), cfg.Identity.WebBaseURL)
+		organizationService, err := orgapp.New(orginfra.NewStore(db, outbox), notificationService, cfg.Identity.WebBaseURL)
 		if err != nil {
 			return nil, errors.Join(fmt.Errorf("configure organization services: %w", err), sqlDB.Close(), cache.Close())
 		}
-		service.Identity, service.Organization = identityService, organizationService
+		service.Identity, service.Organization, service.Notification = identityService, organizationService, notificationService
+		service.metrics, service.metricsAddr = metrics, cfg.Notification.MetricsListenAddress
 	}
 	return service, nil
 }
 
-// Start launches the bounded email outbox worker for an enabled identity service.
-// Start 为启用的身份服务启动有界邮件发件箱 worker。
+// Start launches the bounded notification worker when notification dependencies are configured.
+// Start 在通知依赖已配置时启动有界通知 worker。
 func (s *ServiceContext) Start(ctx context.Context, log *slog.Logger) error {
 	if s == nil || ctx == nil {
 		return errors.New("service context and run context are required")
 	}
 	s.workerMu.Lock()
 	defer s.workerMu.Unlock()
-	if s.Identity == nil {
+	if s.Notification == nil {
 		return nil
 	}
 	if s.workerCancel != nil {
 		return errors.New("service workers already started")
 	}
+	if s.metrics == nil || s.metricsAddr == "" {
+		return errors.New("notification metrics are not initialized")
+	}
+	if log == nil {
+		log = slog.Default()
+	}
+	listener, err := net.Listen("tcp", s.metricsAddr)
+	if err != nil {
+		return fmt.Errorf("listen on notification metrics address: %w", err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", s.metrics.Handler())
+	metricsServer := &http.Server{
+		Addr: s.metricsAddr, Handler: mux,
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
+		WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second,
+	}
+	metricsDone := make(chan struct{})
+	s.metricsServer, s.metricsDone = metricsServer, metricsDone
+	go func() {
+		defer close(metricsDone)
+		if err := metricsServer.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("notification metrics server stopped", "error_type", fmt.Sprintf("%T", err))
+		}
+	}()
 	workerCtx, cancel := context.WithCancel(ctx)
 	s.workerCancel = cancel
 	s.workerDone = make(chan struct{})
-	go func() { defer close(s.workerDone); s.Identity.RunOutbox(workerCtx, log) }()
+	go func() { defer close(s.workerDone); s.Notification.Run(workerCtx, log) }()
 	return nil
 }
 
@@ -200,14 +258,27 @@ func (s *ServiceContext) Close() error {
 	}
 	s.workerMu.Lock()
 	cancel, done := s.workerCancel, s.workerDone
+	metricsServer, metricsDone := s.metricsServer, s.metricsDone
 	s.workerCancel = nil
 	s.workerDone = nil
+	s.metricsServer = nil
+	s.metricsDone = nil
 	s.workerMu.Unlock()
 	if cancel != nil {
 		cancel()
 		<-done
 	}
 	var errs []error
+	if metricsServer != nil {
+		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if err := metricsServer.Shutdown(shutdownCtx); err != nil {
+			errs = append(errs, errors.Join(fmt.Errorf("shut down notification metrics server: %w", err), metricsServer.Close()))
+		}
+		shutdownCancel()
+	}
+	if metricsDone != nil {
+		<-metricsDone
+	}
 	if s.SQL != nil {
 		errs = append(errs, s.SQL.Close())
 	}

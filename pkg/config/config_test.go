@@ -8,8 +8,7 @@ import (
 )
 
 func TestIdentityConfigRequiresSecureCompleteSettings(t *testing.T) {
-	key := base64.StdEncoding.EncodeToString(make([]byte, 32))
-	cfg := IdentityConfig{Enabled: true, CookieSecure: true, SessionIdleTTL: 30 * time.Minute, SessionMaxTTL: 7 * 24 * time.Hour, TokenEncryptionKey: key, SMTPHost: "smtp.example.com", SMTPPort: 587, SMTPFrom: "noreply@example.com", WebBaseURL: "https://knowledge.example.com"}
+	cfg := IdentityConfig{Enabled: true, CookieSecure: true, SessionIdleTTL: 30 * time.Minute, SessionMaxTTL: 7 * 24 * time.Hour, WebBaseURL: "https://knowledge.example.com"}
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("valid identity configuration rejected: %v", err)
 	}
@@ -21,6 +20,72 @@ func TestIdentityConfigRequiresSecureCompleteSettings(t *testing.T) {
 	cfg.GitHubClientID = "client"
 	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "configured together") {
 		t.Fatalf("partial GitHub credentials error = %v", err)
+	}
+}
+
+func TestNotificationConfigRequiresSecureCompleteSettings(t *testing.T) {
+	key := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	cfg := NotificationConfig{
+		SMTPHost: "smtp.example.com", SMTPPort: 587, SMTPUsername: "mailer", SMTPPassword: "secret", SMTPFrom: "noreply@example.com", PayloadEncryptionKey: key,
+		WorkerCount: 4, PollInterval: time.Second, SendTimeout: 10 * time.Second, MetricsListenAddress: "127.0.0.1:9090",
+	}
+	if err := cfg.Validate(true); err != nil {
+		t.Fatalf("valid notification configuration rejected: %v", err)
+	}
+	cfg.SMTPPassword = ""
+	if err := cfg.Validate(true); err == nil || !strings.Contains(err.Error(), "required unless") {
+		t.Fatalf("missing SMTP credentials error = %v", err)
+	}
+	cfg.SMTPUsername = ""
+	cfg.SMTPAllowUnauthenticated = true
+	if err := cfg.Validate(true); err != nil {
+		t.Fatalf("explicit unauthenticated relay configuration rejected: %v", err)
+	}
+	cfg.SMTPPassword = "secret"
+	if err := cfg.Validate(true); err == nil || !strings.Contains(err.Error(), "must be empty") {
+		t.Fatalf("credentials with unauthenticated relay error = %v", err)
+	}
+	if err := (NotificationConfig{}).Validate(false); err != nil {
+		t.Fatalf("disabled identity unexpectedly requires notification settings: %v", err)
+	}
+}
+
+func TestNotificationRuntimeSettingsAreBoundedAndPrivate(t *testing.T) {
+	key := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	base := NotificationConfig{
+		SMTPHost: "smtp.example.com", SMTPPort: 587, SMTPUsername: "mailer", SMTPPassword: "secret", SMTPFrom: "noreply@example.com", PayloadEncryptionKey: key,
+		WorkerCount: 4, PollInterval: time.Second, SendTimeout: 10 * time.Second, MetricsListenAddress: "127.0.0.1:9090",
+	}
+	if err := base.Validate(true); err != nil {
+		t.Fatalf("valid notification runtime settings rejected: %v", err)
+	}
+	tests := []struct {
+		name   string
+		update func(*NotificationConfig)
+	}{
+		{name: "zero workers", update: func(c *NotificationConfig) { c.WorkerCount = 0 }},
+		{name: "too many workers", update: func(c *NotificationConfig) { c.WorkerCount = 33 }},
+		{name: "poll interval below minimum", update: func(c *NotificationConfig) { c.PollInterval = 99 * time.Millisecond }},
+		{name: "poll interval above maximum", update: func(c *NotificationConfig) { c.PollInterval = 31 * time.Second }},
+		{name: "send timeout below minimum", update: func(c *NotificationConfig) { c.SendTimeout = time.Second - time.Nanosecond }},
+		{name: "send timeout above maximum", update: func(c *NotificationConfig) { c.SendTimeout = time.Minute + time.Nanosecond }},
+		{name: "public metrics listener", update: func(c *NotificationConfig) { c.MetricsListenAddress = "0.0.0.0:9090" }},
+		{name: "hostname metrics listener", update: func(c *NotificationConfig) { c.MetricsListenAddress = "metrics.local:9090" }},
+		{name: "invalid metrics port", update: func(c *NotificationConfig) { c.MetricsListenAddress = "127.0.0.1:0" }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := base
+			test.update(&cfg)
+			if err := cfg.Validate(true); err == nil {
+				t.Fatal("invalid notification runtime settings were accepted")
+			}
+		})
+	}
+	private := base
+	private.MetricsListenAddress = "10.8.0.5:9090"
+	if err := private.Validate(true); err != nil {
+		t.Fatalf("private metrics listener rejected: %v", err)
 	}
 }
 
