@@ -4,7 +4,7 @@ package infrastructure
 
 import (
 	"context"
-	"database/sql"
+
 	"errors"
 	"time"
 
@@ -21,7 +21,10 @@ const (
 
 // Store persists and claims email delivery rows from the shared PostgreSQL outbox.
 // Store 负责持久化并认领 PostgreSQL 共享发件箱中的邮件任务。
-type Store struct{ db *gorm.DB }
+type Store struct {
+	db    *gorm.DB
+	bound bool
+}
 
 // NewStore creates the outbox adapter backed by the application's PostgreSQL connection.
 // NewStore 使用应用程序的 PostgreSQL 连接创建发件箱适配器。
@@ -42,140 +45,181 @@ type outboxRow struct {
 
 func (outboxRow) TableName() string { return "email_outbox" }
 
-// Append inserts a prepared email through the caller's transaction so business state and notification intent commit together.
-// Append 使用调用方事务写入准备好的邮件，使业务状态与通知意图一同提交。
-func (s *Store) Append(ctx context.Context, tx *gorm.DB, message application.PreparedEmail) error {
-	if s == nil || s.db == nil || tx == nil || ctx == nil || message.ID == "" || message.Recipient == "" || message.Subject == "" || message.Ciphertext == "" || message.AvailableAt.IsZero() || !message.ExpiresAt.After(message.AvailableAt) {
+// Enqueue inserts a prepared email through the caller's transaction so business state and notification intent commit together.
+// Enqueue 使用调用方事务写入准备好的邮件，使业务状态与通知意图一同提交。
+func (s *Store) Enqueue(ctx context.Context, message application.PreparedEmail) error {
+	if s == nil || s.db == nil || ctx == nil || message.ID == "" || message.Recipient == "" || message.Subject == "" || message.Ciphertext == "" || message.AvailableAt.IsZero() || !message.ExpiresAt.After(message.AvailableAt) {
 		return errors.New("invalid transactional email outbox append")
 	}
-	row := outboxRow{ID: message.ID, Recipient: message.Recipient, Subject: message.Subject, Ciphertext: message.Ciphertext, State: "pending", AvailableAt: message.AvailableAt.UTC(), ExpiresAt: message.ExpiresAt.UTC(), CreatedAt: time.Now().UTC()}
-	return tx.WithContext(ctx).Create(&row).Error
+	delivery, err := domain.NewDelivery(message.ID, message.AvailableAt, message.ExpiresAt)
+	if err != nil {
+		return err
+	}
+	v := delivery.Snapshot()
+	row := outboxRow{ID: v.ID, Recipient: message.Recipient, Subject: message.Subject, Ciphertext: message.Ciphertext, State: string(v.State), AvailableAt: v.AvailableAt.UTC(), ExpiresAt: v.ExpiresAt.UTC(), CreatedAt: time.Now().UTC()}
+	return s.db.WithContext(ctx).Create(&row).Error
 }
 
-// Claim leases the oldest available, non-expired email using PostgreSQL time and SKIP LOCKED.
-// Claim 使用 PostgreSQL 时钟与 SKIP LOCKED 租用最早的未过期邮件。
+// Claim exclusively selects a candidate, then applies the domain transition using database time.
+// Claim 排他选择候选任务，再使用数据库时间执行领域转换。
 func (s *Store) Claim(ctx context.Context) (*application.OutboxMessage, error) {
 	if s == nil || s.db == nil || ctx == nil {
-		return nil, errors.New("notification outbox is not initialized")
+		return nil, errors.New("invalid notification claim")
 	}
 	var message *application.OutboxMessage
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	e := s.within(ctx, func(tx *gorm.DB) error {
 		var row outboxRow
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
-			Where(`attempts < ? AND expires_at > statement_timestamp() AND
-				((state = 'pending' AND available_at <= statement_timestamp()) OR
-				 (state = 'sending' AND locked_until <= statement_timestamp()))`, maxDeliveryTries).
-			Order("available_at, created_at, id").First(&row).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		e := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).Where(`attempts<? AND expires_at>clock_timestamp() AND ((state='pending' AND available_at<=clock_timestamp()) OR (state='sending' AND locked_until<=clock_timestamp()))`, domain.MaxDeliveryAttempts).Order("available_at,created_at,id").First(&row).Error
+		if errors.Is(e, gorm.ErrRecordNotFound) {
 			return nil
 		}
-		if err != nil {
-			return err
+		if e != nil {
+			return e
 		}
-		var lease struct {
-			Attempts         int
-			LeaseRemainingMS int64
-			ExpiresInMS      int64
+		now, e := databaseNow(tx)
+		if e != nil {
+			return e
 		}
-		result := tx.Raw(`UPDATE email_outbox
-			SET state = 'sending', attempts = attempts + 1,
-				locked_until = clock_timestamp() + (? * interval '1 second')
-			WHERE id = ? AND attempts = ? AND expires_at > statement_timestamp() AND
-				((state = 'pending' AND available_at <= statement_timestamp()) OR
-				 (state = 'sending' AND locked_until <= statement_timestamp()))
-			RETURNING attempts,
-				GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (locked_until - clock_timestamp())) * 1000))::bigint,
-				GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (expires_at - clock_timestamp())) * 1000))::bigint`, int64(claimLease/time.Second), row.ID, row.Attempts).Row()
-		if err := result.Scan(&lease.Attempts, &lease.LeaseRemainingMS, &lease.ExpiresInMS); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
+		delivery, e := restoreDelivery(row)
+		if e != nil {
+			return e
+		}
+		if e := delivery.Claim(now, claimLease); e != nil {
+			if errors.Is(e, domain.ErrLeaseLost) {
 				return nil
 			}
-			return err
+			return e
 		}
-		message = &application.OutboxMessage{
-			ID: row.ID, Recipient: row.Recipient, Subject: row.Subject, Ciphertext: row.Ciphertext,
-			LeaseRemaining: time.Duration(lease.LeaseRemainingMS) * time.Millisecond,
-			ExpiresIn:      time.Duration(lease.ExpiresInMS) * time.Millisecond,
-			Attempts:       lease.Attempts,
+		v := delivery.Snapshot()
+		r := tx.Model(&outboxRow{}).Where("id=? AND attempts=?", row.ID, row.Attempts).Updates(map[string]any{"state": v.State, "attempts": v.Attempts, "locked_until": v.LockedUntil})
+		if r.Error != nil {
+			return r.Error
 		}
+		if r.RowsAffected != 1 {
+			return nil
+		}
+		measured, e := databaseNow(tx)
+		if e != nil {
+			return e
+		}
+		message = &application.OutboxMessage{ID: row.ID, Recipient: row.Recipient, Subject: row.Subject, Ciphertext: row.Ciphertext, Attempts: v.Attempts, LeaseRemaining: v.LockedUntil.Sub(measured), ExpiresIn: v.ExpiresAt.Sub(measured)}
 		return nil
 	})
-	return message, err
+	return message, e
+}
+func databaseNow(tx *gorm.DB) (time.Time, error) {
+	var now time.Time
+	e := tx.Raw("SELECT clock_timestamp()").Row().Scan(&now)
+	return now, e
+}
+func restoreDelivery(row outboxRow) (domain.EmailDelivery, error) {
+	return domain.RestoreDelivery(domain.DeliverySnapshot{ID: row.ID, State: domain.DeliveryState(row.State), Attempts: row.Attempts, AvailableAt: row.AvailableAt, ExpiresAt: row.ExpiresAt, LockedUntil: row.LockedUntil})
 }
 
-// Complete acknowledges a successful SMTP DATA response only while the same attempt still owns a live lease.
-// Complete 只有在相同投递尝试仍持有有效租约时才确认 SMTP DATA 成功。
-func (s *Store) Complete(ctx context.Context, id string, attempt int) error {
+// transition keeps lease fencing in the database and business state decisions in the domain.
+// transition 将租约保护保留在数据库，将业务状态判断交给领域。
+func (s *Store) transition(ctx context.Context, id string, attempt int, apply func(*domain.EmailDelivery, time.Time) error) (domain.DeliveryState, error) {
 	if s == nil || s.db == nil || ctx == nil || id == "" || attempt < 1 {
-		return errors.New("invalid notification completion")
+		return "", errors.New("invalid notification transition")
 	}
-	result := s.db.WithContext(ctx).Exec(`UPDATE email_outbox SET state = 'sent', ciphertext = '', locked_until = NULL
-		WHERE id = ? AND state = 'sending' AND attempts = ? AND locked_until > statement_timestamp()`, id, attempt)
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected != 1 {
-		return domain.ErrLeaseLost
-	}
-	return nil
+	var state domain.DeliveryState
+	e := s.within(ctx, func(tx *gorm.DB) error {
+		var row outboxRow
+		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&row, "id=?", id).Error; e != nil {
+			if errors.Is(e, gorm.ErrRecordNotFound) {
+				return domain.ErrLeaseLost
+			}
+			return e
+		}
+		now, e := databaseNow(tx)
+		if e != nil {
+			return e
+		}
+		d, e := restoreDelivery(row)
+		if e != nil {
+			return e
+		}
+		if e := apply(&d, now); e != nil {
+			return e
+		}
+		v := d.Snapshot()
+		updates := map[string]any{"state": v.State, "available_at": v.AvailableAt, "locked_until": v.LockedUntil}
+		if v.State == domain.Sent || v.State == domain.Failed {
+			updates["ciphertext"] = ""
+		}
+		r := tx.Model(&outboxRow{}).Where("id=? AND state='sending' AND attempts=? AND locked_until>clock_timestamp()", id, attempt).Updates(updates)
+		if r.Error != nil {
+			return r.Error
+		}
+		if r.RowsAffected != 1 {
+			return domain.ErrLeaseLost
+		}
+		state = v.State
+		return nil
+	})
+	return state, e
 }
 
-// Retry reschedules a failed send only when the caller still owns that specific live attempt.
-// Retry 仅允许当前租约持有者重新安排该次失败投递。
+// Complete acknowledges only the same live attempt after SMTP accepted DATA.
+// Complete 仅在 SMTP 接受 DATA 后确认相同的有效尝试。
+func (s *Store) Complete(ctx context.Context, id string, attempt int) error {
+	_, e := s.transition(ctx, id, attempt, func(d *domain.EmailDelivery, now time.Time) error { return d.Complete(attempt, now) })
+	return e
+}
+
+// Retry schedules a retry or marks terminal failure according to the domain policy.
+// Retry 按领域策略安排重试或标记终止失败。
 func (s *Store) Retry(ctx context.Context, id string, attempt int, delay time.Duration) (application.RetryResult, error) {
-	if s == nil || s.db == nil || ctx == nil || id == "" || attempt < 1 || delay < time.Microsecond {
-		return "", errors.New("invalid notification retry")
+	if delay < time.Microsecond {
+		return "", errors.New("invalid notification retry delay")
 	}
-	var state string
-	err := s.db.WithContext(ctx).Raw(`WITH retry_time AS (
-			SELECT statement_timestamp() AS db_now, statement_timestamp() + (? * interval '1 microsecond') AS next_at
-		)
-		UPDATE email_outbox AS outbox SET
-			state = CASE WHEN attempts >= ? OR retry_time.db_now >= expires_at OR retry_time.next_at >= expires_at THEN 'failed' ELSE 'pending' END,
-			ciphertext = CASE WHEN attempts >= ? OR retry_time.db_now >= expires_at OR retry_time.next_at >= expires_at THEN '' ELSE ciphertext END,
-			available_at = CASE WHEN attempts >= ? OR retry_time.db_now >= expires_at OR retry_time.next_at >= expires_at THEN available_at ELSE retry_time.next_at END,
-			locked_until = NULL
-		FROM retry_time
-		WHERE id = ? AND state = 'sending' AND attempts = ? AND locked_until > retry_time.db_now
-		RETURNING state`,
-		int64(delay/time.Microsecond), maxDeliveryTries, maxDeliveryTries, maxDeliveryTries, id, attempt).Row().Scan(&state)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", domain.ErrLeaseLost
+	state, e := s.transition(ctx, id, attempt, func(d *domain.EmailDelivery, now time.Time) error { return d.Retry(attempt, now, delay) })
+	if e != nil {
+		return "", e
 	}
-	if err != nil {
-		return "", err
-	}
-	switch state {
-	case "failed":
+	if state == domain.Failed {
 		return application.RetryTerminal, nil
-	case "pending":
-		return application.RetryScheduled, nil
-	default:
-		return "", errors.New("notification retry returned an invalid state")
 	}
+	return application.RetryScheduled, nil
 }
 
-// Sweep clears expired pending payloads and sending rows whose leases ended without another attempt available.
-// Sweep 清除过期待发送内容，以及租约结束且无法再尝试的发送中任务。
+// Sweep expires a bounded locked batch while retaining live in-flight deliveries.
+// Sweep 清理有界锁定批次，同时保留仍在有效租约中的投递。
 func (s *Store) Sweep(ctx context.Context, limit int) (int64, error) {
 	if s == nil || s.db == nil || ctx == nil || limit < 1 {
-		return 0, errors.New("invalid notification outbox sweep")
+		return 0, errors.New("invalid notification sweep")
 	}
 	if limit > application.MaxSweepBatch {
 		limit = application.MaxSweepBatch
 	}
-	result := s.db.WithContext(ctx).Exec(`WITH expired AS (
-			SELECT id FROM email_outbox
-			WHERE (state = 'pending' AND expires_at <= statement_timestamp()) OR
-				(state = 'sending' AND locked_until <= statement_timestamp() AND
-				 (expires_at <= statement_timestamp() OR attempts >= ?))
-			ORDER BY expires_at, created_at, id
-			FOR UPDATE SKIP LOCKED
-			LIMIT ?
-		)
-		UPDATE email_outbox AS outbox SET state = 'failed', ciphertext = '', locked_until = NULL
-		FROM expired WHERE outbox.id = expired.id`, maxDeliveryTries, limit)
-	return result.RowsAffected, result.Error
+	var count int64
+	e := s.within(ctx, func(tx *gorm.DB) error {
+		var rows []outboxRow
+		e := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).Where(`(state='pending' AND expires_at<=clock_timestamp()) OR (state='sending' AND locked_until<=clock_timestamp() AND (expires_at<=clock_timestamp() OR attempts>=?))`, domain.MaxDeliveryAttempts).Order("expires_at,created_at,id").Limit(limit).Find(&rows).Error
+		if e != nil {
+			return e
+		}
+		now, e := databaseNow(tx)
+		if e != nil {
+			return e
+		}
+		for _, row := range rows {
+			d, e := restoreDelivery(row)
+			if e != nil {
+				return e
+			}
+			if e := d.Expire(now); e != nil {
+				return e
+			}
+			r := tx.Model(&outboxRow{}).Where("id=? AND attempts=?", row.ID, row.Attempts).Updates(map[string]any{"state": d.Snapshot().State, "ciphertext": "", "locked_until": nil})
+			if r.Error != nil {
+				return r.Error
+			}
+			count += r.RowsAffected
+		}
+		return nil
+	})
+	return count, e
 }
 
 // Stats reads queue counts and due-pending age using the PostgreSQL clock.

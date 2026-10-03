@@ -76,8 +76,9 @@ func New(cfg config.Config, log *slog.Logger, service *svc.ServiceContext) (*Ser
 	)
 	system.Register(engine, service, &r.read, cfg.Server.HealthCheckTimeout)
 	if cfg.Identity.Enabled {
-		user.Register(engine, service.Identity, service.Cache, cfg.Identity)
-		organization.Register(engine, service.Organization, service.Identity, service.Cache, cfg.Identity)
+		limiter := middleware.NewIdentityLimiter(service.Cache)
+		user.Register(engine, service.Identity, limiter, cfg.Identity)
+		organization.Register(engine, service.Organization, service.Identity, limiter, cfg.Identity)
 	}
 	engine.NoRoute(func(c *gin.Context) {
 		common.Fail(c, common.NewNotFound("route not found", nil))

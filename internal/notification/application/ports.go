@@ -6,13 +6,17 @@ import (
 	"context"
 	"time"
 
-	"github.com/HappyLadySauceM/Knowledge-Core/internal/notification/domain"
+	"github.com/HappyLadySauceM/Knowledge-Core/internal/notification/contracts"
 )
 
-type TemplateID = domain.TemplateID
-type EmailCommand = domain.EmailCommand
-type PreparedEmail = domain.PreparedEmail
-type OutboxMessage = domain.OutboxMessage
+type TemplateID = contracts.TemplateID
+type EmailCommand = contracts.EmailCommand
+type PreparedEmail = contracts.PreparedEmail
+type OutboxMessage struct {
+	ID, Recipient, Subject, Ciphertext string
+	LeaseRemaining, ExpiresIn          time.Duration
+	Attempts                           int
+}
 
 // MaxSweepBatch is the largest number of expired rows one cleanup operation may update.
 // MaxSweepBatch 是单次清理最多可更新的过期记录数。
@@ -61,9 +65,9 @@ type WorkerObserver interface {
 }
 
 const (
-	TemplateEmailVerification  = domain.TemplateEmailVerification
-	TemplatePasswordReset      = domain.TemplatePasswordReset
-	TemplateOrganizationInvite = domain.TemplateOrganizationInvite
+	TemplateEmailVerification  = contracts.TemplateEmailVerification
+	TemplatePasswordReset      = contracts.TemplatePasswordReset
+	TemplateOrganizationInvite = contracts.TemplateOrganizationInvite
 )
 
 // EmailPreparer renders an allow-listed template and protects its body for storage.
@@ -80,6 +84,13 @@ type OutboxStore interface {
 	Retry(context.Context, string, int, time.Duration) (RetryResult, error)
 	Sweep(context.Context, int) (int64, error)
 	Stats(context.Context) (OutboxStats, error)
+}
+
+// Transaction contains delivery ports bound to one notification transaction.
+// Transaction 包含绑定同一个通知事务的投递端口。
+type Transaction struct{ Deliveries OutboxStore }
+type UnitOfWork interface {
+	Within(context.Context, func(Transaction) error) error
 }
 
 // EmailTransport sends one rendered plain-text email with a bounded deadline.

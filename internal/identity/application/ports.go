@@ -1,63 +1,116 @@
 // Package application coordinates identity use cases through explicit ports.
-// Package application 通过明确的端口编排身份用例。
+// Package application 通过明确端口编排身份用例。
 package application
 
 import (
 	"context"
+	"time"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
-	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
+	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/contracts"
 )
 
-type User = domain.User
-type Session = domain.Session
-type Token = domain.ActionToken
-type LoginRecord struct {
-	User         User
-	PasswordHash string
+// User and Session are application results, independent of aggregate state.
+// User 和 Session 是应用结果，独立于聚合状态。
+type User struct {
+	ID, Email, DisplayName, Status string
+	EmailVerifiedAt                *int64
+	SecurityVersion                int64
+}
+type Session struct {
+	ID, UserID                      string
+	AuthTime, ExpiresAt, LastSeenAt int64
+	CSRFHash                        string
+}
+type AuthenticationResult struct {
+	User                    User
+	Session                 Session
+	SessionToken, CSRFToken string
+}
+type LoginCommand struct{ Email, Password, PreviousCookie string }
+type ChangePasswordCommand struct{ UserID, CurrentPassword, NewPassword string }
+type ConfirmRegistrationCommand struct{ Token, Password, DisplayName string }
+type ResetPasswordCommand struct{ Token, Password string }
+type ReauthenticateCommand struct{ UserID, SessionID, Password string }
+type RevokeSessionCommand struct{ UserID, SessionID string }
+type BeginGitHubCommand struct {
+	Intent, UserID, SessionID string
+	AuthTime                  int64
+}
+type CompleteGitHubCommand struct{ Code, State, Browser, Cookie string }
+type UnlinkGitHubCommand struct {
+	UserID   string
+	AuthTime int64
 }
 type OAuthFlow struct {
 	Intent, UserID, SessionID, Verifier, BrowserHash string
 	ExpiresAt                                        int64
 }
 
-// Store is the transactional persistence boundary for identity aggregates.
-// Store 是身份聚合的事务持久化边界。
-type Store interface {
-	EmailExists(context.Context, string) (bool, error)
-	CreateTokenAndMail(context.Context, Token, notification.PreparedEmail) error
-	ConsumeRegistration(context.Context, string, string, string, string) (User, error)
-	LoginRecord(context.Context, string) (LoginRecord, error)
-	LoginRecordByID(context.Context, string) (LoginRecord, error)
-	CreateSession(context.Context, User, Session) error
-	Authenticate(context.Context, string, int64) (Session, User, error)
-	TouchSession(context.Context, string, int64) error
-	SetSessionCSRF(context.Context, string, string) error
-	RevokeSession(context.Context, string, string, int64) error
-	RevokeAll(context.Context, string, int64) error
-	ListSessions(context.Context, string, int64) ([]Session, error)
-	User(context.Context, string) (User, error)
-	RequestReset(context.Context, string, Token, notification.PreparedEmail) error
-	ResetPassword(context.Context, string, string, int64) (string, error)
-	ChangePassword(context.Context, string, string, int64, string, int64) error
-	CreateGitHubUser(context.Context, string, string, string, string, int64) (User, error)
-	FindGitHubUser(context.Context, string) (User, error)
-	LinkGitHub(context.Context, string, string, string) (int64, error)
-	UnlinkGitHub(context.Context, string) error
+// AccountRepository persists the aggregate including its credentials; updates require a transaction account lock.
+// AccountRepository 保存包括凭据在内的聚合；更新要求事务账号锁。
+type AccountRepository interface {
+	LockEmail(context.Context, string) error
+	Account(context.Context, string, bool) (domain.Account, error)
+	AccountByEmail(context.Context, string) (domain.Account, error)
+	AccountByExternal(context.Context, string) (domain.Account, error)
+	InsertAccount(context.Context, domain.Account) error
+	SaveAccount(context.Context, domain.Account) error
+}
+
+// SessionRepository keeps sessions independent; ActiveSessions returns only current-version live sessions.
+// SessionRepository 保持会话独立；ActiveSessions 仅返回当前版本的有效会话。
+type SessionRepository interface {
+	Session(context.Context, string, bool) (domain.Session, error)
+	SessionByDigest(context.Context, string) (domain.Session, error)
+	ActiveSessions(context.Context, string, time.Time, time.Duration) ([]domain.Session, error)
+	InsertSession(context.Context, domain.Session) error
+	SaveSession(context.Context, domain.Session) error
+}
+
+// TokenRepository provides locking reads and conditional consumption within the calling transaction.
+// TokenRepository 在调用方事务内提供锁定读取与条件消费。
+type TokenRepository interface {
+	Token(context.Context, string, bool) (domain.ActionToken, error)
+	InsertToken(context.Context, domain.ActionToken) error
+	SaveToken(context.Context, domain.ActionToken) error
+	InvalidateTokens(context.Context, string, domain.TokenPurpose, time.Time) error
+}
+type FlowStore interface {
 	SaveOAuthFlow(context.Context, string, OAuthFlow) error
 	ConsumeOAuthFlow(context.Context, string) (OAuthFlow, error)
 }
 
-// GitHubProfile contains only identity claims required to establish a local account.
-// GitHubProfile 只包含建立本地账号所需的身份声明。
+// Transaction contains repositories and queue adapters bound to one transaction.
+// Transaction 包含绑定同一事务的仓储与队列适配器。
+type Transaction struct {
+	Accounts AccountRepository
+	Sessions SessionRepository
+	Tokens   TokenRepository
+	Emails   notification.EmailQueue
+}
+type UnitOfWork interface {
+	Within(context.Context, func(Transaction) error) error
+}
+type PasswordHasher interface {
+	Hash(context.Context, string) (string, error)
+	Verify(context.Context, string, string) (bool, error)
+}
+type Dependencies struct {
+	Accounts      AccountRepository
+	Sessions      SessionRepository
+	Tokens        TokenRepository
+	Flows         FlowStore
+	Work          UnitOfWork
+	Passwords     PasswordHasher
+	EmailPreparer notification.EmailPreparer
+	GitHub        GitHubProvider
+}
 type GitHubProfile struct {
 	Subject, Email, Name string
 	EmailVerified        bool
 }
-
-// GitHubProvider implements the authorization-code flow and profile lookup.
-// GitHubProvider 实现授权码流程及身份信息查询。
 type GitHubProvider interface {
-	AuthorizationURL(state, challenge string) (string, error)
+	AuthorizationURL(string, string) (string, error)
 	Exchange(context.Context, string, string, string) (GitHubProfile, error)
 }

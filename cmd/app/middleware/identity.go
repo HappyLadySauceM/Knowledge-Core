@@ -16,7 +16,7 @@ import (
 
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
 	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
-	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
+
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 )
@@ -36,6 +36,18 @@ type Principal struct {
 type Authenticator interface {
 	Authenticate(context.Context, string) (identity.User, identity.Session, error)
 	VerifyCSRF(identity.Session, string) bool
+}
+
+// IdentityLimiter owns the technical Redis adapter, keeping route registration independent of Redis types.
+// IdentityLimiter 管理 Redis 技术适配器，使路由注册不依赖 Redis 类型。
+type IdentityLimiter struct{ cache *redis.Client }
+
+func NewIdentityLimiter(cache *redis.Client) *IdentityLimiter { return &IdentityLimiter{cache: cache} }
+func (l *IdentityLimiter) Limit(scope string, ipLimit, accountLimit int64, ipWindow, accountWindow, minInterval time.Duration) gin.HandlerFunc {
+	return RateLimitIdentity(l.cache, scope, ipLimit, accountLimit, ipWindow, accountWindow, minInterval)
+}
+func (l *IdentityLimiter) RateLimit(scope string, limit int64, window time.Duration, key func(*gin.Context) string) gin.HandlerFunc {
+	return RateLimit(l.cache, scope, limit, window, key)
 }
 
 // NoStore prevents caching and referrer leakage on identity and organization responses.
@@ -60,7 +72,7 @@ func IdentityAuth(service Authenticator) gin.HandlerFunc {
 		}
 		user, session, err := service.Authenticate(c.Request.Context(), cookie)
 		if err != nil {
-			if errors.Is(err, domain.ErrInvalidToken) || errors.Is(err, domain.ErrNotFound) {
+			if errors.Is(err, identity.ErrInvalidToken) || errors.Is(err, identity.ErrNotFound) {
 				common.Fail(c, common.NewUnauthorized("authentication required", err))
 			} else {
 				common.Fail(c, common.NewUnavailable("identity service is temporarily unavailable", err))

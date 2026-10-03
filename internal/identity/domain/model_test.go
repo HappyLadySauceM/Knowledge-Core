@@ -2,6 +2,9 @@ package domain
 
 import (
 	"errors"
+	"fmt"
+	"math"
+	"strings"
 	"testing"
 	"time"
 )
@@ -53,19 +56,95 @@ func TestValidateDisplayNameAcceptsUnicodeAndRejectsControls(t *testing.T) {
 // TestSessionCurrentForEnforcesSecurityVersionAndIdleExpiry 确保领域会话校验安全版本与闲置期限。
 func TestSessionCurrentForEnforcesSecurityVersionAndIdleExpiry(t *testing.T) {
 	now := time.Now().UTC()
-	verified := now.Unix()
-	user := User{ID: "user-id", Status: "active", EmailVerifiedAt: &verified, SecurityVersion: 3}
-	session := Session{ID: "session-id", UserID: user.ID, SecurityVersion: 3, LastSeenAt: now.Add(-time.Minute).Unix(), ExpiresAt: now.Add(time.Hour).Unix()}
-	if !user.CanAuthenticate() || !session.IsCurrentFor(user, now, 30*time.Minute) {
-		t.Fatal("verified active user with a current session was rejected")
+	a, e := NewAccount("00000000-0000-4000-8000-000000000001", "user@example.com", "Example", "hash", "", "", now)
+	if e != nil {
+		t.Fatal(e)
 	}
-	stale := user
-	stale.SecurityVersion++
-	if session.IsCurrentFor(stale, now, 30*time.Minute) {
-		t.Fatal("session survived an account security-version change")
+	state := SessionState{ID: "00000000-0000-4000-8000-000000000002", UserID: a.Snapshot().ID, SecurityVersion: 1, AuthTime: now.Add(-time.Hour).Unix(), LastSeenAt: now.Add(-time.Minute).Unix(), CreatedAt: now.Add(-time.Hour).Unix(), ExpiresAt: now.Add(time.Hour).Unix(), TokenHash: Digest(strings.Repeat("a", 64)), CSRFHash: Digest(strings.Repeat("b", 64))}
+	session, e := RestoreSession(state)
+	if e != nil {
+		t.Fatal(e)
 	}
-	session.LastSeenAt = now.Add(-31 * time.Minute).Unix()
-	if session.IsCurrentFor(user, now, 30*time.Minute) {
-		t.Fatal("idle session remained valid beyond its configured lifetime")
+	if !session.IsCurrentFor(a, now, 30*time.Minute) {
+		t.Fatal("current session rejected")
+	}
+	if e := a.ResetPassword("next"); e != nil {
+		t.Fatal(e)
+	}
+	if session.IsCurrentFor(a, now, 30*time.Minute) {
+		t.Fatal("session survived account change")
+	}
+	state.SecurityVersion = 2
+	state.LastSeenAt = now.Add(-31 * time.Minute).Unix()
+	session, e = RestoreSession(state)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if session.IsCurrentFor(a, now, 30*time.Minute) {
+		t.Fatal("idle expiry ignored")
+	}
+}
+func TestAccountSnapshotAndCredentialInvariants(t *testing.T) {
+	now := time.Now()
+	a, e := NewAccount("00000000-0000-4000-8000-000000000001", "user@example.com", "Example", "", "subject", "", now)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e := a.UnbindGitHub(); !errors.Is(e, ErrConflict) {
+		t.Fatal("last credential removed")
+	}
+	v := a.Snapshot()
+	*v.VerifiedAt = 0
+	if !a.CanAuthenticate() {
+		t.Fatal("snapshot mutated aggregate")
+	}
+	if e := a.BindGitHub("second", ""); !errors.Is(e, ErrConflict) {
+		t.Fatal("second binding accepted")
+	}
+	v = a.Snapshot()
+	v.SecurityVersion = math.MaxInt64
+	a, e = RestoreAccount(v)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e := a.ResetPassword("hash"); !errors.Is(e, ErrConflict) {
+		t.Fatal("version overflow accepted")
+	}
+}
+func TestTokenPurposeExpiryAndSingleConsumption(t *testing.T) {
+	now := time.Now()
+	v := TokenState{ID: "00000000-0000-4000-8000-000000000001", Email: "user@example.com", Purpose: EmailVerification, Hash: Digest(strings.Repeat("a", 64)), ExpiresAt: now.Add(time.Hour).Unix()}
+	token, e := RestoreToken(v)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e := token.Consume(PasswordReset, now); !errors.Is(e, ErrInvalidToken) {
+		t.Fatal("purpose confusion")
+	}
+	if e := token.Consume(EmailVerification, now); e != nil {
+		t.Fatal(e)
+	}
+	if e := token.Consume(EmailVerification, now); !errors.Is(e, ErrInvalidToken) {
+		t.Fatal("replay accepted")
+	}
+	token, e = RestoreToken(v)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e := token.Consume(EmailVerification, time.Unix(v.ExpiresAt, 0)); !errors.Is(e, ErrInvalidToken) {
+		t.Fatal("expiry boundary accepted")
+	}
+}
+func TestAdmissionUsesStableCreationOrder(t *testing.T) {
+	items := make([]SessionState, 11)
+	for i := range items {
+		items[i] = SessionState{ID: SessionID(fmt.Sprintf("%02d", 10-i)), CreatedAt: 100}
+	}
+	got := SessionAdmissionPolicy(items)
+	if len(got) != 2 || got[0] != "00" || got[1] != "01" {
+		t.Fatalf("wrong evictions: %v", got)
+	}
+	if items[0].ID != "10" {
+		t.Fatal("policy mutated input")
 	}
 }

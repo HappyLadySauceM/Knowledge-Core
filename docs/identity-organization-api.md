@@ -18,7 +18,7 @@ GitHub 登录由 `POST /api/v1/auth/github/start` 启动，`intent` 可为 `logi
 
 `POST /api/v1/organizations` 创建组织并在同一事务建立唯一 owner；`GET /api/v1/organizations` 列出当前账号加入的组织。所有组织接口都从路径中的组织 ID 定位租户，服务端逐请求校验成员状态。
 
-Owner 可以管理全部成员、角色、部门和邀请，并通过 `POST /api/v1/organizations/{organization_id}/ownership/transfer` 原子转移所有权。Admin 只能管理普通成员、部门及普通成员邀请，不能修改 owner/admin 或授予管理员角色。成员可属于多个部门；指定部门时必须同时指定其中一个主部门。移除或暂停成员会立即阻止后续请求。
+Owner 可以管理非 owner 成员、部门和邀请，并通过 `POST /api/v1/organizations/{organization_id}/ownership/transfer` 原子转移所有权；不能通过普通成员接口暂停、降级或移除 owner。Admin 只能管理普通成员、部门及普通成员邀请，不能修改 owner/admin 或授予管理员角色。active 普通成员可以退出自己的成员关系；owner 需先转移所有权。成员可属于多个部门；指定部门时必须同时指定其中一个主部门。移除或暂停成员会立即阻止后续请求。完整矩阵见 [领域设计](domain-design.md)。
 
 邀请使用 `POST /api/v1/organizations/{organization_id}/invitations` 发起，由邮件发送七天有效的单次链接。受邀用户先登录已验证邮箱相同的账号，再调用 `POST /api/v1/organization-invitations/accept`。邀请接受与成员创建在同一事务内完成。
 

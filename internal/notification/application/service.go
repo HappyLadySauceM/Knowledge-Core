@@ -85,7 +85,7 @@ func (s *Service) Prepare(ctx context.Context, command EmailCommand) (PreparedEm
 	if !ok {
 		return PreparedEmail{}, ErrUnknownTemplate
 	}
-	if err := command.Validate(time.Now()); err != nil {
+	if err := (domain.EmailCommand{Template: domain.TemplateID(command.Template), Recipient: command.Recipient, Variables: command.Variables, AvailableAt: command.AvailableAt, ExpiresAt: command.ExpiresAt}).Validate(time.Now()); err != nil {
 		return PreparedEmail{}, err
 	}
 	variables := command.Variables

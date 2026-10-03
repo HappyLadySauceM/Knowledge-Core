@@ -1,3 +1,5 @@
+// Package infrastructure implements identity persistence and external adapters.
+// Package infrastructure 实现身份持久化与外部适配器。
 package infrastructure
 
 import (
@@ -7,25 +9,26 @@ import (
 	"time"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
+	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/contracts"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
-	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
-	notificationinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/infrastructure"
-	securitycrypto "github.com/HappyLadySauceM/Knowledge-Core/internal/security/cryptoutil"
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
 type Store struct {
-	db     *gorm.DB
-	cache  *redis.Client
-	outbox *notificationinfra.Store
+	db    *gorm.DB
+	cache *redis.Client
 }
 
-// NewStore builds an identity repository with Redis OAuth state and a transaction-aware notification outbox.
-// NewStore 构建身份仓储、Redis OAuth 状态存储与事务感知通知发件箱。
-func NewStore(db *gorm.DB, cache *redis.Client, outbox *notificationinfra.Store) *Store {
-	return &Store{db: db, cache: cache, outbox: outbox}
+// NewStore binds persistence to a root connection or an explicit transaction.
+// NewStore 将持久化绑定到根连接或显式事务。
+func NewStore(db *gorm.DB, cache *redis.Client) *Store { return &Store{db: db, cache: cache} }
+
+// LockEmail serializes registration and confirmation for the same canonical key.
+// LockEmail 串行化同一规范邮箱的注册和确认。
+func (s *Store) LockEmail(ctx context.Context, email string) error {
+	return s.db.WithContext(ctx).Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", email).Error
 }
 
 type userRow struct {
@@ -89,312 +92,240 @@ type identityRow struct {
 
 func (identityRow) TableName() string { return "external_identities" }
 
-func (s *Store) EmailExists(ctx context.Context, email string) (bool, error) {
-	var n int64
-	e := s.db.WithContext(ctx).Model(&userRow{}).Where("normalized_email = ?", email).Count(&n).Error
-	return n > 0, e
-}
-func (s *Store) CreateTokenAndMail(ctx context.Context, t application.Token, m notification.PreparedEmail) error {
-	if s.outbox == nil {
-		return errors.New("notification outbox is not configured")
+func (s *Store) Account(ctx context.Context, id string, lock bool) (domain.Account, error) {
+	var r userRow
+	q := s.db.WithContext(ctx)
+	if lock {
+		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
 	}
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		now := time.Now().UTC()
-		if e := tx.Create(&tokenRow{ID: t.ID, Email: t.Email, Purpose: t.Purpose, TokenHash: t.Hash, ExpiresAt: time.Unix(t.ExpiresAt, 0).UTC(), CreatedAt: now}).Error; e != nil {
-			return e
-		}
-		return s.outbox.Append(ctx, tx, m)
-	})
-}
-
-func (s *Store) ConsumeRegistration(ctx context.Context, hash, password, name, _ string) (application.User, error) {
-	var result application.User
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		now := time.Now().UTC()
-		var t tokenRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("token_hash = ? AND purpose = ? AND consumed_at IS NULL AND expires_at > ?", hash, "email-verification", now).First(&t).Error; e != nil {
-			return domain.ErrInvalidToken
-		}
-		userID, e := securitycrypto.NewID()
-		if e != nil {
-			return e
-		}
-		u := userRow{ID: userID, Email: t.Email, NormalizedEmail: t.Email, DisplayName: name, Status: "active", EmailVerifiedAt: &now, SecurityVersion: 1, CreatedAt: now, UpdatedAt: now}
-		if e := tx.Create(&u).Error; e != nil {
-			if errors.Is(e, gorm.ErrDuplicatedKey) {
-				return domain.ErrConflict
-			}
-			return e
-		}
-		if e := tx.Create(&credentialRow{UserID: u.ID, PasswordHash: password, ChangedAt: now}).Error; e != nil {
-			return e
-		}
-		if e := tx.Model(&t).Update("consumed_at", now).Error; e != nil {
-			return e
-		}
-		if e := tx.Model(&tokenRow{}).Where("email = ? AND purpose = ? AND consumed_at IS NULL", t.Email, "email-verification").Update("consumed_at", now).Error; e != nil {
-			return e
-		}
-		result = user(u)
-		return nil
-	})
-	return result, err
-}
-func (s *Store) LoginRecord(ctx context.Context, email string) (application.LoginRecord, error) {
-	var u userRow
-	e := s.db.WithContext(ctx).Where("normalized_email = ?", email).First(&u).Error
-	if errors.Is(e, gorm.ErrRecordNotFound) {
-		return application.LoginRecord{}, nil
+	if err := q.First(&r, "id=?", id).Error; err != nil {
+		return domain.Account{}, missing(err)
 	}
-	if e != nil {
-		return application.LoginRecord{}, e
+	return s.restoreAccount(ctx, r)
+}
+func (s *Store) AccountByEmail(ctx context.Context, email string) (domain.Account, error) {
+	var r userRow
+	if err := s.db.WithContext(ctx).First(&r, "normalized_email=?", email).Error; err != nil {
+		return domain.Account{}, missing(err)
 	}
-	return s.loginRecord(ctx, u)
+	return s.restoreAccount(ctx, r)
 }
-func (s *Store) LoginRecordByID(ctx context.Context, id string) (application.LoginRecord, error) {
-	var u userRow
-	e := s.db.WithContext(ctx).First(&u, "id = ?", id).Error
-	if e != nil {
-		return application.LoginRecord{}, missing(e)
-	}
-	return s.loginRecord(ctx, u)
-}
-func (s *Store) loginRecord(ctx context.Context, u userRow) (application.LoginRecord, error) {
-	var c credentialRow
-	e := s.db.WithContext(ctx).First(&c, "user_id = ?", u.ID).Error
-	if errors.Is(e, gorm.ErrRecordNotFound) {
-		e = nil
-	}
-	return application.LoginRecord{User: user(u), PasswordHash: c.PasswordHash}, e
-}
-
-func (s *Store) CreateSession(ctx context.Context, u application.User, v application.Session) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var locked userRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND status = 'active'", u.ID).First(&locked).Error; e != nil {
-			return missing(e)
-		}
-		if locked.SecurityVersion != v.SecurityVersion {
-			return domain.ErrInvalidToken
-		}
-		var current []sessionRow
-		now := time.Now().UTC()
-		if e := tx.Where("user_id = ? AND revoked_at IS NULL AND expires_at > ?", u.ID, now).Order("created_at ASC").Find(&current).Error; e != nil {
-			return e
-		}
-		if len(current) >= 10 {
-			for _, old := range current[:len(current)-9] {
-				if e := tx.Model(&old).Update("revoked_at", now).Error; e != nil {
-					return e
-				}
-			}
-		}
-		return tx.Create(&sessionRow{ID: v.ID, UserID: u.ID, TokenHash: v.TokenHash, SecurityVersion: v.SecurityVersion, AuthTime: time.Unix(v.AuthTime, 0).UTC(), LastSeenAt: time.Unix(v.LastSeenAt, 0).UTC(), ExpiresAt: time.Unix(v.ExpiresAt, 0).UTC(), CSRFHash: v.CSRFHash, CreatedAt: now}).Error
-	})
-}
-func (s *Store) Authenticate(ctx context.Context, hash string, now int64) (application.Session, application.User, error) {
-	var r sessionRow
-	if e := s.db.WithContext(ctx).Where("token_hash = ? AND revoked_at IS NULL AND expires_at > ?", hash, time.Unix(now, 0).UTC()).First(&r).Error; e != nil {
-		if errors.Is(e, gorm.ErrRecordNotFound) {
-			return application.Session{}, application.User{}, domain.ErrInvalidToken
-		}
-		return application.Session{}, application.User{}, fmt.Errorf("%w: load session", domain.ErrUnavailable)
-	}
-	var u userRow
-	if e := s.db.WithContext(ctx).Where("id = ? AND status = 'active' AND security_version = ?", r.UserID, r.SecurityVersion).First(&u).Error; e != nil {
-		if errors.Is(e, gorm.ErrRecordNotFound) {
-			return application.Session{}, application.User{}, domain.ErrInvalidToken
-		}
-		return application.Session{}, application.User{}, fmt.Errorf("%w: load session account", domain.ErrUnavailable)
-	}
-	return session(r), user(u), nil
-}
-func (s *Store) TouchSession(ctx context.Context, id string, now int64) error {
-	return s.db.WithContext(ctx).Model(&sessionRow{}).Where("id = ? AND revoked_at IS NULL", id).Update("last_seen_at", time.Unix(now, 0).UTC()).Error
-}
-func (s *Store) SetSessionCSRF(ctx context.Context, id, hash string) error {
-	return s.db.WithContext(ctx).Model(&sessionRow{}).Where("id = ? AND revoked_at IS NULL", id).Update("csrf_hash", hash).Error
-}
-func (s *Store) RevokeSession(ctx context.Context, u, id string, now int64) error {
-	return s.db.WithContext(ctx).Model(&sessionRow{}).Where("user_id = ? AND id = ? AND revoked_at IS NULL", u, id).Update("revoked_at", time.Unix(now, 0).UTC()).Error
-}
-func (s *Store) RevokeAll(ctx context.Context, u string, now int64) error {
-	return s.db.WithContext(ctx).Model(&sessionRow{}).Where("user_id = ? AND revoked_at IS NULL", u).Update("revoked_at", time.Unix(now, 0).UTC()).Error
-}
-func (s *Store) ListSessions(ctx context.Context, u string, now int64) ([]application.Session, error) {
-	var rows []sessionRow
-	e := s.db.WithContext(ctx).Where("user_id = ? AND revoked_at IS NULL AND expires_at > ?", u, time.Unix(now, 0).UTC()).Order("last_seen_at DESC").Find(&rows).Error
-	out := make([]application.Session, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, session(r))
-	}
-	return out, e
-}
-func (s *Store) User(ctx context.Context, id string) (application.User, error) {
-	var u userRow
-	e := s.db.WithContext(ctx).Where("id = ? AND status = 'active'", id).First(&u).Error
-	return user(u), missing(e)
-}
-
-func (s *Store) RequestReset(ctx context.Context, email string, t application.Token, m notification.PreparedEmail) error {
-	if s.outbox == nil {
-		return errors.New("notification outbox is not configured")
-	}
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var u userRow
-		e := tx.Where("normalized_email = ? AND status = 'active' AND email_verified_at IS NOT NULL", email).First(&u).Error
-		if errors.Is(e, gorm.ErrRecordNotFound) {
-			return nil
-		}
-		if e != nil {
-			return e
-		}
-		now := time.Now().UTC()
-		if e := tx.Model(&tokenRow{}).Where("user_id = ? AND purpose = ? AND consumed_at IS NULL", u.ID, "password-reset").Update("consumed_at", now).Error; e != nil {
-			return e
-		}
-		uid := u.ID
-		r := tokenRow{ID: t.ID, UserID: &uid, Email: email, Purpose: t.Purpose, TokenHash: t.Hash, ExpiresAt: time.Unix(t.ExpiresAt, 0).UTC(), CreatedAt: now}
-		if e := tx.Create(&r).Error; e != nil {
-			return e
-		}
-		return s.outbox.Append(ctx, tx, m)
-	})
-}
-func (s *Store) ResetPassword(ctx context.Context, hash, password string, now int64) (string, error) {
-	var uid string
-	e := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var t tokenRow
-		at := time.Unix(now, 0).UTC()
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("token_hash = ? AND purpose = ? AND consumed_at IS NULL AND expires_at > ?", hash, "password-reset", at).First(&t).Error; e != nil || t.UserID == nil {
-			return domain.ErrInvalidToken
-		}
-		uid = *t.UserID
-		var account userRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND status = 'active'", uid).First(&account).Error; e != nil {
-			return domain.ErrInvalidToken
-		}
-		credential := credentialRow{UserID: uid, PasswordHash: password, ChangedAt: at}
-		if e := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "user_id"}}, DoUpdates: clause.AssignmentColumns([]string{"password_hash", "changed_at"})}).Create(&credential).Error; e != nil {
-			return e
-		}
-		if e := tx.Model(&userRow{}).Where("id = ?", uid).Update("security_version", gorm.Expr("security_version + 1")).Error; e != nil {
-			return e
-		}
-		return tx.Model(&tokenRow{}).Where("user_id = ? AND purpose = ? AND consumed_at IS NULL", uid, "password-reset").Update("consumed_at", at).Error
-	})
-	return uid, e
-}
-func (s *Store) ChangePassword(ctx context.Context, u, expectedHash string, expectedVersion int64, password string, now int64) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var account userRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND status = 'active'", u).First(&account).Error; e != nil {
-			return missing(e)
-		}
-		if account.SecurityVersion != expectedVersion {
-			return domain.ErrInvalidCredentials
-		}
-		at := time.Unix(now, 0).UTC()
-		result := tx.Model(&credentialRow{}).Where("user_id = ? AND password_hash = ?", u, expectedHash).Updates(map[string]any{"password_hash": password, "changed_at": at})
-		if result.Error != nil {
-			return result.Error
-		}
-		if result.RowsAffected == 0 {
-			return domain.ErrInvalidCredentials
-		}
-		return tx.Model(&userRow{}).Where("id = ?", u).Update("security_version", gorm.Expr("security_version + 1")).Error
-	})
-}
-
-func (s *Store) CreateGitHubUser(ctx context.Context, subject, email, name, id string, now int64) (application.User, error) {
-	var result application.User
-	e := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		at := time.Unix(now, 0).UTC()
-		if name == "" {
-			name = email
-		}
-		u := userRow{ID: id, Email: email, NormalizedEmail: email, DisplayName: name, Status: "active", EmailVerifiedAt: &at, SecurityVersion: 1, CreatedAt: at, UpdatedAt: at}
-		if e := tx.Create(&u).Error; e != nil {
-			if errors.Is(e, gorm.ErrDuplicatedKey) {
-				return domain.ErrAccountLinkRequired
-			}
-			return e
-		}
-		identityID, e := securitycrypto.NewID()
-		if e != nil {
-			return e
-		}
-		if e := tx.Create(&identityRow{ID: identityID, UserID: id, Provider: "github", Subject: subject, Email: email, CreatedAt: at}).Error; e != nil {
-			if errors.Is(e, gorm.ErrDuplicatedKey) {
-				return domain.ErrConflict
-			}
-			return e
-		}
-		result = user(u)
-		return nil
-	})
-	return result, e
-}
-func (s *Store) FindGitHubUser(ctx context.Context, subject string) (application.User, error) {
+func (s *Store) AccountByExternal(ctx context.Context, subject string) (domain.Account, error) {
 	var r identityRow
-	if e := s.db.WithContext(ctx).Where("provider = ? AND subject = ?", "github", subject).First(&r).Error; e != nil {
-		return application.User{}, missing(e)
+	if err := s.db.WithContext(ctx).First(&r, "provider='github' AND subject=?", subject).Error; err != nil {
+		return domain.Account{}, missing(err)
 	}
-	return s.User(ctx, r.UserID)
+	return s.Account(ctx, r.UserID, false)
 }
-func (s *Store) LinkGitHub(ctx context.Context, id, subject, email string) (int64, error) {
-	var nextVersion int64
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var u userRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&u, "id = ?", id).Error; e != nil {
-			return missing(e)
+func (s *Store) restoreAccount(ctx context.Context, r userRow) (domain.Account, error) {
+	var c credentialRow
+	if err := s.db.WithContext(ctx).First(&c, "user_id=?", r.ID).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return domain.Account{}, err
+	}
+	var ext identityRow
+	if err := s.db.WithContext(ctx).First(&ext, "user_id=? AND provider='github'", r.ID).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return domain.Account{}, err
+	}
+	var verified *int64
+	if r.EmailVerifiedAt != nil {
+		n := r.EmailVerifiedAt.Unix()
+		verified = &n
+	}
+	return domain.RestoreAccount(domain.AccountState{ID: domain.AccountID(r.ID), Email: domain.Email(r.NormalizedEmail), DisplayName: r.DisplayName, Status: domain.AccountStatus(r.Status), VerifiedAt: verified, SecurityVersion: r.SecurityVersion, PasswordHash: c.PasswordHash, GitHubSubject: ext.Subject, GitHubEmail: ext.Email})
+}
+func (s *Store) InsertAccount(ctx context.Context, a domain.Account) error {
+	v := a.Snapshot()
+	now := time.Now().UTC()
+	var verified *time.Time
+	if v.VerifiedAt != nil {
+		n := time.Unix(*v.VerifiedAt, 0).UTC()
+		verified = &n
+	}
+	r := userRow{ID: string(v.ID), Email: string(v.Email), NormalizedEmail: string(v.Email), DisplayName: v.DisplayName, Status: string(v.Status), EmailVerifiedAt: verified, SecurityVersion: v.SecurityVersion, CreatedAt: now, UpdatedAt: now}
+	if err := s.db.WithContext(ctx).Create(&r).Error; err != nil {
+		return conflict(err)
+	}
+	return s.saveCredentials(ctx, v, now)
+}
+
+// SaveAccount rejects stale credential writes before changing any aggregate-owned row; callers bind a transaction.
+// SaveAccount 在修改聚合内部表之前拒绝陈旧凭据写入；调用方须绑定事务。
+func (s *Store) SaveAccount(ctx context.Context, a domain.Account) error {
+	v := a.Snapshot()
+	now := time.Now().UTC()
+	r := s.db.WithContext(ctx).Model(&userRow{}).Where("id=? AND security_version=?", v.ID, a.LoadedSecurityVersion()).Updates(map[string]any{"security_version": v.SecurityVersion, "status": v.Status, "updated_at": now})
+	if r.Error != nil {
+		return conflict(r.Error)
+	}
+	if r.RowsAffected != 1 {
+		return domain.ErrConflict
+	}
+	return s.saveCredentials(ctx, v, now)
+}
+func (s *Store) saveCredentials(ctx context.Context, v domain.AccountState, now time.Time) error {
+	if v.PasswordHash != "" {
+		c := credentialRow{UserID: string(v.ID), PasswordHash: v.PasswordHash, ChangedAt: now}
+		if err := s.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "user_id"}}, DoUpdates: clause.AssignmentColumns([]string{"password_hash", "changed_at"})}).Create(&c).Error; err != nil {
+			return err
 		}
-		var n int64
-		if e := tx.Model(&identityRow{}).Where("user_id = ?", id).Count(&n).Error; e != nil {
-			return e
-		}
-		if n > 0 {
-			return domain.ErrConflict
-		}
-		identityID, e := securitycrypto.NewID()
+	}
+	if v.GitHubSubject == "" {
+		return s.db.WithContext(ctx).Where("user_id=? AND provider='github'", v.ID).Delete(&identityRow{}).Error
+	}
+	// A single GitHub credential uses its aggregate ID; existing rows retain their ID on conflict.
+	// 唯一的 GitHub 凭据使用聚合 ID；已存在的记录在冲突更新时保留原 ID。
+	r := identityRow{ID: string(v.ID), UserID: string(v.ID), Provider: "github", Subject: v.GitHubSubject, Email: v.GitHubEmail, CreatedAt: now}
+	return conflict(s.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "user_id"}, {Name: "provider"}}, DoUpdates: clause.AssignmentColumns([]string{"subject", "email"})}).Create(&r).Error)
+}
+func (s *Store) Session(ctx context.Context, id string, lock bool) (domain.Session, error) {
+	var r sessionRow
+	q := s.db.WithContext(ctx)
+	if lock {
+		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	if err := q.First(&r, "id=?", id).Error; err != nil {
+		return domain.Session{}, missing(err)
+	}
+	return restoreSession(r)
+}
+func (s *Store) SessionByDigest(ctx context.Context, hash string) (domain.Session, error) {
+	var r sessionRow
+	if err := s.db.WithContext(ctx).First(&r, "token_hash=?", hash).Error; err != nil {
+		return domain.Session{}, missing(err)
+	}
+	return restoreSession(r)
+}
+func restoreSession(r sessionRow) (domain.Session, error) {
+	var revoked *int64
+	if r.RevokedAt != nil {
+		n := r.RevokedAt.Unix()
+		revoked = &n
+	}
+	return domain.RestoreSession(domain.SessionState{ID: domain.SessionID(r.ID), UserID: domain.AccountID(r.UserID), TokenHash: domain.Digest(r.TokenHash), CSRFHash: domain.Digest(r.CSRFHash), SecurityVersion: r.SecurityVersion, AuthTime: r.AuthTime.Unix(), ExpiresAt: r.ExpiresAt.Unix(), LastSeenAt: r.LastSeenAt.Unix(), CreatedAt: r.CreatedAt.Unix(), RevokedAt: revoked})
+}
+func (s *Store) ActiveSessions(ctx context.Context, user string, now time.Time, idle time.Duration) ([]domain.Session, error) {
+	var rows []sessionRow
+	err := s.db.WithContext(ctx).Where("user_id=? AND revoked_at IS NULL AND expires_at>? AND last_seen_at>=? AND security_version=(SELECT security_version FROM users WHERE id=?)", user, now, now.Add(-idle), user).Order("created_at,id").Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Session, 0, len(rows))
+	for _, r := range rows {
+		v, e := restoreSession(r)
 		if e != nil {
-			return e
+			return nil, e
 		}
-		if e := tx.Create(&identityRow{ID: identityID, UserID: id, Provider: "github", Subject: subject, Email: email, CreatedAt: time.Now().UTC()}).Error; e != nil {
-			if errors.Is(e, gorm.ErrDuplicatedKey) {
-				return domain.ErrConflict
-			}
-			return e
-		}
-		if e := tx.Model(&u).Update("security_version", gorm.Expr("security_version + 1")).Error; e != nil {
-			return e
-		}
-		nextVersion = u.SecurityVersion + 1
-		return nil
-	})
-	return nextVersion, err
+		out = append(out, v)
+	}
+	return out, nil
 }
-func (s *Store) UnlinkGitHub(ctx context.Context, id string) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var u userRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&u, "id = ?", id).Error; e != nil {
-			return missing(e)
-		}
-		var c, n int64
-		if e := tx.Model(&credentialRow{}).Where("user_id = ?", id).Count(&c).Error; e != nil {
-			return e
-		}
-		if e := tx.Model(&identityRow{}).Where("user_id = ?", id).Count(&n).Error; e != nil {
-			return e
-		}
-		if c == 0 && n <= 1 {
-			return domain.ErrConflict
-		}
-		if e := tx.Where("user_id = ? AND provider = ?", id, "github").Delete(&identityRow{}).Error; e != nil {
-			return e
-		}
-		return tx.Model(&u).Update("security_version", gorm.Expr("security_version + 1")).Error
-	})
+func (s *Store) InsertSession(ctx context.Context, session domain.Session) error {
+	v := session.Snapshot()
+	r := sessionRow{ID: string(v.ID), UserID: string(v.UserID), TokenHash: string(v.TokenHash), CSRFHash: string(v.CSRFHash), SecurityVersion: v.SecurityVersion, AuthTime: time.Unix(v.AuthTime, 0).UTC(), LastSeenAt: time.Unix(v.LastSeenAt, 0).UTC(), ExpiresAt: time.Unix(v.ExpiresAt, 0).UTC(), CreatedAt: time.Unix(v.CreatedAt, 0).UTC()}
+	return conflict(s.db.WithContext(ctx).Create(&r).Error)
+}
+func (s *Store) SaveSession(ctx context.Context, session domain.Session) error {
+	v := session.Snapshot()
+	var revoked *time.Time
+	if v.RevokedAt != nil {
+		n := time.Unix(*v.RevokedAt, 0).UTC()
+		revoked = &n
+	}
+	r := s.db.WithContext(ctx).Model(&sessionRow{}).Where("id=?", v.ID).Updates(map[string]any{"last_seen_at": time.Unix(v.LastSeenAt, 0).UTC(), "csrf_hash": v.CSRFHash, "revoked_at": revoked})
+	if r.Error != nil {
+		return r.Error
+	}
+	if r.RowsAffected != 1 {
+		return domain.ErrInvalidToken
+	}
+	return nil
+}
+func (s *Store) Token(ctx context.Context, hash string, lock bool) (domain.ActionToken, error) {
+	var r tokenRow
+	q := s.db.WithContext(ctx)
+	if lock {
+		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	if err := q.First(&r, "token_hash=?", hash).Error; err != nil {
+		return domain.ActionToken{}, missing(err)
+	}
+	var uid domain.AccountID
+	if r.UserID != nil {
+		uid = domain.AccountID(*r.UserID)
+	}
+	var consumed *int64
+	if r.ConsumedAt != nil {
+		n := r.ConsumedAt.Unix()
+		consumed = &n
+	}
+	return domain.RestoreToken(domain.TokenState{ID: domain.TokenID(r.ID), UserID: uid, Email: domain.Email(r.Email), Purpose: domain.TokenPurpose(r.Purpose), Hash: domain.Digest(r.TokenHash), ExpiresAt: r.ExpiresAt.Unix(), ConsumedAt: consumed})
+}
+func (s *Store) InsertToken(ctx context.Context, t domain.ActionToken) error {
+	v := t.Snapshot()
+	var uid *string
+	if v.UserID != "" {
+		n := string(v.UserID)
+		uid = &n
+	}
+	return conflict(s.db.WithContext(ctx).Create(&tokenRow{ID: string(v.ID), UserID: uid, Email: string(v.Email), Purpose: string(v.Purpose), TokenHash: string(v.Hash), ExpiresAt: time.Unix(v.ExpiresAt, 0).UTC(), CreatedAt: time.Now().UTC()}).Error)
+}
+func (s *Store) SaveToken(ctx context.Context, t domain.ActionToken) error {
+	v := t.Snapshot()
+	if v.ConsumedAt == nil {
+		return domain.ErrInvalidToken
+	}
+	r := s.db.WithContext(ctx).Model(&tokenRow{}).Where("id=? AND consumed_at IS NULL", v.ID).Update("consumed_at", time.Unix(*v.ConsumedAt, 0).UTC())
+	if r.Error != nil {
+		return r.Error
+	}
+	if r.RowsAffected != 1 {
+		return domain.ErrInvalidToken
+	}
+	return nil
+}
+func (s *Store) InvalidateTokens(ctx context.Context, email string, p domain.TokenPurpose, now time.Time) error {
+	return s.db.WithContext(ctx).Model(&tokenRow{}).Where("email=? AND purpose=? AND consumed_at IS NULL", email, p).Update("consumed_at", now).Error
+}
+func (s *Store) AccountProfile(ctx context.Context, id string) (contracts.AccountProfile, error) {
+	var r userRow
+	if err := s.db.WithContext(ctx).First(&r, "id=?", id).Error; err != nil {
+		return contracts.AccountProfile{}, missing(err)
+	}
+	return profile(r), nil
+}
+
+// EligibleAccount holds the account lock until the bound transaction ends and returns only qualification data.
+// EligibleAccount 持有账号锁直至绑定事务结束，仅返回资格资料。
+func (s *Store) EligibleAccount(ctx context.Context, id string) (contracts.AccountProfile, error) {
+	a, e := s.Account(ctx, id, true)
+	if e != nil {
+		return contracts.AccountProfile{}, e
+	}
+	v := a.Snapshot()
+	return contracts.AccountProfile{ID: string(v.ID), Email: string(v.Email), DisplayName: v.DisplayName, Active: v.Status == domain.AccountActive, EmailVerified: v.VerifiedAt != nil}, nil
+}
+func (s *Store) AccountProfiles(ctx context.Context, ids []string) (map[string]contracts.AccountProfile, error) {
+	if len(ids) > 100 {
+		return nil, domain.ErrConflict
+	}
+	out := make(map[string]contracts.AccountProfile, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var rows []userRow
+	if err := s.db.WithContext(ctx).Where("id IN ?", ids).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[r.ID] = profile(r)
+	}
+	if len(out) != len(ids) {
+		return nil, domain.ErrNotFound
+	}
+	return out, nil
+}
+func profile(r userRow) contracts.AccountProfile {
+	return contracts.AccountProfile{ID: r.ID, Email: r.NormalizedEmail, DisplayName: r.DisplayName, Active: r.Status == "active", EmailVerified: r.EmailVerifiedAt != nil}
 }
 func (s *Store) SaveOAuthFlow(ctx context.Context, key string, f application.OAuthFlow) error {
 	if s.cache == nil {
@@ -419,34 +350,19 @@ func (s *Store) ConsumeOAuthFlow(ctx context.Context, key string) (application.O
 		return application.OAuthFlow{}, domain.ErrInvalidToken
 	}
 	if e != nil {
-		return application.OAuthFlow{}, fmt.Errorf("%w: consume GitHub authorization state", domain.ErrUnavailable)
+		return application.OAuthFlow{}, fmt.Errorf("%w: consume OAuth state", domain.ErrUnavailable)
 	}
-	flow, err := application.DecodeFlow(body)
-	if err != nil {
-		return application.OAuthFlow{}, fmt.Errorf("%w: decode GitHub authorization state", domain.ErrUnavailable)
-	}
-	return flow, nil
-}
-
-func user(r userRow) application.User {
-	var verifiedAt *int64
-	if r.EmailVerifiedAt != nil {
-		value := r.EmailVerifiedAt.Unix()
-		verifiedAt = &value
-	}
-	return application.User{ID: r.ID, Email: r.Email, DisplayName: r.DisplayName, Status: r.Status, EmailVerifiedAt: verifiedAt, SecurityVersion: r.SecurityVersion}
-}
-func session(r sessionRow) application.Session {
-	var revokedAt *int64
-	if r.RevokedAt != nil {
-		value := r.RevokedAt.Unix()
-		revokedAt = &value
-	}
-	return application.Session{ID: r.ID, UserID: r.UserID, TokenHash: r.TokenHash, SecurityVersion: r.SecurityVersion, AuthTime: r.AuthTime.Unix(), LastSeenAt: r.LastSeenAt.Unix(), ExpiresAt: r.ExpiresAt.Unix(), RevokedAt: revokedAt, CSRFHash: r.CSRFHash}
+	return application.DecodeFlow(body)
 }
 func missing(e error) error {
 	if errors.Is(e, gorm.ErrRecordNotFound) {
 		return domain.ErrNotFound
+	}
+	return e
+}
+func conflict(e error) error {
+	if errors.Is(e, gorm.ErrDuplicatedKey) {
+		return domain.ErrConflict
 	}
 	return e
 }

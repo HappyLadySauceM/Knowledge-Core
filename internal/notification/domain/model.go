@@ -73,21 +73,6 @@ func (c EmailCommand) Validate(now time.Time) error {
 	return nil
 }
 
-// PreparedEmail is an encrypted email payload ready for atomic outbox insertion.
-// PreparedEmail 是可在事务中原子写入发件箱的加密邮件载荷。
-type PreparedEmail struct {
-	ID, Recipient, Subject, Ciphertext string
-	AvailableAt, ExpiresAt             time.Time
-}
-
-// OutboxMessage is a claimed delivery whose attempt count includes the current attempt.
-// OutboxMessage 是已认领的投递任务，尝试次数包含当前这次投递。
-type OutboxMessage struct {
-	ID, Recipient, Subject, Ciphertext string
-	LeaseRemaining, ExpiresIn          time.Duration
-	Attempts                           int
-}
-
 // RetryDelay returns the bounded delay before the next retry for a failed attempt.
 // RetryDelay 返回失败尝试后下一次重试的有界等待时间。
 func RetryDelay(attempt int) time.Duration {

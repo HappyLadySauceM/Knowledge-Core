@@ -12,10 +12,12 @@ flowchart LR
   handlers --> usecases[identity and organization application]
   usecases --> domain[DDD domain models]
   usecases --> repositories[repository ports]
-  usecases --> notification[notification application]
-  repositories --> outbox[notification outbox adapter]
+  usecases --> notification[notification contracts]
+  usecases --> contracts[identity and organization contracts]
+  composition[internal/integration: explicit UoW] --> repositories
+  composition --> outbox[notification outbox adapter]
   outbox --> pg[(PostgreSQL)]
-  usecases --> redis[(Redis OAuth state and rate limits)]
+  repositories --> redis[(Redis OAuth state and rate limits)]
   notification --> smtp[SMTP transport and bounded worker]
   notification --> outbox
   migrate[sql/migrate] --> config
@@ -24,13 +26,13 @@ flowchart LR
 
 `main` 只处理进程信号和退出码。应用层装载并校验配置、创建服务上下文、构造路由、启动监听，并在取消信号时等待在途请求后关闭连接。`cmd/app` 不通过全局变量或 `init()` 隐式装配共享依赖。
 
-新增业务时，版本化公开 HTTP DTO 放入 `cmd/app/types/api/v1`，路由注册与 HTTP 处理器放入 `cmd/app/routes/<domain>`，包含业务规则的限界上下文放入 `internal/<domain>/{domain,application,infrastructure}`。处理器依赖由路由构造显式传递；GORM 查询仅存在于 infrastructure；领域层不依赖 HTTP、GORM 或 Redis。跨上下文通过 ID 与应用层契约协作，不共享可变领域对象；为保持事务发件箱原子性，身份和组织基础设施层仅通过通知模块的事务写入器共享邮件存储契约。
+新增业务时，版本化公开 HTTP DTO 放入 `cmd/app/types/api/v1`，路由与 handler 放入 `cmd/app/routes/<domain>`，业务上下文放入 `internal/<domain>/{domain,application,infrastructure,contracts}`。handler 只调用应用用例并转换 HTTP 数据，不构造领域对象或管理会话轮换事务。domain 只依赖标准库；跨上下文仅访问 contracts。`internal/integration` 将身份、组织、通知及技术审计适配器绑定到同一 GORM 事务，不包含业务规则；`cmd/app/svc` 负责组合根。应用层通过明确的 UoW callback 获取事务端口，不把数据库连接放入 context。notification 的独立 DeliveryWork 为 worker 绑定投递事务。
 
 ## 身份与组织上下文
 
-身份上下文管理邮箱注册、密码凭据、GitHub 外部身份和服务端会话。组织上下文管理组织、成员角色、部门树、成员部门关联和邀请。用户与成员关系是不同的聚合，账号不携带组织角色。组织及资源访问默认拒绝；内容模块必须同时核对组织 ID 和资源 ID，并调用授权端口。
+模型、权限矩阵、锁顺序及事务表统一维护在 [领域设计](domain-design.md)，开发流程由 [DDD skill](../.agents/skills/ddd/SKILL.md) 约束。知识业务尚未实现；不预建资源授权接口。写仓储按聚合定义，分页查询独立；成员展示经身份契约有界批量补齐。组织读取使用可重复快照，写入使用组织、拓扑及目标成员锁；SQL 获取事实，领域策略判断合法性。
 
-认证使用带 `Secure`、`HttpOnly`、`SameSite=Lax` 的不透明 host-only Cookie。PostgreSQL 保存会话令牌摘要，Redis 只保存短期 OAuth 流程状态和限流计数。Argon2id 使用独立的四任务非阻塞并发上限。通知上下文管理固定邮件模板、AES-256-GCM 加密的事务发件箱和配置化的有界投递 worker；身份与组织仓储在业务事务中通过事务感知写入器追加邮件任务。SMTP 必须支持 STARTTLS，投递失败按有限次数退避重试。数据库快照通过独立 Prometheus 注册表发布，指标监听器仅绑定回环或私网地址。
+认证使用带 `Secure`、`HttpOnly`、`SameSite=Lax` 的不透明 host-only Cookie。PostgreSQL 保存会话令牌摘要，Redis 只保存短期 OAuth 流程状态和限流计数。Argon2id 通过密码端口实现，使用独立的四任务非阻塞并发上限。通知上下文管理固定邮件模板、AES-256-GCM 加密的事务发件箱和配置化的有界投递 worker；应用经通知契约入队，由集成适配器保证与业务状态原子提交。SMTP 必须支持 STARTTLS，投递失败按有限次数退避重试。数据库快照通过独立 Prometheus 注册表发布，指标监听器仅绑定回环或私网地址。
 
 ## 请求与资源流程
 
@@ -52,4 +54,10 @@ PostgreSQL 和 Redis 在单一启动期限内并发进行连接检查，连接�
 
 ## 迁移运维
 
-迁移 CLI 与 API 独立运行。SQL 文件使用至少三位数的递增前缀，数字版本全库唯一。迁移 CLI 在专用连接获取 session advisory lock，以校验和检测迁移漂移，并在同一事务内执行整份 SQL 与记录版本。`email_outbox` 的表结构由 `notification/003_notification_outbox.sql` 创建，状态索引由 `notification/003_notification_outbox.sql` 和 `notification/004_notification_outbox_metrics.sql` 管理；身份与组织只通过通知仓储的事务写入器追加邮件。开发阶段曾将发件箱 DDL 从 `identity/001_identity.sql` 移到通知迁移，并修改了该历史文件：旧本地开发库必须销毁后重新执行完整迁移。若任何共享或持久化环境已经记录旧版校验和，迁移 CLI 会拒绝运行；不得绕过校验或手工改迁移记录，应先停止发布并单独制定向前迁移。除这次明确记录的开发阶段例外外，任何共享环境应用后的迁移文件都不可修改。工具不自动修补已应用文件、不自动执行迁移，也不创建任何知识业务表。
+迁移 CLI 与 API 独立运行。SQL 文件使用至少三位数的递增前缀，数字版本全库唯一。迁移 CLI 在专用连接获取 session advisory lock，以校验和检测迁移漂移，并在同一事务内执行整份 SQL 与记录版本。`email_outbox` 由通知迁移 003 管理。本次新增 `organizations/005_ddd_boundaries.sql`，不修改既有 001–003；校验存量所有权、部门环路和主部门后，转换角色、补充版本与 topology，并移除跨上下文外键。存量异常明确失败，由维护者调查数据，不能绕过校验或静默修正。此前开发版历史迁移校验和不同的环境仍需独立制定向前迁移，不能手改迁移记录。本次不会自动执行真实数据库迁移，也不创建知识业务表。
+
+## 架构验证
+
+`tools/architecture` 是开发期架构检查工具，随 `go test ./...` 加载 AST 和 Go 类型信息，检查层间依赖、跨上下文内部引用、公开用例领域类型泄漏、ORM/HTTP 标签、可变聚合状态和静态表引用。运行时代码禁止依赖 `tools`。业务适配器的 GORM SQL 入口要求常量字符串，模型要求明确的本上下文表映射，并禁止迁移与底层连接逃逸；违规样例验证检查能够失败。检查能力有静态分析边界，事务与并发仍由专用 PostgreSQL schema 回归验证。Redis 测试使用独立实例；缺少实例时测试跳过，不能声称已验证。
+
+`internal/integration` 是运行时事务绑定适配器，生产装配会调用它；其 `*_test.go` 是验证这些适配器的集成测试，沿用 Go 同目录测试约定。该包只绑定各上下文端口与同一事务，禁止导入领域模型或直接执行业务 SQL。开发检查、生成器等工具放在 `tools`，不要以“集成”命名为由移动运行时代码。

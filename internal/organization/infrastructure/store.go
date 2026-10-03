@@ -3,31 +3,28 @@ package infrastructure
 import (
 	"context"
 	"errors"
-	"time"
+	"math"
 
-	"github.com/HappyLadySauceM/Knowledge-Core/internal/audit"
-	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
-	notificationinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/infrastructure"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/organization/domain"
-	"github.com/HappyLadySauceM/Knowledge-Core/internal/security/cryptoutil"
+
+	"time"
+
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
-type Store struct {
-	db     *gorm.DB
-	outbox *notificationinfra.Store
-}
+type Store struct{ db *gorm.DB }
 
-func NewStore(db *gorm.DB, outbox *notificationinfra.Store) *Store {
-	return &Store{db: db, outbox: outbox}
-}
+// NewStore binds repositories to a root connection or an explicit transaction.
+// NewStore 将仓储绑定到根连接或显式事务。
+func NewStore(db *gorm.DB) *Store { return &Store{db: db} }
 
 type orgRow struct {
 	ID                string `gorm:"primaryKey;type:uuid"`
 	Name              string
 	OwnerMembershipID *string `gorm:"type:uuid"`
+	Version           int64
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 }
@@ -40,6 +37,7 @@ type memberRow struct {
 	UserID         string `gorm:"type:uuid;uniqueIndex:ux_membership_org_user,priority:2"`
 	Role           string
 	Status         string
+	Version        int64
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }
@@ -52,6 +50,7 @@ type departmentRow struct {
 	ParentID       *string `gorm:"type:uuid"`
 	Name           string
 	SortOrder      int
+	Version        int64
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }
@@ -77,529 +76,310 @@ type invitationRow struct {
 	ExpiresAt      time.Time
 	AcceptedAt     *time.Time
 	RevokedAt      *time.Time
+	Version        int64
 	CreatedAt      time.Time
 }
 
 func (invitationRow) TableName() string { return "organization_invitations" }
 
-type auditRow struct {
-	ID             string  `gorm:"primaryKey;type:uuid"`
-	OrganizationID *string `gorm:"type:uuid"`
-	ActorUserID    *string `gorm:"type:uuid"`
-	Action         string
-	TargetID       string
-	Result         string
-	RequestID      string
-	CreatedAt      time.Time
-}
-
-func (auditRow) TableName() string { return "audit_events" }
-
-func (s *Store) CreateOrganization(ctx context.Context, userID, name string) (application.Organization, error) {
-	var result application.Organization
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		now := time.Now().UTC()
-		orgID, e := cryptoutil.NewID()
-		if e != nil {
-			return e
-		}
-		memberID, e := cryptoutil.NewID()
-		if e != nil {
-			return e
-		}
-		o := orgRow{ID: orgID, Name: name, CreatedAt: now, UpdatedAt: now}
-		if e := tx.Create(&o).Error; e != nil {
-			return e
-		}
-		m := memberRow{ID: memberID, OrganizationID: o.ID, UserID: userID, Role: domain.RoleOwner, Status: "active", CreatedAt: now, UpdatedAt: now}
-		if e := tx.Create(&m).Error; e != nil {
-			return e
-		}
-		if e := tx.Model(&o).Update("owner_membership_id", m.ID).Error; e != nil {
-			return e
-		}
-		if e := recordAudit(tx, ctx, o.ID, userID, "organization.created", m.ID); e != nil {
-			return e
-		}
-		result = application.Organization{ID: o.ID, Name: o.Name, Role: domain.RoleOwner}
-		return nil
-	})
-	return result, err
-}
-func (s *Store) Organizations(ctx context.Context, userID string) ([]application.Organization, error) {
-	var rows []struct {
-		ID   string
-		Name string
-		Role string
+func lock(q *gorm.DB, mode application.LockMode) *gorm.DB {
+	switch mode {
+	case application.SharedLock:
+		return q.Clauses(clause.Locking{Strength: "SHARE"})
+	case application.ExclusiveLock:
+		return q.Clauses(clause.Locking{Strength: "UPDATE"})
 	}
-	e := s.db.WithContext(ctx).Table("organizations o").Select("o.id,o.name,m.role").Joins("JOIN memberships m ON m.organization_id=o.id").Where("m.user_id=? AND m.status='active'", userID).Order("o.name").Scan(&rows).Error
-	out := make([]application.Organization, 0, len(rows))
+	return q
+}
+func (s *Store) LoadOrganization(ctx context.Context, id string, mode application.LockMode) (domain.Organization, error) {
+	var r orgRow
+	if e := lock(s.db.WithContext(ctx), mode).First(&r, "id=?", id).Error; e != nil {
+		return domain.Organization{}, notFound(e)
+	}
+	if r.OwnerMembershipID == nil {
+		return domain.Organization{}, domain.ErrConflict
+	}
+	return domain.RestoreOrganization(domain.OrganizationState{ID: domain.OrganizationID(r.ID), Name: r.Name, OwnerMembershipID: domain.MembershipID(*r.OwnerMembershipID), Version: r.Version})
+}
+func (s *Store) InsertOrganization(ctx context.Context, o domain.Organization) error {
+	v := o.Snapshot()
+	owner := string(v.OwnerMembershipID)
+	now := time.Now().UTC()
+	if e := s.db.WithContext(ctx).Create(&orgRow{ID: string(v.ID), Name: v.Name, OwnerMembershipID: &owner, Version: v.Version, CreatedAt: now, UpdatedAt: now}).Error; e != nil {
+		return conflict(e)
+	}
+	return s.db.WithContext(ctx).Exec("INSERT INTO organization_topologies (organization_id) VALUES (?)", v.ID).Error
+}
+func (s *Store) SaveOrganization(ctx context.Context, o domain.Organization) error {
+	v := o.Snapshot()
+	if v.Version == math.MaxInt64 {
+		return domain.ErrConflict
+	}
+	return changed(s.db.WithContext(ctx).Model(&orgRow{}).Where("id=? AND version=?", v.ID, v.Version).Updates(map[string]any{"name": v.Name, "owner_membership_id": v.OwnerMembershipID, "version": v.Version + 1, "updated_at": time.Now().UTC()}))
+}
+func (s *Store) LockTopology(ctx context.Context, org string, mode application.LockMode) error {
+	var row struct{ OrganizationID string }
+	return notFound(lock(s.db.WithContext(ctx).Table("organization_topologies"), mode).Select("organization_id").Where("organization_id=?", org).Take(&row).Error)
+}
+func (s *Store) LoadMembers(ctx context.Context, org, actor, target string, mode application.LockMode) ([]domain.Membership, error) {
+	var rows []memberRow
+	if e := lock(s.db.WithContext(ctx), mode).Where("organization_id=? AND (user_id=? OR id=?)", org, actor, nullableID(target)).Order("id").Find(&rows).Error; e != nil {
+		return nil, e
+	}
+	out := make([]domain.Membership, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, application.Organization{ID: r.ID, Name: r.Name, Role: r.Role})
+		m, e := s.restoreMember(ctx, r)
+		if e != nil {
+			return nil, e
+		}
+		out = append(out, m)
 	}
+	return out, nil
+}
+func nullableID(id string) any {
+	if id == "" {
+		return nil
+	}
+	return id
+}
+func (s *Store) MemberByUser(ctx context.Context, org, user string, mode application.LockMode) (domain.Membership, error) {
+	var r memberRow
+	if e := lock(s.db.WithContext(ctx), mode).First(&r, "organization_id=? AND user_id=?", org, user).Error; e != nil {
+		return domain.Membership{}, notFound(e)
+	}
+	return s.restoreMember(ctx, r)
+}
+func (s *Store) restoreMember(ctx context.Context, r memberRow) (domain.Membership, error) {
+	var links []membershipDepartment
+	if e := s.db.WithContext(ctx).Where("organization_id=? AND membership_id=?", r.OrganizationID, r.ID).Order("department_id").Find(&links).Error; e != nil {
+		return domain.Membership{}, e
+	}
+	v := domain.MembershipState{ID: domain.MembershipID(r.ID), OrganizationID: domain.OrganizationID(r.OrganizationID), UserID: r.UserID, Role: domain.Role(r.Role), Status: domain.MembershipStatus(r.Status), Version: r.Version}
+	for _, l := range links {
+		v.DepartmentIDs = append(v.DepartmentIDs, domain.DepartmentID(l.DepartmentID))
+		if l.IsPrimary {
+			v.PrimaryDepartmentID = domain.DepartmentID(l.DepartmentID)
+		}
+	}
+	return domain.RestoreMembership(v)
+}
+func (s *Store) InsertMembership(ctx context.Context, m domain.Membership) error {
+	v := m.Snapshot()
+	now := time.Now().UTC()
+	return conflict(s.db.WithContext(ctx).Create(&memberRow{ID: string(v.ID), OrganizationID: string(v.OrganizationID), UserID: v.UserID, Role: string(v.Role), Status: string(v.Status), Version: v.Version, CreatedAt: now, UpdatedAt: now}).Error)
+}
+func (s *Store) SaveMembership(ctx context.Context, m domain.Membership) error {
+	v := m.Snapshot()
+	if v.Version == math.MaxInt64 {
+		return domain.ErrConflict
+	}
+	if e := changed(s.db.WithContext(ctx).Model(&memberRow{}).Where("id=? AND organization_id=? AND version=?", v.ID, v.OrganizationID, v.Version).Updates(map[string]any{"role": v.Role, "status": v.Status, "version": v.Version + 1, "updated_at": time.Now().UTC()})); e != nil {
+		return e
+	}
+	if e := s.db.WithContext(ctx).Where("organization_id=? AND membership_id=?", v.OrganizationID, v.ID).Delete(&membershipDepartment{}).Error; e != nil {
+		return e
+	}
+	for _, id := range v.DepartmentIDs {
+		if e := s.db.WithContext(ctx).Create(&membershipDepartment{OrganizationID: string(v.OrganizationID), MembershipID: string(v.ID), DepartmentID: string(id), IsPrimary: id == v.PrimaryDepartmentID}).Error; e != nil {
+			return e
+		}
+	}
+	return nil
+}
+func (s *Store) LoadDepartment(ctx context.Context, org, id string) (domain.Department, error) {
+	var r departmentRow
+	if e := s.db.WithContext(ctx).First(&r, "organization_id=? AND id=?", org, id).Error; e != nil {
+		return domain.Department{}, notFound(e)
+	}
+	return restoreDepartment(r)
+}
+func restoreDepartment(r departmentRow) (domain.Department, error) {
+	var parent domain.DepartmentID
+	if r.ParentID != nil {
+		parent = domain.DepartmentID(*r.ParentID)
+	}
+	return domain.RestoreDepartment(domain.DepartmentState{ID: domain.DepartmentID(r.ID), OrganizationID: domain.OrganizationID(r.OrganizationID), ParentID: parent, Name: r.Name, SortOrder: r.SortOrder, Version: r.Version})
+}
+func (s *Store) Ancestors(ctx context.Context, org, parent string) ([]domain.DepartmentState, error) {
+	if parent == "" {
+		return nil, nil
+	}
+	var rows []departmentRow
+	const query = `WITH RECURSIVE ancestors AS (
+ SELECT d.*, 0 AS depth, ARRAY[d.id] AS path FROM departments d WHERE organization_id=? AND id=?
+ UNION ALL SELECT p.*, a.depth+1, a.path||p.id FROM departments p JOIN ancestors a ON p.id=a.parent_id AND p.organization_id=a.organization_id WHERE NOT p.id=ANY(a.path)
+) SELECT id,organization_id,parent_id,name,sort_order,version FROM ancestors ORDER BY depth`
+	if e := s.db.WithContext(ctx).Raw(query, org, parent).Scan(&rows).Error; e != nil {
+		return nil, e
+	}
+	out := make([]domain.DepartmentState, 0, len(rows))
+	for _, r := range rows {
+		d, e := restoreDepartment(r)
+		if e != nil {
+			return nil, e
+		}
+		out = append(out, d.Snapshot())
+	}
+	return out, nil
+}
+func (s *Store) DepartmentReferences(ctx context.Context, org, id string) (bool, bool, error) {
+	var children, members int64
+	if e := s.db.WithContext(ctx).Model(&departmentRow{}).Where("organization_id=? AND parent_id=?", org, id).Count(&children).Error; e != nil {
+		return false, false, e
+	}
+	e := s.db.WithContext(ctx).Model(&membershipDepartment{}).Where("organization_id=? AND department_id=?", org, id).Count(&members).Error
+	return children > 0, members > 0, e
+}
+func (s *Store) InsertDepartment(ctx context.Context, d domain.Department) error {
+	v := d.Snapshot()
+	var parent *string
+	if v.ParentID != "" {
+		p := string(v.ParentID)
+		parent = &p
+	}
+	now := time.Now().UTC()
+	return conflict(s.db.WithContext(ctx).Create(&departmentRow{ID: string(v.ID), OrganizationID: string(v.OrganizationID), ParentID: parent, Name: v.Name, SortOrder: v.SortOrder, Version: v.Version, CreatedAt: now, UpdatedAt: now}).Error)
+}
+func (s *Store) SaveDepartment(ctx context.Context, d domain.Department) error {
+	v := d.Snapshot()
+	if v.Version == math.MaxInt64 {
+		return domain.ErrConflict
+	}
+	return changed(s.db.WithContext(ctx).Model(&departmentRow{}).Where("organization_id=? AND id=? AND version=?", v.OrganizationID, v.ID, v.Version).Updates(map[string]any{"parent_id": nullableID(string(v.ParentID)), "name": v.Name, "sort_order": v.SortOrder, "version": v.Version + 1, "updated_at": time.Now().UTC()}))
+}
+func (s *Store) RemoveDepartment(ctx context.Context, org, id string) error {
+	return changed(s.db.WithContext(ctx).Where("organization_id=? AND id=?", org, id).Delete(&departmentRow{}))
+}
+func (s *Store) LoadInvitation(ctx context.Context, org, id string, mode application.LockMode) (domain.Invitation, error) {
+	var r invitationRow
+	if e := lock(s.db.WithContext(ctx), mode).First(&r, "organization_id=? AND id=?", org, id).Error; e != nil {
+		return domain.Invitation{}, notFound(e)
+	}
+	return restoreInvitation(r)
+}
+func (s *Store) InvitationByDigest(ctx context.Context, hash string, mode application.LockMode) (domain.Invitation, error) {
+	var r invitationRow
+	if e := lock(s.db.WithContext(ctx), mode).First(&r, "token_hash=?", hash).Error; e != nil {
+		return domain.Invitation{}, notFound(e)
+	}
+	return restoreInvitation(r)
+}
+func restoreInvitation(r invitationRow) (domain.Invitation, error) {
+	var accepted, revoked *int64
+	if r.AcceptedAt != nil {
+		n := r.AcceptedAt.Unix()
+		accepted = &n
+	}
+	if r.RevokedAt != nil {
+		n := r.RevokedAt.Unix()
+		revoked = &n
+	}
+	return domain.RestoreInvitation(domain.InvitationState{ID: domain.InvitationID(r.ID), OrganizationID: domain.OrganizationID(r.OrganizationID), Email: r.Email, Role: domain.Role(r.Role), TokenHash: r.TokenHash, InvitedBy: domain.MembershipID(r.InvitedBy), ExpiresAt: r.ExpiresAt.Unix(), AcceptedAt: accepted, RevokedAt: revoked, Version: r.Version})
+}
+func (s *Store) InsertInvitation(ctx context.Context, i domain.Invitation) error {
+	v := i.Snapshot()
+	return conflict(s.db.WithContext(ctx).Create(&invitationRow{ID: string(v.ID), OrganizationID: string(v.OrganizationID), Email: v.Email, Role: string(v.Role), InvitedBy: string(v.InvitedBy), TokenHash: v.TokenHash, ExpiresAt: time.Unix(v.ExpiresAt, 0).UTC(), Version: v.Version, CreatedAt: time.Now().UTC()}).Error)
+}
+func (s *Store) SaveInvitation(ctx context.Context, i domain.Invitation) error {
+	v := i.Snapshot()
+	if v.Version == math.MaxInt64 {
+		return domain.ErrConflict
+	}
+	var accepted, revoked *time.Time
+	if v.AcceptedAt != nil {
+		n := time.Unix(*v.AcceptedAt, 0).UTC()
+		accepted = &n
+	}
+	if v.RevokedAt != nil {
+		n := time.Unix(*v.RevokedAt, 0).UTC()
+		revoked = &n
+	}
+	return changed(s.db.WithContext(ctx).Model(&invitationRow{}).Where("id=? AND organization_id=? AND version=?", v.ID, v.OrganizationID, v.Version).Updates(map[string]any{"accepted_at": accepted, "revoked_at": revoked, "version": v.Version + 1}))
+}
+func (s *Store) Organizations(ctx context.Context, user string) ([]application.Organization, error) {
+	var out []application.Organization
+	e := s.db.WithContext(ctx).Table("organizations o").Select("o.id,o.name,CASE WHEN o.owner_membership_id=m.id THEN 'owner' ELSE m.role END AS role").Joins("JOIN memberships m ON m.organization_id=o.id").Where("m.user_id=? AND m.status='active'", user).Order("o.name,o.id").Scan(&out).Error
 	return out, e
 }
-func (s *Store) Organization(ctx context.Context, userID, orgID string) (application.Organization, error) {
-	var r orgRow
-	if e := s.db.WithContext(ctx).Where("id = ?", orgID).First(&r).Error; e != nil {
-		return application.Organization{}, notFound(e)
-	}
-	role, e := s.Role(ctx, orgID, userID)
-	return application.Organization{ID: r.ID, Name: r.Name, Role: role}, e
-}
-func (s *Store) RenameOrganization(ctx context.Context, actor, org, name string) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var o orgRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&o, "id=?", org).Error; e != nil {
-			return notFound(e)
-		}
-		owner, e := lockRole(tx, actor, org)
-		if e != nil || owner.Role != domain.RoleOwner || o.OwnerMembershipID == nil || owner.ID != *o.OwnerMembershipID {
-			return domain.ErrForbidden
-		}
-		if e := tx.Model(&o).Updates(map[string]any{"name": name, "updated_at": time.Now().UTC()}).Error; e != nil {
-			return e
-		}
-		return recordAudit(tx, ctx, org, actor, "organization.renamed", org)
-	})
-}
-func (s *Store) TransferOwnership(ctx context.Context, actor, org, targetID string) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var o orgRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&o, "id = ?", org).Error; e != nil {
-			return notFound(e)
-		}
-		var source memberRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("organization_id = ? AND user_id = ? AND role = 'owner' AND status='active'", org, actor).First(&source).Error; e != nil {
-			return domain.ErrForbidden
-		}
-		if o.OwnerMembershipID == nil || source.ID != *o.OwnerMembershipID {
-			return domain.ErrConflict
-		}
-		var target memberRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND organization_id = ? AND status='active'", targetID, org).First(&target).Error; e != nil {
-			return notFound(e)
-		}
-		if source.ID == target.ID {
-			return domain.ErrConflict
-		}
-		now := time.Now().UTC()
-		if e := tx.Model(&source).Updates(map[string]any{"role": domain.RoleAdmin, "updated_at": now}).Error; e != nil {
-			return e
-		}
-		if e := tx.Model(&target).Updates(map[string]any{"role": domain.RoleOwner, "updated_at": now}).Error; e != nil {
-			return e
-		}
-		if e := tx.Model(&o).Update("owner_membership_id", target.ID).Error; e != nil {
-			return e
-		}
-		return recordAudit(tx, ctx, org, actor, "organization.ownership_transferred", target.ID)
-	})
-}
-func (s *Store) Role(ctx context.Context, org, user string) (string, error) {
-	var m memberRow
-	e := s.db.WithContext(ctx).Where("organization_id=? AND user_id=? AND status='active'", org, user).First(&m).Error
-	if e != nil {
-		return "", notFound(e)
-	}
-	return m.Role, nil
-}
-func (s *Store) MemberRole(ctx context.Context, org, id string) (string, error) {
-	var m memberRow
-	e := s.db.WithContext(ctx).Where("organization_id=? AND id=?", org, id).First(&m).Error
-	if e != nil {
-		return "", notFound(e)
-	}
-	return m.Role, nil
-}
-func (s *Store) Authorize(ctx context.Context, user, org, action string) error {
-	_, e := s.Role(ctx, org, user)
-	return e
-}
-func (s *Store) Members(ctx context.Context, actor, org string, offset, limit int) ([]application.Member, int64, error) {
+func (s *Store) Members(ctx context.Context, org string, offset, limit int) ([]application.Member, int64, error) {
 	var count int64
 	if e := s.db.WithContext(ctx).Model(&memberRow{}).Where("organization_id=?", org).Count(&count).Error; e != nil {
 		return nil, 0, e
 	}
-	var rows []struct {
-		memberRow
-		Email       string
-		DisplayName string
-	}
-	e := s.db.WithContext(ctx).Table("memberships m").Select("m.*,u.email,u.display_name").Joins("JOIN users u ON u.id=m.user_id").Where("m.organization_id=?", org).Order("u.display_name,m.id").Offset(offset).Limit(limit).Scan(&rows).Error
-	if e != nil {
+	var rows []memberRow
+	if e := s.db.WithContext(ctx).Where("organization_id=?", org).Order("id").Offset(offset).Limit(limit).Find(&rows).Error; e != nil {
 		return nil, 0, e
 	}
 	out := make([]application.Member, 0, len(rows))
 	ids := make([]string, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, application.Member{ID: r.ID, UserID: r.UserID, Email: r.Email, DisplayName: r.DisplayName, Role: r.Role, Status: r.Status})
 		ids = append(ids, r.ID)
+		out = append(out, application.Member{ID: r.ID, UserID: r.UserID, Role: r.Role, Status: r.Status, DepartmentIDs: []string{}})
 	}
 	if len(ids) == 0 {
 		return out, count, nil
 	}
 	var links []membershipDepartment
-	if e := s.db.WithContext(ctx).Where("organization_id=? AND membership_id IN ?", org, ids).Find(&links).Error; e != nil {
+	if e := s.db.WithContext(ctx).Where("organization_id=? AND membership_id IN ?", org, ids).Order("department_id").Find(&links).Error; e != nil {
 		return nil, 0, e
 	}
-	byID := map[string]int{}
+	indices := map[string]int{}
 	for i, m := range out {
-		byID[m.ID] = i
+		indices[m.ID] = i
 	}
 	for _, l := range links {
-		i := byID[l.MembershipID]
-		out[i].DepartmentIDs = append(out[i].DepartmentIDs, l.DepartmentID)
+		index := indices[l.MembershipID]
+		out[index].DepartmentIDs = append(out[index].DepartmentIDs, l.DepartmentID)
 		if l.IsPrimary {
-			out[i].PrimaryDepartmentID = l.DepartmentID
+			out[index].PrimaryDepartmentID = l.DepartmentID
 		}
 	}
 	return out, count, nil
 }
-func (s *Store) UpdateMember(ctx context.Context, actor, org, id, role, status string) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var o orgRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&o, "id=?", org).Error; e != nil {
-			return notFound(e)
-		}
-		var a, t memberRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("organization_id=? AND user_id=? AND status='active'", org, actor).First(&a).Error; e != nil {
-			return domain.ErrForbidden
-		}
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("organization_id=? AND id=?", org, id).First(&t).Error; e != nil {
-			return notFound(e)
-		}
-		if t.Status == "removed" {
-			return domain.ErrConflict
-		}
-		if a.Role != domain.RoleOwner && !(a.Role == domain.RoleAdmin && t.Role == domain.RoleMember && role == domain.RoleMember) {
-			return domain.ErrForbidden
-		}
-		if role == domain.RoleOwner && (o.OwnerMembershipID == nil || id != *o.OwnerMembershipID) {
-			return domain.ErrConflict
-		}
-		if o.OwnerMembershipID != nil && id == *o.OwnerMembershipID && (role != domain.RoleOwner || status != "active") {
-			return domain.ErrConflict
-		}
-		if status != "active" && status != "suspended" {
-			return domain.ErrInvalid
-		}
-		if e := tx.Model(&t).Updates(map[string]any{"role": role, "status": status, "updated_at": time.Now().UTC()}).Error; e != nil {
-			return e
-		}
-		return recordAudit(tx, ctx, org, actor, "organization.membership_updated", id)
-	})
-}
-func (s *Store) RemoveMember(ctx context.Context, actor, org, id string) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var o orgRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&o, "id=?", org).Error; e != nil {
-			return notFound(e)
-		}
-		var a, t memberRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("organization_id=? AND user_id=? AND status='active'", org, actor).First(&a).Error; e != nil {
-			return domain.ErrForbidden
-		}
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("organization_id=? AND id=?", org, id).First(&t).Error; e != nil {
-			return notFound(e)
-		}
-		if o.OwnerMembershipID != nil && t.ID == *o.OwnerMembershipID {
-			return domain.ErrConflict
-		}
-		if a.Role != domain.RoleOwner && !(a.Role == domain.RoleAdmin && t.Role == domain.RoleMember) && a.ID != t.ID {
-			return domain.ErrForbidden
-		}
-		if e := tx.Model(&t).Updates(map[string]any{"status": "removed", "updated_at": time.Now().UTC()}).Error; e != nil {
-			return e
-		}
-		if e := tx.Where("organization_id=? AND membership_id=?", org, id).Delete(&membershipDepartment{}).Error; e != nil {
-			return e
-		}
-		return recordAudit(tx, ctx, org, actor, "organization.membership_removed", id)
-	})
-}
-
-func (s *Store) Departments(ctx context.Context, actor, org string) ([]application.Department, error) {
+func (s *Store) Departments(ctx context.Context, org string) ([]application.Department, error) {
 	var rows []departmentRow
-	e := s.db.WithContext(ctx).Where("organization_id=?", org).Order("sort_order,name").Find(&rows).Error
+	if e := s.db.WithContext(ctx).Where("organization_id=?", org).Order("sort_order,name,id").Find(&rows).Error; e != nil {
+		return nil, e
+	}
 	out := make([]application.Department, 0, len(rows))
 	for _, r := range rows {
-		p := ""
+		parent := ""
 		if r.ParentID != nil {
-			p = *r.ParentID
+			parent = *r.ParentID
 		}
-		out = append(out, application.Department{ID: r.ID, OrganizationID: r.OrganizationID, ParentID: p, Name: r.Name, SortOrder: r.SortOrder})
+		out = append(out, application.Department{ID: r.ID, OrganizationID: org, ParentID: parent, Name: r.Name, SortOrder: r.SortOrder})
 	}
-	return out, e
+	return out, nil
 }
-func (s *Store) SaveDepartment(ctx context.Context, actor string, d application.Department) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var o orgRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&o, "id=?", d.OrganizationID).Error; e != nil {
-			return notFound(e)
-		}
-		if _, e := lockAdmin(tx, actor, d.OrganizationID); e != nil {
-			return e
-		}
-		if d.ParentID != "" {
-			var parent departmentRow
-			if e := tx.First(&parent, "id=? AND organization_id=?", d.ParentID, d.OrganizationID).Error; e != nil {
-				return notFound(e)
-			}
-			if d.ID != "" && d.ID == d.ParentID {
-				return domain.ErrInvalid
-			}
-			if d.ID != "" {
-				var loop bool
-				e := tx.Raw("WITH RECURSIVE subtree(id) AS (SELECT id FROM departments WHERE id=? AND organization_id=? UNION ALL SELECT d.id FROM departments d JOIN subtree s ON d.parent_id=s.id WHERE d.organization_id=?) SELECT EXISTS(SELECT 1 FROM subtree WHERE id=?)", d.ID, d.OrganizationID, d.OrganizationID, d.ParentID).Scan(&loop).Error
-				if e != nil {
-					return e
-				}
-				if loop {
-					return domain.ErrInvalid
-				}
-			}
-		}
-		now := time.Now().UTC()
-		var p *string
-		if d.ParentID != "" {
-			p = &d.ParentID
-		}
-		if d.ID == "" {
-			departmentID, e := cryptoutil.NewID()
-			if e != nil {
-				return e
-			}
-			r := departmentRow{ID: departmentID, OrganizationID: d.OrganizationID, ParentID: p, Name: d.Name, SortOrder: d.SortOrder, CreatedAt: now, UpdatedAt: now}
-			if e := tx.Create(&r).Error; e != nil {
-				return e
-			}
-			return recordAudit(tx, ctx, d.OrganizationID, actor, "organization.department_created", departmentID)
-		}
-		result := tx.Model(&departmentRow{}).Where("id=? AND organization_id=?", d.ID, d.OrganizationID).Updates(map[string]any{"parent_id": p, "name": d.Name, "sort_order": d.SortOrder, "updated_at": now})
-		if result.Error != nil {
-			return result.Error
-		}
-		if result.RowsAffected == 0 {
-			return domain.ErrNotFound
-		}
-		return recordAudit(tx, ctx, d.OrganizationID, actor, "organization.department_updated", d.ID)
-	})
-}
-func (s *Store) DeleteDepartment(ctx context.Context, actor, org, id string) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var o orgRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&o, "id=?", org).Error; e != nil {
-			return notFound(e)
-		}
-		if _, e := lockAdmin(tx, actor, org); e != nil {
-			return e
-		}
-		var count int64
-		if e := tx.Model(&departmentRow{}).Where("organization_id=? AND parent_id=?", org, id).Count(&count).Error; e != nil {
-			return e
-		}
-		if count > 0 {
-			return domain.ErrConflict
-		}
-		if e := tx.Model(&membershipDepartment{}).Where("organization_id=? AND department_id=?", org, id).Count(&count).Error; e != nil {
-			return e
-		}
-		if count > 0 {
-			return domain.ErrConflict
-		}
-		r := tx.Where("organization_id=? AND id=?", org, id).Delete(&departmentRow{})
-		if r.Error != nil {
-			return r.Error
-		}
-		if r.RowsAffected == 0 {
-			return domain.ErrNotFound
-		}
-		return recordAudit(tx, ctx, org, actor, "organization.department_deleted", id)
-	})
-}
-func (s *Store) SetMemberDepartments(ctx context.Context, actor, org, id string, departments []string, primary string) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var o orgRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&o, "id=?", org).Error; e != nil {
-			return notFound(e)
-		}
-		if _, e := lockAdmin(tx, actor, org); e != nil {
-			return e
-		}
-		var m memberRow
-		if e := tx.First(&m, "id=? AND organization_id=? AND status='active'", id, org).Error; e != nil {
-			return notFound(e)
-		}
-		if (len(departments) == 0 && primary != "") || (len(departments) > 0 && primary == "") {
-			return domain.ErrInvalid
-		}
-		if primary != "" {
-			found := false
-			for _, d := range departments {
-				if d == primary {
-					found = true
-				}
-			}
-			if !found {
-				return domain.ErrInvalid
-			}
-		}
-		if len(departments) > 0 {
-			var n int64
-			if e := tx.Model(&departmentRow{}).Where("organization_id=? AND id IN ?", org, departments).Count(&n).Error; e != nil {
-				return e
-			}
-			if int(n) != len(departments) {
-				return domain.ErrInvalid
-			}
-		}
-		if e := tx.Where("organization_id=? AND membership_id=?", org, id).Delete(&membershipDepartment{}).Error; e != nil {
-			return e
-		}
-		for _, dep := range departments {
-			r := membershipDepartment{OrganizationID: org, MembershipID: id, DepartmentID: dep, IsPrimary: dep == primary}
-			if e := tx.Create(&r).Error; e != nil {
-				return e
-			}
-		}
-		return recordAudit(tx, ctx, org, actor, "organization.member_departments_changed", id)
-	})
-}
-
-func (s *Store) Invite(ctx context.Context, actorID string, i application.Invitation, m notification.PreparedEmail) error {
-	if s.outbox == nil {
-		return errors.New("notification outbox is not configured")
-	}
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var o orgRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&o, "id=?", i.OrganizationID).Error; e != nil {
-			return notFound(e)
-		}
-		actor, e := lockAdmin(tx, actorID, i.OrganizationID)
-		if e != nil {
-			return e
-		}
-		if i.Role == domain.RoleAdmin && actor.Role != domain.RoleOwner {
-			return domain.ErrForbidden
-		}
-		r := invitationRow{ID: i.ID, OrganizationID: i.OrganizationID, Email: i.Email, Role: i.Role, InvitedBy: actor.ID, TokenHash: i.TokenHash, ExpiresAt: time.Unix(i.ExpiresAt, 0).UTC(), CreatedAt: time.Now().UTC()}
-		if e := tx.Create(&r).Error; e != nil {
-			if errors.Is(e, gorm.ErrDuplicatedKey) {
-				return domain.ErrConflict
-			}
-			return e
-		}
-		if e := s.outbox.Append(ctx, tx, m); e != nil {
-			return e
-		}
-		return recordAudit(tx, ctx, i.OrganizationID, actorID, "organization.invitation_created", i.ID)
-	})
-}
-func (s *Store) AcceptInvitation(ctx context.Context, user, email, hash string) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		now := time.Now().UTC()
-		var t invitationRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("token_hash=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>? AND lower(email)=?", hash, now, email).First(&t).Error; e != nil {
-			return domain.ErrNotFound
-		}
-		var u struct {
-			ID              string
-			EmailVerifiedAt *time.Time
-		}
-		if e := tx.Table("users").Select("id,email_verified_at").Where("id=? AND lower(normalized_email)=? AND status='active'", user, email).First(&u).Error; e != nil || u.EmailVerifiedAt == nil {
-			return domain.ErrForbidden
-		}
-		var m memberRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("organization_id=? AND user_id=?", t.OrganizationID, user).First(&m).Error; e == nil {
-			if m.Status != "removed" {
-				return domain.ErrConflict
-			}
-			if e := tx.Model(&m).Updates(map[string]any{"role": t.Role, "status": "active", "updated_at": now}).Error; e != nil {
-				return e
-			}
-		} else if errors.Is(e, gorm.ErrRecordNotFound) {
-			membershipID, e := cryptoutil.NewID()
-			if e != nil {
-				return e
-			}
-			m = memberRow{ID: membershipID, OrganizationID: t.OrganizationID, UserID: user, Role: t.Role, Status: "active", CreatedAt: now, UpdatedAt: now}
-			if e := tx.Create(&m).Error; e != nil {
-				if errors.Is(e, gorm.ErrDuplicatedKey) {
-					return domain.ErrConflict
-				}
-				return e
-			}
-		} else {
-			return e
-		}
-		if e := tx.Model(&t).Update("accepted_at", now).Error; e != nil {
-			return e
-		}
-		return recordAudit(tx, ctx, t.OrganizationID, user, "organization.invitation_accepted", m.ID)
-	})
-}
-func (s *Store) ListInvitations(ctx context.Context, actor, org string) ([]application.Invitation, error) {
+func (s *Store) Invitations(ctx context.Context, org string) ([]application.Invitation, error) {
 	var rows []invitationRow
-	e := s.db.WithContext(ctx).Where("organization_id=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>?", org, time.Now().UTC()).Order("created_at DESC").Find(&rows).Error
+	if e := s.db.WithContext(ctx).Where("organization_id=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>?", org, time.Now().UTC()).Order("created_at DESC,id").Find(&rows).Error; e != nil {
+		return nil, e
+	}
 	out := make([]application.Invitation, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, application.Invitation{ID: r.ID, OrganizationID: r.OrganizationID, Email: r.Email, Role: r.Role, ExpiresAt: r.ExpiresAt.Unix()})
+		out = append(out, application.Invitation{ID: r.ID, OrganizationID: org, Email: r.Email, Role: r.Role, ExpiresAt: r.ExpiresAt.Unix()})
 	}
-	return out, e
+	return out, nil
 }
-func (s *Store) RevokeInvitation(ctx context.Context, actor, org, id string) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var o orgRow
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&o, "id=?", org).Error; e != nil {
-			return notFound(e)
-		}
-		if _, e := lockAdmin(tx, actor, org); e != nil {
-			return e
-		}
-		result := tx.Model(&invitationRow{}).Where("id=? AND organization_id=? AND accepted_at IS NULL AND revoked_at IS NULL", id, org).Update("revoked_at", time.Now().UTC())
-		if result.Error != nil {
-			return result.Error
-		}
-		if result.RowsAffected == 0 {
-			return domain.ErrNotFound
-		}
-		return recordAudit(tx, ctx, org, actor, "organization.invitation_revoked", id)
-	})
-}
-
-func lockRole(tx *gorm.DB, userID, orgID string) (memberRow, error) {
-	var m memberRow
-	if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("organization_id=? AND user_id=? AND status='active'", orgID, userID).First(&m).Error; e != nil {
-		return memberRow{}, domain.ErrForbidden
-	}
-	return m, nil
-}
-
-func recordAudit(tx *gorm.DB, ctx context.Context, orgID, actorID, action, targetID string) error {
-	id, err := cryptoutil.NewID()
-	if err != nil {
-		return err
-	}
-	return tx.Create(&auditRow{
-		ID: id, OrganizationID: &orgID, ActorUserID: &actorID, Action: action,
-		TargetID: targetID, Result: "success", RequestID: audit.RequestID(ctx), CreatedAt: time.Now().UTC(),
-	}).Error
-}
-func lockAdmin(tx *gorm.DB, userID, orgID string) (memberRow, error) {
-	var m memberRow
-	if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("organization_id=? AND user_id=? AND status='active'", orgID, userID).First(&m).Error; e != nil {
-		return memberRow{}, domain.ErrForbidden
-	}
-	if m.Role != domain.RoleOwner && m.Role != domain.RoleAdmin {
-		return memberRow{}, domain.ErrForbidden
-	}
-	return m, nil
-}
-
 func notFound(e error) error {
 	if errors.Is(e, gorm.ErrRecordNotFound) {
 		return domain.ErrNotFound
 	}
 	return e
+}
+func conflict(e error) error {
+	if errors.Is(e, gorm.ErrDuplicatedKey) {
+		return domain.ErrConflict
+	}
+	return e
+}
+func changed(r *gorm.DB) error {
+	if r.Error != nil {
+		return conflict(r.Error)
+	}
+	if r.RowsAffected != 1 {
+		return domain.ErrConflict
+	}
+	return nil
 }

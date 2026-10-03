@@ -7,6 +7,9 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"path/filepath"
+	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -55,21 +58,7 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 	if _, err := admin.Exec(ctx, "SET search_path TO "+quotedSchema); err != nil {
 		t.Fatalf("set PostgreSQL integration schema: %v", err)
 	}
-	_, err = admin.Exec(ctx, `CREATE TABLE email_outbox (
-		id uuid PRIMARY KEY,
-		recipient text NOT NULL,
-		subject text NOT NULL,
-		ciphertext text NOT NULL,
-		state text NOT NULL,
-		attempts integer NOT NULL DEFAULT 0,
-		available_at timestamptz NOT NULL,
-		locked_until timestamptz,
-		expires_at timestamptz NOT NULL,
-		created_at timestamptz NOT NULL
-	)`)
-	if err != nil {
-		t.Fatalf("create isolated email outbox: %v", err)
-	}
+	applyOutboxMigrations(t, ctx, admin)
 
 	schemaDSN, err := postgresDSNWithSearchPath(dsn, schema)
 	if err != nil {
@@ -97,7 +86,7 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 	if tx.Error != nil {
 		t.Fatalf("begin rollback transaction: %v", tx.Error)
 	}
-	if err := store.Append(ctx, tx, message); err != nil {
+	if err := NewStore(tx).Enqueue(ctx, message); err != nil {
 		_ = tx.Rollback().Error
 		t.Fatalf("append email inside caller transaction: %v", err)
 	}
@@ -109,8 +98,14 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 		t.Fatalf("rolled-back email count = %d, error = %v", count, err)
 	}
 
-	if err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return store.Append(ctx, tx, message) }); err != nil {
+	if err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return NewStore(tx).Enqueue(ctx, message) }); err != nil {
 		t.Fatalf("commit email to outbox: %v", err)
+	}
+	if err := db.WithContext(ctx).Model(&outboxRow{}).Where("id=?", message.ID).Update("attempts", domain.MaxDeliveryAttempts+1).Error; err == nil {
+		t.Fatal("production schema accepted excessive delivery attempts")
+	}
+	if err := db.WithContext(ctx).Model(&outboxRow{}).Where("id=?", message.ID).Update("state", "sending").Error; err == nil {
+		t.Fatal("production schema accepted sending without a lease")
 	}
 
 	start := make(chan struct{})
@@ -166,7 +161,7 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 	}
 
 	retryMessage := preparedEmail(t, now)
-	if err := store.Append(ctx, db, retryMessage); err != nil {
+	if err := store.Enqueue(ctx, retryMessage); err != nil {
 		t.Fatalf("append retry scheduling test notification: %v", err)
 	}
 	retryLease, err := store.Claim(ctx)
@@ -194,7 +189,7 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 	}
 
 	terminalMessage := preparedEmail(t, now)
-	if err := store.Append(ctx, db, terminalMessage); err != nil {
+	if err := store.Enqueue(ctx, terminalMessage); err != nil {
 		t.Fatalf("append terminal retry test notification: %v", err)
 	}
 	terminalLease, err := store.Claim(ctx)
@@ -213,7 +208,7 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 		t.Fatalf("terminal retry row = %+v, error=%v; want failed state with cleared payload", terminalRow, err)
 	}
 
-	if err := store.Append(ctx, db, preparedEmail(t, now.Add(-2*time.Hour))); err != nil {
+	if err := store.Enqueue(ctx, preparedEmail(t, now.Add(-2*time.Hour))); err != nil {
 		t.Fatalf("append expired pending notification: %v", err)
 	}
 	var expiredPending outboxRow
@@ -223,13 +218,13 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 	second := preparedEmail(t, now)
 	second.AvailableAt = now.Add(-time.Hour)
 	second.ExpiresAt = now.Add(time.Hour)
-	if err := store.Append(ctx, db, second); err != nil {
+	if err := store.Enqueue(ctx, second); err != nil {
 		t.Fatalf("append exhausted notification: %v", err)
 	}
 	third := preparedEmail(t, now)
 	third.AvailableAt = now.Add(-2 * time.Hour)
 	third.ExpiresAt = now.Add(-time.Hour)
-	if err := store.Append(ctx, db, third); err != nil {
+	if err := store.Enqueue(ctx, third); err != nil {
 		t.Fatalf("append expired notification with an active lease: %v", err)
 	}
 	if err := db.WithContext(ctx).Model(&outboxRow{}).Where("id = ?", second.ID).Updates(map[string]any{"state": "sending", "attempts": domain.MaxDeliveryAttempts, "locked_until": gorm.Expr("clock_timestamp() - interval '1 second'")}).Error; err != nil {
@@ -261,7 +256,7 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 	}
 
 	stale := preparedEmail(t, now)
-	if err := store.Append(ctx, db, stale); err != nil {
+	if err := store.Enqueue(ctx, stale); err != nil {
 		t.Fatalf("append lease generation test notification: %v", err)
 	}
 	firstLease, err := store.Claim(ctx)
@@ -296,7 +291,7 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 		t.Fatalf("create claim no-row test trigger: %v", err)
 	}
 	noRowMessage := preparedEmail(t, now)
-	if err := store.Append(ctx, db, noRowMessage); err != nil {
+	if err := store.Enqueue(ctx, noRowMessage); err != nil {
 		t.Fatalf("append claim no-row test notification: %v", err)
 	}
 	claimed, err := store.Claim(ctx)
@@ -305,6 +300,46 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 	}
 	if _, err := admin.Exec(ctx, `DROP TRIGGER skip_email_claim_update ON email_outbox; DROP FUNCTION skip_email_claim_update()`); err != nil {
 		t.Fatalf("remove claim no-row test trigger: %v", err)
+	}
+}
+
+// applyOutboxMigrations verifies leases against the complete production schema rather than a substitute table.
+// applyOutboxMigrations 使用完整生产迁移验证租约，而非替代建表语句。
+func applyOutboxMigrations(t *testing.T, ctx context.Context, db *pgx.Conn) {
+	t.Helper()
+	var files []string
+	err := filepath.WalkDir("../../../sql/migrations", func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !entry.IsDir() && strings.HasSuffix(path, ".sql") {
+			files = append(files, path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) == 0 {
+		t.Fatal("no production migrations found")
+	}
+	sort.Slice(files, func(i, j int) bool { return filepath.Base(files[i]) < filepath.Base(files[j]) })
+	for _, path := range files {
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx, err := db.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, string(body)); err != nil {
+			_ = tx.Rollback(ctx)
+			t.Fatalf("migration %s: %v", path, err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

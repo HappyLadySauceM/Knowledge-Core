@@ -8,14 +8,27 @@ import (
 // TestOwnerRoleChangesRequireExplicitOwnershipTransfer protects the single-owner invariant.
 // TestOwnerRoleChangesRequireExplicitOwnershipTransfer 确保 owner 变更必须通过明确的转移用例完成。
 func TestOwnerRoleChangesRequireExplicitOwnershipTransfer(t *testing.T) {
-	if err := CanManageMember(RoleOwner, RoleMember, RoleAdmin); err != nil {
-		t.Fatalf("owner could not promote a member to admin: %v", err)
+	o, owner, admin, member := organizationFixture(t)
+	if e := member.Update(o, owner, RoleAdmin, Active); e != nil {
+		t.Fatal(e)
 	}
-	if err := CanManageMember(RoleOwner, RoleMember, RoleOwner); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("ordinary role update assigned a second owner: %v", err)
+	if e := member.Update(o, owner, RoleOwner, Active); !errors.Is(e, ErrInvalid) {
+		t.Fatal(e)
 	}
-	if err := CanManageMember(RoleAdmin, RoleAdmin, RoleMember); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("admin changed another admin: %v", err)
+	if e := admin.Update(o, admin, RoleMember, Active); !errors.Is(e, ErrForbidden) {
+		t.Fatal(e)
+	}
+	if e := owner.Update(o, owner, RoleMember, Suspended); !errors.Is(e, ErrConflict) {
+		t.Fatal(e)
+	}
+	if e := owner.Remove(o, owner); !errors.Is(e, ErrConflict) {
+		t.Fatal(e)
+	}
+	if e := o.TransferOwnership(owner, &member); e != nil {
+		t.Fatal(e)
+	}
+	if o.EffectiveRole(owner) != RoleAdmin || o.EffectiveRole(member) != RoleOwner {
+		t.Fatal("ownership was duplicated")
 	}
 }
 

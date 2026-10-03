@@ -1,0 +1,62 @@
+// Package integration binds context-owned adapters to explicit database transactions.
+// Package integration 将各上下文适配器绑定到显式数据库事务。
+package integration
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	"github.com/HappyLadySauceM/Knowledge-Core/internal/audit"
+	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
+	identityinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/infrastructure"
+	notificationinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/infrastructure"
+	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
+	organizationinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/infrastructure"
+	"gorm.io/gorm"
+)
+
+type IdentityWork struct{ db *gorm.DB }
+
+func NewIdentityWork(db *gorm.DB) *IdentityWork { return &IdentityWork{db: db} }
+
+// Within commits all repositories and queued emails together, or rolls them back.
+// Within 一次提交所有仓储与邮件入队操作，失败则全部回滚。
+func (w *IdentityWork) Within(ctx context.Context, fn func(identity.Transaction) error) error {
+	if w == nil || w.db == nil || ctx == nil || fn == nil {
+		return errors.New("invalid identity transaction")
+	}
+	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		store := identityinfra.NewStore(tx, nil)
+		return fn(identity.Transaction{Accounts: store, Sessions: store, Tokens: store, Emails: notificationinfra.NewStore(tx)})
+	})
+}
+
+type OrganizationWork struct{ db *gorm.DB }
+
+func NewOrganizationWork(db *gorm.DB) *OrganizationWork { return &OrganizationWork{db: db} }
+func (w *OrganizationWork) ports(tx *gorm.DB) organization.Transaction {
+	store := organizationinfra.NewStore(tx)
+	return organization.Transaction{Eligibility: identityinfra.NewStore(tx, nil), Organizations: store, Memberships: store, Departments: store, Invitations: store, Queries: store, Audit: organizationAudit{audit.NewStore(tx)}, Emails: notificationinfra.NewStore(tx)}
+}
+
+type organizationAudit struct{ store *audit.Store }
+
+func (a organizationAudit) Record(ctx context.Context, v organization.AuditRecord) error {
+	return a.store.Append(ctx, audit.Entry{OrganizationID: v.OrganizationID, ActorID: v.ActorID, Action: v.Action, TargetID: v.TargetID})
+}
+func (w *OrganizationWork) Within(ctx context.Context, fn func(organization.Transaction) error) error {
+	if w == nil || w.db == nil || ctx == nil || fn == nil {
+		return errors.New("invalid organization transaction")
+	}
+	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return fn(w.ports(tx)) })
+}
+
+// Read provides one read-only repeatable snapshot for authorization, totals and rows.
+// Read 为权限、总数与列表提供同一个只读可重复快照。
+func (w *OrganizationWork) Read(ctx context.Context, fn func(organization.Transaction) error) error {
+	if w == nil || w.db == nil || ctx == nil || fn == nil {
+		return errors.New("invalid organization snapshot")
+	}
+	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return fn(w.ports(tx)) }, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+}

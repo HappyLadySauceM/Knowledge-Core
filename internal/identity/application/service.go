@@ -11,313 +11,606 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 
-	identitycrypto "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/cryptoutil"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
-	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
-	securitycrypto "github.com/HappyLadySauceM/Knowledge-Core/internal/security/cryptoutil"
+	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/contracts"
+	security "github.com/HappyLadySauceM/Knowledge-Core/internal/security/cryptoutil"
 )
 
 type Service struct {
-	store           Store
-	emailPreparer   notification.EmailPreparer
-	github          GitHubProvider
+	deps            Dependencies
 	webURL          string
 	idleTTL, maxTTL time.Duration
-	hashSlots       chan struct{}
 }
 
-// New constructs the identity application service with its persistence, notification, and authentication dependencies.
-// New 使用持久化、通知和认证依赖构造身份应用服务。
-func New(store Store, emailPreparer notification.EmailPreparer, github GitHubProvider, webURL string, idleTTL, maxTTL time.Duration) (*Service, error) {
-	if store == nil || emailPreparer == nil || idleTTL <= 0 || maxTTL < idleTTL {
-		return nil, errors.New("invalid identity service dependencies or settings")
+// New creates a service whose writes are coordinated by an explicit unit of work.
+// New 创建由显式工作单元协调写入的服务。
+func New(deps Dependencies, webURL string, idle, max time.Duration) (*Service, error) {
+	if deps.Accounts == nil || deps.Sessions == nil || deps.Tokens == nil || deps.Flows == nil || deps.Work == nil || deps.Passwords == nil || deps.EmailPreparer == nil || idle <= 0 || max < idle {
+		return nil, errors.New("invalid identity dependencies")
 	}
-	return &Service{store: store, emailPreparer: emailPreparer, github: github, webURL: strings.TrimRight(webURL, "/"), idleTTL: idleTTL, maxTTL: maxTTL, hashSlots: make(chan struct{}, 4)}, nil
+	return &Service{deps: deps, webURL: strings.TrimRight(webURL, "/"), idleTTL: idle, maxTTL: max}, nil
+}
+func userResult(a domain.Account) User {
+	v := a.Snapshot()
+	return User{ID: string(v.ID), Email: string(v.Email), DisplayName: v.DisplayName, Status: string(v.Status), EmailVerifiedAt: v.VerifiedAt, SecurityVersion: v.SecurityVersion}
+}
+func sessionResult(s domain.Session) Session {
+	v := s.Snapshot()
+	return Session{ID: string(v.ID), UserID: string(v.UserID), AuthTime: v.AuthTime, ExpiresAt: v.ExpiresAt, LastSeenAt: v.LastSeenAt, CSRFHash: string(v.CSRFHash)}
 }
 
+type sessionSeed struct {
+	id, raw, csrf string
+	now           time.Time
+}
+
+func prepareSession() (sessionSeed, error) {
+	id, e := security.NewID()
+	if e != nil {
+		return sessionSeed{}, e
+	}
+	raw, e := randomSecret()
+	if e != nil {
+		return sessionSeed{}, e
+	}
+	csrf, e := randomSecret()
+	return sessionSeed{id: id, raw: raw, csrf: csrf, now: time.Now().UTC()}, e
+}
+
+// issue applies admission and replacement inside the caller's transaction.
+// issue 在调用方事务中执行会话准入和替换。
+func (s *Service) issue(ctx context.Context, tx Transaction, a domain.Account, seed sessionSeed, oldID string) (AuthenticationResult, error) {
+	if !a.CanAuthenticate() {
+		return AuthenticationResult{}, domain.ErrInvalidCredentials
+	}
+	if oldID != "" {
+		old, e := tx.Sessions.Session(ctx, oldID, true)
+		if e != nil {
+			return AuthenticationResult{}, e
+		}
+		if old.Snapshot().UserID != a.Snapshot().ID {
+			return AuthenticationResult{}, domain.ErrInvalidToken
+		}
+		old.Revoke(seed.now)
+		if e := tx.Sessions.SaveSession(ctx, old); e != nil {
+			return AuthenticationResult{}, e
+		}
+	}
+	current, e := tx.Sessions.ActiveSessions(ctx, string(a.Snapshot().ID), seed.now, s.idleTTL)
+	if e != nil {
+		return AuthenticationResult{}, e
+	}
+	states := make([]domain.SessionState, len(current))
+	byID := map[domain.SessionID]domain.Session{}
+	for i, v := range current {
+		states[i] = v.Snapshot()
+		byID[states[i].ID] = v
+	}
+	for _, id := range domain.SessionAdmissionPolicy(states) {
+		v := byID[id]
+		v.Revoke(seed.now)
+		if e := tx.Sessions.SaveSession(ctx, v); e != nil {
+			return AuthenticationResult{}, e
+		}
+	}
+	v := a.Snapshot()
+	session, e := domain.NewSession(domain.SessionState{ID: domain.SessionID(seed.id), UserID: v.ID, TokenHash: domain.Digest(digest(seed.raw)), CSRFHash: domain.Digest(digest(seed.csrf)), SecurityVersion: v.SecurityVersion, AuthTime: seed.now.Unix(), LastSeenAt: seed.now.Unix(), CreatedAt: seed.now.Unix(), ExpiresAt: seed.now.Add(s.maxTTL).Unix()}, seed.now)
+	if e != nil {
+		return AuthenticationResult{}, e
+	}
+	if e := tx.Sessions.InsertSession(ctx, session); e != nil {
+		return AuthenticationResult{}, e
+	}
+	return AuthenticationResult{User: userResult(a), Session: sessionResult(session), SessionToken: seed.raw, CSRFToken: seed.csrf}, nil
+}
 func (s *Service) Register(ctx context.Context, email string) error {
-	normalized, err := domain.NormalizeEmail(email)
-	if err != nil {
-		return err
-	}
-	exists, err := s.store.EmailExists(ctx, normalized)
-	if err != nil {
-		return dependencyError("check registration address", err)
-	}
-	if exists {
-		return nil
-	}
-	token, err := randomSecret()
-	if err != nil {
-		return err
-	}
-	link := s.webURL + "/verify-email?token=" + url.QueryEscape(token)
-	now := time.Now().UTC()
-	tokenID, err := securitycrypto.NewID()
-	if err != nil {
-		return err
-	}
-	expiresAt := now.Add(24 * time.Hour)
-	message, err := s.emailPreparer.Prepare(ctx, notification.EmailCommand{Template: notification.TemplateEmailVerification, Recipient: normalized, Variables: map[string]string{"action_url": link}, AvailableAt: now, ExpiresAt: expiresAt})
-	if err != nil {
-		return dependencyError("prepare verification email", err)
-	}
-	if err := s.store.CreateTokenAndMail(ctx, Token{ID: tokenID, Email: normalized, Purpose: "email-verification", Hash: digest(token), ExpiresAt: expiresAt.Unix()}, message); err != nil {
-		return dependencyError("queue verification email", err)
-	}
-	return nil
+	return s.requestToken(ctx, email, domain.EmailVerification)
 }
-
-func (s *Service) ConfirmRegistration(ctx context.Context, token, password, name string) (User, error) {
-	if token == "" || len(token) > 128 {
-		return User{}, domain.ErrInvalidToken
-	}
-	if err := domain.ValidatePassword(password); err != nil {
-		return User{}, err
-	}
-	name = strings.TrimSpace(name)
-	if err := domain.ValidateDisplayName(name); err != nil {
-		return User{}, err
-	}
-	hash, err := s.hashPassword(ctx, password)
-	if err != nil {
-		return User{}, err
-	}
-	user, err := s.store.ConsumeRegistration(ctx, digest(token), hash, name, time.Now().UTC().Format(time.RFC3339Nano))
-	if err != nil {
-		return User{}, dependencyError("complete account registration", err)
-	}
-	return user, nil
-}
-
 func (s *Service) ResendVerification(ctx context.Context, email string) error {
 	return s.Register(ctx, email)
 }
-
-func (s *Service) Login(ctx context.Context, email, password string) (User, Session, string, error) {
-	normalized, err := domain.NormalizeEmail(email)
-	if err != nil {
-		return User{}, Session{}, "", domain.ErrInvalidCredentials
-	}
-	record, err := s.store.LoginRecord(ctx, normalized)
-	if err != nil {
-		return User{}, Session{}, "", dependencyError("load login record", err)
-	}
-	encoded := record.PasswordHash
-	if encoded == "" {
-		encoded = identitycrypto.DummyPasswordHash()
-	}
-	valid, verifyErr := s.verifyPassword(ctx, encoded, password)
-	if verifyErr != nil {
-		return User{}, Session{}, "", fmt.Errorf("verify password: %w", verifyErr)
-	}
-	if !valid || !record.User.CanAuthenticate() {
-		return User{}, Session{}, "", domain.ErrInvalidCredentials
-	}
-	return s.newSession(ctx, record.User)
+func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
+	return s.requestToken(ctx, email, domain.PasswordReset)
 }
-
-func (s *Service) newSession(ctx context.Context, user User) (User, Session, string, error) {
-	raw, err := randomSecret()
-	if err != nil {
-		return User{}, Session{}, "", err
+func (s *Service) requestToken(ctx context.Context, email string, purpose domain.TokenPurpose) error {
+	normalized, e := domain.NewEmail(email)
+	if e != nil {
+		if purpose == domain.PasswordReset {
+			return nil
+		}
+		return e
 	}
-	csrf, err := randomSecret()
-	if err != nil {
-		return User{}, Session{}, "", err
+	var account domain.Account
+	a, e := s.deps.Accounts.AccountByEmail(ctx, string(normalized))
+	if e != nil && !errors.Is(e, domain.ErrNotFound) {
+		return dependencyError("lookup account", e)
+	}
+	if purpose == domain.EmailVerification && e == nil {
+		return nil
+	}
+	if purpose == domain.PasswordReset {
+		if e != nil || !a.CanAuthenticate() {
+			return nil
+		}
+		account = a
+	}
+	raw, e := randomSecret()
+	if e != nil {
+		return e
+	}
+	id, e := security.NewID()
+	if e != nil {
+		return e
 	}
 	now := time.Now().UTC()
-	sessionID, err := securitycrypto.NewID()
-	if err != nil {
-		return User{}, Session{}, "", err
+	expiry := now.Add(24 * time.Hour)
+	template := notification.TemplateEmailVerification
+	path := "/verify-email"
+	if purpose == domain.PasswordReset {
+		expiry = now.Add(30 * time.Minute)
+		template = notification.TemplatePasswordReset
+		path = "/reset-password"
 	}
-	session := Session{ID: sessionID, UserID: user.ID, TokenHash: digest(raw), SecurityVersion: user.SecurityVersion, AuthTime: now.Unix(), ExpiresAt: now.Add(s.maxTTL).Unix(), LastSeenAt: now.Unix(), CSRFHash: digest(csrf)}
-	if err := s.store.CreateSession(ctx, user, session); err != nil {
-		return User{}, Session{}, "", dependencyError("create browser session", err)
+	mail, e := s.deps.EmailPreparer.Prepare(ctx, notification.EmailCommand{Template: template, Recipient: string(normalized), Variables: map[string]string{"action_url": s.webURL + path + "?token=" + url.QueryEscape(raw)}, AvailableAt: now, ExpiresAt: expiry})
+	if e != nil {
+		return dependencyError("prepare email", e)
 	}
-	return user, session, raw + "." + csrf, nil
+	e = s.deps.Work.Within(ctx, func(tx Transaction) error {
+		if purpose == domain.PasswordReset {
+			locked, e := tx.Accounts.Account(ctx, string(account.Snapshot().ID), true)
+			if e != nil {
+				return e
+			}
+			if !locked.CanAuthenticate() {
+				return nil
+			}
+			account = locked
+		} else {
+			if e := tx.Accounts.LockEmail(ctx, string(normalized)); e != nil {
+				return e
+			}
+			if _, e := tx.Accounts.AccountByEmail(ctx, string(normalized)); e == nil {
+				return nil
+			} else if !errors.Is(e, domain.ErrNotFound) {
+				return e
+			}
+		}
+		if purpose == domain.PasswordReset {
+			if e := tx.Tokens.InvalidateTokens(ctx, string(normalized), purpose, now); e != nil {
+				return e
+			}
+		}
+		token, e := domain.NewToken(domain.TokenState{ID: domain.TokenID(id), UserID: account.Snapshot().ID, Email: normalized, Purpose: purpose, Hash: domain.Digest(digest(raw)), ExpiresAt: expiry.Unix()}, now)
+		if e != nil {
+			return e
+		}
+		if e := tx.Tokens.InsertToken(ctx, token); e != nil {
+			return e
+		}
+		return tx.Emails.Enqueue(ctx, mail)
+	})
+	return dependencyError("queue operation email", e)
+}
+func (s *Service) ConfirmRegistration(ctx context.Context, in ConfirmRegistrationCommand) (User, error) {
+	token, password, name := in.Token, in.Password, in.DisplayName
+	if token == "" || len(token) > 128 {
+		return User{}, domain.ErrInvalidToken
+	}
+	if e := domain.ValidatePassword(password); e != nil {
+		return User{}, e
+	}
+	name = strings.TrimSpace(name)
+	if e := domain.ValidateDisplayName(name); e != nil {
+		return User{}, e
+	}
+	hash, e := s.deps.Passwords.Hash(ctx, password)
+	if e != nil {
+		return User{}, e
+	}
+	id, e := security.NewID()
+	if e != nil {
+		return User{}, e
+	}
+	lookup, e := s.deps.Tokens.Token(ctx, digest(token), false)
+	if e != nil {
+		return User{}, tokenError(e)
+	}
+	var result User
+	e = s.deps.Work.Within(ctx, func(tx Transaction) error {
+		if e := tx.Accounts.LockEmail(ctx, string(lookup.Snapshot().Email)); e != nil {
+			return e
+		}
+		t, e := tx.Tokens.Token(ctx, digest(token), true)
+		if e != nil {
+			return tokenError(e)
+		}
+		now := time.Now().UTC()
+		if e := t.Consume(domain.EmailVerification, now); e != nil {
+			return e
+		}
+		a, e := domain.NewAccount(domain.AccountID(id), t.Snapshot().Email, name, hash, "", "", now)
+		if e != nil {
+			return e
+		}
+		if e := tx.Accounts.InsertAccount(ctx, a); e != nil {
+			return e
+		}
+		if e := tx.Tokens.SaveToken(ctx, t); e != nil {
+			return e
+		}
+		if e := tx.Tokens.InvalidateTokens(ctx, string(t.Snapshot().Email), domain.EmailVerification, now); e != nil {
+			return e
+		}
+		result = userResult(a)
+		return nil
+	})
+	if e != nil {
+		return User{}, dependencyError("confirm registration", e)
+	}
+	return result, nil
+}
+func tokenError(e error) error {
+	if errors.Is(e, domain.ErrNotFound) {
+		return domain.ErrInvalidToken
+	}
+	return dependencyError("token lookup", e)
+}
+func (s *Service) ResetPassword(ctx context.Context, in ResetPasswordCommand) error {
+	token, password := in.Token, in.Password
+	if token == "" || len(token) > 128 {
+		return domain.ErrInvalidToken
+	}
+	if e := domain.ValidatePassword(password); e != nil {
+		return e
+	}
+	hash, e := s.deps.Passwords.Hash(ctx, password)
+	if e != nil {
+		return e
+	}
+	lookup, e := s.deps.Tokens.Token(ctx, digest(token), false)
+	if e != nil {
+		return tokenError(e)
+	}
+	v := lookup.Snapshot()
+	if v.Purpose != domain.PasswordReset {
+		return domain.ErrInvalidToken
+	}
+	e = s.deps.Work.Within(ctx, func(tx Transaction) error {
+		a, e := tx.Accounts.Account(ctx, string(v.UserID), true)
+		if e != nil {
+			return tokenError(e)
+		}
+		t, e := tx.Tokens.Token(ctx, digest(token), true)
+		if e != nil {
+			return tokenError(e)
+		}
+		now := time.Now().UTC()
+		if e := t.Consume(domain.PasswordReset, now); e != nil {
+			return e
+		}
+		if e := a.ResetPassword(hash); e != nil {
+			return e
+		}
+		if e := tx.Accounts.SaveAccount(ctx, a); e != nil {
+			return e
+		}
+		if e := tx.Tokens.SaveToken(ctx, t); e != nil {
+			return e
+		}
+		return tx.Tokens.InvalidateTokens(ctx, string(v.Email), domain.PasswordReset, now)
+	})
+	return dependencyError("reset password", e)
+}
+func (s *Service) Login(ctx context.Context, cmd LoginCommand) (AuthenticationResult, error) {
+	email, e := domain.NormalizeEmail(cmd.Email)
+	if e != nil {
+		return AuthenticationResult{}, domain.ErrInvalidCredentials
+	}
+	a, e := s.deps.Accounts.AccountByEmail(ctx, email)
+	if e != nil && !errors.Is(e, domain.ErrNotFound) {
+		return AuthenticationResult{}, dependencyError("lookup login", e)
+	}
+	valid, e := s.deps.Passwords.Verify(ctx, a.Snapshot().PasswordHash, cmd.Password)
+	if e != nil {
+		return AuthenticationResult{}, e
+	}
+	if !valid || !a.CanAuthenticate() {
+		return AuthenticationResult{}, domain.ErrInvalidCredentials
+	}
+	seed, e := prepareSession()
+	if e != nil {
+		return AuthenticationResult{}, e
+	}
+	return s.loginSession(ctx, a, seed, cmd.PreviousCookie)
 }
 
+// loginSession keeps browser session replacement in the application transaction.
+// loginSession 将浏览器会话替换保留在应用事务内。
+func (s *Service) loginSession(ctx context.Context, a domain.Account, seed sessionSeed, cookie string) (AuthenticationResult, error) {
+	var previous domain.Session
+	if len(cookie) == 43 {
+		old, e := s.deps.Sessions.SessionByDigest(ctx, digest(cookie))
+		if e == nil {
+			previous = old
+		} else if e != nil && !errors.Is(e, domain.ErrNotFound) {
+			return AuthenticationResult{}, e
+		}
+	}
+	if previous.Snapshot().ID == "" {
+		return s.withSession(ctx, a, seed, "", nil)
+	}
+	return s.replaceLoginSession(ctx, a, previous, seed)
+}
+
+// replaceLoginSession locks both accounts in ID order and commits replacement atomically.
+// replaceLoginSession 按 ID 顺序锁定两个账号，并原子提交登录会话替换。
+func (s *Service) replaceLoginSession(ctx context.Context, expected domain.Account, previous domain.Session, seed sessionSeed) (AuthenticationResult, error) {
+	var result AuthenticationResult
+	err := s.deps.Work.Within(ctx, func(tx Transaction) error {
+		ids := []string{string(expected.Snapshot().ID)}
+		if previous.Snapshot().UserID != expected.Snapshot().ID {
+			ids = append(ids, string(previous.Snapshot().UserID))
+		}
+		sort.Strings(ids)
+		accounts := make(map[domain.AccountID]domain.Account, len(ids))
+		for _, id := range ids {
+			a, e := tx.Accounts.Account(ctx, id, true)
+			if e != nil {
+				return e
+			}
+			accounts[a.Snapshot().ID] = a
+		}
+		a := accounts[expected.Snapshot().ID]
+		v, x := a.Snapshot(), expected.Snapshot()
+		if !a.CanAuthenticate() || v.SecurityVersion != x.SecurityVersion || v.PasswordHash != x.PasswordHash {
+			return domain.ErrInvalidCredentials
+		}
+		old, e := tx.Sessions.Session(ctx, string(previous.Snapshot().ID), true)
+		if e != nil {
+			return e
+		}
+		if old.IsCurrentFor(accounts[previous.Snapshot().UserID], seed.now, s.idleTTL) {
+			old.Revoke(seed.now)
+			if e := tx.Sessions.SaveSession(ctx, old); e != nil {
+				return e
+			}
+		}
+		result, e = s.issue(ctx, tx, a, seed, "")
+		return e
+	})
+	if err != nil {
+		return AuthenticationResult{}, dependencyError("replace login session", err)
+	}
+	return result, nil
+}
+func (s *Service) withSession(ctx context.Context, expected domain.Account, seed sessionSeed, oldID string, change func(*domain.Account) error) (AuthenticationResult, error) {
+	var result AuthenticationResult
+	e := s.deps.Work.Within(ctx, func(tx Transaction) error {
+		a, e := tx.Accounts.Account(ctx, string(expected.Snapshot().ID), true)
+		if e != nil {
+			return e
+		}
+		v, x := a.Snapshot(), expected.Snapshot()
+		if v.SecurityVersion != x.SecurityVersion || v.PasswordHash != x.PasswordHash || v.GitHubSubject != x.GitHubSubject || !a.CanAuthenticate() {
+			return domain.ErrInvalidCredentials
+		}
+		if oldID != "" {
+			old, err := tx.Sessions.Session(ctx, oldID, true)
+			if err != nil {
+				return err
+			}
+			if !old.IsCurrentFor(a, seed.now, s.idleTTL) {
+				return domain.ErrInvalidToken
+			}
+		}
+		if change != nil {
+			if e := change(&a); e != nil {
+				return e
+			}
+			if e := tx.Accounts.SaveAccount(ctx, a); e != nil {
+				return e
+			}
+		}
+		result, e = s.issue(ctx, tx, a, seed, oldID)
+		return e
+	})
+	if e != nil {
+		return AuthenticationResult{}, dependencyError("establish session", e)
+	}
+	return result, nil
+}
+func (s *Service) ChangePassword(ctx context.Context, cmd ChangePasswordCommand) (AuthenticationResult, error) {
+	if !domain.ValidID(cmd.UserID) {
+		return AuthenticationResult{}, domain.ErrInvalidToken
+	}
+	if e := domain.ValidatePassword(cmd.NewPassword); e != nil {
+		return AuthenticationResult{}, e
+	}
+	a, e := s.deps.Accounts.Account(ctx, cmd.UserID, false)
+	if e != nil {
+		return AuthenticationResult{}, dependencyError("load credential", e)
+	}
+	valid, e := s.deps.Passwords.Verify(ctx, a.Snapshot().PasswordHash, cmd.CurrentPassword)
+	if e != nil {
+		return AuthenticationResult{}, e
+	}
+	if !valid {
+		return AuthenticationResult{}, domain.ErrInvalidCredentials
+	}
+	hash, e := s.deps.Passwords.Hash(ctx, cmd.NewPassword)
+	if e != nil {
+		return AuthenticationResult{}, e
+	}
+	seed, e := prepareSession()
+	if e != nil {
+		return AuthenticationResult{}, e
+	}
+	v := a.Snapshot()
+	return s.withSession(ctx, a, seed, "", func(locked *domain.Account) error {
+		return locked.ChangePassword(v.SecurityVersion, v.PasswordHash, hash)
+	})
+}
+func (s *Service) Reauthenticate(ctx context.Context, in ReauthenticateCommand) (AuthenticationResult, error) {
+	userID, sessionID, password := in.UserID, in.SessionID, in.Password
+	if !domain.ValidID(userID) || !domain.ValidID(sessionID) {
+		return AuthenticationResult{}, domain.ErrInvalidToken
+	}
+	a, e := s.deps.Accounts.Account(ctx, userID, false)
+	if e != nil {
+		return AuthenticationResult{}, dependencyError("load reauthentication account", e)
+	}
+	ok, e := s.deps.Passwords.Verify(ctx, a.Snapshot().PasswordHash, password)
+	if e != nil {
+		return AuthenticationResult{}, e
+	}
+	if !ok {
+		return AuthenticationResult{}, domain.ErrInvalidCredentials
+	}
+	seed, e := prepareSession()
+	if e != nil {
+		return AuthenticationResult{}, e
+	}
+	return s.withSession(ctx, a, seed, sessionID, nil)
+}
 func (s *Service) Authenticate(ctx context.Context, cookie string) (User, Session, error) {
 	if len(cookie) != 43 || strings.Contains(cookie, ".") {
 		return User{}, Session{}, domain.ErrInvalidToken
 	}
-	now := time.Now().UTC()
-	session, user, err := s.store.Authenticate(ctx, digest(cookie), now.Unix())
-	if err != nil {
-		return User{}, Session{}, dependencyError("authenticate browser session", err)
+	session, e := s.deps.Sessions.SessionByDigest(ctx, digest(cookie))
+	if e != nil {
+		return User{}, Session{}, tokenError(e)
 	}
-	if !session.IsCurrentFor(user, now, s.idleTTL) {
+	a, e := s.deps.Accounts.Account(ctx, string(session.Snapshot().UserID), false)
+	if e != nil {
+		return User{}, Session{}, tokenError(e)
+	}
+	now := time.Now().UTC()
+	if !session.IsCurrentFor(a, now, s.idleTTL) {
 		return User{}, Session{}, domain.ErrInvalidToken
 	}
-	if now.Sub(time.Unix(session.LastSeenAt, 0)) >= time.Minute {
-		if err := s.store.TouchSession(ctx, session.ID, now.Unix()); err != nil {
-			return User{}, Session{}, dependencyError("refresh browser session", err)
+	if now.Sub(time.Unix(session.Snapshot().LastSeenAt, 0)) >= time.Minute {
+		e = s.deps.Work.Within(ctx, func(tx Transaction) error {
+			locked, e := tx.Accounts.Account(ctx, string(a.Snapshot().ID), true)
+			if e != nil {
+				return e
+			}
+			current, e := tx.Sessions.Session(ctx, string(session.Snapshot().ID), true)
+			if e != nil {
+				return e
+			}
+			if !current.IsCurrentFor(locked, now, s.idleTTL) {
+				return domain.ErrInvalidToken
+			}
+			if e := current.Renew(now); e != nil {
+				return e
+			}
+			if e := tx.Sessions.SaveSession(ctx, current); e != nil {
+				return e
+			}
+			a, session = locked, current
+			return nil
+		})
+		if e != nil {
+			return User{}, Session{}, dependencyError("renew session", e)
 		}
 	}
-	return user, session, nil
+	return userResult(a), sessionResult(session), nil
 }
 func (s *Service) VerifyCSRF(session Session, token string) bool {
-	if len(token) != 43 || len(session.CSRFHash) != 64 {
-		return false
-	}
-	return subtle.ConstantTimeCompare([]byte(session.CSRFHash), []byte(digest(token))) == 1
+	return len(token) == 43 && len(session.CSRFHash) == 64 && subtle.ConstantTimeCompare([]byte(session.CSRFHash), []byte(digest(token))) == 1
 }
 func (s *Service) IssueAnonymousCSRF() (string, error) { return randomSecret() }
-func (s *Service) RotateCSRF(ctx context.Context, session Session) (string, error) {
-	token, err := randomSecret()
-	if err != nil {
-		return "", err
+func (s *Service) RotateCSRF(ctx context.Context, result Session) (string, error) {
+	raw, e := randomSecret()
+	if e != nil {
+		return "", e
 	}
-	if err := s.store.SetSessionCSRF(ctx, session.ID, digest(token)); err != nil {
-		return "", dependencyError("rotate CSRF token", err)
+	e = s.deps.Work.Within(ctx, func(tx Transaction) error {
+		a, e := tx.Accounts.Account(ctx, result.UserID, true)
+		if e != nil {
+			return e
+		}
+		v, e := tx.Sessions.Session(ctx, result.ID, true)
+		if e != nil {
+			return e
+		}
+		if !v.IsCurrentFor(a, time.Now().UTC(), s.idleTTL) {
+			return domain.ErrInvalidToken
+		}
+		if e := v.RotateCSRF(domain.Digest(digest(raw))); e != nil {
+			return e
+		}
+		return tx.Sessions.SaveSession(ctx, v)
+	})
+	if e != nil {
+		return "", dependencyError("rotate CSRF", e)
 	}
-	return token, nil
+	return raw, nil
 }
-func (s *Service) Logout(ctx context.Context, userID, sessionID string) error {
-	return dependencyError("revoke browser session", s.store.RevokeSession(ctx, userID, sessionID, time.Now().UTC().Unix()))
+func (s *Service) Logout(ctx context.Context, in RevokeSessionCommand) error {
+	userID, sessionID := in.UserID, in.SessionID
+	return dependencyError("revoke session", s.deps.Work.Within(ctx, func(tx Transaction) error {
+		if _, e := tx.Accounts.Account(ctx, userID, true); e != nil {
+			return e
+		}
+		v, e := tx.Sessions.Session(ctx, sessionID, true)
+		if errors.Is(e, domain.ErrNotFound) {
+			return nil
+		}
+		if e != nil {
+			return e
+		}
+		if string(v.Snapshot().UserID) != userID {
+			return domain.ErrInvalidToken
+		}
+		v.Revoke(time.Now().UTC())
+		return tx.Sessions.SaveSession(ctx, v)
+	}))
 }
 func (s *Service) LogoutAll(ctx context.Context, userID string) error {
-	return dependencyError("revoke user sessions", s.store.RevokeAll(ctx, userID, time.Now().UTC().Unix()))
+	return dependencyError("revoke sessions", s.deps.Work.Within(ctx, func(tx Transaction) error {
+		if _, e := tx.Accounts.Account(ctx, userID, true); e != nil {
+			return e
+		}
+		now := time.Now().UTC()
+		items, e := tx.Sessions.ActiveSessions(ctx, userID, now, s.idleTTL)
+		if e != nil {
+			return e
+		}
+		for _, v := range items {
+			v.Revoke(now)
+			if e := tx.Sessions.SaveSession(ctx, v); e != nil {
+				return e
+			}
+		}
+		return nil
+	}))
 }
 func (s *Service) Sessions(ctx context.Context, userID string) ([]Session, error) {
-	sessions, err := s.store.ListSessions(ctx, userID, time.Now().UTC().Unix())
-	return sessions, dependencyError("list browser sessions", err)
+	items, e := s.deps.Sessions.ActiveSessions(ctx, userID, time.Now().UTC(), s.idleTTL)
+	if e != nil {
+		return nil, dependencyError("list sessions", e)
+	}
+	out := make([]Session, 0, len(items))
+	for _, v := range items {
+		out = append(out, sessionResult(v))
+	}
+	return out, nil
 }
-func (s *Service) Me(ctx context.Context, userID string) (User, error) {
-	user, err := s.store.User(ctx, userID)
-	return user, dependencyError("load current user", err)
+func (s *Service) Me(ctx context.Context, id string) (User, error) {
+	a, e := s.deps.Accounts.Account(ctx, id, false)
+	if e != nil {
+		return User{}, dependencyError("load account", e)
+	}
+	return userResult(a), nil
 }
-
-func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
-	normalized, err := domain.NormalizeEmail(email)
-	if err != nil {
-		return nil
-	}
-	token, err := randomSecret()
-	if err != nil {
-		return err
-	}
-	now := time.Now().UTC()
-	link := s.webURL + "/reset-password?token=" + url.QueryEscape(token)
-	tokenID, err := securitycrypto.NewID()
-	if err != nil {
-		return err
-	}
-	expiresAt := now.Add(30 * time.Minute)
-	message, err := s.emailPreparer.Prepare(ctx, notification.EmailCommand{Template: notification.TemplatePasswordReset, Recipient: normalized, Variables: map[string]string{"action_url": link}, AvailableAt: now, ExpiresAt: expiresAt})
-	if err != nil {
-		return dependencyError("prepare password reset email", err)
-	}
-	return dependencyError("queue password reset email", s.store.RequestReset(ctx, normalized, Token{ID: tokenID, Email: normalized, Purpose: "password-reset", Hash: digest(token), ExpiresAt: expiresAt.Unix()}, message))
-}
-
-func (s *Service) ResetPassword(ctx context.Context, token, password string) error {
-	if token == "" || len(token) > 128 {
-		return domain.ErrInvalidToken
-	}
-	if err := domain.ValidatePassword(password); err != nil {
-		return err
-	}
-	hash, err := s.hashPassword(ctx, password)
-	if err != nil {
-		return err
-	}
-	_, err = s.store.ResetPassword(ctx, digest(token), hash, time.Now().UTC().Unix())
-	return dependencyError("reset account password", err)
-}
-func (s *Service) ChangePassword(ctx context.Context, userID, current, password string) (Session, string, error) {
-	if err := domain.ValidatePassword(password); err != nil {
-		return Session{}, "", err
-	}
-	record, err := s.store.LoginRecordByID(ctx, userID)
-	if err != nil {
-		return Session{}, "", dependencyError("load password credential", err)
-	}
-	ok, err := s.verifyPassword(ctx, record.PasswordHash, current)
-	if err != nil {
-		if errors.Is(err, domain.ErrUnavailable) {
-			return Session{}, "", err
-		}
-		return Session{}, "", domain.ErrInvalidCredentials
-	}
-	if !ok {
-		return Session{}, "", domain.ErrInvalidCredentials
-	}
-	hash, err := s.hashPassword(ctx, password)
-	if err != nil {
-		return Session{}, "", err
-	}
-	if err := s.store.ChangePassword(ctx, userID, record.PasswordHash, record.User.SecurityVersion, hash, time.Now().UTC().Unix()); err != nil {
-		return Session{}, "", dependencyError("change account password", err)
-	}
-	user, err := record.User.NextSecurityVersion()
-	if err != nil {
-		return Session{}, "", err
-	}
-	_, session, secret, err := s.newSession(ctx, user)
-	return session, secret, err
-}
-
-// Reauthenticate validates the current password, rotates the session, and returns a fresh CSRF secret.
-// Reauthenticate 校验当前密码、轮换会话并返回新的 CSRF 令牌。
-func (s *Service) Reauthenticate(ctx context.Context, userID, sessionID, password string) (Session, string, error) {
-	record, err := s.store.LoginRecordByID(ctx, userID)
-	if err != nil {
-		return Session{}, "", dependencyError("load reauthentication credential", err)
-	}
-	ok, err := s.verifyPassword(ctx, record.PasswordHash, password)
-	if err != nil {
-		if errors.Is(err, domain.ErrUnavailable) {
-			return Session{}, "", err
-		}
-		return Session{}, "", domain.ErrInvalidCredentials
-	}
-	if !ok {
-		return Session{}, "", domain.ErrInvalidCredentials
-	}
-	if err := s.store.RevokeSession(ctx, userID, sessionID, time.Now().UTC().Unix()); err != nil {
-		return Session{}, "", dependencyError("rotate reauthenticated session", err)
-	}
-	_, session, secret, err := s.newSession(ctx, record.User)
-	return session, secret, err
-}
-
-func (s *Service) hashPassword(ctx context.Context, password string) (string, error) {
-	select {
-	case s.hashSlots <- struct{}{}:
-	default:
-		return "", domain.ErrUnavailable
-	}
-	defer func() { <-s.hashSlots }()
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	return identitycrypto.HashPassword(password)
-}
-func (s *Service) verifyPassword(ctx context.Context, encoded, password string) (bool, error) {
-	select {
-	case s.hashSlots <- struct{}{}:
-	default:
-		return false, domain.ErrUnavailable
-	}
-	defer func() { <-s.hashSlots }()
-	if err := ctx.Err(); err != nil {
-		return false, err
-	}
-	tooLong := len(password) > 512
-	if tooLong {
-		password = ""
-	}
-	valid, err := identitycrypto.VerifyPassword(encoded, password)
-	return valid && !tooLong, err
-}
-
-func (s *Service) BeginGitHub(ctx context.Context, intent, userID, sessionID string, authTime int64) (string, string, error) {
-	if s.github == nil {
+func (s *Service) BeginGitHub(ctx context.Context, in BeginGitHubCommand) (string, string, error) {
+	intent, userID, sessionID, authTime := in.Intent, in.UserID, in.SessionID, in.AuthTime
+	if s.deps.GitHub == nil {
 		return "", "", domain.ErrGitHubUnavailable
 	}
 	if intent != "login" && intent != "link" && intent != "reauthenticate" {
@@ -344,130 +637,157 @@ func (s *Service) BeginGitHub(ctx context.Context, intent, userID, sessionID str
 	sum := sha256.Sum256([]byte(verifier))
 	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
 	flow := OAuthFlow{Intent: intent, UserID: userID, SessionID: sessionID, Verifier: verifier, BrowserHash: digest(browser), ExpiresAt: time.Now().UTC().Add(10 * time.Minute).Unix()}
-	if err := s.store.SaveOAuthFlow(ctx, digest(state), flow); err != nil {
+	if err := s.deps.Flows.SaveOAuthFlow(ctx, digest(state), flow); err != nil {
 		return "", "", dependencyError("save GitHub authorization flow", err)
 	}
-	url, err := s.github.AuthorizationURL(state, challenge)
+	url, err := s.deps.GitHub.AuthorizationURL(state, challenge)
 	if err != nil {
 		return "", "", domain.ErrGitHubUnavailable
 	}
 	return url, browser, nil
 }
 
-func (s *Service) CompleteGitHub(ctx context.Context, code, state, browser, cookie string) (User, Session, string, error) {
-	if s.github == nil {
-		return User{}, Session{}, "", domain.ErrGitHubUnavailable
+func (s *Service) CompleteGitHub(ctx context.Context, in CompleteGitHubCommand) (AuthenticationResult, error) {
+	code, state, browser, cookie := in.Code, in.State, in.Browser, in.Cookie
+	if s.deps.GitHub == nil {
+		return AuthenticationResult{}, domain.ErrGitHubUnavailable
 	}
 	if code == "" || len(code) > 2048 || len(state) != 43 || len(browser) != 43 {
-		return User{}, Session{}, "", domain.ErrInvalidToken
+		return AuthenticationResult{}, domain.ErrInvalidToken
 	}
-	flow, err := s.store.ConsumeOAuthFlow(ctx, digest(state))
-	if err != nil {
-		if errors.Is(err, domain.ErrInvalidToken) {
-			return User{}, Session{}, "", domain.ErrInvalidToken
-		}
-		return User{}, Session{}, "", dependencyError("consume GitHub authorization flow", err)
+	flow, e := s.deps.Flows.ConsumeOAuthFlow(ctx, digest(state))
+	if e != nil {
+		return AuthenticationResult{}, dependencyError("consume OAuth flow", e)
 	}
-	if flow.ExpiresAt < time.Now().UTC().Unix() || subtle.ConstantTimeCompare([]byte(flow.BrowserHash), []byte(digest(browser))) != 1 {
-		return User{}, Session{}, "", domain.ErrInvalidToken
+	if flow.ExpiresAt <= time.Now().Unix() || subtle.ConstantTimeCompare([]byte(flow.BrowserHash), []byte(digest(browser))) != 1 || (flow.Intent != "login" && flow.Intent != "link" && flow.Intent != "reauthenticate") {
+		return AuthenticationResult{}, domain.ErrInvalidToken
 	}
-	if flow.Intent != "login" && flow.Intent != "link" && flow.Intent != "reauthenticate" {
-		return User{}, Session{}, "", domain.ErrInvalidToken
+	p, e := s.deps.GitHub.Exchange(ctx, code, flow.Verifier, "read:user user:email")
+	if e != nil {
+		return AuthenticationResult{}, domain.ErrUnavailable
 	}
-	profile, err := s.github.Exchange(ctx, code, flow.Verifier, "read:user user:email")
-	if err != nil {
-		return User{}, Session{}, "", domain.ErrUnavailable
+	if p.Subject == "" {
+		return AuthenticationResult{}, domain.ErrGitHubEmailMissing
 	}
-	if profile.Subject == "" {
-		return User{}, Session{}, "", domain.ErrGitHubEmailMissing
-	}
-	if profile.EmailVerified {
-		profile.Email, err = domain.NormalizeEmail(profile.Email)
-		if err != nil {
-			profile.EmailVerified = false
-			profile.Email = ""
+	if p.EmailVerified {
+		p.Email, e = domain.NormalizeEmail(p.Email)
+		if e != nil {
+			p.EmailVerified = false
+			p.Email = ""
 		}
 	} else {
-		profile.Email = ""
+		p.Email = ""
 	}
-	if flow.Intent == "link" {
-		user, current, authErr := s.Authenticate(ctx, cookie)
-		if authErr != nil || user.ID != flow.UserID || current.ID != flow.SessionID {
-			return User{}, Session{}, "", domain.ErrInvalidToken
-		}
-		if !recentAuthentication(current.AuthTime, time.Now().UTC()) {
-			return User{}, Session{}, "", domain.ErrReauthenticationRequired
-		}
-		securityVersion, err := s.store.LinkGitHub(ctx, user.ID, profile.Subject, profile.Email)
-		if err != nil {
-			return User{}, Session{}, "", dependencyError("link GitHub identity", err)
-		}
-		if err := s.store.RevokeSession(ctx, user.ID, current.ID, time.Now().UTC().Unix()); err != nil {
-			return User{}, Session{}, "", dependencyError("rotate linked account session", err)
-		}
-		updated := user
-		updated.SecurityVersion = securityVersion
-		return s.newSession(ctx, updated)
+	seed, e := prepareSession()
+	if e != nil {
+		return AuthenticationResult{}, e
 	}
-	if flow.Intent == "reauthenticate" {
-		linkedUser, lookupErr := s.store.FindGitHubUser(ctx, profile.Subject)
-		if lookupErr != nil {
-			if errors.Is(lookupErr, domain.ErrNotFound) {
-				return User{}, Session{}, "", domain.ErrInvalidToken
+	if flow.Intent != "login" {
+		u, current, e := s.Authenticate(ctx, cookie)
+		if e != nil || u.ID != flow.UserID || current.ID != flow.SessionID {
+			return AuthenticationResult{}, domain.ErrInvalidToken
+		}
+		a, e := s.deps.Accounts.Account(ctx, u.ID, false)
+		if e != nil {
+			return AuthenticationResult{}, e
+		}
+		if flow.Intent == "link" {
+			if !recentAuthentication(current.AuthTime, time.Now()) {
+				return AuthenticationResult{}, domain.ErrReauthenticationRequired
 			}
-			return User{}, Session{}, "", dependencyError("verify linked GitHub identity", lookupErr)
+			return s.withSession(ctx, a, seed, current.ID, func(v *domain.Account) error { return v.BindGitHub(p.Subject, p.Email) })
 		}
-		if linkedUser.ID != flow.UserID {
-			return User{}, Session{}, "", domain.ErrInvalidToken
+		if a.Snapshot().GitHubSubject != p.Subject {
+			return AuthenticationResult{}, domain.ErrInvalidToken
 		}
-		user, session, authErr := s.Authenticate(ctx, cookie)
-		if authErr != nil || user.ID != flow.UserID || session.ID != flow.SessionID {
-			return User{}, Session{}, "", domain.ErrInvalidToken
-		}
-		if err := s.store.RevokeSession(ctx, user.ID, session.ID, time.Now().UTC().Unix()); err != nil {
-			return User{}, Session{}, "", dependencyError("rotate reauthenticated session", err)
-		}
-		return s.newSession(ctx, user)
+		return s.withSession(ctx, a, seed, current.ID, nil)
 	}
-	if user, err := s.store.FindGitHubUser(ctx, profile.Subject); err == nil {
-		return s.newSession(ctx, user)
-	} else if !errors.Is(err, domain.ErrNotFound) {
-		return User{}, Session{}, "", dependencyError("find GitHub identity", err)
+	a, e := s.deps.Accounts.AccountByExternal(ctx, p.Subject)
+	if e == nil {
+		return s.loginSession(ctx, a, seed, cookie)
 	}
-	if !profile.EmailVerified {
-		return User{}, Session{}, "", domain.ErrGitHubEmailMissing
+	if !errors.Is(e, domain.ErrNotFound) {
+		return AuthenticationResult{}, dependencyError("lookup external account", e)
 	}
-	// A verified-email collision is intentionally rejected rather than silently linking identities.
-	// 已验证邮箱冲突时明确拒绝，不静默合并身份。
-	exists, err := s.store.EmailExists(ctx, profile.Email)
-	if err != nil {
-		return User{}, Session{}, "", dependencyError("check GitHub account address", err)
+	if !p.EmailVerified {
+		return AuthenticationResult{}, domain.ErrGitHubEmailMissing
 	}
-	if exists {
-		return User{}, Session{}, "", domain.ErrAccountLinkRequired
+	id, e := security.NewID()
+	if e != nil {
+		return AuthenticationResult{}, e
 	}
-	name := strings.TrimSpace(profile.Name)
+	name := strings.TrimSpace(p.Name)
 	if domain.ValidateDisplayName(name) != nil {
-		name = profile.Email
+		name = p.Email
 	}
-	newUserID, err := securitycrypto.NewID()
-	if err != nil {
-		return User{}, Session{}, "", err
+	a, e = domain.NewAccount(domain.AccountID(id), domain.Email(p.Email), name, "", p.Subject, p.Email, seed.now)
+	if e != nil {
+		return AuthenticationResult{}, e
 	}
-	user, err := s.store.CreateGitHubUser(ctx, profile.Subject, profile.Email, name, newUserID, time.Now().UTC().Unix())
-	if err != nil {
-		return User{}, Session{}, "", dependencyError("create GitHub account", err)
+	var previous domain.Session
+	if len(cookie) == 43 {
+		previous, e = s.deps.Sessions.SessionByDigest(ctx, digest(cookie))
+		if e != nil && !errors.Is(e, domain.ErrNotFound) {
+			return AuthenticationResult{}, dependencyError("lookup prior OAuth session", e)
+		}
 	}
-	return s.newSession(ctx, user)
+	var result AuthenticationResult
+	e = s.deps.Work.Within(ctx, func(tx Transaction) error {
+		var previousAccount domain.Account
+		if previous.Snapshot().ID != "" {
+			var err error
+			previousAccount, err = tx.Accounts.Account(ctx, string(previous.Snapshot().UserID), true)
+			if err != nil {
+				return err
+			}
+		}
+		if e := tx.Accounts.LockEmail(ctx, p.Email); e != nil {
+			return e
+		}
+		if _, e := tx.Accounts.AccountByEmail(ctx, p.Email); e == nil {
+			return domain.ErrAccountLinkRequired
+		} else if !errors.Is(e, domain.ErrNotFound) {
+			return e
+		}
+		if e := tx.Accounts.InsertAccount(ctx, a); e != nil {
+			return e
+		}
+		if previous.Snapshot().ID != "" {
+			old, err := tx.Sessions.Session(ctx, string(previous.Snapshot().ID), true)
+			if err != nil {
+				return err
+			}
+			if old.IsCurrentFor(previousAccount, seed.now, s.idleTTL) {
+				old.Revoke(seed.now)
+				if e := tx.Sessions.SaveSession(ctx, old); e != nil {
+					return e
+				}
+			}
+		}
+		result, e = s.issue(ctx, tx, a, seed, "")
+		return e
+	})
+	if e != nil {
+		return AuthenticationResult{}, dependencyError("register external account", e)
+	}
+	return result, nil
 }
-
-func (s *Service) UnlinkGitHub(ctx context.Context, userID string, authTime int64) error {
-	if !recentAuthentication(authTime, time.Now().UTC()) {
+func (s *Service) UnlinkGitHub(ctx context.Context, in UnlinkGitHubCommand) error {
+	id, authTime := in.UserID, in.AuthTime
+	if !recentAuthentication(authTime, time.Now()) {
 		return domain.ErrReauthenticationRequired
 	}
-	return dependencyError("unlink GitHub identity", s.store.UnlinkGitHub(ctx, userID))
+	return dependencyError("unlink external identity", s.deps.Work.Within(ctx, func(tx Transaction) error {
+		a, e := tx.Accounts.Account(ctx, id, true)
+		if e != nil {
+			return e
+		}
+		if e := a.UnbindGitHub(); e != nil {
+			return e
+		}
+		return tx.Accounts.SaveAccount(ctx, a)
+	}))
 }
-
 func recentAuthentication(authTime int64, now time.Time) bool {
 	at := time.Unix(authTime, 0)
 	return authTime > 0 && !at.After(now) && now.Sub(at) <= 10*time.Minute

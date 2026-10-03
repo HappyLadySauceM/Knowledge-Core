@@ -105,3 +105,7 @@ bash ./sql/migrate.sh --config configs/config.yaml
 ```
 
 完整约定与开发检查见 [`sql/migrate/README.md`](sql/migrate/README.md) 和 [`docs/architecture.md`](docs/architecture.md)。重新生成 Swagger 可执行 `scripts/api/swag.ps1` 或运行 `bash ./scripts/api/swag.sh`。
+
+业务模块、权限矩阵和事务边界见 [领域设计](docs/domain-design.md)。涉及领域开发时遵循
+[DDD skill](.agents/skills/ddd/SKILL.md)，由 AGENTS.md 和 coding 入口路由加载。
+架构检查随 `go test ./...` 执行；005 迁移校验存量不变量后转换所有权角色，部署时显式执行迁移工具。

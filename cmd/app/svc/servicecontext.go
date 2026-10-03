@@ -22,6 +22,7 @@ import (
 
 	idapp "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	idinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/infrastructure"
+	"github.com/HappyLadySauceM/Knowledge-Core/internal/integration"
 	notificationapp "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
 	notificationinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/infrastructure"
 	orgapp "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
@@ -135,7 +136,7 @@ func NewServiceContext(parent context.Context, cfg config.Config) (*ServiceConte
 		if err != nil {
 			return nil, errors.Join(fmt.Errorf("decode notification payload encryption key: %w", err), sqlDB.Close(), cache.Close())
 		}
-		outbox := notificationinfra.NewStore(db)
+		outbox := notificationapp.NewTransactionalOutbox(notificationinfra.NewDeliveryWork(db))
 		metrics, err := notificationinfra.NewMetrics()
 		if err != nil {
 			return nil, errors.Join(fmt.Errorf("configure notification metrics: %w", err), sqlDB.Close(), cache.Close())
@@ -164,11 +165,13 @@ func NewServiceContext(parent context.Context, cfg config.Config) (*ServiceConte
 		if cfg.Identity.GitHubClientID != "" {
 			github = idinfra.NewGitHubClient(cfg.Identity.GitHubClientID, cfg.Identity.GitHubSecret, cfg.Identity.GitHubCallback)
 		}
-		identityService, err := idapp.New(idinfra.NewStore(db, cache, outbox), notificationService, github, cfg.Identity.WebBaseURL, cfg.Identity.SessionIdleTTL, cfg.Identity.SessionMaxTTL)
+		identityStore := idinfra.NewStore(db, cache)
+		identityService, err := idapp.New(idapp.Dependencies{Accounts: identityStore, Sessions: identityStore, Tokens: identityStore, Flows: identityStore, Work: integration.NewIdentityWork(db), Passwords: idinfra.NewPasswords(), EmailPreparer: notificationService, GitHub: github}, cfg.Identity.WebBaseURL, cfg.Identity.SessionIdleTTL, cfg.Identity.SessionMaxTTL)
 		if err != nil {
 			return nil, errors.Join(fmt.Errorf("configure identity services: %w", err), sqlDB.Close(), cache.Close())
 		}
-		organizationService, err := orgapp.New(orginfra.NewStore(db, outbox), notificationService, cfg.Identity.WebBaseURL)
+		organizationStore := orginfra.NewStore(db)
+		organizationService, err := orgapp.New(orgapp.Dependencies{Work: integration.NewOrganizationWork(db), Queries: organizationStore, Invitations: organizationStore, Directory: identityStore, EmailPreparer: notificationService}, cfg.Identity.WebBaseURL)
 		if err != nil {
 			return nil, errors.Join(fmt.Errorf("configure organization services: %w", err), sqlDB.Close(), cache.Close())
 		}

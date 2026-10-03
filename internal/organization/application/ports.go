@@ -1,11 +1,13 @@
-// Package application coordinates organization use cases.
-// Package application 编排组织管理用例。
+// Package application coordinates tenant-scoped organization use cases.
+// Package application 编排组织范围内的业务用例。
 package application
 
 import (
 	"context"
 
-	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
+	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/contracts"
+	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/contracts"
+	"github.com/HappyLadySauceM/Knowledge-Core/internal/organization/domain"
 )
 
 type Organization struct{ ID, Name, Role string }
@@ -19,36 +21,97 @@ type Department struct {
 	SortOrder                          int
 }
 type Invitation struct {
-	ID, OrganizationID, Email, Role, TokenHash string
-	ExpiresAt                                  int64
+	ID, OrganizationID, Email, Role string
+	ExpiresAt                       int64
 }
+type MemberCommand struct{ ActorID, OrganizationID, MembershipID, Role, Status string }
+type DepartmentCommand struct {
+	ActorID, OrganizationID, DepartmentID, ParentID, Name string
+	SortOrder                                             int
+}
+type AssignDepartmentsCommand struct {
+	ActorID, OrganizationID, MembershipID string
+	DepartmentIDs                         []string
+	PrimaryDepartmentID                   string
+}
+type InviteCommand struct{ ActorID, OrganizationID, Email, Role string }
+type AcceptCommand struct{ UserID, Token string }
+type CreateCommand struct{ UserID, Name string }
+type OrganizationQuery struct{ UserID, OrganizationID string }
+type MembersQuery struct {
+	UserID, OrganizationID string
+	Offset, Limit          int
+}
+type RenameCommand struct{ ActorID, OrganizationID, Name string }
+type TransferCommand struct {
+	ActorID, OrganizationID, MembershipID string
+	AuthTime                              int64
+}
+type RemoveMemberCommand struct{ ActorID, OrganizationID, MembershipID string }
+type DeleteDepartmentCommand struct{ ActorID, OrganizationID, DepartmentID string }
+type RevokeInvitationCommand struct{ ActorID, OrganizationID, InvitationID string }
+type LockMode int
 
-// Repository exposes aggregate operations whose implementations own SQL transactions.
-// Repository 暴露由基础设施事务实现的聚合操作。
-type Repository interface {
-	CreateOrganization(context.Context, string, string) (Organization, error)
+const (
+	NoLock LockMode = iota
+	SharedLock
+	ExclusiveLock
+)
+
+type OrganizationRepository interface {
+	LoadOrganization(context.Context, string, LockMode) (domain.Organization, error)
+	InsertOrganization(context.Context, domain.Organization) error
+	SaveOrganization(context.Context, domain.Organization) error
+	LockTopology(context.Context, string, LockMode) error
+}
+type MembershipRepository interface {
+	LoadMembers(context.Context, string, string, string, LockMode) ([]domain.Membership, error)
+	MemberByUser(context.Context, string, string, LockMode) (domain.Membership, error)
+	InsertMembership(context.Context, domain.Membership) error
+	SaveMembership(context.Context, domain.Membership) error
+}
+type DepartmentRepository interface {
+	LoadDepartment(context.Context, string, string) (domain.Department, error)
+	Ancestors(context.Context, string, string) ([]domain.DepartmentState, error)
+	DepartmentReferences(context.Context, string, string) (bool, bool, error)
+	InsertDepartment(context.Context, domain.Department) error
+	SaveDepartment(context.Context, domain.Department) error
+	RemoveDepartment(context.Context, string, string) error
+}
+type InvitationRepository interface {
+	LoadInvitation(context.Context, string, string, LockMode) (domain.Invitation, error)
+	InvitationByDigest(context.Context, string, LockMode) (domain.Invitation, error)
+	InsertInvitation(context.Context, domain.Invitation) error
+	SaveInvitation(context.Context, domain.Invitation) error
+}
+type QueryRepository interface {
 	Organizations(context.Context, string) ([]Organization, error)
-	Organization(context.Context, string, string) (Organization, error)
-	RenameOrganization(context.Context, string, string, string) error
-	TransferOwnership(context.Context, string, string, string) error
-	Members(context.Context, string, string, int, int) ([]Member, int64, error)
-	UpdateMember(context.Context, string, string, string, string, string) error
-	RemoveMember(context.Context, string, string, string) error
-	Departments(context.Context, string, string) ([]Department, error)
-	SaveDepartment(context.Context, string, Department) error
-	DeleteDepartment(context.Context, string, string, string) error
-	SetMemberDepartments(context.Context, string, string, string, []string, string) error
-	Invite(context.Context, string, Invitation, notification.PreparedEmail) error
-	AcceptInvitation(context.Context, string, string, string) error
-	ListInvitations(context.Context, string, string) ([]Invitation, error)
-	RevokeInvitation(context.Context, string, string, string) error
-	Authorize(context.Context, string, string, string) error
-	Role(context.Context, string, string) (string, error)
-	MemberRole(context.Context, string, string) (string, error)
+	Members(context.Context, string, int, int) ([]Member, int64, error)
+	Departments(context.Context, string) ([]Department, error)
+	Invitations(context.Context, string) ([]Invitation, error)
 }
-
-// ResourceAuthorizer is implemented by content contexts when resource ACLs exist.
-// ResourceAuthorizer 由内容上下文实现，用于在资源 ACL 建立后执行授权。
-type ResourceAuthorizer interface {
-	CheckResourceAccess(context.Context, string, string, string, string, string) error
+type AuditRecord struct{ OrganizationID, ActorID, Action, TargetID string }
+type AuditWriter interface {
+	Record(context.Context, AuditRecord) error
+}
+type Transaction struct {
+	Eligibility   identity.AccountEligibility
+	Organizations OrganizationRepository
+	Memberships   MembershipRepository
+	Departments   DepartmentRepository
+	Invitations   InvitationRepository
+	Queries       QueryRepository
+	Emails        notification.EmailQueue
+	Audit         AuditWriter
+}
+type UnitOfWork interface {
+	Within(context.Context, func(Transaction) error) error
+	Read(context.Context, func(Transaction) error) error
+}
+type Dependencies struct {
+	Work          UnitOfWork
+	Queries       QueryRepository
+	Invitations   InvitationRepository
+	Directory     identity.Directory
+	EmailPreparer notification.EmailPreparer
 }

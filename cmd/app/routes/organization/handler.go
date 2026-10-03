@@ -3,6 +3,7 @@
 package organization
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -16,15 +17,14 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
 	idapp "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
-	"github.com/HappyLadySauceM/Knowledge-Core/internal/organization/domain"
+
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
 	"github.com/gin-gonic/gin"
-	"github.com/redis/go-redis/v9"
 )
 
 // Register installs authenticated organization routes with tenant-scoped use cases.
 // Register 使用组织范围内的用例注册已认证的组织路由。
-func Register(engine *gin.Engine, service *application.Service, identity *idapp.Service, cache *redis.Client, cfg config.IdentityConfig) {
+func Register(engine *gin.Engine, service *application.Service, identity *idapp.Service, limiter *middleware.IdentityLimiter, cfg config.IdentityConfig) {
 	if engine == nil || service == nil || identity == nil {
 		return
 	}
@@ -50,7 +50,7 @@ func Register(engine *gin.Engine, service *application.Service, identity *idapp.
 		if !decode(c, &in) {
 			return
 		}
-		v, err := service.Create(c.Request.Context(), p.UserID, in.Name)
+		v, err := service.Create(c.Request.Context(), application.CreateCommand{UserID: p.UserID, Name: in.Name})
 		if err != nil {
 			fail(c, err)
 			return
@@ -63,7 +63,7 @@ func Register(engine *gin.Engine, service *application.Service, identity *idapp.
 		if !decode(c, &in) {
 			return
 		}
-		if err := service.Accept(c.Request.Context(), p.UserID, p.Email, in.Token); err != nil {
+		if err := service.Accept(c.Request.Context(), application.AcceptCommand{UserID: p.UserID, Token: in.Token}); err != nil {
 			fail(c, err)
 			return
 		}
@@ -73,7 +73,7 @@ func Register(engine *gin.Engine, service *application.Service, identity *idapp.
 	org := auth.Group("/organizations/:organization_id")
 	org.GET("", func(c *gin.Context) {
 		p, _ := middleware.CurrentPrincipal(c)
-		v, err := service.Get(c.Request.Context(), p.UserID, c.Param("organization_id"))
+		v, err := service.Get(c.Request.Context(), application.OrganizationQuery{UserID: p.UserID, OrganizationID: c.Param("organization_id")})
 		if err != nil {
 			fail(c, err)
 			return
@@ -86,7 +86,7 @@ func Register(engine *gin.Engine, service *application.Service, identity *idapp.
 		if !decode(c, &in) {
 			return
 		}
-		if err := service.Rename(c.Request.Context(), p.UserID, c.Param("organization_id"), in.Name); err != nil {
+		if err := service.Rename(c.Request.Context(), application.RenameCommand{ActorID: p.UserID, OrganizationID: c.Param("organization_id"), Name: in.Name}); err != nil {
 			fail(c, err)
 			return
 		}
@@ -98,7 +98,7 @@ func Register(engine *gin.Engine, service *application.Service, identity *idapp.
 		if !decode(c, &in) {
 			return
 		}
-		if err := service.Transfer(c.Request.Context(), p.UserID, c.Param("organization_id"), in.MembershipID, p.AuthTime); err != nil {
+		if err := service.Transfer(c.Request.Context(), application.TransferCommand{ActorID: p.UserID, OrganizationID: c.Param("organization_id"), MembershipID: in.MembershipID, AuthTime: p.AuthTime}); err != nil {
 			fail(c, err)
 			return
 		}
@@ -108,7 +108,7 @@ func Register(engine *gin.Engine, service *application.Service, identity *idapp.
 		p, _ := middleware.CurrentPrincipal(c)
 		offset, _ := strconv.Atoi(c.Query("offset"))
 		limit, _ := strconv.Atoi(c.Query("limit"))
-		items, total, err := service.Members(c.Request.Context(), p.UserID, c.Param("organization_id"), offset, limit)
+		items, total, err := service.Members(c.Request.Context(), application.MembersQuery{UserID: p.UserID, OrganizationID: c.Param("organization_id"), Offset: offset, Limit: limit})
 		if err != nil {
 			fail(c, err)
 			return
@@ -131,7 +131,7 @@ func Register(engine *gin.Engine, service *application.Service, identity *idapp.
 		if !decode(c, &in) {
 			return
 		}
-		if err := service.UpdateMember(c.Request.Context(), p.UserID, c.Param("organization_id"), c.Param("membership_id"), in.Role, in.Status); err != nil {
+		if err := service.UpdateMember(c.Request.Context(), application.MemberCommand{ActorID: p.UserID, OrganizationID: c.Param("organization_id"), MembershipID: c.Param("membership_id"), Role: in.Role, Status: in.Status}); err != nil {
 			fail(c, err)
 			return
 		}
@@ -139,7 +139,7 @@ func Register(engine *gin.Engine, service *application.Service, identity *idapp.
 	})
 	org.DELETE("/members/:membership_id", func(c *gin.Context) {
 		p, _ := middleware.CurrentPrincipal(c)
-		if err := service.RemoveMember(c.Request.Context(), p.UserID, c.Param("organization_id"), c.Param("membership_id")); err != nil {
+		if err := service.RemoveMember(c.Request.Context(), application.RemoveMemberCommand{ActorID: p.UserID, OrganizationID: c.Param("organization_id"), MembershipID: c.Param("membership_id")}); err != nil {
 			fail(c, err)
 			return
 		}
@@ -151,7 +151,7 @@ func Register(engine *gin.Engine, service *application.Service, identity *idapp.
 		if !decode(c, &in) {
 			return
 		}
-		if err := service.SetMemberDepartments(c.Request.Context(), p.UserID, c.Param("organization_id"), c.Param("membership_id"), in.DepartmentIDs, in.PrimaryDepartmentID); err != nil {
+		if err := service.SetMemberDepartments(c.Request.Context(), application.AssignDepartmentsCommand{ActorID: p.UserID, OrganizationID: c.Param("organization_id"), MembershipID: c.Param("membership_id"), DepartmentIDs: in.DepartmentIDs, PrimaryDepartmentID: in.PrimaryDepartmentID}); err != nil {
 			fail(c, err)
 			return
 		}
@@ -159,7 +159,7 @@ func Register(engine *gin.Engine, service *application.Service, identity *idapp.
 	})
 	org.GET("/departments", func(c *gin.Context) {
 		p, _ := middleware.CurrentPrincipal(c)
-		items, err := service.Departments(c.Request.Context(), p.UserID, c.Param("organization_id"))
+		items, err := service.Departments(c.Request.Context(), application.OrganizationQuery{UserID: p.UserID, OrganizationID: c.Param("organization_id")})
 		if err != nil {
 			fail(c, err)
 			return
@@ -176,8 +176,8 @@ func Register(engine *gin.Engine, service *application.Service, identity *idapp.
 		if !decode(c, &in) {
 			return
 		}
-		v := application.Department{OrganizationID: c.Param("organization_id"), ParentID: in.ParentID, Name: in.Name, SortOrder: in.SortOrder}
-		if err := service.SaveDepartment(c.Request.Context(), p.UserID, v); err != nil {
+		v := application.DepartmentCommand{ActorID: p.UserID, OrganizationID: c.Param("organization_id"), ParentID: in.ParentID, Name: in.Name, SortOrder: in.SortOrder}
+		if err := service.CreateDepartment(c.Request.Context(), v); err != nil {
 			fail(c, err)
 			return
 		}
@@ -189,8 +189,8 @@ func Register(engine *gin.Engine, service *application.Service, identity *idapp.
 		if !decode(c, &in) {
 			return
 		}
-		v := application.Department{ID: c.Param("department_id"), OrganizationID: c.Param("organization_id"), ParentID: in.ParentID, Name: in.Name, SortOrder: in.SortOrder}
-		if err := service.SaveDepartment(c.Request.Context(), p.UserID, v); err != nil {
+		v := application.DepartmentCommand{ActorID: p.UserID, DepartmentID: c.Param("department_id"), OrganizationID: c.Param("organization_id"), ParentID: in.ParentID, Name: in.Name, SortOrder: in.SortOrder}
+		if err := service.UpdateDepartment(c.Request.Context(), v); err != nil {
 			fail(c, err)
 			return
 		}
@@ -198,7 +198,7 @@ func Register(engine *gin.Engine, service *application.Service, identity *idapp.
 	})
 	org.DELETE("/departments/:department_id", func(c *gin.Context) {
 		p, _ := middleware.CurrentPrincipal(c)
-		if err := service.DeleteDepartment(c.Request.Context(), p.UserID, c.Param("organization_id"), c.Param("department_id")); err != nil {
+		if err := service.DeleteDepartment(c.Request.Context(), application.DeleteDepartmentCommand{ActorID: p.UserID, OrganizationID: c.Param("organization_id"), DepartmentID: c.Param("department_id")}); err != nil {
 			fail(c, err)
 			return
 		}
@@ -206,7 +206,7 @@ func Register(engine *gin.Engine, service *application.Service, identity *idapp.
 	})
 	org.GET("/invitations", func(c *gin.Context) {
 		p, _ := middleware.CurrentPrincipal(c)
-		items, err := service.Invitations(c.Request.Context(), p.UserID, c.Param("organization_id"))
+		items, err := service.Invitations(c.Request.Context(), application.OrganizationQuery{UserID: p.UserID, OrganizationID: c.Param("organization_id")})
 		if err != nil {
 			fail(c, err)
 			return
@@ -218,8 +218,8 @@ func Register(engine *gin.Engine, service *application.Service, identity *idapp.
 		common.Success(c, out)
 	})
 	org.POST("/invitations",
-		middleware.RateLimit(cache, "organization-invitations", 20, time.Hour, nil),
-		middleware.RateLimit(cache, "organization-invitations-org", 20, time.Hour, func(c *gin.Context) string {
+		limiter.RateLimit("organization-invitations", 20, time.Hour, nil),
+		limiter.RateLimit("organization-invitations-org", 20, time.Hour, func(c *gin.Context) string {
 			return c.Param("organization_id")
 		}),
 		func(c *gin.Context) {
@@ -228,7 +228,7 @@ func Register(engine *gin.Engine, service *application.Service, identity *idapp.
 			if !decode(c, &in) {
 				return
 			}
-			if err := service.Invite(c.Request.Context(), p.UserID, c.Param("organization_id"), in.Email, in.Role); err != nil {
+			if err := service.Invite(c.Request.Context(), application.InviteCommand{ActorID: p.UserID, OrganizationID: c.Param("organization_id"), Email: in.Email, Role: in.Role}); err != nil {
 				fail(c, err)
 				return
 			}
@@ -237,7 +237,7 @@ func Register(engine *gin.Engine, service *application.Service, identity *idapp.
 	)
 	org.DELETE("/invitations/:invitation_id", func(c *gin.Context) {
 		p, _ := middleware.CurrentPrincipal(c)
-		if err := service.RevokeInvitation(c.Request.Context(), p.UserID, c.Param("organization_id"), c.Param("invitation_id")); err != nil {
+		if err := service.RevokeInvitation(c.Request.Context(), application.RevokeInvitationCommand{ActorID: p.UserID, OrganizationID: c.Param("organization_id"), InvitationID: c.Param("invitation_id")}); err != nil {
 			fail(c, err)
 			return
 		}
@@ -274,15 +274,21 @@ func departmentResponse(v application.Department) v1.DepartmentResponse {
 }
 func fail(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, domain.ErrInvalid):
+	case errors.Is(err, context.Canceled):
+		common.Fail(c, &common.AppError{HTTPStatus: http.StatusRequestTimeout, Message: "request was canceled", Err: err})
+	case errors.Is(err, context.DeadlineExceeded):
+		common.Fail(c, &common.AppError{HTTPStatus: http.StatusGatewayTimeout, Message: "request deadline exceeded", Err: err})
+	case errors.Is(err, application.ErrUnavailable):
+		common.Fail(c, common.NewUnavailable("organization service is temporarily unavailable", err))
+	case errors.Is(err, application.ErrInvalid):
 		common.Fail(c, common.NewBadRequest("invalid organization input", err))
-	case errors.Is(err, domain.ErrForbidden):
+	case errors.Is(err, application.ErrForbidden):
 		common.Fail(c, common.NewForbidden("organization permission denied", err))
-	case errors.Is(err, domain.ErrReauthenticationRequired):
+	case errors.Is(err, application.ErrReauthenticationRequired):
 		common.Fail(c, common.NewForbidden("recent authentication is required", err))
-	case errors.Is(err, domain.ErrNotFound):
+	case errors.Is(err, application.ErrNotFound):
 		common.Fail(c, common.NewNotFound("organization resource not found", err))
-	case errors.Is(err, domain.ErrConflict):
+	case errors.Is(err, application.ErrConflict):
 		common.Fail(c, common.NewConflict("organization operation conflicts with current state", err))
 	default:
 		common.Fail(c, common.NewInternal("organization operation failed", err))

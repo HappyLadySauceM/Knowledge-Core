@@ -1,0 +1,307 @@
+package integration_test
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
+	idomain "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
+	idinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/infrastructure"
+	"github.com/HappyLadySauceM/Knowledge-Core/internal/integration"
+	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
+	orgdomain "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/domain"
+	"github.com/redis/go-redis/v9"
+)
+
+// TestAccountSaveRejectsStaleCredentials exercises repository fencing without relying on a locking read.
+// TestAccountSaveRejectsStaleCredentials 验证仓储无需依赖加锁读取也能拒绝陈旧凭据覆盖。
+func TestAccountSaveRejectsStaleCredentials(t *testing.T) {
+	f := newFixture(t)
+	a := f.account(t, "version@example.com")
+	first, err := f.ids.Account(f.ctx, string(a.Snapshot().ID), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale, err := f.ids.Account(f.ctx, string(a.Snapshot().ID), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.ResetPassword("hashed:first replacement"); err != nil {
+		t.Fatal(err)
+	}
+	if err := stale.ResetPassword("hashed:stale replacement"); err != nil {
+		t.Fatal(err)
+	}
+	work := integration.NewIdentityWork(f.db)
+	if err := work.Within(f.ctx, func(tx identity.Transaction) error { return tx.Accounts.SaveAccount(f.ctx, first) }); err != nil {
+		t.Fatal(err)
+	}
+	if err := work.Within(f.ctx, func(tx identity.Transaction) error { return tx.Accounts.SaveAccount(f.ctx, stale) }); !errors.Is(err, idomain.ErrConflict) {
+		t.Fatalf("stale write = %v; want conflict", err)
+	}
+	stored, err := f.ids.Account(f.ctx, string(a.Snapshot().ID), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := stored.Snapshot(); got.SecurityVersion != 2 || got.PasswordHash != "hashed:first replacement" {
+		t.Fatal("stale save changed committed account state")
+	}
+}
+
+func TestLoginReplacementFailureAndCrossAccountRotation(t *testing.T) {
+	f := newFixture(t)
+	a := f.account(t, "one@example.com")
+	b := f.account(t, "two@example.com")
+	old := f.login(t, a)
+	cmd := identity.LoginCommand{Email: string(b.Snapshot().Email), Password: "original passphrase", PreviousCookie: old.SessionToken}
+	if result, e := f.failingIdentity(t).Login(f.ctx, cmd); !errors.Is(e, identity.ErrUnavailable) || result.SessionToken != "" || result.CSRFToken != "" {
+		t.Fatal(e)
+	}
+	if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); e != nil {
+		t.Fatal("replacement failure revoked old session", e)
+	}
+	cmd.Password = "incorrect"
+	if _, e := f.identity.Login(f.ctx, cmd); !errors.Is(e, identity.ErrInvalidCredentials) {
+		t.Fatal(e)
+	}
+	if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); e != nil {
+		t.Fatal("failed credentials revoked old session", e)
+	}
+	cmd.Password = "original passphrase"
+	next, e := f.identity.Login(f.ctx, cmd)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); !errors.Is(e, identity.ErrInvalidToken) {
+		t.Fatal("old cross-account session retained", e)
+	}
+	if _, _, e := f.identity.Authenticate(f.ctx, next.SessionToken); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := f.identity.Reauthenticate(f.ctx, identity.ReauthenticateCommand{UserID: old.User.ID, SessionID: old.Session.ID, Password: "original passphrase"}); !errors.Is(e, identity.ErrInvalidToken) {
+		t.Fatal("revoked session reauthenticated", e)
+	}
+}
+
+type pausedPasswords struct {
+	passwordStub
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (p pausedPasswords) Verify(ctx context.Context, hash, value string) (bool, error) {
+	close(p.entered)
+	select {
+	case <-p.release:
+		return p.passwordStub.Verify(ctx, hash, value)
+	case <-ctx.Done():
+		return false, ctx.Err()
+	}
+}
+
+// TestPasswordChangeRacingWithLogin forces verification against a stale credential snapshot.
+// TestPasswordChangeRacingWithLogin 强制登录使用改密前的凭据快照验证。
+func TestPasswordChangeRacingWithLogin(t *testing.T) {
+	f := newFixture(t)
+	a := f.account(t, "race@example.com")
+	old := f.login(t, a)
+	p := pausedPasswords{entered: make(chan struct{}), release: make(chan struct{})}
+	s, e := identity.New(identity.Dependencies{Accounts: f.ids, Sessions: f.ids, Tokens: f.ids, Flows: f.ids, Work: integration.NewIdentityWork(f.db), Passwords: p, EmailPreparer: f.mail}, "https://example.com", 30*time.Minute, 24*time.Hour)
+	if e != nil {
+		t.Fatal(e)
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, e := s.Login(f.ctx, identity.LoginCommand{Email: string(a.Snapshot().Email), Password: "original passphrase"})
+		result <- e
+	}()
+	select {
+	case <-p.entered:
+	case <-f.ctx.Done():
+		t.Fatal(f.ctx.Err())
+	}
+	next, e := f.identity.ChangePassword(f.ctx, identity.ChangePasswordCommand{UserID: old.User.ID, CurrentPassword: "original passphrase", NewPassword: "new secure passphrase"})
+	close(p.release)
+	loginErr := <-result
+	if e != nil {
+		t.Fatal(e)
+	}
+	if !errors.Is(loginErr, identity.ErrInvalidCredentials) {
+		t.Fatal("stale credentials admitted", loginErr)
+	}
+	if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); !errors.Is(e, identity.ErrInvalidToken) {
+		t.Fatal(e)
+	}
+	if _, _, e := f.identity.Authenticate(f.ctx, next.SessionToken); e != nil {
+		t.Fatal(e)
+	}
+}
+
+func TestPasswordResetTokenHasOneWinner(t *testing.T) {
+	f := newFixture(t)
+	a := f.account(t, "reset@example.com")
+	old := f.login(t, a)
+	if e := f.identity.RequestPasswordReset(f.ctx, string(a.Snapshot().Email)); e != nil {
+		t.Fatal(e)
+	}
+	raw := f.mail.token(t)
+	results := make(chan error, 2)
+	start := make(chan struct{})
+	for range 2 {
+		go func() {
+			<-start
+			results <- f.identity.ResetPassword(f.ctx, identity.ResetPasswordCommand{Token: raw, Password: "reset secure passphrase"})
+		}()
+	}
+	close(start)
+	winners := 0
+	for range 2 {
+		if e := <-results; e == nil {
+			winners++
+		} else if !errors.Is(e, identity.ErrInvalidToken) {
+			t.Fatal(e)
+		}
+	}
+	if winners != 1 {
+		t.Fatalf("reset winners=%d", winners)
+	}
+	after, e := f.ids.Account(f.ctx, old.User.ID, false)
+	if e != nil || after.Snapshot().SecurityVersion != 2 {
+		t.Fatal("reset version mismatch", e)
+	}
+	if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); !errors.Is(e, identity.ErrInvalidToken) {
+		t.Fatal("reset retained old session", e)
+	}
+}
+
+type failMembers struct {
+	organization.MembershipRepository
+}
+
+func (failMembers) InsertMembership(context.Context, orgdomain.Membership) error {
+	return errors.New("injected membership failure")
+}
+
+type memberFailureWork struct{ organization.UnitOfWork }
+
+func (w memberFailureWork) Within(ctx context.Context, fn func(organization.Transaction) error) error {
+	return w.UnitOfWork.Within(ctx, func(tx organization.Transaction) error { tx.Memberships = failMembers{tx.Memberships}; return fn(tx) })
+}
+func TestInvitationMemberWriteFailurePreservesConsumption(t *testing.T) {
+	f := newFixture(t)
+	owner := f.account(t, "owner@example.com")
+	invitee := f.account(t, "invitee@example.com")
+	o, e := f.organization.Create(f.ctx, organization.CreateCommand{UserID: string(owner.Snapshot().ID), Name: "Example"})
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e := f.organization.Invite(f.ctx, organization.InviteCommand{ActorID: string(owner.Snapshot().ID), OrganizationID: o.ID, Email: string(invitee.Snapshot().Email), Role: "member"}); e != nil {
+		t.Fatal(e)
+	}
+	raw := f.mail.token(t)
+	s, e := organization.New(organization.Dependencies{Work: memberFailureWork{integration.NewOrganizationWork(f.db)}, Queries: f.orgs, Invitations: f.orgs, Directory: f.ids, EmailPreparer: f.mail}, "https://example.com")
+	if e != nil {
+		t.Fatal(e)
+	}
+	cmd := organization.AcceptCommand{UserID: string(invitee.Snapshot().ID), Token: raw}
+	if e := s.Accept(f.ctx, cmd); !errors.Is(e, organization.ErrUnavailable) {
+		t.Fatal(e)
+	}
+	i, e := f.orgs.InvitationByDigest(f.ctx, digest(raw), organization.NoLock)
+	if e != nil || i.Snapshot().AcceptedAt != nil {
+		t.Fatal("invitation consumed after failed member write", e)
+	}
+	if e := f.organization.Accept(f.ctx, cmd); e != nil {
+		t.Fatal("retry after failed member write rejected", e)
+	}
+}
+
+type githubStub struct{}
+
+func (githubStub) AuthorizationURL(state, challenge string) (string, error) {
+	return "https://github.com/login/oauth/authorize?state=" + url.QueryEscape(state) + "&code_challenge=" + url.QueryEscape(challenge), nil
+}
+func (githubStub) Exchange(context.Context, string, string, string) (identity.GitHubProfile, error) {
+	return identity.GitHubProfile{Subject: "123456", Email: "github@example.com", Name: "GitHub", EmailVerified: true}, nil
+}
+
+func TestGitHubBindingFailureKeepsCredentialsAndSession(t *testing.T) {
+	f := newFixture(t)
+	address := os.Getenv("KNOWLEDGE_CORE_REDIS_TEST_ADDR")
+	if address == "" {
+		t.Skip("set KNOWLEDGE_CORE_REDIS_TEST_ADDR to disposable Redis")
+	}
+	cache := redis.NewClient(&redis.Options{Addr: address, Password: os.Getenv("KNOWLEDGE_CORE_REDIS_TEST_PASSWORD")})
+	t.Cleanup(func() { _ = cache.Close() })
+	flowStore := idinfra.NewStore(f.db, cache)
+	a := f.account(t, "binding@example.com")
+	old := f.login(t, a)
+	newService := func(work identity.UnitOfWork) *identity.Service {
+		s, e := identity.New(identity.Dependencies{Accounts: f.ids, Sessions: f.ids, Tokens: f.ids, Flows: flowStore, Work: work, Passwords: passwordStub{}, EmailPreparer: f.mail, GitHub: githubStub{}}, "https://example.com", 30*time.Minute, 24*time.Hour)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return s
+	}
+	broken := newService(failingIdentityWork{integration.NewIdentityWork(f.db)})
+	begin := func(s *identity.Service) identity.CompleteGitHubCommand {
+		link, browser, e := s.BeginGitHub(f.ctx, identity.BeginGitHubCommand{Intent: "link", UserID: old.User.ID, SessionID: old.Session.ID, AuthTime: old.Session.AuthTime})
+		if e != nil {
+			t.Fatal(e)
+		}
+		u, e := url.Parse(link)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return identity.CompleteGitHubCommand{Code: "test-code", State: u.Query().Get("state"), Browser: browser, Cookie: old.SessionToken}
+	}
+	cmd := begin(broken)
+	if _, e := broken.CompleteGitHub(f.ctx, cmd); !errors.Is(e, identity.ErrUnavailable) {
+		t.Fatal(e)
+	}
+	current, e := f.ids.Account(f.ctx, old.User.ID, false)
+	if e != nil || current.Snapshot().GitHubSubject != "" || current.Snapshot().SecurityVersion != 1 {
+		t.Fatal("binding partially committed", e)
+	}
+	if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); e != nil {
+		t.Fatal("binding failure lost old session", e)
+	}
+	if _, e := broken.CompleteGitHub(f.ctx, cmd); !errors.Is(e, identity.ErrInvalidToken) {
+		t.Fatal("OAuth flow replayed", e)
+	}
+	good := newService(integration.NewIdentityWork(f.db))
+	next, e := good.CompleteGitHub(f.ctx, begin(good))
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, _, e := good.Authenticate(f.ctx, old.SessionToken); !errors.Is(e, identity.ErrInvalidToken) {
+		t.Fatal(e)
+	}
+	if _, _, e := good.Authenticate(f.ctx, next.SessionToken); e != nil {
+		t.Fatal(e)
+	}
+}
+
+func TestMigrationRejectsInvalidLegacyOwnership(t *testing.T) {
+	db, ctx := testDatabaseThrough(t, false)
+	if e := db.Exec("INSERT INTO organizations(id,name,created_at,updated_at) VALUES(?,?,clock_timestamp(),clock_timestamp())", "00000000-0000-4000-8000-000000000001", "Invalid").Error; e != nil {
+		t.Fatal(e)
+	}
+	body, e := os.ReadFile("../../sql/migrations/organizations/005_ddd_boundaries.sql")
+	if e != nil {
+		t.Fatal(e)
+	}
+	e = db.WithContext(ctx).Exec(string(body)).Error
+	if e == nil || !strings.Contains(e.Error(), "invalid organization ownership state") {
+		t.Fatal("invalid ownership migration accepted", e)
+	}
+	var count int64
+	if e := db.Raw("SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='organizations' AND column_name='version'").Scan(&count).Error; e != nil || count != 0 {
+		t.Fatal("failed migration partially applied", e)
+	}
+}

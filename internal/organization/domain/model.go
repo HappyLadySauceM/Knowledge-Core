@@ -10,6 +10,7 @@ import (
 )
 
 var (
+	ErrUnavailable              = errors.New("organization dependency unavailable")
 	ErrForbidden                = errors.New("organization permission denied")
 	ErrNotFound                 = errors.New("organization resource not found")
 	ErrConflict                 = errors.New("organization operation conflicts with current state")
@@ -23,15 +24,6 @@ const (
 	RoleMember = "member"
 )
 
-// ValidateRole accepts the three fixed first-release organization roles.
-// ValidateRole 校验首期固定的三种组织角色。
-func ValidateRole(role string, allowOwner bool) error {
-	if role == RoleAdmin || role == RoleMember || (allowOwner && role == RoleOwner) {
-		return nil
-	}
-	return ErrInvalid
-}
-
 // ValidateDepartment checks normalized department names and request boundaries.
 // ValidateDepartment 校验部门名称及请求边界。
 func ValidateDepartment(name string) error {
@@ -43,21 +35,6 @@ func ValidateDepartment(name string) error {
 		if unicode.IsControl(r) {
 			return ErrInvalid
 		}
-	}
-	return nil
-}
-
-// CanManageMember protects owner and administrator assignments from peer mutation.
-// CanManageMember 阻止同级权限修改 owner 和管理员。
-func CanManageMember(actorRole, targetRole, nextRole string) error {
-	if actorRole == RoleOwner {
-		return ValidateRole(nextRole, false)
-	}
-	if actorRole != RoleAdmin {
-		return ErrForbidden
-	}
-	if targetRole != RoleMember || nextRole != RoleMember {
-		return ErrForbidden
 	}
 	return nil
 }
