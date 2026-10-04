@@ -53,11 +53,14 @@ go run ./cmd --config configs/config.yaml
 
 默认监听 `127.0.0.1:8081`。`/livez` 返回进程存活状态，`/readyz` 检查 PostgreSQL 与 Redis，`/api/v1/version` 返回非敏感构建信息，`/swagger/index.html` 提供 API 文档。
 
-也可使用 Compose 同时构建并启动 API：
+Dockerfile 使用预先编译的二进制。使用 Compose 构建 API 前先运行 `make binary`；需要直接构建带版本号的本地镜像时运行 `make build`：
 
 ```powershell
+make binary
 docker compose --profile app up --build -d
 ```
+
+镜像版本、候选标签和稳定版本的管理流程见[版本管理文档](docs/versioning.md)。
 
 认证路由默认关闭。启用前配置 `identity.enabled: true`、SMTP TLS 服务器、HTTPS 网页地址和随机 32 字节 Base64 邮件载荷密钥。通知密钥和 SMTP 凭据通过 `KNOWLEDGE_CORE_NOTIFICATION_*` 环境变量注入；GitHub 客户端密钥通过 `KNOWLEDGE_CORE_IDENTITY_GITHUB_CLIENT_SECRET` 注入。GitHub 登录还需设置 OAuth App ID 和精确回调地址。
 

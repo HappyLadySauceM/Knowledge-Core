@@ -4,10 +4,10 @@ package version
 
 import "runtime"
 
-// Build metadata may be supplied through Go linker flags at release time.
-// 发布构建时可以通过 Go 链接器参数设置构建信息。
+// Build metadata may be supplied through Go linker flags when building an image.
+// 构建镜像时可以通过 Go 链接器参数设置构建信息。
 var (
-	Version   = "dev"
+	Version   = "v0.1.0"
 	Commit    = "unknown"
 	BuildDate = "unknown"
 )

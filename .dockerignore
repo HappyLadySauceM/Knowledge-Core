@@ -3,7 +3,8 @@
 data
 configs/config.yaml
 ui
-bin
+bin/*
+!bin/knowledge-core
 coverage.out
 coverage.html
 *.log
