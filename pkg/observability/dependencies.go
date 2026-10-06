@@ -38,38 +38,38 @@ func (p databasePlugin) Initialize(db *gorm.DB) error {
 			tx.Statement.Context = state.parent
 		}
 	}
-	if e := db.Callback().Create().Before("gorm:create").Register("observability:before", before("INSERT")); e != nil {
-		return e
+	if err := db.Callback().Create().Before("gorm:create").Register("observability:before", before("INSERT")); err != nil {
+		return err
 	}
-	if e := db.Callback().Create().After("gorm:create").Register("observability:after", after); e != nil {
-		return e
+	if err := db.Callback().Create().After("gorm:create").Register("observability:after", after); err != nil {
+		return err
 	}
-	if e := db.Callback().Query().Before("gorm:query").Register("observability:before", before("SELECT")); e != nil {
-		return e
+	if err := db.Callback().Query().Before("gorm:query").Register("observability:before", before("SELECT")); err != nil {
+		return err
 	}
-	if e := db.Callback().Query().After("gorm:query").Register("observability:after", after); e != nil {
-		return e
+	if err := db.Callback().Query().After("gorm:query").Register("observability:after", after); err != nil {
+		return err
 	}
-	if e := db.Callback().Update().Before("gorm:update").Register("observability:before", before("UPDATE")); e != nil {
-		return e
+	if err := db.Callback().Update().Before("gorm:update").Register("observability:before", before("UPDATE")); err != nil {
+		return err
 	}
-	if e := db.Callback().Update().After("gorm:update").Register("observability:after", after); e != nil {
-		return e
+	if err := db.Callback().Update().After("gorm:update").Register("observability:after", after); err != nil {
+		return err
 	}
-	if e := db.Callback().Delete().Before("gorm:delete").Register("observability:before", before("DELETE")); e != nil {
-		return e
+	if err := db.Callback().Delete().Before("gorm:delete").Register("observability:before", before("DELETE")); err != nil {
+		return err
 	}
-	if e := db.Callback().Delete().After("gorm:delete").Register("observability:after", after); e != nil {
-		return e
+	if err := db.Callback().Delete().After("gorm:delete").Register("observability:after", after); err != nil {
+		return err
 	}
-	if e := db.Callback().Raw().Before("gorm:raw").Register("observability:before", before("EXECUTE")); e != nil {
-		return e
+	if err := db.Callback().Raw().Before("gorm:raw").Register("observability:before", before("EXECUTE")); err != nil {
+		return err
 	}
-	if e := db.Callback().Raw().After("gorm:raw").Register("observability:after", after); e != nil {
-		return e
+	if err := db.Callback().Raw().After("gorm:raw").Register("observability:after", after); err != nil {
+		return err
 	}
-	if e := db.Callback().Row().Before("gorm:row").Register("observability:before", before("SELECT")); e != nil {
-		return e
+	if err := db.Callback().Row().Before("gorm:row").Register("observability:before", before("SELECT")); err != nil {
+		return err
 	}
 	return db.Callback().Row().After("gorm:row").Register("observability:after", after)
 }

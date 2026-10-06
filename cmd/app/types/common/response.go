@@ -3,7 +3,11 @@
 package common
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"mime"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -33,18 +37,18 @@ type AppError struct {
 //
 // Returns the client-facing message without changing the error.
 // 返回面向客户端的信息，不会修改错误值。
-func (e *AppError) Error() string { return e.Message }
+func (appErr *AppError) Error() string { return appErr.Message }
 
 // Unwrap returns the private cause for internal error inspection.
 // Unwrap 返回仅供内部检查的错误原因。
 //
 // Returns Err so errors.Is and errors.As can inspect private diagnostics.
 // 返回 Err，供 errors.Is 和 errors.As 在内部检查诊断原因。
-func (e *AppError) Unwrap() error {
-	if e == nil {
+func (appErr *AppError) Unwrap() error {
+	if appErr == nil {
 		return nil
 	}
-	return e.Err
+	return appErr.Err
 }
 
 // NewBadRequest returns a safe 400 error from a public message and optional private cause.
@@ -128,7 +132,9 @@ func Success(c *gin.Context, data any) { Response(c, http.StatusOK, "success", d
 func Fail(c *gin.Context, err error) {
 	status, message := publicError(err)
 	if err != nil {
-		_ = c.Error(err)
+		// Error returns the registered Gin error object, not a failure to record it.
+		// Error 返回已登记的 Gin 错误对象，并非登记失败。
+		c.Error(err)
 	}
 	Response(c, status, message, nil)
 }
@@ -173,4 +179,61 @@ func publicError(err error) (int, string) {
 		return appErr.HTTPStatus, appErr.Message
 	}
 	return http.StatusInternalServerError, "internal server error"
+}
+
+// IdentityBodyLimit bounds identity and organization JSON commands in bytes.
+// IdentityBodyLimit 以字节为单位限制身份和组织 JSON 命令的大小。
+const IdentityBodyLimit int64 = 64 << 10
+
+// DecodeJSON reads exactly one JSON command, rejecting unknown fields and oversized bodies.
+// DecodeJSON 读取且只读取一个 JSON 命令，拒绝未知字段和超大正文。
+func DecodeJSON(c *gin.Context, target any) bool {
+	mediaType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
+	if err != nil || mediaType != "application/json" {
+		Fail(c, NewBadRequest("JSON content type is required", err))
+		return false
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, IdentityBodyLimit)
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		decodeFailure(c, err)
+		return false
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		if err == nil {
+			err = errors.New("multiple JSON values")
+		}
+		decodeFailure(c, err)
+		return false
+	}
+	return true
+}
+func decodeFailure(c *gin.Context, err error) {
+	if FailCommon(c, err) {
+		return
+	}
+	var sizeError *http.MaxBytesError
+	if errors.As(err, &sizeError) {
+		Fail(c, NewTooLarge("request body exceeds the allowed limit", err))
+		return
+	}
+	Fail(c, NewBadRequest("invalid request body", err))
+}
+
+// FailCommon handles transport errors and existing public errors without business dependencies.
+// FailCommon 处理传输错误及已有公开错误，不依赖业务上下文。
+func FailCommon(c *gin.Context, err error) bool {
+	var appError *AppError
+	switch {
+	case errors.Is(err, context.Canceled):
+		Fail(c, &AppError{HTTPStatus: http.StatusRequestTimeout, Message: "request was canceled", Err: err})
+	case errors.Is(err, context.DeadlineExceeded):
+		Fail(c, &AppError{HTTPStatus: http.StatusGatewayTimeout, Message: "request deadline exceeded", Err: err})
+	case errors.As(err, &appError) && appError != nil:
+		Fail(c, err)
+	default:
+		return false
+	}
+	return true
 }

@@ -63,3 +63,29 @@ func TestUnknownErrorsUseGenericPublicMessages(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodeJSONBoundaries(t *testing.T) {
+	for _, test := range []struct {
+		name, body, content string
+		want                int
+	}{{"valid", `{"name":"value"}`, "application/json; charset=utf-8", 200}, {"unknown", `{"secret":true}`, "application/json", 400}, {"multiple", `{} {}`, "application/json", 400}, {"malformed", `{`, "application/json", 400}, {"wrong type", `{}`, "application/json-invalid", 400}, {"large", `{"name":"` + strings.Repeat("x", int(IdentityBodyLimit)) + `"}`, "application/json", 413}} {
+		t.Run(test.name, func(t *testing.T) {
+			engine := gin.New()
+			engine.POST("/", func(c *gin.Context) {
+				var command struct {
+					Name string `json:"name"`
+				}
+				if DecodeJSON(c, &command) {
+					Success(c, command)
+				}
+			})
+			request := httptest.NewRequest("POST", "/", strings.NewReader(test.body))
+			request.Header.Set("Content-Type", test.content)
+			response := httptest.NewRecorder()
+			engine.ServeHTTP(response, request)
+			if response.Code != test.want {
+				t.Fatalf("status %d: %s", response.Code, response.Body.String())
+			}
+		})
+	}
+}

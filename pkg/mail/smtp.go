@@ -130,8 +130,7 @@ func (m *SMTPTransport) Send(ctx context.Context, to, subject, body string) (ret
 	}
 	message := []byte("From: " + fromAddress.String() + "\r\nTo: " + toAddress.String() + "\r\nSubject: " + subject + "\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n" + normalizeCRLF(body))
 	if _, err = writer.Write(message); err != nil {
-		_ = writer.Close()
-		return fmt.Errorf("write SMTP message: %w", err)
+		return fmt.Errorf("write SMTP message: %w", errors.Join(err, writer.Close()))
 	}
 	if err := finishAcceptedSMTPData(writer, client.Quit); err != nil {
 		return fmt.Errorf("finish SMTP message: %w", err)
@@ -149,6 +148,8 @@ func finishAcceptedSMTPData(writer io.WriteCloser, quit func() error) error {
 	if err := writer.Close(); err != nil {
 		return err
 	}
+	// DATA has been accepted; a QUIT failure must not cause duplicate delivery.
+	// DATA 已被接受；QUIT 失败不得触发重复投递。
 	_ = quit()
 	return nil
 }

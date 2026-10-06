@@ -14,6 +14,7 @@ type ServerOptions struct {
 	Port                  int           `mapstructure:"port"`
 	TrustedProxies        []string      `mapstructure:"trusted-proxies"`
 	ReadHeaderTimeout     time.Duration `mapstructure:"read-header-timeout"`
+	RequestTimeout        time.Duration `mapstructure:"request-timeout"`
 	ReadTimeout           time.Duration `mapstructure:"read-timeout"`
 	WriteTimeout          time.Duration `mapstructure:"write-timeout"`
 	IdleTimeout           time.Duration `mapstructure:"idle-timeout"`
@@ -31,6 +32,7 @@ func NewServerOptions() ServerOptions {
 		Address:               "127.0.0.1",
 		Port:                  8081,
 		ReadHeaderTimeout:     5 * time.Second,
+		RequestTimeout:        15 * time.Second,
 		ReadTimeout:           15 * time.Second,
 		WriteTimeout:          30 * time.Second,
 		IdleTimeout:           60 * time.Second,
@@ -48,6 +50,7 @@ func (o *ServerOptions) bindings() []optionBinding {
 		{key: "server.port", env: "KNOWLEDGE_CORE_SERVER_PORT", flag: "http-port", usage: "HTTP listen port", value: o.Port, target: &o.Port},
 		{key: "server.trusted-proxies", env: "KNOWLEDGE_CORE_SERVER_TRUSTED_PROXIES", flag: "http-trusted-proxies", usage: "Trusted proxy IPs or CIDRs", value: o.TrustedProxies, target: &o.TrustedProxies},
 		{key: "server.read-header-timeout", env: "KNOWLEDGE_CORE_SERVER_READ_HEADER_TIMEOUT", flag: "http-read-header-timeout", usage: "HTTP read-header timeout", value: o.ReadHeaderTimeout, target: &o.ReadHeaderTimeout},
+		{key: "server.request-timeout", env: "KNOWLEDGE_CORE_SERVER_REQUEST_TIMEOUT", flag: "http-request-timeout", usage: "Business request deadline", value: o.RequestTimeout, target: &o.RequestTimeout},
 		{key: "server.read-timeout", env: "KNOWLEDGE_CORE_SERVER_READ_TIMEOUT", flag: "http-read-timeout", usage: "HTTP read timeout", value: o.ReadTimeout, target: &o.ReadTimeout},
 		{key: "server.write-timeout", env: "KNOWLEDGE_CORE_SERVER_WRITE_TIMEOUT", flag: "http-write-timeout", usage: "HTTP write timeout", value: o.WriteTimeout, target: &o.WriteTimeout},
 		{key: "server.idle-timeout", env: "KNOWLEDGE_CORE_SERVER_IDLE_TIMEOUT", flag: "http-idle-timeout", usage: "HTTP idle timeout", value: o.IdleTimeout, target: &o.IdleTimeout},

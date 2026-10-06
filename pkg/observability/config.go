@@ -32,8 +32,8 @@ func (c Config) Validate() error {
 	if strings.TrimSpace(c.ServiceName) == "" || strings.TrimSpace(c.Environment) == "" || math.IsNaN(c.SampleRatio) || math.IsInf(c.SampleRatio, 0) || c.SampleRatio < 0 || c.SampleRatio > 1 {
 		return errors.New("invalid observability resource or sampling configuration")
 	}
-	u, e := url.Parse(c.Endpoint)
-	if e != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	u, err := url.Parse(c.Endpoint)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return errors.New("invalid observability OTLP base URL")
 	}
 	ip := net.ParseIP(u.Hostname())

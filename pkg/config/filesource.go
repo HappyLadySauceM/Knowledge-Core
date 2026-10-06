@@ -185,6 +185,11 @@ func (s *FileSource) Watch(ctx context.Context, notify func(Snapshot)) error {
 	s.emit(notify)
 
 	var timer *time.Timer
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
 	for {
 		select {
 		case <-ctx.Done():

@@ -6,6 +6,7 @@ server:
   port: 8081
   trusted-proxies: []
   # 以下 server 字段属于重启型字段：变更需重启后生效。
+  request-timeout: 15s
   read-header-timeout: 5s
   read-timeout: 15s
   write-timeout: 30s

@@ -16,6 +16,7 @@ var _ common.BaseResponse
 // @Produce json
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/organizations [get]
 func listOrganizationsContract() {}
 
@@ -28,6 +29,8 @@ func listOrganizationsContract() {}
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Success 201 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
+// @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/organizations [post]
 func createOrganizationContract(_ v1.OrganizationRequest) {}
 
@@ -40,6 +43,8 @@ func createOrganizationContract(_ v1.OrganizationRequest) {}
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
+// @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/organization-invitations/accept [post]
 func acceptInvitationContract(_ v1.AcceptInvitationRequest) {}
 
@@ -50,6 +55,7 @@ func acceptInvitationContract(_ v1.AcceptInvitationRequest) {}
 // @Param organization_id path string true "Organization ID"
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/organizations/{organization_id} [get]
 func getOrganizationContract() {}
 
@@ -63,6 +69,8 @@ func getOrganizationContract() {}
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
+// @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/organizations/{organization_id} [patch]
 func renameOrganizationContract(_ v1.OrganizationRequest) {}
 
@@ -76,6 +84,8 @@ func renameOrganizationContract(_ v1.OrganizationRequest) {}
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
+// @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/organizations/{organization_id}/ownership/transfer [post]
 func transferOwnershipContract(_ v1.OwnershipRequest) {}
 
@@ -88,6 +98,7 @@ func transferOwnershipContract(_ v1.OwnershipRequest) {}
 // @Param limit query int false "Page size, at most 100"
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/organizations/{organization_id}/members [get]
 func listMembersContract() {}
 
@@ -102,6 +113,8 @@ func listMembersContract() {}
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
+// @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/organizations/{organization_id}/members/{membership_id} [patch]
 func updateMemberContract(_ v1.MemberRequest) {}
 
@@ -114,6 +127,7 @@ func updateMemberContract(_ v1.MemberRequest) {}
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/organizations/{organization_id}/members/{membership_id} [delete]
 func removeMemberContract() {}
 
@@ -128,6 +142,8 @@ func removeMemberContract() {}
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
+// @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/organizations/{organization_id}/members/{membership_id}/departments [put]
 func setMemberDepartmentsContract(_ v1.MembershipDepartmentsRequest) {}
 
@@ -138,6 +154,7 @@ func setMemberDepartmentsContract(_ v1.MembershipDepartmentsRequest) {}
 // @Param organization_id path string true "Organization ID"
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/organizations/{organization_id}/departments [get]
 func listDepartmentsContract() {}
 
@@ -151,6 +168,8 @@ func listDepartmentsContract() {}
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Success 201 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
+// @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/organizations/{organization_id}/departments [post]
 func createDepartmentContract(_ v1.DepartmentRequest) {}
 
@@ -165,6 +184,8 @@ func createDepartmentContract(_ v1.DepartmentRequest) {}
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
+// @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/organizations/{organization_id}/departments/{department_id} [patch]
 func updateDepartmentContract(_ v1.DepartmentRequest) {}
 
@@ -177,6 +198,7 @@ func updateDepartmentContract(_ v1.DepartmentRequest) {}
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/organizations/{organization_id}/departments/{department_id} [delete]
 func deleteDepartmentContract() {}
 
@@ -187,6 +209,7 @@ func deleteDepartmentContract() {}
 // @Param organization_id path string true "Organization ID"
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/organizations/{organization_id}/invitations [get]
 func listInvitationsContract() {}
 
@@ -200,6 +223,8 @@ func listInvitationsContract() {}
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Success 202 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
+// @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/organizations/{organization_id}/invitations [post]
 func createInvitationContract(_ v1.InvitationRequest) {}
 
@@ -212,5 +237,6 @@ func createInvitationContract(_ v1.InvitationRequest) {}
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/organizations/{organization_id}/invitations/{invitation_id} [delete]
 func revokeInvitationContract() {}

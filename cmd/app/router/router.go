@@ -67,11 +67,13 @@ func New(cfg config.Config, log *slog.Logger, service *svc.ServiceContext) (*Ser
 
 	r := &ServerRouter{Engine: engine}
 	engine.Use(
+		middleware.SecurityHeaders(cfg.Server.TrustedProxies),
 		middleware.RequestID(),
 		middleware.ObserveHTTP(service.Observability),
 		middleware.AccessLog(log),
 		errorLog(log),
 		middleware.Recover(log),
+		middleware.RequestTimeout(cfg.Server.RequestTimeout),
 		middleware.LimitRequestBody(cfg.Server.MaxBodyBytes),
 		middleware.LimitConcurrency(cfg.Server.MaxConcurrentRequests),
 	)

@@ -2,7 +2,6 @@ package infrastructure
 
 import (
 	"context"
-	"errors"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
 	"gorm.io/gorm"
@@ -15,9 +14,9 @@ type DeliveryWork struct{ db *gorm.DB }
 func NewDeliveryWork(db *gorm.DB) *DeliveryWork { return &DeliveryWork{db: db} }
 func (w *DeliveryWork) Within(ctx context.Context, fn func(application.Transaction) error) error {
 	if w == nil || w.db == nil || ctx == nil || fn == nil {
-		return errors.New("invalid notification transaction")
+		return application.ErrInvalidConfiguration
 	}
-	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return fn(application.Transaction{Deliveries: &Store{db: tx, bound: true}}) })
+	return storeError("notification transaction", w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return fn(application.Transaction{Deliveries: &Store{db: tx, bound: true}}) }))
 }
 
 // within avoids nested transactions when an explicit notification work unit supplied the connection.

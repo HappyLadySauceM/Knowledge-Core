@@ -16,6 +16,7 @@ type ServerConfig struct {
 	Port                  int           `mapstructure:"port"`
 	TrustedProxies        []string      `mapstructure:"trusted-proxies"`
 	ReadHeaderTimeout     time.Duration `mapstructure:"read-header-timeout"`
+	RequestTimeout        time.Duration `mapstructure:"request-timeout"`
 	ReadTimeout           time.Duration `mapstructure:"read-timeout"`
 	WriteTimeout          time.Duration `mapstructure:"write-timeout"`
 	IdleTimeout           time.Duration `mapstructure:"idle-timeout"`
@@ -44,6 +45,7 @@ func (c ServerConfig) validate() error {
 	}
 	for name, duration := range map[string]time.Duration{
 		"server.read-header-timeout":  c.ReadHeaderTimeout,
+		"server.request-timeout":      c.RequestTimeout,
 		"server.read-timeout":         c.ReadTimeout,
 		"server.write-timeout":        c.WriteTimeout,
 		"server.idle-timeout":         c.IdleTimeout,
@@ -54,6 +56,9 @@ func (c ServerConfig) validate() error {
 		if duration <= 0 {
 			errs = append(errs, fmt.Errorf("%s must be positive: %s", name, duration))
 		}
+	}
+	if c.RequestTimeout >= c.WriteTimeout {
+		errs = append(errs, errors.New("server.request-timeout must be less than server.write-timeout"))
 	}
 	for _, proxy := range c.TrustedProxies {
 		if !validIPOrPrefix(proxy) {

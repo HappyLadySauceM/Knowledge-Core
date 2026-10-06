@@ -62,17 +62,17 @@ func NewMetrics(provider metric.MeterProvider) (*Metrics, error) {
 	if err != nil {
 		return nil, err
 	}
-	states, e := meter.Int64ObservableGauge("knowledge_core_notification_outbox_messages")
-	if e != nil {
-		return nil, e
+	states, operationErr := meter.Int64ObservableGauge("knowledge_core_notification_outbox_messages")
+	if operationErr != nil {
+		return nil, operationErr
 	}
-	age, e := meter.Float64ObservableGauge("knowledge_core_notification_outbox_oldest_pending_age", metric.WithUnit("s"))
-	if e != nil {
-		return nil, e
+	age, operationErr := meter.Float64ObservableGauge("knowledge_core_notification_outbox_oldest_pending_age", metric.WithUnit("s"))
+	if operationErr != nil {
+		return nil, operationErr
 	}
-	last, e := meter.Float64ObservableGauge("knowledge_core_notification_outbox_stats_last_success_timestamp", metric.WithUnit("s"))
-	if e != nil {
-		return nil, e
+	last, operationErr := meter.Float64ObservableGauge("knowledge_core_notification_outbox_stats_last_success_timestamp", metric.WithUnit("s"))
+	if operationErr != nil {
+		return nil, operationErr
 	}
 	_, err = meter.RegisterCallback(func(ctx context.Context, o metric.Observer) error {
 		v := m.snapshot.Load()

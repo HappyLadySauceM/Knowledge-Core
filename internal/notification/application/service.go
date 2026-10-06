@@ -25,6 +25,15 @@ const (
 )
 
 var (
+	// ErrInvalidConfiguration indicates missing dependencies or invalid worker limits.
+	// ErrInvalidConfiguration 表示依赖缺失或 worker 限制无效。
+	ErrInvalidConfiguration = errors.New("invalid notification configuration")
+	// ErrUnavailable indicates a notification storage dependency failure.
+	// ErrUnavailable 表示通知存储依赖失败。
+	ErrUnavailable = errors.New("notification dependency unavailable")
+	// ErrLeaseLost identifies a stale delivery attempt.
+	// ErrLeaseLost 标识已失效的投递尝试。
+	ErrLeaseLost = domain.ErrLeaseLost
 	// ErrInvalidCommand indicates malformed recipient, timing, or template data.
 	// ErrInvalidCommand 表示收件人、时间或模板数据无效。
 	ErrInvalidCommand = domain.ErrInvalidEmailCommand
@@ -60,7 +69,7 @@ type Service struct {
 // NewService 校验依赖并编译内置模板，供后续投递使用。
 func NewService(outbox OutboxStore, transport EmailTransport, encryptionKey []byte, workerConfig WorkerConfig, observer WorkerObserver) (*Service, error) {
 	if outbox == nil || transport == nil || len(encryptionKey) != 32 || workerConfig.WorkerCount < 1 || workerConfig.WorkerCount > 32 || workerConfig.PollInterval < 100*time.Millisecond || workerConfig.PollInterval > 30*time.Second || workerConfig.SendTimeout < time.Second || workerConfig.SendTimeout > time.Minute {
-		return nil, errors.New("notification dependencies, encryption key, and bounded worker settings are required")
+		return nil, ErrInvalidConfiguration
 	}
 	templates, err := loadTemplates()
 	if err != nil {

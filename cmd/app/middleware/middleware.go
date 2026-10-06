@@ -3,13 +3,18 @@
 package middleware
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"runtime/debug"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -175,6 +180,68 @@ func LimitRequestBody(maxBytes int64) gin.HandlerFunc {
 		}
 		if c.Request.Body != nil {
 			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes)
+		}
+		c.Next()
+	}
+}
+
+// RequestTimeout propagates a cooperative deadline and releases it when the request completes.
+// RequestTimeout 传播协作式请求期限，并在请求结束时释放资源。
+func RequestTimeout(timeout time.Duration) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.Request.URL.Path == "/livez" || c.Request.URL.Path == "/readyz" {
+			c.Next()
+			return
+		}
+		ctx, cancel := context.WithTimeout(c.Request.Context(), timeout)
+		defer cancel()
+		c.Request = c.Request.WithContext(ctx)
+		c.Next()
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) && !c.Writer.Written() {
+			common.FailCommon(c, ctx.Err())
+			c.Abort()
+		}
+	}
+}
+
+// SecurityHeaders installs browser protections; forwarded HTTPS is accepted only from trusted peers.
+// SecurityHeaders 设置浏览器安全响应头，仅接受可信连接对端声明的转发 HTTPS。
+func SecurityHeaders(trustedProxies []string) gin.HandlerFunc {
+	prefixes := make([]netip.Prefix, 0, len(trustedProxies))
+	for _, value := range trustedProxies {
+		prefix, err := netip.ParsePrefix(value)
+		if err != nil {
+			if address, parseErr := netip.ParseAddr(value); parseErr == nil {
+				prefix = netip.PrefixFrom(address, address.BitLen())
+			} else {
+				continue
+			}
+		}
+		prefixes = append(prefixes, prefix)
+	}
+	return func(c *gin.Context) {
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Header("X-Frame-Options", "DENY")
+		c.Header("Referrer-Policy", "strict-origin-when-cross-origin")
+		c.Header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		c.Header("Content-Security-Policy", "frame-ancestors 'none'; object-src 'none'; base-uri 'self'")
+		secure := c.Request.TLS != nil
+		if !secure && strings.EqualFold(strings.TrimSpace(c.GetHeader("X-Forwarded-Proto")), "https") {
+			host, _, err := net.SplitHostPort(c.Request.RemoteAddr)
+			if err == nil {
+				address, err := netip.ParseAddr(host)
+				if err == nil {
+					for _, prefix := range prefixes {
+						if prefix.Contains(address.Unmap()) {
+							secure = true
+							break
+						}
+					}
+				}
+			}
+		}
+		if secure {
+			c.Header("Strict-Transport-Security", "max-age=31536000")
 		}
 		c.Next()
 	}

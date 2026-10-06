@@ -5,9 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"github.com/redis/go-redis/v9"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
 	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
@@ -75,5 +78,59 @@ func TestNoStorePreventsCachingAndReferrerDisclosure(t *testing.T) {
 	}
 	if response.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatalf("Referrer-Policy = %q", response.Header().Get("Referrer-Policy"))
+	}
+}
+
+func TestCSRFRejectsUnexpectedPrincipalType(t *testing.T) {
+	engine := gin.New()
+	engine.POST("/", func(c *gin.Context) { c.Set(PrincipalKey, "unexpected") }, SameOriginCSRF("https://example.com"), func(c *gin.Context) { t.Fatal("invalid principal reached handler") })
+	request := httptest.NewRequest("POST", "/", nil)
+	request.Header.Set("Origin", "https://example.com")
+	request.Header.Set("X-CSRF-Token", "csrf")
+	request.AddCookie(&http.Cookie{Name: CSRFCookie, Value: "csrf"})
+	response := httptest.NewRecorder()
+	engine.ServeHTTP(response, request)
+	if response.Code != 403 {
+		t.Fatal(response.Code)
+	}
+}
+
+func TestIdentityLimiterRejectsMalformedBodyBeforeRedis(t *testing.T) {
+	cache := redis.NewClient(&redis.Options{Addr: "127.0.0.1:0"})
+	defer cache.Close()
+	for _, test := range []struct {
+		body   string
+		status int
+	}{{`{`, 400}, {`{"email":"` + strings.Repeat("x", int(common.IdentityBodyLimit)) + `"}`, 413}} {
+		engine := gin.New()
+		engine.POST("/", RateLimitIdentity(cache, "body-test", 1, 1, time.Minute, time.Minute, 0), func(c *gin.Context) { t.Fatal("invalid body reached handler") })
+		response := httptest.NewRecorder()
+		engine.ServeHTTP(response, httptest.NewRequest("POST", "/", strings.NewReader(test.body)))
+		if response.Code != test.status {
+			t.Fatalf("body status %d want %d", response.Code, test.status)
+		}
+	}
+}
+func TestAnonymousCSRFAndSessionBinding(t *testing.T) {
+	for _, authenticated := range []bool{false, true} {
+		engine := gin.New()
+		engine.POST("/", func(c *gin.Context) {
+			if authenticated {
+				c.Set(PrincipalKey, Principal{CSRFHash: strings.Repeat("0", 64)})
+			}
+		}, SameOriginCSRF("https://example.com"), func(c *gin.Context) { c.Status(204) })
+		request := httptest.NewRequest("POST", "/", nil)
+		request.Header.Set("Origin", "https://example.com")
+		request.Header.Set("X-CSRF-Token", "csrf")
+		request.AddCookie(&http.Cookie{Name: CSRFCookie, Value: "csrf"})
+		response := httptest.NewRecorder()
+		engine.ServeHTTP(response, request)
+		want := 204
+		if authenticated {
+			want = 403
+		}
+		if response.Code != want {
+			t.Fatal("CSRF session binding", response.Code)
+		}
 	}
 }

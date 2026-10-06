@@ -117,7 +117,7 @@ func TestLoadEnabledIdentityReadsNotificationSecretsFromEnvironment(t *testing.T
 // TestDefaultOptionsRegisterDomainFlags 验证原有标志名与新增域标志均已注册。
 func TestDefaultOptionsRegisterDomainFlags(t *testing.T) {
 	cmd, _ := newCommand()
-	for _, name := range []string{"config", "http-address", "http-port", "postgres-host", "postgres-port", "redis-host", "redis-port", "log-level", "swagger-enabled", "http-read-timeout", "postgres-password", "redis-pool-size", "identity-enabled", "notification-smtp-port", "notification-smtp-allow-unauthenticated", "notification-worker-count", "notification-poll-interval", "notification-send-timeout", "observability-enabled", "observability-otlp-endpoint", "observability-sample-ratio"} {
+	for _, name := range []string{"config", "http-address", "http-port", "postgres-host", "postgres-port", "redis-host", "redis-port", "log-level", "swagger-enabled", "http-request-timeout", "http-read-timeout", "postgres-password", "redis-pool-size", "identity-enabled", "notification-smtp-port", "notification-smtp-allow-unauthenticated", "notification-worker-count", "notification-poll-interval", "notification-send-timeout", "observability-enabled", "observability-otlp-endpoint", "observability-sample-ratio"} {
 		if cmd.Flags().Lookup(name) == nil {
 			t.Errorf("flag %q was not registered", name)
 		}
@@ -135,5 +135,19 @@ func setFlag(t *testing.T, cmd *cobra.Command, name, value string) {
 	t.Helper()
 	if err := cmd.Flags().Set(name, value); err != nil {
 		t.Fatalf("set %s: %v", name, err)
+	}
+}
+
+func TestRequestTimeoutSources(t *testing.T) {
+	t.Setenv("KNOWLEDGE_CORE_SERVER_REQUEST_TIMEOUT", "9s")
+	cmd, opts := newCommand()
+	cfg, _, err := opts.Load(cmd)
+	if err != nil || cfg.Server.RequestTimeout.String() != "9s" {
+		t.Fatal("request timeout environment binding", err)
+	}
+	setFlag(t, cmd, "http-request-timeout", "7s")
+	cfg, _, err = opts.Load(cmd)
+	if err != nil || cfg.Server.RequestTimeout.String() != "7s" {
+		t.Fatal("request timeout flag precedence", err)
 	}
 }

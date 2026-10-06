@@ -18,6 +18,14 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
 )
 
+const (
+	invitationTTL              = 7 * 24 * time.Hour
+	maxInvitationTokenLength   = 128
+	recentAuthenticationWindow = 10 * time.Minute
+	defaultPageSize            = 50
+	maxPageSize                = 100
+)
+
 type Service struct {
 	deps   Dependencies
 	webURL string
@@ -33,16 +41,16 @@ func New(deps Dependencies, webURL string) (*Service, error) {
 }
 func auditEvents(ctx context.Context, tx Transaction, events []domain.Event) error {
 	for _, v := range events {
-		if e := tx.Audit.Record(ctx, AuditRecord{v.OrganizationID, v.ActorID, v.Action, v.TargetID}); e != nil {
-			return e
+		if err := tx.Audit.Record(ctx, AuditRecord{v.OrganizationID, v.ActorID, v.Action, v.TargetID}); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 func loadActors(ctx context.Context, tx Transaction, org, actor, target string, mode LockMode) (domain.Membership, domain.Membership, error) {
-	rows, e := tx.Memberships.LoadMembers(ctx, org, actor, target, mode)
-	if e != nil {
-		return domain.Membership{}, domain.Membership{}, e
+	rows, err := tx.Memberships.LoadMembers(ctx, org, actor, target, mode)
+	if err != nil {
+		return domain.Membership{}, domain.Membership{}, err
 	}
 	var a, t domain.Membership
 	for _, m := range rows {
@@ -70,21 +78,21 @@ func (s *Service) mutate(ctx context.Context, org, actor, target string, action 
 		return domain.ErrInvalid
 	}
 	return operationError(s.deps.Work.Within(ctx, func(tx Transaction) error {
-		o, e := tx.Organizations.LoadOrganization(ctx, org, orgLock)
-		if e != nil {
-			return e
+		o, err := tx.Organizations.LoadOrganization(ctx, org, orgLock)
+		if err != nil {
+			return err
 		}
 		if topLock != NoLock {
-			if e := tx.Organizations.LockTopology(ctx, org, topLock); e != nil {
-				return e
+			if err := tx.Organizations.LockTopology(ctx, org, topLock); err != nil {
+				return err
 			}
 		}
-		a, t, e := loadActors(ctx, tx, org, actor, target, ExclusiveLock)
-		if e != nil {
-			return e
+		a, t, err := loadActors(ctx, tx, org, actor, target, ExclusiveLock)
+		if err != nil {
+			return err
 		}
-		if e := domain.OrganizationAccessPolicy(o, a, action); e != nil {
-			return e
+		if err := domain.OrganizationAccessPolicy(o, a, action); err != nil {
+			return err
 		}
 		return fn(tx, o, a, t)
 	}))
@@ -94,51 +102,51 @@ func (s *Service) read(ctx context.Context, org, actor string, action domain.Act
 		return domain.ErrInvalid
 	}
 	return operationError(s.deps.Work.Read(ctx, func(tx Transaction) error {
-		o, e := tx.Organizations.LoadOrganization(ctx, org, NoLock)
-		if e != nil {
-			return e
+		o, err := tx.Organizations.LoadOrganization(ctx, org, NoLock)
+		if err != nil {
+			return err
 		}
-		a, _, e := loadActors(ctx, tx, org, actor, "", NoLock)
-		if e != nil {
-			return e
+		a, _, err := loadActors(ctx, tx, org, actor, "", NoLock)
+		if err != nil {
+			return err
 		}
-		if e := domain.OrganizationAccessPolicy(o, a, action); e != nil {
-			return e
+		if err := domain.OrganizationAccessPolicy(o, a, action); err != nil {
+			return err
 		}
 		return fn(tx, o, a)
 	}))
 }
-func (s *Service) Create(ctx context.Context, in CreateCommand) (ret0 Organization, retErr error) {
+func (s *Service) Create(ctx context.Context, in CreateCommand) (returnedOrganization Organization, retErr error) {
 	ctx, finish := s.startTrace(ctx, "Create")
 	defer func() { finish(retErr) }()
 	user, name := in.UserID, in.Name
 	if !domain.ValidID(user) {
 		return Organization{}, domain.ErrInvalid
 	}
-	p, e := s.deps.Directory.AccountProfile(ctx, user)
-	if e != nil {
-		return Organization{}, operationError(e)
+	p, err := s.deps.Directory.AccountProfile(ctx, user)
+	if err != nil {
+		return Organization{}, operationError(err)
 	}
 	if !p.Active || !p.EmailVerified {
 		return Organization{}, domain.ErrForbidden
 	}
-	orgID, e := cryptoutil.NewID()
-	if e != nil {
-		return Organization{}, e
+	orgID, err := cryptoutil.NewID()
+	if err != nil {
+		return Organization{}, err
 	}
-	memberID, e := cryptoutil.NewID()
-	if e != nil {
-		return Organization{}, e
+	memberID, err := cryptoutil.NewID()
+	if err != nil {
+		return Organization{}, err
 	}
-	o, e := domain.NewOrganization(domain.OrganizationID(orgID), name, domain.MembershipID(memberID), user)
-	if e != nil {
-		return Organization{}, e
+	o, err := domain.NewOrganization(domain.OrganizationID(orgID), name, domain.MembershipID(memberID), user)
+	if err != nil {
+		return Organization{}, err
 	}
-	m, e := domain.NewMembership(domain.MembershipID(memberID), domain.OrganizationID(orgID), user, domain.RoleAdmin)
-	if e != nil {
-		return Organization{}, e
+	m, err := domain.NewMembership(domain.MembershipID(memberID), domain.OrganizationID(orgID), user, domain.RoleAdmin)
+	if err != nil {
+		return Organization{}, err
 	}
-	e = s.deps.Work.Within(ctx, func(tx Transaction) error {
+	err = s.deps.Work.Within(ctx, func(tx Transaction) error {
 		profile, err := tx.Eligibility.EligibleAccount(ctx, user)
 		if err != nil {
 			return err
@@ -146,36 +154,39 @@ func (s *Service) Create(ctx context.Context, in CreateCommand) (ret0 Organizati
 		if profile.ID != user || !profile.Active || !profile.EmailVerified {
 			return domain.ErrForbidden
 		}
-		if e := tx.Organizations.InsertOrganization(ctx, o); e != nil {
-			return e
+		if operationErr := tx.Organizations.InsertOrganization(ctx, o); operationErr != nil {
+			return operationErr
 		}
-		if e := tx.Memberships.InsertMembership(ctx, m); e != nil {
-			return e
+		if operationErr := tx.Memberships.InsertMembership(ctx, m); operationErr != nil {
+			return operationErr
 		}
 		return auditEvents(ctx, tx, o.Events())
 	})
-	if e != nil {
-		return Organization{}, operationError(e)
+	if err != nil {
+		return Organization{}, operationError(err)
 	}
 	return Organization{ID: orgID, Name: o.Snapshot().Name, Role: domain.RoleOwner}, nil
 }
-func (s *Service) List(ctx context.Context, user string) (ret0 []Organization, retErr error) {
+func (s *Service) List(ctx context.Context, user string) (organizations []Organization, retErr error) {
 	ctx, finish := s.startTrace(ctx, "List")
 	defer func() { finish(retErr) }()
-	var out []Organization
-	e := s.deps.Work.Read(ctx, func(tx Transaction) error { var e error; out, e = tx.Queries.Organizations(ctx, user); return e })
-	return out, operationError(e)
+	out := make([]Organization, 0)
+	err := s.deps.Work.Read(ctx, func(tx Transaction) error { var err error; out, err = tx.Queries.Organizations(ctx, user); return err })
+	if err == nil && out == nil {
+		out = make([]Organization, 0)
+	}
+	return out, operationError(err)
 }
-func (s *Service) Get(ctx context.Context, in OrganizationQuery) (ret0 Organization, retErr error) {
+func (s *Service) Get(ctx context.Context, in OrganizationQuery) (returnedOrganization Organization, retErr error) {
 	ctx, finish := s.startTrace(ctx, "Get")
 	defer func() { finish(retErr) }()
 	user, org := in.UserID, in.OrganizationID
 	var out Organization
-	e := s.read(ctx, org, user, domain.Read, func(_ Transaction, o domain.Organization, a domain.Membership) error {
+	err := s.read(ctx, org, user, domain.Read, func(_ Transaction, o domain.Organization, a domain.Membership) error {
 		out = Organization{ID: org, Name: o.Snapshot().Name, Role: string(o.EffectiveRole(a))}
 		return nil
 	})
-	return out, e
+	return out, err
 }
 func (s *Service) CheckAccess(ctx context.Context, in contracts.AccessRequest) (retErr error) {
 	ctx, finish := s.startTrace(ctx, "CheckAccess")
@@ -187,11 +198,11 @@ func (s *Service) Rename(ctx context.Context, in RenameCommand) (retErr error) {
 	defer func() { finish(retErr) }()
 	user, org, name := in.ActorID, in.OrganizationID, in.Name
 	return s.mutate(ctx, org, user, "", domain.Rename, ExclusiveLock, NoLock, func(tx Transaction, o domain.Organization, a, _ domain.Membership) error {
-		if e := o.Rename(a, name); e != nil {
-			return e
+		if err := o.Rename(a, name); err != nil {
+			return err
 		}
-		if e := tx.Organizations.SaveOrganization(ctx, o); e != nil {
-			return e
+		if err := tx.Organizations.SaveOrganization(ctx, o); err != nil {
+			return err
 		}
 		return auditEvents(ctx, tx, o.Events())
 	})
@@ -204,42 +215,42 @@ func (s *Service) Transfer(ctx context.Context, in TransferCommand) (retErr erro
 		return domain.ErrReauthenticationRequired
 	}
 	return s.mutate(ctx, org, user, target, domain.Transfer, ExclusiveLock, NoLock, func(tx Transaction, o domain.Organization, a, t domain.Membership) error {
-		if e := o.TransferOwnership(a, &t); e != nil {
-			return e
+		if err := o.TransferOwnership(a, &t); err != nil {
+			return err
 		}
-		if e := tx.Memberships.SaveMembership(ctx, a); e != nil {
-			return e
+		if err := tx.Memberships.SaveMembership(ctx, a); err != nil {
+			return err
 		}
-		if e := tx.Memberships.SaveMembership(ctx, t); e != nil {
-			return e
+		if err := tx.Memberships.SaveMembership(ctx, t); err != nil {
+			return err
 		}
-		if e := tx.Organizations.SaveOrganization(ctx, o); e != nil {
-			return e
+		if err := tx.Organizations.SaveOrganization(ctx, o); err != nil {
+			return err
 		}
 		return auditEvents(ctx, tx, o.Events())
 	})
 }
-func (s *Service) Members(ctx context.Context, in MembersQuery) (ret0 []Member, ret1 int64, retErr error) {
+func (s *Service) Members(ctx context.Context, in MembersQuery) (members []Member, totalCount int64, retErr error) {
 	ctx, finish := s.startTrace(ctx, "Members")
 	defer func() { finish(retErr) }()
 	user, org, offset, limit := in.UserID, in.OrganizationID, in.Offset, in.Limit
-	if limit < 1 || limit > 100 {
-		limit = 50
+	if limit < 1 || limit > maxPageSize {
+		limit = defaultPageSize
 	}
 	if offset < 0 {
 		offset = 0
 	}
-	var items []Member
+	items := make([]Member, 0)
 	var total int64
 	var owner string
-	e := s.read(ctx, org, user, domain.Read, func(tx Transaction, o domain.Organization, _ domain.Membership) error {
+	err := s.read(ctx, org, user, domain.Read, func(tx Transaction, o domain.Organization, _ domain.Membership) error {
 		owner = string(o.Snapshot().OwnerMembershipID)
-		var e error
-		items, total, e = tx.Queries.Members(ctx, org, offset, limit)
-		return e
+		var err error
+		items, total, err = tx.Queries.Members(ctx, org, offset, limit)
+		return err
 	})
-	if e != nil {
-		return nil, 0, e
+	if err != nil {
+		return nil, 0, err
 	}
 	ids := make([]string, 0, len(items))
 	seen := map[string]bool{}
@@ -249,9 +260,9 @@ func (s *Service) Members(ctx context.Context, in MembersQuery) (ret0 []Member, 
 			seen[m.UserID] = true
 		}
 	}
-	profiles, e := s.deps.Directory.AccountProfiles(ctx, ids)
-	if e != nil {
-		return nil, 0, operationError(e)
+	profiles, err := s.deps.Directory.AccountProfiles(ctx, ids)
+	if err != nil {
+		return nil, 0, operationError(err)
 	}
 	for i := range items {
 		p, ok := profiles[items[i].UserID]
@@ -263,17 +274,20 @@ func (s *Service) Members(ctx context.Context, in MembersQuery) (ret0 []Member, 
 			items[i].Role = domain.RoleOwner
 		}
 	}
+	if items == nil {
+		items = make([]Member, 0)
+	}
 	return items, total, nil
 }
 func (s *Service) UpdateMember(ctx context.Context, in MemberCommand) (retErr error) {
 	ctx, finish := s.startTrace(ctx, "UpdateMember")
 	defer func() { finish(retErr) }()
 	return s.mutate(ctx, in.OrganizationID, in.ActorID, in.MembershipID, domain.ManageMembers, SharedLock, NoLock, func(tx Transaction, o domain.Organization, a, t domain.Membership) error {
-		if e := t.Update(o, a, domain.Role(in.Role), domain.MembershipStatus(in.Status)); e != nil {
-			return e
+		if err := t.Update(o, a, domain.Role(in.Role), domain.MembershipStatus(in.Status)); err != nil {
+			return err
 		}
-		if e := tx.Memberships.SaveMembership(ctx, t); e != nil {
-			return e
+		if err := tx.Memberships.SaveMembership(ctx, t); err != nil {
+			return err
 		}
 		return auditEvents(ctx, tx, t.Events())
 	})
@@ -283,26 +297,29 @@ func (s *Service) RemoveMember(ctx context.Context, in RemoveMemberCommand) (ret
 	defer func() { finish(retErr) }()
 	user, org, id := in.ActorID, in.OrganizationID, in.MembershipID
 	return s.mutate(ctx, org, user, id, domain.Read, SharedLock, NoLock, func(tx Transaction, o domain.Organization, a, t domain.Membership) error {
-		if e := t.Remove(o, a); e != nil {
-			return e
+		if err := t.Remove(o, a); err != nil {
+			return err
 		}
-		if e := tx.Memberships.SaveMembership(ctx, t); e != nil {
-			return e
+		if err := tx.Memberships.SaveMembership(ctx, t); err != nil {
+			return err
 		}
 		return auditEvents(ctx, tx, t.Events())
 	})
 }
-func (s *Service) Departments(ctx context.Context, in OrganizationQuery) (ret0 []Department, retErr error) {
+func (s *Service) Departments(ctx context.Context, in OrganizationQuery) (departments []Department, retErr error) {
 	ctx, finish := s.startTrace(ctx, "Departments")
 	defer func() { finish(retErr) }()
 	user, org := in.UserID, in.OrganizationID
-	var out []Department
-	e := s.read(ctx, org, user, domain.Read, func(tx Transaction, _ domain.Organization, _ domain.Membership) error {
-		var e error
-		out, e = tx.Queries.Departments(ctx, org)
-		return e
+	out := make([]Department, 0)
+	err := s.read(ctx, org, user, domain.Read, func(tx Transaction, _ domain.Organization, _ domain.Membership) error {
+		var err error
+		out, err = tx.Queries.Departments(ctx, org)
+		return err
 	})
-	return out, e
+	if err == nil && out == nil {
+		out = make([]Department, 0)
+	}
+	return out, err
 }
 func (s *Service) CreateDepartment(ctx context.Context, in DepartmentCommand) (retErr error) {
 	ctx, finish := s.startTrace(ctx, "CreateDepartment")
@@ -313,24 +330,24 @@ func (s *Service) CreateDepartment(ctx context.Context, in DepartmentCommand) (r
 	if in.DepartmentID != "" {
 		return domain.ErrInvalid
 	}
-	id, e := cryptoutil.NewID()
-	if e != nil {
-		return e
+	id, err := cryptoutil.NewID()
+	if err != nil {
+		return err
 	}
 	return s.mutate(ctx, in.OrganizationID, in.ActorID, "", domain.ManageDepartments, SharedLock, ExclusiveLock, func(tx Transaction, _ domain.Organization, _ domain.Membership, _ domain.Membership) error {
-		d, e := domain.NewDepartment(domain.DepartmentState{ID: domain.DepartmentID(id), OrganizationID: domain.OrganizationID(in.OrganizationID), ParentID: domain.DepartmentID(in.ParentID), Name: in.Name, SortOrder: in.SortOrder}, in.ActorID)
-		if e != nil {
-			return e
+		d, err := domain.NewDepartment(domain.DepartmentState{ID: domain.DepartmentID(id), OrganizationID: domain.OrganizationID(in.OrganizationID), ParentID: domain.DepartmentID(in.ParentID), Name: in.Name, SortOrder: in.SortOrder}, in.ActorID)
+		if err != nil {
+			return err
 		}
-		ancestors, e := tx.Departments.Ancestors(ctx, in.OrganizationID, in.ParentID)
-		if e != nil {
-			return e
+		ancestors, err := tx.Departments.Ancestors(ctx, in.OrganizationID, in.ParentID)
+		if err != nil {
+			return err
 		}
-		if e := domain.DepartmentHierarchyPolicy(d.Snapshot(), ancestors); e != nil {
-			return e
+		if err := domain.DepartmentHierarchyPolicy(d.Snapshot(), ancestors); err != nil {
+			return err
 		}
-		if e := tx.Departments.InsertDepartment(ctx, d); e != nil {
-			return e
+		if err := tx.Departments.InsertDepartment(ctx, d); err != nil {
+			return err
 		}
 		return auditEvents(ctx, tx, d.Events())
 	})
@@ -345,19 +362,19 @@ func (s *Service) UpdateDepartment(ctx context.Context, in DepartmentCommand) (r
 		return domain.ErrInvalid
 	}
 	return s.mutate(ctx, in.OrganizationID, in.ActorID, "", domain.ManageDepartments, SharedLock, ExclusiveLock, func(tx Transaction, _ domain.Organization, _ domain.Membership, _ domain.Membership) error {
-		d, e := tx.Departments.LoadDepartment(ctx, in.OrganizationID, in.DepartmentID)
-		if e != nil {
-			return e
+		d, err := tx.Departments.LoadDepartment(ctx, in.OrganizationID, in.DepartmentID)
+		if err != nil {
+			return err
 		}
-		ancestors, e := tx.Departments.Ancestors(ctx, in.OrganizationID, in.ParentID)
-		if e != nil {
-			return e
+		ancestors, err := tx.Departments.Ancestors(ctx, in.OrganizationID, in.ParentID)
+		if err != nil {
+			return err
 		}
-		if e := d.Update(in.Name, domain.DepartmentID(in.ParentID), in.SortOrder, ancestors, in.ActorID); e != nil {
-			return e
+		if err := d.Update(in.Name, domain.DepartmentID(in.ParentID), in.SortOrder, ancestors, in.ActorID); err != nil {
+			return err
 		}
-		if e := tx.Departments.SaveDepartment(ctx, d); e != nil {
-			return e
+		if err := tx.Departments.SaveDepartment(ctx, d); err != nil {
+			return err
 		}
 		return auditEvents(ctx, tx, d.Events())
 	})
@@ -370,19 +387,19 @@ func (s *Service) DeleteDepartment(ctx context.Context, in DeleteDepartmentComma
 	}
 	user, org, id := in.ActorID, in.OrganizationID, in.DepartmentID
 	return s.mutate(ctx, org, user, "", domain.ManageDepartments, SharedLock, ExclusiveLock, func(tx Transaction, _ domain.Organization, _ domain.Membership, _ domain.Membership) error {
-		d, e := tx.Departments.LoadDepartment(ctx, org, id)
-		if e != nil {
-			return e
+		d, err := tx.Departments.LoadDepartment(ctx, org, id)
+		if err != nil {
+			return err
 		}
-		children, members, e := tx.Departments.DepartmentReferences(ctx, org, id)
-		if e != nil {
-			return e
+		children, members, err := tx.Departments.DepartmentReferences(ctx, org, id)
+		if err != nil {
+			return err
 		}
-		if e := d.Delete(children, members, user); e != nil {
-			return e
+		if err := d.Delete(children, members, user); err != nil {
+			return err
 		}
-		if e := tx.Departments.RemoveDepartment(ctx, org, id); e != nil {
-			return e
+		if err := tx.Departments.RemoveDepartment(ctx, org, id); err != nil {
+			return err
 		}
 		return auditEvents(ctx, tx, d.Events())
 	})
@@ -398,17 +415,17 @@ func (s *Service) SetMemberDepartments(ctx context.Context, in AssignDepartments
 	return s.mutate(ctx, in.OrganizationID, in.ActorID, in.MembershipID, domain.ManageDepartments, SharedLock, SharedLock, func(tx Transaction, o domain.Organization, a, t domain.Membership) error {
 		states := make([]domain.DepartmentState, 0, len(in.DepartmentIDs))
 		for _, id := range in.DepartmentIDs {
-			d, e := tx.Departments.LoadDepartment(ctx, in.OrganizationID, id)
-			if e != nil {
-				return e
+			d, err := tx.Departments.LoadDepartment(ctx, in.OrganizationID, id)
+			if err != nil {
+				return err
 			}
 			states = append(states, d.Snapshot())
 		}
-		if e := t.AssignDepartments(o, a, states, domain.DepartmentID(in.PrimaryDepartmentID)); e != nil {
-			return e
+		if err := t.AssignDepartments(o, a, states, domain.DepartmentID(in.PrimaryDepartmentID)); err != nil {
+			return err
 		}
-		if e := tx.Memberships.SaveMembership(ctx, t); e != nil {
-			return e
+		if err := tx.Memberships.SaveMembership(ctx, t); err != nil {
+			return err
 		}
 		return auditEvents(ctx, tx, t.Events())
 	})
@@ -416,34 +433,34 @@ func (s *Service) SetMemberDepartments(ctx context.Context, in AssignDepartments
 func (s *Service) Invite(ctx context.Context, in InviteCommand) (retErr error) {
 	ctx, finish := s.startTrace(ctx, "Invite")
 	defer func() { finish(retErr) }()
-	email, e := domain.NormalizeInvitationEmail(in.Email)
-	if e != nil {
-		return e
+	email, err := domain.NormalizeInvitationEmail(in.Email)
+	if err != nil {
+		return err
 	}
-	raw, e := randomToken()
-	if e != nil {
-		return e
+	raw, err := randomToken()
+	if err != nil {
+		return err
 	}
-	id, e := cryptoutil.NewID()
-	if e != nil {
-		return e
+	id, err := cryptoutil.NewID()
+	if err != nil {
+		return err
 	}
 	now := time.Now().UTC()
-	expiry := now.Add(7 * 24 * time.Hour)
-	mail, e := s.deps.EmailPreparer.Prepare(ctx, notification.EmailCommand{Template: notification.TemplateOrganizationInvite, Recipient: email, Variables: map[string]string{"action_url": s.webURL + "/accept-invitation?token=" + url.QueryEscape(raw)}, AvailableAt: now, ExpiresAt: expiry})
-	if e != nil {
-		return operationError(e)
+	expiry := now.Add(invitationTTL)
+	mail, err := s.deps.EmailPreparer.Prepare(ctx, notification.EmailCommand{Template: notification.TemplateOrganizationInvite, Recipient: email, Variables: map[string]string{"action_url": s.webURL + "/accept-invitation?token=" + url.QueryEscape(raw)}, AvailableAt: now, ExpiresAt: expiry})
+	if err != nil {
+		return operationError(err)
 	}
 	return s.mutate(ctx, in.OrganizationID, in.ActorID, "", domain.ManageInvitations, SharedLock, NoLock, func(tx Transaction, o domain.Organization, a, _ domain.Membership) error {
-		i, e := domain.NewInvitation(domain.InvitationState{ID: domain.InvitationID(id), OrganizationID: domain.OrganizationID(in.OrganizationID), Email: email, Role: domain.Role(in.Role), InvitedBy: a.Snapshot().ID, TokenHash: hash(raw), ExpiresAt: expiry.Unix()}, o, a, now)
-		if e != nil {
-			return e
+		i, err := domain.NewInvitation(domain.InvitationState{ID: domain.InvitationID(id), OrganizationID: domain.OrganizationID(in.OrganizationID), Email: email, Role: domain.Role(in.Role), InvitedBy: a.Snapshot().ID, TokenHash: hash(raw), ExpiresAt: expiry.Unix()}, o, a, now)
+		if err != nil {
+			return err
 		}
-		if e := tx.Invitations.InsertInvitation(ctx, i); e != nil {
-			return e
+		if err := tx.Invitations.InsertInvitation(ctx, i); err != nil {
+			return err
 		}
-		if e := tx.Emails.Enqueue(ctx, mail); e != nil {
-			return e
+		if err := tx.Emails.Enqueue(ctx, mail); err != nil {
+			return err
 		}
 		return auditEvents(ctx, tx, i.Events())
 	})
@@ -454,83 +471,83 @@ func (s *Service) Accept(ctx context.Context, in AcceptCommand) (retErr error) {
 	if !domain.ValidID(in.UserID) {
 		return domain.ErrInvalid
 	}
-	if in.Token == "" || len(in.Token) > 128 {
+	if in.Token == "" || len(in.Token) > maxInvitationTokenLength {
 		return domain.ErrInvalid
 	}
-	p, e := s.deps.Directory.AccountProfile(ctx, in.UserID)
-	if e != nil {
-		return operationError(e)
+	p, err := s.deps.Directory.AccountProfile(ctx, in.UserID)
+	if err != nil {
+		return operationError(err)
 	}
 	if !p.Active || !p.EmailVerified {
 		return domain.ErrForbidden
 	}
-	lookup, e := s.deps.Invitations.InvitationByDigest(ctx, hash(in.Token), NoLock)
-	if e != nil {
-		return operationError(e)
+	lookup, err := s.deps.Invitations.InvitationByDigest(ctx, hash(in.Token), NoLock)
+	if err != nil {
+		return operationError(err)
 	}
 	org := string(lookup.Snapshot().OrganizationID)
-	newID, e := cryptoutil.NewID()
-	if e != nil {
-		return e
+	newID, err := cryptoutil.NewID()
+	if err != nil {
+		return err
 	}
 	return operationError(s.deps.Work.Within(ctx, func(tx Transaction) error {
-		p, e := tx.Eligibility.EligibleAccount(ctx, in.UserID)
-		if e != nil {
-			return e
+		p, err := tx.Eligibility.EligibleAccount(ctx, in.UserID)
+		if err != nil {
+			return err
 		}
 		if p.ID != in.UserID || !p.Active || !p.EmailVerified {
 			return domain.ErrForbidden
 		}
-		if _, e := tx.Organizations.LoadOrganization(ctx, org, SharedLock); e != nil {
-			return e
+		if _, err := tx.Organizations.LoadOrganization(ctx, org, SharedLock); err != nil {
+			return err
 		}
-		m, e := tx.Memberships.MemberByUser(ctx, org, in.UserID, ExclusiveLock)
-		fresh := errors.Is(e, domain.ErrNotFound)
-		if e != nil && !fresh {
-			return e
+		m, err := tx.Memberships.MemberByUser(ctx, org, in.UserID, ExclusiveLock)
+		fresh := errors.Is(err, domain.ErrNotFound)
+		if err != nil && !fresh {
+			return err
 		}
-		i, e := tx.Invitations.InvitationByDigest(ctx, hash(in.Token), ExclusiveLock)
-		if e != nil {
-			return e
+		i, err := tx.Invitations.InvitationByDigest(ctx, hash(in.Token), ExclusiveLock)
+		if err != nil {
+			return err
 		}
 		if string(i.Snapshot().OrganizationID) != org {
 			return domain.ErrConflict
 		}
 		if fresh {
-			m, e = domain.NewMembership(domain.MembershipID(newID), domain.OrganizationID(org), in.UserID, i.Snapshot().Role)
+			m, err = domain.NewMembership(domain.MembershipID(newID), domain.OrganizationID(org), in.UserID, i.Snapshot().Role)
 		} else {
-			e = m.RestoreFromInvitation(i.Snapshot().Role)
+			err = m.RestoreFromInvitation(i.Snapshot().Role)
 		}
-		if e != nil {
-			return e
+		if err != nil {
+			return err
 		}
-		if e := i.Accept(p.Email, in.UserID, string(m.Snapshot().ID), time.Now().UTC()); e != nil {
-			return e
+		if err := i.Accept(p.Email, in.UserID, string(m.Snapshot().ID), time.Now().UTC()); err != nil {
+			return err
 		}
 		if fresh {
-			e = tx.Memberships.InsertMembership(ctx, m)
+			err = tx.Memberships.InsertMembership(ctx, m)
 		} else {
-			e = tx.Memberships.SaveMembership(ctx, m)
+			err = tx.Memberships.SaveMembership(ctx, m)
 		}
-		if e != nil {
-			return e
+		if err != nil {
+			return err
 		}
-		if e := tx.Invitations.SaveInvitation(ctx, i); e != nil {
-			return e
+		if err := tx.Invitations.SaveInvitation(ctx, i); err != nil {
+			return err
 		}
 		return auditEvents(ctx, tx, i.Events())
 	}))
 }
-func (s *Service) Invitations(ctx context.Context, in OrganizationQuery) (ret0 []Invitation, retErr error) {
+func (s *Service) Invitations(ctx context.Context, in OrganizationQuery) (invitations []Invitation, retErr error) {
 	ctx, finish := s.startTrace(ctx, "Invitations")
 	defer func() { finish(retErr) }()
 	user, org := in.UserID, in.OrganizationID
-	var out []Invitation
-	e := s.read(ctx, org, user, domain.ManageInvitations, func(tx Transaction, o domain.Organization, a domain.Membership) error {
-		var e error
-		out, e = tx.Queries.Invitations(ctx, org)
-		if e != nil {
-			return e
+	out := make([]Invitation, 0)
+	err := s.read(ctx, org, user, domain.ManageInvitations, func(tx Transaction, o domain.Organization, a domain.Membership) error {
+		var err error
+		out, err = tx.Queries.Invitations(ctx, org)
+		if err != nil {
+			return err
 		}
 		if o.EffectiveRole(a) == domain.RoleAdmin {
 			filtered := make([]Invitation, 0, len(out))
@@ -543,7 +560,10 @@ func (s *Service) Invitations(ctx context.Context, in OrganizationQuery) (ret0 [
 		}
 		return nil
 	})
-	return out, e
+	if err == nil && out == nil {
+		out = make([]Invitation, 0)
+	}
+	return out, err
 }
 func (s *Service) RevokeInvitation(ctx context.Context, in RevokeInvitationCommand) (retErr error) {
 	ctx, finish := s.startTrace(ctx, "RevokeInvitation")
@@ -553,35 +573,35 @@ func (s *Service) RevokeInvitation(ctx context.Context, in RevokeInvitationComma
 	}
 	user, org, id := in.ActorID, in.OrganizationID, in.InvitationID
 	return s.mutate(ctx, org, user, "", domain.ManageInvitations, SharedLock, NoLock, func(tx Transaction, o domain.Organization, a, _ domain.Membership) error {
-		i, e := tx.Invitations.LoadInvitation(ctx, org, id, ExclusiveLock)
-		if e != nil {
-			return e
+		i, err := tx.Invitations.LoadInvitation(ctx, org, id, ExclusiveLock)
+		if err != nil {
+			return err
 		}
-		if e := i.Revoke(o, a, time.Now().UTC()); e != nil {
-			return e
+		if err := i.Revoke(o, a, time.Now().UTC()); err != nil {
+			return err
 		}
-		if e := tx.Invitations.SaveInvitation(ctx, i); e != nil {
-			return e
+		if err := tx.Invitations.SaveInvitation(ctx, i); err != nil {
+			return err
 		}
 		return auditEvents(ctx, tx, i.Events())
 	})
 }
 func recentAuthentication(auth int64, now time.Time) bool {
-	return auth > 0 && auth <= now.Unix() && now.Sub(time.Unix(auth, 0)) <= 10*time.Minute
+	return auth > 0 && auth <= now.Unix() && now.Sub(time.Unix(auth, 0)) <= recentAuthenticationWindow
 }
 func randomToken() (string, error) {
 	var b [32]byte
-	_, e := rand.Read(b[:])
-	return base64.RawURLEncoding.EncodeToString(b[:]), e
+	_, err := rand.Read(b[:])
+	return base64.RawURLEncoding.EncodeToString(b[:]), err
 }
 func hash(raw string) string { b := sha256.Sum256([]byte(raw)); return hex.EncodeToString(b[:]) }
-func operationError(e error) error {
-	if e == nil {
+func operationError(err error) error {
+	if err == nil {
 		return nil
 	}
 	for _, safe := range []error{domain.ErrInvalid, domain.ErrConflict, domain.ErrForbidden, domain.ErrNotFound, domain.ErrReauthenticationRequired, domain.ErrUnavailable, context.Canceled, context.DeadlineExceeded} {
-		if errors.Is(e, safe) {
-			return e
+		if errors.Is(err, safe) {
+			return err
 		}
 	}
 	return fmt.Errorf("%w: organization dependency", domain.ErrUnavailable)

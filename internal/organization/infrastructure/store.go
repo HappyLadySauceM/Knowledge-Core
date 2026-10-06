@@ -93,8 +93,8 @@ func lock(q *gorm.DB, mode application.LockMode) *gorm.DB {
 }
 func (s *Store) LoadOrganization(ctx context.Context, id string, mode application.LockMode) (domain.Organization, error) {
 	var r orgRow
-	if e := lock(s.db.WithContext(ctx), mode).First(&r, "id=?", id).Error; e != nil {
-		return domain.Organization{}, notFound(e)
+	if err := lock(s.db.WithContext(ctx), mode).First(&r, "id=?", id).Error; err != nil {
+		return domain.Organization{}, notFound(err)
 	}
 	if r.OwnerMembershipID == nil {
 		return domain.Organization{}, domain.ErrConflict
@@ -105,8 +105,8 @@ func (s *Store) InsertOrganization(ctx context.Context, o domain.Organization) e
 	v := o.Snapshot()
 	owner := string(v.OwnerMembershipID)
 	now := time.Now().UTC()
-	if e := s.db.WithContext(ctx).Create(&orgRow{ID: string(v.ID), Name: v.Name, OwnerMembershipID: &owner, Version: v.Version, CreatedAt: now, UpdatedAt: now}).Error; e != nil {
-		return conflict(e)
+	if err := s.db.WithContext(ctx).Create(&orgRow{ID: string(v.ID), Name: v.Name, OwnerMembershipID: &owner, Version: v.Version, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+		return conflict(err)
 	}
 	return s.db.WithContext(ctx).Exec("INSERT INTO organization_topologies (organization_id) VALUES (?)", v.ID).Error
 }
@@ -123,14 +123,14 @@ func (s *Store) LockTopology(ctx context.Context, org string, mode application.L
 }
 func (s *Store) LoadMembers(ctx context.Context, org, actor, target string, mode application.LockMode) ([]domain.Membership, error) {
 	var rows []memberRow
-	if e := lock(s.db.WithContext(ctx), mode).Where("organization_id=? AND (user_id=? OR id=?)", org, actor, nullableID(target)).Order("id").Find(&rows).Error; e != nil {
-		return nil, e
+	if err := lock(s.db.WithContext(ctx), mode).Where("organization_id=? AND (user_id=? OR id=?)", org, actor, nullableID(target)).Order("id").Find(&rows).Error; err != nil {
+		return nil, err
 	}
 	out := make([]domain.Membership, 0, len(rows))
 	for _, r := range rows {
-		m, e := s.restoreMember(ctx, r)
-		if e != nil {
-			return nil, e
+		m, err := s.restoreMember(ctx, r)
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, m)
 	}
@@ -144,15 +144,15 @@ func nullableID(id string) any {
 }
 func (s *Store) MemberByUser(ctx context.Context, org, user string, mode application.LockMode) (domain.Membership, error) {
 	var r memberRow
-	if e := lock(s.db.WithContext(ctx), mode).First(&r, "organization_id=? AND user_id=?", org, user).Error; e != nil {
-		return domain.Membership{}, notFound(e)
+	if err := lock(s.db.WithContext(ctx), mode).First(&r, "organization_id=? AND user_id=?", org, user).Error; err != nil {
+		return domain.Membership{}, notFound(err)
 	}
 	return s.restoreMember(ctx, r)
 }
 func (s *Store) restoreMember(ctx context.Context, r memberRow) (domain.Membership, error) {
 	var links []membershipDepartment
-	if e := s.db.WithContext(ctx).Where("organization_id=? AND membership_id=?", r.OrganizationID, r.ID).Order("department_id").Find(&links).Error; e != nil {
-		return domain.Membership{}, e
+	if err := s.db.WithContext(ctx).Where("organization_id=? AND membership_id=?", r.OrganizationID, r.ID).Order("department_id").Find(&links).Error; err != nil {
+		return domain.Membership{}, err
 	}
 	v := domain.MembershipState{ID: domain.MembershipID(r.ID), OrganizationID: domain.OrganizationID(r.OrganizationID), UserID: r.UserID, Role: domain.Role(r.Role), Status: domain.MembershipStatus(r.Status), Version: r.Version}
 	for _, l := range links {
@@ -173,23 +173,25 @@ func (s *Store) SaveMembership(ctx context.Context, m domain.Membership) error {
 	if v.Version == math.MaxInt64 {
 		return domain.ErrConflict
 	}
-	if e := changed(s.db.WithContext(ctx).Model(&memberRow{}).Where("id=? AND organization_id=? AND version=?", v.ID, v.OrganizationID, v.Version).Updates(map[string]any{"role": v.Role, "status": v.Status, "version": v.Version + 1, "updated_at": time.Now().UTC()})); e != nil {
-		return e
+	if err := changed(s.db.WithContext(ctx).Model(&memberRow{}).Where("id=? AND organization_id=? AND version=?", v.ID, v.OrganizationID, v.Version).Updates(map[string]any{"role": v.Role, "status": v.Status, "version": v.Version + 1, "updated_at": time.Now().UTC()})); err != nil {
+		return err
 	}
-	if e := s.db.WithContext(ctx).Where("organization_id=? AND membership_id=?", v.OrganizationID, v.ID).Delete(&membershipDepartment{}).Error; e != nil {
-		return e
+	if err := s.db.WithContext(ctx).Where("organization_id=? AND membership_id=?", v.OrganizationID, v.ID).Delete(&membershipDepartment{}).Error; err != nil {
+		return err
 	}
+	links := make([]membershipDepartment, 0, len(v.DepartmentIDs))
 	for _, id := range v.DepartmentIDs {
-		if e := s.db.WithContext(ctx).Create(&membershipDepartment{OrganizationID: string(v.OrganizationID), MembershipID: string(v.ID), DepartmentID: string(id), IsPrimary: id == v.PrimaryDepartmentID}).Error; e != nil {
-			return e
-		}
+		links = append(links, membershipDepartment{OrganizationID: string(v.OrganizationID), MembershipID: string(v.ID), DepartmentID: string(id), IsPrimary: id == v.PrimaryDepartmentID})
 	}
-	return nil
+	if len(links) == 0 {
+		return nil
+	}
+	return s.db.WithContext(ctx).Create(&links).Error
 }
 func (s *Store) LoadDepartment(ctx context.Context, org, id string) (domain.Department, error) {
 	var r departmentRow
-	if e := s.db.WithContext(ctx).First(&r, "organization_id=? AND id=?", org, id).Error; e != nil {
-		return domain.Department{}, notFound(e)
+	if err := s.db.WithContext(ctx).First(&r, "organization_id=? AND id=?", org, id).Error; err != nil {
+		return domain.Department{}, notFound(err)
 	}
 	return restoreDepartment(r)
 }
@@ -209,14 +211,14 @@ func (s *Store) Ancestors(ctx context.Context, org, parent string) ([]domain.Dep
  SELECT d.*, 0 AS depth, ARRAY[d.id] AS path FROM departments d WHERE organization_id=? AND id=?
  UNION ALL SELECT p.*, a.depth+1, a.path||p.id FROM departments p JOIN ancestors a ON p.id=a.parent_id AND p.organization_id=a.organization_id WHERE NOT p.id=ANY(a.path)
 ) SELECT id,organization_id,parent_id,name,sort_order,version FROM ancestors ORDER BY depth`
-	if e := s.db.WithContext(ctx).Raw(query, org, parent).Scan(&rows).Error; e != nil {
-		return nil, e
+	if err := s.db.WithContext(ctx).Raw(query, org, parent).Scan(&rows).Error; err != nil {
+		return nil, err
 	}
 	out := make([]domain.DepartmentState, 0, len(rows))
 	for _, r := range rows {
-		d, e := restoreDepartment(r)
-		if e != nil {
-			return nil, e
+		d, err := restoreDepartment(r)
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, d.Snapshot())
 	}
@@ -224,11 +226,11 @@ func (s *Store) Ancestors(ctx context.Context, org, parent string) ([]domain.Dep
 }
 func (s *Store) DepartmentReferences(ctx context.Context, org, id string) (bool, bool, error) {
 	var children, members int64
-	if e := s.db.WithContext(ctx).Model(&departmentRow{}).Where("organization_id=? AND parent_id=?", org, id).Count(&children).Error; e != nil {
-		return false, false, e
+	if err := s.db.WithContext(ctx).Model(&departmentRow{}).Where("organization_id=? AND parent_id=?", org, id).Count(&children).Error; err != nil {
+		return false, false, err
 	}
-	e := s.db.WithContext(ctx).Model(&membershipDepartment{}).Where("organization_id=? AND department_id=?", org, id).Count(&members).Error
-	return children > 0, members > 0, e
+	err := s.db.WithContext(ctx).Model(&membershipDepartment{}).Where("organization_id=? AND department_id=?", org, id).Count(&members).Error
+	return children > 0, members > 0, err
 }
 func (s *Store) InsertDepartment(ctx context.Context, d domain.Department) error {
 	v := d.Snapshot()
@@ -252,15 +254,15 @@ func (s *Store) RemoveDepartment(ctx context.Context, org, id string) error {
 }
 func (s *Store) LoadInvitation(ctx context.Context, org, id string, mode application.LockMode) (domain.Invitation, error) {
 	var r invitationRow
-	if e := lock(s.db.WithContext(ctx), mode).First(&r, "organization_id=? AND id=?", org, id).Error; e != nil {
-		return domain.Invitation{}, notFound(e)
+	if err := lock(s.db.WithContext(ctx), mode).First(&r, "organization_id=? AND id=?", org, id).Error; err != nil {
+		return domain.Invitation{}, notFound(err)
 	}
 	return restoreInvitation(r)
 }
 func (s *Store) InvitationByDigest(ctx context.Context, hash string, mode application.LockMode) (domain.Invitation, error) {
 	var r invitationRow
-	if e := lock(s.db.WithContext(ctx), mode).First(&r, "token_hash=?", hash).Error; e != nil {
-		return domain.Invitation{}, notFound(e)
+	if err := lock(s.db.WithContext(ctx), mode).First(&r, "token_hash=?", hash).Error; err != nil {
+		return domain.Invitation{}, notFound(err)
 	}
 	return restoreInvitation(r)
 }
@@ -297,18 +299,18 @@ func (s *Store) SaveInvitation(ctx context.Context, i domain.Invitation) error {
 	return changed(s.db.WithContext(ctx).Model(&invitationRow{}).Where("id=? AND organization_id=? AND version=?", v.ID, v.OrganizationID, v.Version).Updates(map[string]any{"accepted_at": accepted, "revoked_at": revoked, "version": v.Version + 1}))
 }
 func (s *Store) Organizations(ctx context.Context, user string) ([]application.Organization, error) {
-	var out []application.Organization
-	e := s.db.WithContext(ctx).Table("organizations o").Select("o.id,o.name,CASE WHEN o.owner_membership_id=m.id THEN 'owner' ELSE m.role END AS role").Joins("JOIN memberships m ON m.organization_id=o.id").Where("m.user_id=? AND m.status='active'", user).Order("o.name,o.id").Scan(&out).Error
-	return out, e
+	out := make([]application.Organization, 0)
+	err := s.db.WithContext(ctx).Table("organizations o").Select("o.id,o.name,CASE WHEN o.owner_membership_id=m.id THEN 'owner' ELSE m.role END AS role").Joins("JOIN memberships m ON m.organization_id=o.id").Where("m.user_id=? AND m.status='active'", user).Order("o.name,o.id").Scan(&out).Error
+	return out, err
 }
 func (s *Store) Members(ctx context.Context, org string, offset, limit int) ([]application.Member, int64, error) {
 	var count int64
-	if e := s.db.WithContext(ctx).Model(&memberRow{}).Where("organization_id=?", org).Count(&count).Error; e != nil {
-		return nil, 0, e
+	if err := s.db.WithContext(ctx).Model(&memberRow{}).Where("organization_id=?", org).Count(&count).Error; err != nil {
+		return nil, 0, err
 	}
 	var rows []memberRow
-	if e := s.db.WithContext(ctx).Where("organization_id=?", org).Order("id").Offset(offset).Limit(limit).Find(&rows).Error; e != nil {
-		return nil, 0, e
+	if err := s.db.WithContext(ctx).Where("organization_id=?", org).Order("id").Offset(offset).Limit(limit).Find(&rows).Error; err != nil {
+		return nil, 0, err
 	}
 	out := make([]application.Member, 0, len(rows))
 	ids := make([]string, 0, len(rows))
@@ -320,8 +322,8 @@ func (s *Store) Members(ctx context.Context, org string, offset, limit int) ([]a
 		return out, count, nil
 	}
 	var links []membershipDepartment
-	if e := s.db.WithContext(ctx).Where("organization_id=? AND membership_id IN ?", org, ids).Order("department_id").Find(&links).Error; e != nil {
-		return nil, 0, e
+	if err := s.db.WithContext(ctx).Where("organization_id=? AND membership_id IN ?", org, ids).Order("department_id").Find(&links).Error; err != nil {
+		return nil, 0, err
 	}
 	indices := map[string]int{}
 	for i, m := range out {
@@ -338,8 +340,8 @@ func (s *Store) Members(ctx context.Context, org string, offset, limit int) ([]a
 }
 func (s *Store) Departments(ctx context.Context, org string) ([]application.Department, error) {
 	var rows []departmentRow
-	if e := s.db.WithContext(ctx).Where("organization_id=?", org).Order("sort_order,name,id").Find(&rows).Error; e != nil {
-		return nil, e
+	if err := s.db.WithContext(ctx).Where("organization_id=?", org).Order("sort_order,name,id").Find(&rows).Error; err != nil {
+		return nil, err
 	}
 	out := make([]application.Department, 0, len(rows))
 	for _, r := range rows {
@@ -353,8 +355,8 @@ func (s *Store) Departments(ctx context.Context, org string) ([]application.Depa
 }
 func (s *Store) Invitations(ctx context.Context, org string) ([]application.Invitation, error) {
 	var rows []invitationRow
-	if e := s.db.WithContext(ctx).Where("organization_id=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>?", org, time.Now().UTC()).Order("created_at DESC,id").Find(&rows).Error; e != nil {
-		return nil, e
+	if err := s.db.WithContext(ctx).Where("organization_id=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>?", org, time.Now().UTC()).Order("created_at DESC,id").Find(&rows).Error; err != nil {
+		return nil, err
 	}
 	out := make([]application.Invitation, 0, len(rows))
 	for _, r := range rows {
@@ -362,17 +364,17 @@ func (s *Store) Invitations(ctx context.Context, org string) ([]application.Invi
 	}
 	return out, nil
 }
-func notFound(e error) error {
-	if errors.Is(e, gorm.ErrRecordNotFound) {
+func notFound(err error) error {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return domain.ErrNotFound
 	}
-	return e
+	return err
 }
-func conflict(e error) error {
-	if errors.Is(e, gorm.ErrDuplicatedKey) {
+func conflict(err error) error {
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
 		return domain.ErrConflict
 	}
-	return e
+	return err
 }
 func changed(r *gorm.DB) error {
 	if r.Error != nil {

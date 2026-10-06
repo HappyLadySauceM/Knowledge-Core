@@ -315,7 +315,7 @@ func SessionAdmissionPolicy(sessions []SessionState) []SessionID {
 		return items[i].CreatedAt < items[j].CreatedAt
 	})
 	if len(items) < 10 {
-		return nil
+		return []SessionID{}
 	}
 	ids := make([]SessionID, len(items)-9)
 	for i := range ids {

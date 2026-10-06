@@ -113,7 +113,7 @@ func validConfig() Config {
 	return Config{
 		Server: ServerConfig{
 			Address: "127.0.0.1", Port: 8081, ReadHeaderTimeout: 5 * time.Second,
-			ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute,
+			RequestTimeout: 15 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute,
 			ShutdownTimeout: 15 * time.Second, StartupTimeout: 10 * time.Second,
 			HealthCheckTimeout: time.Second, MaxBodyBytes: 1 << 20, MaxConcurrentRequests: 256,
 		},
@@ -129,5 +129,15 @@ func validConfig() Config {
 		},
 		Logging: LoggingConfig{Level: "info"},
 		Swagger: SwaggerConfig{Enabled: true},
+	}
+}
+
+func TestRequestTimeoutValidation(t *testing.T) {
+	for _, duration := range []time.Duration{0, -time.Second, 30 * time.Second, 31 * time.Second} {
+		cfg := validConfig()
+		cfg.Server.RequestTimeout = duration
+		if err := cfg.Validate(); err == nil {
+			t.Fatalf("accepted request timeout %s", duration)
+		}
 	}
 }

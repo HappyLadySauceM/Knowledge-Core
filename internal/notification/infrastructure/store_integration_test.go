@@ -255,6 +255,69 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 		t.Fatalf("sweep of ended expired lease removed %d rows, error = %v; want 1", swept, err)
 	}
 
+	rollbackIDs := make([]string, 0, 2)
+	for range 2 {
+		expired := preparedEmail(t, now)
+		expired.AvailableAt = now.Add(-2 * time.Hour)
+		expired.ExpiresAt = now.Add(-time.Hour)
+		if err := store.Enqueue(ctx, expired); err != nil {
+			t.Fatal(err)
+		}
+		rollbackIDs = append(rollbackIDs, expired.ID)
+	}
+	if err := db.Callback().Update().Before("gorm:update").Register("test:fail-sweep", func(tx *gorm.DB) { tx.AddError(errors.New("injected bulk update failure")) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Sweep(ctx, 100); !errors.Is(err, application.ErrUnavailable) {
+		t.Fatal("bulk error lost classification", err)
+	}
+	for _, id := range rollbackIDs {
+		var row outboxRow
+		if err := db.First(&row, "id=?", id).Error; err != nil || row.State != "pending" || row.Ciphertext == "" {
+			t.Fatal("failed bulk sweep mutated state", err)
+		}
+	}
+	if err := db.Callback().Update().Remove("test:fail-sweep"); err != nil {
+		t.Fatal(err)
+	}
+	if count, err := store.Sweep(ctx, 100); err != nil || count != 2 {
+		t.Fatal("bulk retry after rollback", err)
+	}
+
+	// Count UPDATE statements, so a per-row implementation fails this regression.
+	// 统计 UPDATE 语句，使逐行实现无法通过此回归。
+	var updateCalls int
+	if err := db.Callback().Update().Before("gorm:update").Register("test:count-sweep", func(tx *gorm.DB) {
+		if tx.Statement.Table == "email_outbox" {
+			updateCalls++
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for range application.MaxSweepBatch + 1 {
+		expired := preparedEmail(t, now)
+		expired.AvailableAt = now.Add(-2 * time.Hour)
+		expired.ExpiresAt = now.Add(-time.Hour)
+		if err := store.Enqueue(ctx, expired); err != nil {
+			t.Fatal(err)
+		}
+	}
+	updateCalls = 0
+	if count, err := store.Sweep(ctx, application.MaxSweepBatch+50); err != nil || count != int64(application.MaxSweepBatch) || updateCalls != 1 {
+		t.Fatalf("bulk sweep: count=%d updates=%d error=%v", count, updateCalls, err)
+	}
+	updateCalls = 0
+	if count, err := store.Sweep(ctx, application.MaxSweepBatch); err != nil || count != 1 || updateCalls != 1 {
+		t.Fatalf("remaining sweep: %d updates=%d %v", count, updateCalls, err)
+	}
+	updateCalls = 0
+	if count, err := store.Sweep(ctx, application.MaxSweepBatch); err != nil || count != 0 || updateCalls != 0 {
+		t.Fatalf("empty sweep: %d updates=%d %v", count, updateCalls, err)
+	}
+	if err := db.Callback().Update().Remove("test:count-sweep"); err != nil {
+		t.Fatal(err)
+	}
+
 	stale := preparedEmail(t, now)
 	if err := store.Enqueue(ctx, stale); err != nil {
 		t.Fatalf("append lease generation test notification: %v", err)

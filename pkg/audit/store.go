@@ -34,9 +34,9 @@ func NewStore(db *gorm.DB) *Store { return &Store{db: db} }
 // Append records a successful business fact without storing request or token bodies.
 // Append 记录成功业务事实，不存储请求正文或令牌内容。
 func (s *Store) Append(ctx context.Context, v Entry) error {
-	id, e := cryptoutil.NewID()
-	if e != nil {
-		return e
+	id, err := cryptoutil.NewID()
+	if err != nil {
+		return err
 	}
 	traceID, spanID := observability.IDs(ctx)
 	return s.db.WithContext(ctx).Create(&row{ID: id, OrganizationID: &v.OrganizationID, ActorUserID: &v.ActorID, Action: v.Action, TargetID: v.TargetID, Result: "success", RequestID: observability.RequestID(ctx), TraceID: traceID, SpanID: spanID, CreatedAt: time.Now().UTC()}).Error

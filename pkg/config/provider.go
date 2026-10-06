@@ -138,10 +138,10 @@ func (p *Provider) Apply(snap Snapshot) ([]string, error) {
 	flat := flattenSettings(snap.Settings)
 	if old.initialized {
 		if snap.Version != "" && snap.Version == old.version {
-			return nil, nil
+			return []string{}, nil
 		}
 		if reflect.DeepEqual(old.settings, flat) {
-			return nil, nil
+			return []string{}, nil
 		}
 	}
 
@@ -150,7 +150,7 @@ func (p *Provider) Apply(snap Snapshot) ([]string, error) {
 		return nil, err
 	}
 
-	var changed, restart []string
+	changed, restart := make([]string, 0), make([]string, 0)
 	if old.initialized {
 		changed = changedSettingKeys(old.settings, flat)
 		restart = RestartRequiredFields(old.cfg, next)
@@ -243,7 +243,7 @@ func (p *Provider) Run(ctx context.Context, src Source) (runErr error) {
 // RestartRequiredFields 对比两个配置，返回仅启动期消费、变更后需要重启才能生效
 // 的点分键列表。HotReloadKeys 中的键会被排除。
 func RestartRequiredFields(old, next Config) []string {
-	var required []string
+	required := make([]string, 0)
 	for _, key := range diffConfigKeys(old, next) {
 		if !IsHotReloadable(key) {
 			required = append(required, key)
@@ -343,7 +343,7 @@ func flattenSettings(settings map[string]any) map[string]any {
 // settings maps.
 // changedSettingKeys 返回两个扁平化配置映射的有序差集。
 func changedSettingKeys(old, next map[string]any) []string {
-	var changed []string
+	changed := make([]string, 0)
 	for key, value := range old {
 		other, ok := next[key]
 		if !ok || !reflect.DeepEqual(value, other) {
@@ -366,7 +366,7 @@ func changedSettingKeys(old, next map[string]any) []string {
 // tags to build dotted key names.
 // diffConfigKeys 逐字段对比两个 Config，使用 mapstructure 标签构造点分键名。
 func diffConfigKeys(old, next Config) []string {
-	var changed []string
+	changed := make([]string, 0)
 	diffValue(reflect.ValueOf(old), reflect.ValueOf(next), "", &changed)
 	return changed
 }

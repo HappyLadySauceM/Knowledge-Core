@@ -2,12 +2,15 @@ package middleware
 
 import (
 	"bytes"
+	"context"
+	"crypto/tls"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -124,5 +127,102 @@ func TestRequestBodyWrapperAppliesMaxBytesReaderForUnknownContentLengths(t *test
 	engine.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("unknown-length body exceeded the limit: status=%d", recorder.Code)
+	}
+}
+
+func TestRequestTimeoutLifecycle(t *testing.T) {
+	for _, name := range []string{"deadline", "success", "already written", "health", "parent cancellation"} {
+		t.Run(name, func(t *testing.T) {
+			engine := gin.New()
+			engine.Use(RequestTimeout(10 * time.Millisecond))
+			var captured context.Context
+			path := "/test"
+			if name == "health" {
+				path = "/livez"
+			}
+			engine.GET(path, func(c *gin.Context) {
+				captured = c.Request.Context()
+				switch name {
+				case "deadline":
+					<-captured.Done()
+				case "already written":
+					c.String(202, "accepted")
+					<-captured.Done()
+				case "success":
+					c.Status(204)
+				case "health":
+					if _, ok := captured.Deadline(); ok {
+						t.Fatal("health inherited business deadline")
+					}
+					c.Status(204)
+				case "parent cancellation":
+					if captured.Err() != context.Canceled {
+						t.Fatal("parent cancellation lost")
+					}
+					c.Status(204)
+				}
+			})
+			request := httptest.NewRequest("GET", path, nil)
+			if name == "parent cancellation" {
+				ctx, cancel := context.WithCancel(request.Context())
+				cancel()
+				request = request.WithContext(ctx)
+			}
+			response := httptest.NewRecorder()
+			engine.ServeHTTP(response, request)
+			want := 204
+			if name == "deadline" {
+				want = 504
+			}
+			if name == "already written" {
+				want = 202
+				if response.Body.String() != "accepted" {
+					t.Fatal("response overwritten")
+				}
+			}
+			if response.Code != want {
+				t.Fatalf("status %d want %d", response.Code, want)
+			}
+			if name == "success" && captured.Err() != context.Canceled {
+				t.Fatal("deadline resources retained")
+			}
+		})
+	}
+}
+func TestSecurityHeadersTrustedTLS(t *testing.T) {
+	for _, name := range []string{"http", "tls", "trusted proxy", "untrusted proxy", "spoofed client", "ambiguous proto"} {
+		t.Run(name, func(t *testing.T) {
+			engine := gin.New()
+			engine.Use(SecurityHeaders([]string{"10.0.0.0/8"}))
+			engine.GET("/", func(c *gin.Context) { c.Status(204) })
+			request := httptest.NewRequest("GET", "/", nil)
+			request.RemoteAddr = "192.0.2.1:1234"
+			secure := false
+			switch name {
+			case "tls":
+				request.TLS = &tls.ConnectionState{}
+				secure = true
+			case "trusted proxy":
+				request.RemoteAddr = "10.1.2.3:1234"
+				request.Header.Set("X-Forwarded-Proto", "https")
+				secure = true
+			case "untrusted proxy", "spoofed client":
+				request.Header.Set("X-Forwarded-Proto", "https")
+				request.Header.Set("X-Forwarded-For", "10.1.2.3")
+			case "ambiguous proto":
+				request.RemoteAddr = "10.1.2.3:1234"
+				request.Header.Set("X-Forwarded-Proto", "https,http")
+			}
+			response := httptest.NewRecorder()
+			engine.ServeHTTP(response, request)
+			if (response.Header().Get("Strict-Transport-Security") != "") != secure {
+				t.Fatal("untrusted TLS assertion")
+			}
+			for key, value := range map[string]string{"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "strict-origin-when-cross-origin", "Permissions-Policy": "camera=(), microphone=(), geolocation=()", "Content-Security-Policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"} {
+				if response.Header().Get(key) != value {
+					t.Fatalf("missing %s", key)
+				}
+			}
+		})
 	}
 }

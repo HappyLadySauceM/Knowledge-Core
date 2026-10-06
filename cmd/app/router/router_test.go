@@ -77,3 +77,19 @@ func testService(t *testing.T) *svc.ServiceContext {
 	t.Cleanup(func() { _ = r.Shutdown(context.Background()) })
 	return &svc.ServiceContext{Observability: r}
 }
+
+func TestSwaggerRemainsAvailableWithSecurityHeaders(t *testing.T) {
+	cfg := appoptions.NewOptions().RuntimeConfig()
+	cfg.Swagger.Enabled = true
+	routes, err := New(cfg, slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), testService(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/swagger/index.html", "/swagger/swagger-ui-bundle.js", "/swagger/swagger-ui.css"} {
+		response := httptest.NewRecorder()
+		routes.Engine.ServeHTTP(response, httptest.NewRequest("GET", path, nil))
+		if response.Code != 200 || response.Header().Get("X-Content-Type-Options") != "nosniff" || response.Header().Get("Content-Security-Policy") == "" {
+			t.Fatalf("Swagger resource %s: %d", path, response.Code)
+		}
+	}
+}

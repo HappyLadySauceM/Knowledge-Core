@@ -74,19 +74,19 @@ func New(ctx context.Context, c Config, version string) (r *Runtime, err error) 
 		r.metrics, err = NewMetrics(r.Meters)
 		return
 	}
-	instance, e := cryptoutil.NewID()
-	if e != nil {
-		return r, e
+	instance, operationErr := cryptoutil.NewID()
+	if operationErr != nil {
+		return r, operationErr
 	}
 	res := resource.NewSchemaless(attribute.String("service.name", c.ServiceName), attribute.String("service.version", version), attribute.String("deployment.environment.name", c.Environment), attribute.String("service.instance.id", instance))
 	secure := &tls.Config{MinVersion: tls.VersionTLS12}
 	if c.CAFile != "" {
-		pem, e := os.ReadFile(c.CAFile)
-		if e != nil {
+		pem, operationErr := os.ReadFile(c.CAFile)
+		if operationErr != nil {
 			return r, errors.New("read OTLP CA file")
 		}
-		roots, e := x509.SystemCertPool()
-		if e != nil {
+		roots, operationErr := x509.SystemCertPool()
+		if operationErr != nil {
 			roots = x509.NewCertPool()
 		}
 		if !roots.AppendCertsFromPEM(pem) {
@@ -95,8 +95,8 @@ func New(ctx context.Context, c Config, version string) (r *Runtime, err error) 
 		secure.RootCAs = roots
 	}
 	if c.CertFile != "" {
-		cert, e := tls.LoadX509KeyPair(c.CertFile, c.KeyFile)
-		if e != nil {
+		cert, operationErr := tls.LoadX509KeyPair(c.CertFile, c.KeyFile)
+		if operationErr != nil {
 			return r, errors.New("invalid OTLP client certificate")
 		}
 		secure.Certificates = []tls.Certificate{cert}
@@ -105,8 +105,8 @@ func New(ctx context.Context, c Config, version string) (r *Runtime, err error) 
 	if raw := os.Getenv("KNOWLEDGE_CORE_OBSERVABILITY_OTLP_HEADERS"); raw != "" {
 		for _, pair := range strings.Split(raw, ",") {
 			k, v, ok := strings.Cut(pair, "=")
-			decoded, e := url.QueryUnescape(v)
-			if !ok || e != nil || strings.TrimSpace(k) == "" || strings.ContainsAny(k+decoded, "\r\n") {
+			decoded, operationErr := url.QueryUnescape(v)
+			if !ok || operationErr != nil || strings.TrimSpace(k) == "" || strings.ContainsAny(k+decoded, "\r\n") {
 				return r, errors.New("invalid OTLP authentication headers")
 			}
 			headers[strings.TrimSpace(k)] = decoded
@@ -125,20 +125,20 @@ func New(ctx context.Context, c Config, version string) (r *Runtime, err error) 
 		mo = append(mo, otlpmetrichttp.WithTLSClientConfig(secure))
 		lo = append(lo, otlploghttp.WithTLSClientConfig(secure))
 	}
-	te, e := otlptracehttp.New(ctx, to...)
-	if e != nil {
-		return r, e
+	te, operationErr := otlptracehttp.New(ctx, to...)
+	if operationErr != nil {
+		return r, operationErr
 	}
 	r.Traces = sdktrace.NewTracerProvider(sdktrace.WithResource(res), sdktrace.WithSampler(sampler), sdktrace.WithBatcher(te, sdktrace.WithMaxQueueSize(2048), sdktrace.WithMaxExportBatchSize(512), sdktrace.WithBatchTimeout(5*time.Second), sdktrace.WithExportTimeout(5*time.Second)))
-	me, e := otlpmetrichttp.New(ctx, mo...)
-	if e != nil {
-		return r, e
+	me, operationErr := otlpmetrichttp.New(ctx, mo...)
+	if operationErr != nil {
+		return r, operationErr
 	}
 	r.meterProvider = sdkmetric.NewMeterProvider(sdkmetric.WithExemplarFilter(exemplar.TraceBasedFilter), sdkmetric.WithResource(res), sdkmetric.WithReader(sdkmetric.NewPeriodicReader(me, sdkmetric.WithInterval(15*time.Second), sdkmetric.WithTimeout(5*time.Second))))
 	r.Meters = r.meterProvider
-	le, e := otlploghttp.New(ctx, lo...)
-	if e != nil {
-		return r, e
+	le, operationErr := otlploghttp.New(ctx, lo...)
+	if operationErr != nil {
+		return r, operationErr
 	}
 	r.logProvider = sdklog.NewLoggerProvider(sdklog.WithResource(res), sdklog.WithProcessor(sdklog.NewBatchProcessor(le, sdklog.WithMaxQueueSize(2048), sdklog.WithExportMaxBatchSize(512), sdklog.WithExportInterval(5*time.Second), sdklog.WithExportTimeout(5*time.Second))))
 	r.Logs = r.logProvider

@@ -33,6 +33,9 @@ var assemblyPackages = map[string]bool{module + "cmd/app/svc": true, module + "c
 const transactionAssembly = module + "cmd/app/assembly"
 
 func location(path string) (string, string) {
+	if path == module+"pkg/audit" {
+		return "audit", "infrastructure"
+	}
 	p := strings.Split(strings.TrimPrefix(path, module+"internal/"), "/")
 	if len(p) > 1 && (p[0] == "identity" || p[0] == "organization" || p[0] == "notification") {
 		return p[0], p[1]
@@ -142,13 +145,13 @@ func inspect(path string, f *ast.File, info *types.Info) []string {
 				}
 			}
 		case *ast.SelectorExpr:
-			if (ctx != "" || path == transactionAssembly) && info != nil && v.Sel.Name == "ConnPool" {
+			if (ctx != "" || path == transactionAssembly || strings.HasPrefix(path, module+"pkg/")) && info != nil && v.Sel.Name == "ConnPool" {
 				if obj := info.Uses[v.Sel]; obj != nil && obj.Pkg() != nil && obj.Pkg().Path() == "gorm.io/gorm" {
 					fail("direct GORM connection access: ConnPool")
 				}
 			}
 		case *ast.CallExpr:
-			if (ctx == "" && path != transactionAssembly) || info == nil {
+			if info == nil {
 				break
 			}
 			sel, ok := v.Fun.(*ast.SelectorExpr)
@@ -157,7 +160,37 @@ func inspect(path string, f *ast.File, info *types.Info) []string {
 			}
 			name := sel.Sel.Name
 			obj := info.Uses[sel.Sel]
+			if obj != nil && obj.Pkg() != nil && strings.HasPrefix(path, module+"pkg/") && (obj.Pkg().Path() == "database/sql" || strings.HasPrefix(obj.Pkg().Path(), "github.com/jackc/pgx")) {
+				switch name {
+				case "Exec", "ExecContext", "Query", "QueryContext", "QueryRow", "QueryRowContext", "Prepare", "PrepareContext", "CopyFrom", "SendBatch":
+					fail("technical adapter bypasses checked GORM storage: " + name)
+				}
+			}
 			if obj == nil || obj.Pkg() == nil || obj.Pkg().Path() != "gorm.io/gorm" {
+				break
+			}
+			if ctx == "" && path != transactionAssembly {
+				if strings.HasPrefix(path, module+"pkg/") {
+					// Check DB operations, not callback registration methods with matching names.
+					// 检查 DB 操作，不将名称相同的回调注册方法当作数据访问。
+					signature, ok := obj.Type().(*types.Signature)
+					if ok && signature.Recv() != nil {
+						receiver := signature.Recv().Type()
+						if pointer, ok := receiver.(*types.Pointer); ok {
+							receiver = pointer.Elem()
+						}
+						if named, ok := receiver.(*types.Named); ok && named.Obj().Name() == "DB" {
+							switch name {
+							case "Raw", "Exec", "Table", "Model", "Where", "Or", "Not", "Joins", "Select", "Having", "Order", "Group", "Create", "Save", "Delete", "Find", "First", "Take", "Last", "Scan", "Updates", "Update", "UpdateColumn", "UpdateColumns", "Pluck", "Count", "Migrator", "AutoMigrate", "Connection":
+								fail("unregistered technical persistence adapter: " + name)
+							case "DB":
+								if path != module+"pkg/observability" {
+									fail("unapproved technical connection access")
+								}
+							}
+						}
+					}
+				}
 				break
 			}
 			if path == transactionAssembly {
@@ -174,15 +207,23 @@ func inspect(path string, f *ast.File, info *types.Info) []string {
 			if len(v.Args) == 0 {
 				break
 			}
-			if name == "Model" {
+			if name == "Model" || name == "Create" || name == "Save" {
 				model := info.TypeOf(v.Args[0])
-				if p, ok := model.(*types.Pointer); ok {
-					model = p.Elem()
+				for {
+					switch value := model.(type) {
+					case *types.Pointer:
+						model = value.Elem()
+					case *types.Slice:
+						model = value.Elem()
+					default:
+						goto modelResolved
+					}
 				}
+			modelResolved:
 				named, ok := model.(*types.Named)
 				if !ok || named.Obj().Pkg() == nil || named.Obj().Pkg().Path() != path {
 					fail("dynamic or foreign GORM model")
-				} else if method, _, _ := types.LookupFieldOrMethod(info.TypeOf(v.Args[0]), true, nil, "TableName"); method == nil {
+				} else if method, _, _ := types.LookupFieldOrMethod(model, true, nil, "TableName"); method == nil {
 					fail("GORM model without explicit table ownership")
 				}
 				break
@@ -352,6 +393,11 @@ func TestSQLViolationFixtures(t *testing.T) {
 			if len(inspect(module+"internal/organization/infrastructure", f, info)) == 0 {
 				t.Fatal("SQL violation accepted")
 			}
+			for _, path := range []string{module + "pkg/audit", module + "pkg/rogue"} {
+				if len(inspect(path, f, info)) == 0 {
+					t.Fatal("technical SQL violation accepted", path)
+				}
+			}
 			if len(inspect(transactionAssembly, f, info)) == 0 {
 				t.Fatal("transaction assembly persistence operation accepted")
 			}
@@ -491,5 +537,43 @@ func TestTechnicalPackageFixtures(t *testing.T) {
 		if len(inspect(module+"pkg/observability", f, nil)) == 0 {
 			t.Fatal("reverse dependency accepted", target)
 		}
+	}
+}
+
+func TestAuditTableOwnership(t *testing.T) {
+	for _, table := range []string{"audit_events", "users", "memberships", "email_outbox"} {
+		source := `package audit;type row struct{};func(row)TableName()string{return "` + table + `"}`
+		file, err := parser.ParseFile(token.NewFileSet(), "audit.go", source, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		failures := inspect(module+"pkg/audit", file, nil)
+		if (len(failures) == 0) != (table == "audit_events") {
+			t.Fatalf("audit table %s: %v", table, failures)
+		}
+	}
+}
+
+func TestTechnicalSQLDriverBypass(t *testing.T) {
+	fs := token.NewFileSet()
+	driver, err := parser.ParseFile(fs, "sql.go", `package sql;type DB struct{};func(*DB)Exec(string){}`, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg, err := (&types.Config{}).Check("database/sql", fs, []*ast.File{driver}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := `package rogue;import "database/sql";func bad(db *sql.DB){db.Exec("DELETE FROM users")}`
+	file, err := parser.ParseFile(fs, "rogue.go", source, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info := &types.Info{Types: make(map[ast.Expr]types.TypeAndValue), Defs: make(map[*ast.Ident]types.Object), Uses: make(map[*ast.Ident]types.Object)}
+	if _, err := (&types.Config{Importer: fixtureImporter{pkg}}).Check(module+"pkg/rogue", fs, []*ast.File{file}, info); err != nil {
+		t.Fatal(err)
+	}
+	if len(inspect(module+"pkg/rogue", file, info)) == 0 {
+		t.Fatal("SQL driver bypass accepted")
 	}
 }

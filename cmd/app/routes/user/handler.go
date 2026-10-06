@@ -4,9 +4,7 @@ package user
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -32,7 +30,7 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 	public.Use(middleware.NoStore(), middleware.SameOriginCSRF(cfg.WebBaseURL))
 	public.POST("/auth/register", limiter.Limit("identity-registration", 30, 5, time.Hour, time.Hour, time.Minute), func(c *gin.Context) {
 		var in v1.EmailRequest
-		if !decode(c, &in) {
+		if !common.DecodeJSON(c, &in) {
 			return
 		}
 		if err := service.Register(c.Request.Context(), in.Email); err != nil {
@@ -43,7 +41,7 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 	})
 	public.POST("/auth/email-verification/resend", limiter.Limit("identity-registration", 30, 5, time.Hour, time.Hour, time.Minute), func(c *gin.Context) {
 		var in v1.EmailRequest
-		if !decode(c, &in) {
+		if !common.DecodeJSON(c, &in) {
 			return
 		}
 		if err := service.ResendVerification(c.Request.Context(), in.Email); err != nil {
@@ -54,7 +52,7 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 	})
 	public.POST("/auth/email-verification/confirm", limiter.RateLimit("identity-confirm", 20, time.Hour, nil), func(c *gin.Context) {
 		var in v1.ConfirmRegistrationRequest
-		if !decode(c, &in) {
+		if !common.DecodeJSON(c, &in) {
 			return
 		}
 		u, err := service.ConfirmRegistration(c.Request.Context(), identity.ConfirmRegistrationCommand{Token: in.Token, Password: in.Password, DisplayName: in.DisplayName})
@@ -66,10 +64,10 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 	})
 	public.POST("/auth/login", limiter.Limit("identity-login", 30, 10, time.Minute, 15*time.Minute, 0), func(c *gin.Context) {
 		var in v1.LoginRequest
-		if !decode(c, &in) {
+		if !common.DecodeJSON(c, &in) {
 			return
 		}
-		old, _ := c.Cookie(middleware.SessionCookie)
+		old := optionalCookie(c, middleware.SessionCookie)
 		result, err := service.Login(c.Request.Context(), identity.LoginCommand{Email: in.Email, Password: in.Password, PreviousCookie: old})
 		if err != nil {
 			fail(c, err)
@@ -81,7 +79,7 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 	})
 	public.POST("/auth/password/forgot", limiter.Limit("identity-reset", 30, 5, time.Hour, time.Hour, time.Minute), func(c *gin.Context) {
 		var in v1.EmailRequest
-		if !decode(c, &in) {
+		if !common.DecodeJSON(c, &in) {
 			return
 		}
 		if err := service.RequestPasswordReset(c.Request.Context(), in.Email); err != nil {
@@ -92,7 +90,7 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 	})
 	public.POST("/auth/password/reset", limiter.RateLimit("identity-reset-complete", 20, time.Hour, nil), func(c *gin.Context) {
 		var in v1.PasswordResetRequest
-		if !decode(c, &in) {
+		if !common.DecodeJSON(c, &in) {
 			return
 		}
 		if err := service.ResetPassword(c.Request.Context(), identity.ResetPasswordCommand{Token: in.Token, Password: in.NewPassword}); err != nil {
@@ -104,12 +102,12 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 	})
 	public.POST("/auth/github/start", limiter.RateLimit("identity-github-start", 10, time.Minute, nil), func(c *gin.Context) {
 		var in v1.GitHubStartRequest
-		if !decode(c, &in) {
+		if !common.DecodeJSON(c, &in) {
 			return
 		}
 		userID, sessionID := "", ""
 		var authTime int64
-		if in.Intent != "login" {
+		if in.Intent != identity.OAuthLogin {
 			raw, err := c.Cookie(middleware.SessionCookie)
 			if err != nil {
 				fail(c, identity.ErrInvalidToken)
@@ -131,16 +129,16 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 			fail(c, err)
 			return
 		}
-		setCookie(c, cfg, "__Host-kc_oauth_flow", browser, 600, true)
+		setCookie(c, cfg, middleware.OAuthFlowCookie, browser, int(identity.OAuthFlowTTL.Seconds()), true)
 		common.Success(c, v1.GitHubStartResponse{AuthorizationURL: authURL})
 	})
 	api.GET("/auth/github/callback", limiter.RateLimit("identity-github-callback", 10, time.Minute, nil), func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		c.Header("Referrer-Policy", "no-referrer")
-		browser, _ := c.Cookie("__Host-kc_oauth_flow")
-		raw, _ := c.Cookie(middleware.SessionCookie)
+		browser := optionalCookie(c, middleware.OAuthFlowCookie)
+		raw := optionalCookie(c, middleware.SessionCookie)
 		result, err := service.CompleteGitHub(c.Request.Context(), identity.CompleteGitHubCommand{Code: c.Query("code"), State: c.Query("state"), Browser: browser, Cookie: raw})
-		setCookie(c, cfg, "__Host-kc_oauth_flow", "", -1, true)
+		setCookie(c, cfg, middleware.OAuthFlowCookie, "", -1, true)
 		if err != nil {
 			c.Redirect(http.StatusSeeOther, strings.TrimRight(cfg.WebBaseURL, "/")+"/login?error=github")
 			return
@@ -152,7 +150,10 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 	auth := api.Group("")
 	auth.Use(middleware.NoStore(), middleware.IdentityAuth(service), middleware.SameOriginCSRF(cfg.WebBaseURL))
 	auth.GET("/users/me", func(c *gin.Context) {
-		p, _ := middleware.CurrentPrincipal(c)
+		p, ok := middleware.RequirePrincipal(c)
+		if !ok {
+			return
+		}
 		u, err := service.Me(c.Request.Context(), p.UserID)
 		if err != nil {
 			fail(c, err)
@@ -161,7 +162,10 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		common.Success(c, userResponse(u))
 	})
 	auth.GET("/users/me/sessions", func(c *gin.Context) {
-		p, _ := middleware.CurrentPrincipal(c)
+		p, ok := middleware.RequirePrincipal(c)
+		if !ok {
+			return
+		}
 		sessions, err := service.Sessions(c.Request.Context(), p.UserID)
 		if err != nil {
 			fail(c, err)
@@ -174,7 +178,10 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		common.Success(c, out)
 	})
 	auth.DELETE("/users/me/sessions/:id", func(c *gin.Context) {
-		p, _ := middleware.CurrentPrincipal(c)
+		p, ok := middleware.RequirePrincipal(c)
+		if !ok {
+			return
+		}
 		if err := service.Logout(c.Request.Context(), identity.RevokeSessionCommand{UserID: p.UserID, SessionID: c.Param("id")}); err != nil {
 			fail(c, err)
 			return
@@ -182,7 +189,10 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		common.Success(c, v1.MessageResponse{Status: "session revoked"})
 	})
 	auth.POST("/auth/logout", func(c *gin.Context) {
-		p, _ := middleware.CurrentPrincipal(c)
+		p, ok := middleware.RequirePrincipal(c)
+		if !ok {
+			return
+		}
 		if err := service.Logout(c.Request.Context(), identity.RevokeSessionCommand{UserID: p.UserID, SessionID: p.SessionID}); err != nil {
 			fail(c, err)
 			return
@@ -191,7 +201,10 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		common.Success(c, v1.MessageResponse{Status: "signed out"})
 	})
 	auth.POST("/auth/logout-all", func(c *gin.Context) {
-		p, _ := middleware.CurrentPrincipal(c)
+		p, ok := middleware.RequirePrincipal(c)
+		if !ok {
+			return
+		}
 		if err := service.LogoutAll(c.Request.Context(), p.UserID); err != nil {
 			fail(c, err)
 			return
@@ -200,9 +213,12 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		common.Success(c, v1.MessageResponse{Status: "all sessions revoked"})
 	})
 	auth.POST("/users/me/password", limiter.RateLimit("identity-password-change", 10, 15*time.Minute, nil), func(c *gin.Context) {
-		p, _ := middleware.CurrentPrincipal(c)
+		p, ok := middleware.RequirePrincipal(c)
+		if !ok {
+			return
+		}
 		var in v1.ChangePasswordRequest
-		if !decode(c, &in) {
+		if !common.DecodeJSON(c, &in) {
 			return
 		}
 		result, err := service.ChangePassword(c.Request.Context(), identity.ChangePasswordCommand{UserID: p.UserID, CurrentPassword: in.CurrentPassword, NewPassword: in.NewPassword})
@@ -216,9 +232,12 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		common.Success(c, gin.H{"csrf_token": result.CSRFToken})
 	})
 	auth.POST("/auth/reauthenticate", limiter.RateLimit("identity-reauthenticate", 20, 15*time.Minute, nil), func(c *gin.Context) {
-		p, _ := middleware.CurrentPrincipal(c)
+		p, ok := middleware.RequirePrincipal(c)
+		if !ok {
+			return
+		}
 		var in v1.ReauthenticateRequest
-		if !decode(c, &in) {
+		if !common.DecodeJSON(c, &in) {
 			return
 		}
 		result, err := service.Reauthenticate(c.Request.Context(), identity.ReauthenticateCommand{UserID: p.UserID, SessionID: p.SessionID, Password: in.Password})
@@ -232,7 +251,10 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		common.Success(c, gin.H{"csrf_token": result.CSRFToken})
 	})
 	auth.DELETE("/users/me/identities/github", func(c *gin.Context) {
-		p, _ := middleware.CurrentPrincipal(c)
+		p, ok := middleware.RequirePrincipal(c)
+		if !ok {
+			return
+		}
 		if err := service.UnlinkGitHub(c.Request.Context(), identity.UnlinkGitHubCommand{UserID: p.UserID, AuthTime: p.AuthTime}); err != nil {
 			fail(c, err)
 			return
@@ -252,22 +274,22 @@ type csrfIssuer interface {
 func csrfHandler(service csrfIssuer, cfg config.IdentityConfig) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
-		token, _ := c.Cookie(middleware.CSRFCookie)
+		token := optionalCookie(c, middleware.CSRFCookie)
 		if raw, err := c.Cookie(middleware.SessionCookie); err == nil {
-			if _, session, e := service.Authenticate(c.Request.Context(), raw); e == nil {
+			if _, session, operationErr := service.Authenticate(c.Request.Context(), raw); operationErr == nil {
 				if service.VerifyCSRF(session, token) {
 					common.Success(c, v1.CSRFResponse{Token: token})
 					return
 				}
-				token, e = service.RotateCSRF(c.Request.Context(), session)
-				if e != nil {
+				token, operationErr = service.RotateCSRF(c.Request.Context(), session)
+				if operationErr != nil {
 					fail(c, identity.ErrUnavailable)
 					return
 				}
 				setCSRFCookie(c, cfg, token, time.Hour)
 				common.Success(c, v1.CSRFResponse{Token: token})
 				return
-			} else if !errors.Is(e, identity.ErrInvalidToken) && !errors.Is(e, identity.ErrNotFound) {
+			} else if !errors.Is(operationErr, identity.ErrInvalidToken) && !errors.Is(operationErr, identity.ErrNotFound) {
 				fail(c, identity.ErrUnavailable)
 				return
 			}
@@ -289,24 +311,6 @@ func csrfHandler(service csrfIssuer, cfg config.IdentityConfig) gin.HandlerFunc 
 	}
 }
 
-func decode(c *gin.Context, target any) bool {
-	if !strings.HasPrefix(strings.ToLower(c.GetHeader("Content-Type")), "application/json") {
-		common.Fail(c, common.NewBadRequest("JSON content type is required", nil))
-		return false
-	}
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
-	decoder := json.NewDecoder(c.Request.Body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(target); err != nil {
-		common.Fail(c, common.NewBadRequest("invalid request body", err))
-		return false
-	}
-	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		common.Fail(c, common.NewBadRequest("request must contain one JSON value", nil))
-		return false
-	}
-	return true
-}
 func setSessionCookies(c *gin.Context, cfg config.IdentityConfig, result identity.AuthenticationResult) {
 	maxAge := int(time.Until(time.Unix(result.Session.ExpiresAt, 0)).Seconds())
 	if maxAge < 0 {
@@ -334,16 +338,10 @@ func userResponse(u identity.User) v1.UserResponse {
 	return v1.UserResponse{ID: u.ID, Email: u.Email, DisplayName: u.DisplayName}
 }
 func fail(c *gin.Context, err error) {
-	var appErr *common.AppError
-	if errors.As(err, &appErr) {
-		common.Fail(c, err)
+	if common.FailCommon(c, err) {
 		return
 	}
 	switch {
-	case errors.Is(err, context.Canceled):
-		common.Fail(c, &common.AppError{HTTPStatus: http.StatusRequestTimeout, Message: "request was canceled", Err: err})
-	case errors.Is(err, context.DeadlineExceeded):
-		common.Fail(c, &common.AppError{HTTPStatus: http.StatusGatewayTimeout, Message: "request deadline exceeded", Err: err})
 	case errors.Is(err, identity.ErrInvalidCredentials), errors.Is(err, identity.ErrInvalidToken):
 		common.Fail(c, common.NewUnauthorized("credentials are invalid or expired", err))
 	case errors.Is(err, identity.ErrInvalidEmail), errors.Is(err, identity.ErrInvalidPassword), errors.Is(err, identity.ErrCommonPassword), errors.Is(err, identity.ErrInvalidDisplayName):
@@ -361,4 +359,14 @@ func fail(c *gin.Context, err error) {
 	default:
 		common.Fail(c, common.NewInternal("identity operation failed", err))
 	}
+}
+
+// optionalCookie treats an absent browser cookie as an empty optional input.
+// optionalCookie 将浏览器 Cookie 缺失作为空的可选输入。
+func optionalCookie(c *gin.Context, name string) string {
+	value, err := c.Cookie(name)
+	if err != nil {
+		return ""
+	}
+	return value
 }

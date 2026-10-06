@@ -36,7 +36,7 @@ flowchart LR
 
 ## 请求与资源流程
 
-HTTP 请求先取得安全的请求标识，再创建 W3C server span，依次经过访问日志、错误日志、panic 恢复、请求体上限和并发限制；健康端点绕过业务并发令牌。响应使用 `{code,message,data}` 信封。公开错误仅含安全消息；内部错误只提供给服务端诊断和结构化英文日志。
+HTTP 请求先设置浏览器安全响应头，再取得安全的请求标识，再创建 W3C server span，依次经过访问日志、错误日志、panic 恢复、协作式请求期限、请求体上限和并发限制；健康端点绕过业务并发令牌和业务期限。`server.request-timeout` 默认 15 秒，必须小于 `server.write-timeout`；可通过 `KNOWLEDGE_CORE_SERVER_REQUEST_TIMEOUT` 或 `--http-request-timeout` 设置。期限传递至业务和依赖调用，超时返回安全 504；已写响应不会被覆盖。处理器须响应 context 取消。响应使用 `{code,message,data}` 信封。公开错误仅含安全消息；内部错误只提供给服务端诊断和结构化英文日志。
 
 PostgreSQL 和 Redis 在单一启动期限内并发进行连接检查，连接池大小和超时由配置固定限制。启动依赖失败会关闭已创建的资源。关闭流程先将 readiness 置为 false，再等待 HTTP graceful shutdown，等待通知 worker 完成有界确认与重试后关闭连接池，最后有界刷新并关闭遥测 provider。Collector 可用性不参与 readiness。
 
@@ -48,7 +48,7 @@ PostgreSQL 和 Redis 在单一启动期限内并发进行连接检查，连接�
 
 默认只监听本机，禁止代理伪造客户端来源，不配置宽泛的跨域策略。生产环境设置随机数据库密码，限制代理信任范围，并通过部署平台密钥管理注入敏感配置。SMTP 默认要求用户名和密码；仅当部署使用受信任的无认证中继时，才显式设置 `notification.smtp-allow-unauthenticated: true`，并保持凭据为空。配置迁移时，通知载荷密钥沿用原密钥以解密仍在队列中的邮件；之后按[通知运行与密钥轮换手册](notification-operations.md)执行轮换。Swagger 适合本地及受控开发环境；生产部署可设置 `swagger.enabled: false`。
 
-身份与组织 API 响应设置 `Cache-Control: no-store` 和 `Referrer-Policy: no-referrer`。邮件链接落地页应在网页服务器上也设置 `Referrer-Policy: no-referrer`，并避免加载第三方资源；反向代理访问日志不得记录验证、重置和邀请链接中的查询参数。
+全局响应设置 nosniff、DENY、防嵌入 CSP、明确来源策略和设备权限限制。HSTS 使用 `max-age=31536000`，仅直接 TLS 或可信连接对端声明 HTTPS 时发送，不包含子域与 preload。身份与组织 API 响应设置 `Cache-Control: no-store` 和 `Referrer-Policy: no-referrer`。邮件链接落地页应在网页服务器上也设置 `Referrer-Policy: no-referrer`，并避免加载第三方资源；反向代理访问日志不得记录验证、重置和邀请链接中的查询参数。
 
 发件箱认领由 PostgreSQL 发放一代递增的尝试号和一分钟租约。完成确认与失败重试均需匹配当前尝试号和未过期租约，防止旧 worker 覆盖新状态。过期数据由每 30 秒运行一次、每批最多 100 条的清理任务处理。SMTP 收到邮件 DATA 成功响应后即视为已接收；之后的 QUIT 或数据库确认失败不会触发立即重发，崩溃窗口仍按至少一次投递语义处理。
 

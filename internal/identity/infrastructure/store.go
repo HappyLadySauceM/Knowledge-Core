@@ -211,9 +211,9 @@ func (s *Store) ActiveSessions(ctx context.Context, user string, now time.Time, 
 	}
 	out := make([]domain.Session, 0, len(rows))
 	for _, r := range rows {
-		v, e := restoreSession(r)
-		if e != nil {
-			return nil, e
+		v, operationErr := restoreSession(r)
+		if operationErr != nil {
+			return nil, operationErr
 		}
 		out = append(out, v)
 	}
@@ -297,9 +297,9 @@ func (s *Store) AccountProfile(ctx context.Context, id string) (contracts.Accoun
 // EligibleAccount holds the account lock until the bound transaction ends and returns only qualification data.
 // EligibleAccount 持有账号锁直至绑定事务结束，仅返回资格资料。
 func (s *Store) EligibleAccount(ctx context.Context, id string) (contracts.AccountProfile, error) {
-	a, e := s.Account(ctx, id, true)
-	if e != nil {
-		return contracts.AccountProfile{}, e
+	a, err := s.Account(ctx, id, true)
+	if err != nil {
+		return contracts.AccountProfile{}, err
 	}
 	v := a.Snapshot()
 	return contracts.AccountProfile{ID: string(v.ID), Email: string(v.Email), DisplayName: v.DisplayName, Active: v.Status == domain.AccountActive, EmailVerified: v.VerifiedAt != nil}, nil
@@ -331,9 +331,9 @@ func (s *Store) SaveOAuthFlow(ctx context.Context, key string, f application.OAu
 	if s.cache == nil {
 		return domain.ErrUnavailable
 	}
-	body, e := application.EncodeFlow(f)
-	if e != nil {
-		return e
+	body, err := application.EncodeFlow(f)
+	if err != nil {
+		return err
 	}
 	ttl := time.Until(time.Unix(f.ExpiresAt, 0))
 	if ttl <= 0 {
@@ -345,24 +345,24 @@ func (s *Store) ConsumeOAuthFlow(ctx context.Context, key string) (application.O
 	if s.cache == nil {
 		return application.OAuthFlow{}, domain.ErrUnavailable
 	}
-	body, e := s.cache.GetDel(ctx, "identity:oauth:"+key).Result()
-	if errors.Is(e, redis.Nil) {
+	body, err := s.cache.GetDel(ctx, "identity:oauth:"+key).Result()
+	if errors.Is(err, redis.Nil) {
 		return application.OAuthFlow{}, domain.ErrInvalidToken
 	}
-	if e != nil {
+	if err != nil {
 		return application.OAuthFlow{}, fmt.Errorf("%w: consume OAuth state", domain.ErrUnavailable)
 	}
 	return application.DecodeFlow(body)
 }
-func missing(e error) error {
-	if errors.Is(e, gorm.ErrRecordNotFound) {
+func missing(err error) error {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return domain.ErrNotFound
 	}
-	return e
+	return err
 }
-func conflict(e error) error {
-	if errors.Is(e, gorm.ErrDuplicatedKey) {
+func conflict(err error) error {
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
 		return domain.ErrConflict
 	}
-	return e
+	return err
 }

@@ -22,10 +22,10 @@ import (
 )
 
 const (
-	SessionCookie        = "__Host-kc_session"
-	CSRFCookie           = "__Host-kc_csrf"
-	PrincipalKey         = "identity_principal"
-	maxIdentityBodyBytes = 64 << 10
+	SessionCookie   = "__Host-kc_session"
+	CSRFCookie      = "__Host-kc_csrf"
+	PrincipalKey    = "identity_principal"
+	OAuthFlowCookie = "__Host-kc_oauth_flow"
 )
 
 type Principal struct {
@@ -107,7 +107,12 @@ func SameOriginCSRF(webBaseURL string) gin.HandlerFunc {
 			return
 		}
 		if value, ok := c.Get(PrincipalKey); ok {
-			principal := value.(Principal)
+			principal, valid := value.(Principal)
+			if !valid {
+				common.Fail(c, common.NewForbidden("invalid request identity", nil))
+				c.Abort()
+				return
+			}
 			if !equalHash(principal.CSRFHash, header) {
 				common.Fail(c, common.NewForbidden("invalid request token", nil))
 				c.Abort()
@@ -186,10 +191,19 @@ func RateLimitIdentity(cache *redis.Client, prefix string, ipLimit, accountLimit
 			c.Abort()
 			return
 		}
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxIdentityBodyBytes)
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, common.IdentityBodyLimit)
 		body, err := io.ReadAll(c.Request.Body)
 		if err != nil {
-			common.Fail(c, common.NewBadRequest("invalid request body", nil))
+			if common.FailCommon(c, err) {
+				c.Abort()
+				return
+			}
+			var sizeError *http.MaxBytesError
+			if errors.As(err, &sizeError) {
+				common.Fail(c, common.NewTooLarge("request body exceeds the allowed limit", err))
+			} else {
+				common.Fail(c, common.NewBadRequest("invalid request body", err))
+			}
 			c.Abort()
 			return
 		}
@@ -197,7 +211,11 @@ func RateLimitIdentity(cache *redis.Client, prefix string, ipLimit, accountLimit
 		var request struct {
 			Email string `json:"email"`
 		}
-		_ = json.Unmarshal(body, &request)
+		if err := json.Unmarshal(body, &request); err != nil {
+			common.Fail(c, common.NewBadRequest("invalid request body", err))
+			c.Abort()
+			return
+		}
 		keys := []string{rateKey(prefix, "ip", c.ClientIP())}
 		args := []any{ipLimit, ipWindow.Milliseconds()}
 		account := strings.ToLower(strings.TrimSpace(request.Email))
@@ -228,4 +246,15 @@ func RateLimitIdentity(cache *redis.Client, prefix string, ipLimit, accountLimit
 func rateKey(prefix, kind, value string) string {
 	sum := sha256.Sum256([]byte(value))
 	return "http:rate:" + prefix + ":" + kind + ":" + hex.EncodeToString(sum[:])
+}
+
+// RequirePrincipal rejects a missing or malformed authenticated request identity.
+// RequirePrincipal 拒绝缺失或格式错误的已认证请求身份。
+func RequirePrincipal(c *gin.Context) (Principal, bool) {
+	principal, ok := CurrentPrincipal(c)
+	if !ok {
+		common.Fail(c, common.NewUnauthorized("authentication required", nil))
+		c.Abort()
+	}
+	return principal, ok
 }

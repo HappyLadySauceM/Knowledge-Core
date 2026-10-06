@@ -72,7 +72,7 @@ func TestApplyValidSnapshotUpdatesConfiguration(t *testing.T) {
 
 	// First apply is the baseline: no changed keys are reported.
 	// 首次应用是基线：不报告变更键。
-	if changed, err := p.Apply(snapshot("v1", snapshotSettings(t))); err != nil || changed != nil {
+	if changed, err := p.Apply(snapshot("v1", snapshotSettings(t))); err != nil || changed == nil || len(changed) != 0 {
 		t.Fatalf("baseline apply changed=%v err=%v, want empty", changed, err)
 	}
 
@@ -122,13 +122,13 @@ func TestApplyDeduplicatesByVersionAndContent(t *testing.T) {
 	p.OnChange(func(old, next Config) { notifications++ })
 	differentSettings := snapshotSettings(t)
 	setSetting(differentSettings, []string{"logging", "level"}, "debug")
-	if changed, err := p.Apply(snapshot("v1", differentSettings)); err != nil || changed != nil {
+	if changed, err := p.Apply(snapshot("v1", differentSettings)); err != nil || changed == nil || len(changed) != 0 {
 		t.Fatalf("same-version snapshot changed=%v err=%v, want deduplication", changed, err)
 	}
 	if got := p.Get().Logging.Level; got != baselineLevel || notifications != 0 {
 		t.Fatalf("same-version snapshot was applied: level=%q notifications=%d", got, notifications)
 	}
-	if changed, err := p.Apply(snapshot("v2", settings)); err != nil || changed != nil {
+	if changed, err := p.Apply(snapshot("v2", settings)); err != nil || changed == nil || len(changed) != 0 {
 		t.Fatalf("same-content snapshot changed=%v err=%v, want deduplication", changed, err)
 	}
 	if notifications != 0 {
