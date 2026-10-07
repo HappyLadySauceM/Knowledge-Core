@@ -4,8 +4,11 @@ package assembly
 
 import (
 	"context"
-	"database/sql"
 	"errors"
+	content "github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
+	contentinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/content/infrastructure"
+	orgcontracts "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/contracts"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/database"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/observability"
 
@@ -35,7 +38,7 @@ func (w *IdentityWork) Within(ctx context.Context, fn func(identity.Transaction)
 	}
 	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		store := identityinfra.NewStore(tx, nil)
-		return fn(identity.Transaction{Accounts: store, Sessions: store, Tokens: store, Emails: bindQueue(notificationinfra.NewStore(tx), w.telemetry)})
+		return fn(identity.Transaction{InitialOrganization: initialOrganization{NewOrganizationWork(tx, w.telemetry).ports(tx)}, Accounts: store, Sessions: store, Tokens: store, Emails: bindQueue(notificationinfra.NewStore(tx), w.telemetry)})
 	})
 }
 
@@ -70,5 +73,32 @@ func (w *OrganizationWork) Read(ctx context.Context, fn func(organization.Transa
 	if w == nil || w.db == nil || ctx == nil || fn == nil {
 		return errors.New("invalid organization snapshot")
 	}
-	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return fn(w.ports(tx)) }, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	options := database.SnapshotOptions(w.db.Dialector)
+	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return fn(w.ports(tx)) }, options)
+}
+
+type initialOrganization struct{ ports organization.Transaction }
+
+func (p initialOrganization) Initialize(ctx context.Context, in orgcontracts.InitializationCommand) (orgcontracts.InitialOrganization, error) {
+	return organization.InitializeOrganization(ctx, in, p.ports)
+}
+
+type membershipReader struct{ ports organization.Transaction }
+
+func (p membershipReader) Membership(ctx context.Context, in orgcontracts.MembershipRequest) (orgcontracts.MembershipInfo, error) {
+	return organization.ReadMembership(ctx, in, p.ports)
+}
+
+type ContentWork struct {
+	db        *gorm.DB
+	telemetry *observability.Runtime
+}
+
+func NewContentWork(db *gorm.DB, telemetry *observability.Runtime) *ContentWork {
+	return &ContentWork{db: db, telemetry: telemetry}
+}
+func (w *ContentWork) Within(ctx context.Context, fn func(content.Transaction) error) error {
+	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return fn(content.Transaction{Articles: contentinfra.NewStore(tx), Memberships: membershipReader{NewOrganizationWork(tx, w.telemetry).ports(tx)}})
+	})
 }

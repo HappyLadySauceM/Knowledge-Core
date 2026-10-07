@@ -74,14 +74,22 @@ func (s *Store) Claim(ctx context.Context) (*application.OutboxMessage, error) {
 	var message *application.OutboxMessage
 	err := s.within(ctx, func(tx *gorm.DB) error {
 		var row outboxRow
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).Where(`attempts<? AND expires_at>clock_timestamp() AND ((state='pending' AND available_at<=clock_timestamp()) OR (state='sending' AND locked_until<=clock_timestamp()))`, domain.MaxDeliveryAttempts).Order("available_at,created_at,id").First(&row).Error
+		now, err := databaseNow(tx)
+		if err != nil {
+			return err
+		}
+		if tx.Dialector.Name() == "sqlite" {
+			err = tx.Where("attempts<? AND expires_at>? AND ((state='pending' AND available_at<=?) OR (state='sending' AND locked_until<=?))", domain.MaxDeliveryAttempts, now, now, now).Order("available_at,created_at,id").First(&row).Error
+		} else {
+			err = tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).Where(`attempts<? AND expires_at>clock_timestamp() AND ((state='pending' AND available_at<=clock_timestamp()) OR (state='sending' AND locked_until<=clock_timestamp()))`, domain.MaxDeliveryAttempts).Order("available_at,created_at,id").First(&row).Error
+		}
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		now, err := databaseNow(tx)
+		now, err = databaseNow(tx)
 		if err != nil {
 			return err
 		}
@@ -116,6 +124,14 @@ func (s *Store) Claim(ctx context.Context) (*application.OutboxMessage, error) {
 	return message, nil
 }
 func databaseNow(tx *gorm.DB) (time.Time, error) {
+	if tx.Dialector.Name() == "sqlite" {
+		var value string
+		err := tx.Raw("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')").Row().Scan(&value)
+		if err != nil {
+			return time.Time{}, err
+		}
+		return time.Parse(time.RFC3339Nano, value)
+	}
 	var now time.Time
 	err := tx.Raw("SELECT clock_timestamp()").Row().Scan(&now)
 	return now, err
@@ -155,7 +171,13 @@ func (s *Store) transition(ctx context.Context, id string, attempt int, apply fu
 		if v.State == domain.Sent || v.State == domain.Failed {
 			updates["ciphertext"] = ""
 		}
-		r := tx.Model(&outboxRow{}).Where("id=? AND state='sending' AND attempts=? AND locked_until>clock_timestamp()", id, attempt).Updates(updates)
+		q := tx.Model(&outboxRow{})
+		if tx.Dialector.Name() == "sqlite" {
+			q = q.Where("id=? AND state='sending' AND attempts=? AND locked_until>?", id, attempt, now)
+		} else {
+			q = q.Where("id=? AND state='sending' AND attempts=? AND locked_until>clock_timestamp()", id, attempt)
+		}
+		r := q.Updates(updates)
 		if r.Error != nil {
 			return r.Error
 		}
@@ -203,11 +225,19 @@ func (s *Store) Sweep(ctx context.Context, limit int) (int64, error) {
 	var count int64
 	err := s.within(ctx, func(tx *gorm.DB) error {
 		var rows []outboxRow
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).Where(`(state='pending' AND expires_at<=clock_timestamp()) OR (state='sending' AND locked_until<=clock_timestamp() AND (expires_at<=clock_timestamp() OR attempts>=?))`, domain.MaxDeliveryAttempts).Order("expires_at,created_at,id").Limit(limit).Find(&rows).Error
+		now, err := databaseNow(tx)
 		if err != nil {
 			return err
 		}
-		now, err := databaseNow(tx)
+		if tx.Dialector.Name() == "sqlite" {
+			err = tx.Where("(state='pending' AND expires_at<=?) OR (state='sending' AND locked_until<=? AND (expires_at<=? OR attempts>=?))", now, now, now, domain.MaxDeliveryAttempts).Order("expires_at,created_at,id").Limit(limit).Find(&rows).Error
+		} else {
+			err = tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).Where(`(state='pending' AND expires_at<=clock_timestamp()) OR (state='sending' AND locked_until<=clock_timestamp() AND (expires_at<=clock_timestamp() OR attempts>=?))`, domain.MaxDeliveryAttempts).Order("expires_at,created_at,id").Limit(limit).Find(&rows).Error
+		}
+		if err != nil {
+			return err
+		}
+		now, err = databaseNow(tx)
 		if err != nil {
 			return err
 		}
@@ -243,6 +273,17 @@ func (s *Store) Sweep(ctx context.Context, limit int) (int64, error) {
 func (s *Store) Stats(ctx context.Context) (application.OutboxStats, error) {
 	if s == nil || s.db == nil || ctx == nil {
 		return application.OutboxStats{}, application.ErrInvalidConfiguration
+	}
+	if s.db.Dialector.Name() == "sqlite" {
+		var stats application.OutboxStats
+		var age int64
+		err := s.db.WithContext(ctx).Raw(`SELECT
+ (SELECT COUNT(*) FROM email_outbox WHERE state='pending'),
+ (SELECT COUNT(*) FROM email_outbox WHERE state='sending'),
+ (SELECT COUNT(*) FROM email_outbox WHERE state='failed'),
+ COALESCE((SELECT CAST(MAX(0,(julianday('now')-julianday(MIN(available_at)))*86400000) AS INTEGER) FROM email_outbox WHERE state='pending'),0)`).Row().Scan(&stats.Pending, &stats.Sending, &stats.Failed, &age)
+		stats.OldestPendingAge = time.Duration(age) * time.Millisecond
+		return stats, storeError("read outbox stats", err)
 	}
 	var stats application.OutboxStats
 	var oldestPendingAgeMS int64

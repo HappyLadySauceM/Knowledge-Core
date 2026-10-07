@@ -10,6 +10,8 @@ import (
 // PostgreSQLOptions owns PostgreSQL defaults, flags, and environment bindings.
 // PostgreSQLOptions 管理 PostgreSQL 默认值、命令行标志与环境变量绑定。
 type PostgreSQLOptions struct {
+	Driver          string        `mapstructure:"driver"`
+	Path            string        `mapstructure:"path"`
 	Host            string        `mapstructure:"host"`
 	Port            int           `mapstructure:"port"`
 	User            string        `mapstructure:"user"`
@@ -26,6 +28,7 @@ type PostgreSQLOptions struct {
 // NewPostgreSQLOptions 返回本地开发环境的 PostgreSQL 默认值。
 func NewPostgreSQLOptions() PostgreSQLOptions {
 	return PostgreSQLOptions{
+		Driver: "sqlite", Path: "data/knowledge-core.db",
 		Host:            "127.0.0.1",
 		Port:            5433,
 		User:            "knowledge_core",
@@ -41,6 +44,8 @@ func NewPostgreSQLOptions() PostgreSQLOptions {
 
 func (o *PostgreSQLOptions) bindings() []optionBinding {
 	return []optionBinding{
+		{key: "database.driver", env: "KNOWLEDGE_CORE_DATABASE_DRIVER", flag: "database-driver", usage: "Storage driver: sqlite or postgres", value: o.Driver, target: &o.Driver},
+		{key: "database.path", env: "KNOWLEDGE_CORE_DATABASE_PATH", flag: "sqlite-path", usage: "SQLite database file", value: o.Path, target: &o.Path},
 		{key: "database.host", env: "KNOWLEDGE_CORE_DATABASE_HOST", flag: "postgres-host", usage: "PostgreSQL hostname or IP", value: o.Host, target: &o.Host},
 		{key: "database.port", env: "KNOWLEDGE_CORE_DATABASE_PORT", flag: "postgres-port", usage: "PostgreSQL server port", value: o.Port, target: &o.Port},
 		{key: "database.user", env: "KNOWLEDGE_CORE_DATABASE_USER", flag: "postgres-user", usage: "PostgreSQL user name", value: o.User, target: &o.User},

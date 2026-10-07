@@ -22,11 +22,12 @@ var owners = map[string]string{
 	"users": "identity", "password_credentials": "identity", "external_identities": "identity", "sessions": "identity", "action_tokens": "identity",
 	"organizations": "organization", "memberships": "organization", "departments": "organization", "membership_departments": "organization", "organization_invitations": "organization", "organization_topologies": "organization",
 	"email_outbox": "notification", "audit_events": "audit",
+	"content_articles": "content", "content_revisions": "content", "content_proposals": "content", "content_site": "content",
 }
 var sqlTables = regexp.MustCompile(`(?i)\b(?:from|join|update|into|references|truncate(?:\s+table)?|alter\s+table)\s+(?:(?:[a-z_][a-z0-9_]*|"[a-z_][a-z0-9_]*")\.)?("?[a-z_][a-z0-9_]*"?)`)
 var sqlComments = regexp.MustCompile(`(?s)/\*.*?\*/|--[^\r\n]*`)
 var sqlCTEs = regexp.MustCompile(`(?i)(?:\bwith(?:\s+recursive)?|,)\s+("?[a-z_][a-z0-9_]*"?)\s+as\s*\(`)
-var snapshotTypes = map[string]bool{"AccountState": true, "SessionState": true, "TokenState": true, "OrganizationState": true, "MembershipState": true, "DepartmentState": true, "InvitationState": true, "DeliverySnapshot": true, "Event": true, "EmailCommand": true}
+var snapshotTypes = map[string]bool{"ArticleState": true, "AccountState": true, "SessionState": true, "TokenState": true, "OrganizationState": true, "MembershipState": true, "DepartmentState": true, "InvitationState": true, "DeliverySnapshot": true, "Event": true, "EmailCommand": true}
 var adapterTags = regexp.MustCompile(`(?:gorm|json|binding):`)
 var assemblyPackages = map[string]bool{module + "cmd/app/svc": true, module + "cmd/app/assembly": true}
 
@@ -37,7 +38,7 @@ func location(path string) (string, string) {
 		return "audit", "infrastructure"
 	}
 	p := strings.Split(strings.TrimPrefix(path, module+"internal/"), "/")
-	if len(p) > 1 && (p[0] == "identity" || p[0] == "organization" || p[0] == "notification") {
+	if len(p) > 1 && (p[0] == "identity" || p[0] == "organization" || p[0] == "notification" || p[0] == "content") {
 		return p[0], p[1]
 	}
 	return "", ""

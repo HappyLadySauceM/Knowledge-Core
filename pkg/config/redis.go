@@ -7,9 +7,11 @@ import (
 	"time"
 )
 
-// CacheConfig contains resolved Redis connectivity and pool settings.
-// CacheConfig 保存解析后的 Redis 连接与连接池配置。
+// CacheConfig selects bounded memory state or optional Redis connectivity.
+// CacheConfig 选择有界内存状态或可选的 Redis 连接。
 type CacheConfig struct {
+	Driver       string        `mapstructure:"driver"`
+	Capacity     int           `mapstructure:"capacity"`
 	Host         string        `mapstructure:"host"`
 	Port         int           `mapstructure:"port"`
 	Password     string        `mapstructure:"password"`
@@ -22,9 +24,18 @@ type CacheConfig struct {
 	PoolTimeout  time.Duration `mapstructure:"pool-timeout"`
 }
 
-// validate checks Redis connectivity, pool, and timeout settings.
-// validate 校验 Redis 连接、连接池和超时设置。
+// validate checks the selected temporary-state driver and its resource limits.
+// validate 校验所选临时状态驱动及资源边界。
 func (c CacheConfig) validate() error {
+	if c.Driver == "memory" {
+		if c.Capacity < 1 || c.Capacity > 1000000 {
+			return errors.New("cache.capacity must be between 1 and 1000000")
+		}
+		return nil
+	}
+	if c.Driver != "redis" {
+		return errors.New("cache.driver must be memory or redis")
+	}
 	var errs []error
 	if strings.TrimSpace(c.Host) == "" {
 		errs = append(errs, errors.New("cache.host is required"))

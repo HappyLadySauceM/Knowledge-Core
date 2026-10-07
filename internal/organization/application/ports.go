@@ -59,6 +59,7 @@ const (
 )
 
 type OrganizationRepository interface {
+	RequireEmptyDeployment(context.Context) error
 	LoadOrganization(context.Context, string, LockMode) (domain.Organization, error)
 	InsertOrganization(context.Context, domain.Organization) error
 	SaveOrganization(context.Context, domain.Organization) error

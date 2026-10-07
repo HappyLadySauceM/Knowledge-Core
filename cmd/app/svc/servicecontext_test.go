@@ -56,6 +56,8 @@ func TestStartupHonorsDeadline(t *testing.T) {
 		Logging:  config.LoggingConfig(options.NewLoggingOptions()),
 		Swagger:  config.SwaggerConfig(options.NewSwaggerOptions()),
 	}
+	cfg.Database.Driver = "postgres"
+	cfg.Cache.Driver = "redis"
 	cfg.Database.Host, cfg.Database.Port = host, port
 	cfg.Cache.Host, cfg.Cache.Port = host, port
 	cfg.Cache.MinIdleConns = 0

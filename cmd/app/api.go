@@ -72,6 +72,7 @@ func NewRootCommand() *cobra.Command {
 		},
 	}
 	appOptions.AddFlags(cmd)
+	cmd.AddCommand(newInitializeCommand(), newBackupCommand())
 	return cmd
 }
 

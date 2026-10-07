@@ -3,6 +3,7 @@ package assembly_test
 import (
 	"context"
 	"errors"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/ephemeral"
 	"gorm.io/gorm"
 	"net/url"
 	"os"
@@ -239,7 +240,7 @@ func TestGitHubBindingFailureKeepsCredentialsAndSession(t *testing.T) {
 	}
 	cache := redis.NewClient(&redis.Options{Addr: address, Password: os.Getenv("KNOWLEDGE_CORE_REDIS_TEST_PASSWORD")})
 	t.Cleanup(func() { _ = cache.Close() })
-	flowStore := idinfra.NewStore(f.db, cache)
+	flowStore := idinfra.NewStore(f.db, ephemeral.NewRedis(cache))
 	a := f.account(t, "binding@example.com")
 	old := f.login(t, a)
 	newService := func(work identity.UnitOfWork) *identity.Service {

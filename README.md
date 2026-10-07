@@ -1,17 +1,17 @@
 # Knowledge-Core
 
-Knowledge-Core 是面向个人知识内容与检索能力的后端服务基础工程。当前仓库提供 Go REST API、PostgreSQL 与 Redis 运行底座、健康探针、API 文档和独立 SQL 迁移工具。
+Knowledge-Core 正在建设自托管的 Agent 原生博客系统，以组织承载人与 Agent 的协作。当前已实现身份、组织、通知、轻量运行底座及博客内容工作区；文件资产、聊天、Agent 执行与 MCP 尚待实现。默认使用 SQLite 和有界内存，无需 PostgreSQL、Redis 或 SMTP；保留 PostgreSQL 与 Redis 可选适配。
 
 ## 技术栈
 
 | 层 | 技术 |
 | --- | --- |
 | HTTP API | Go 1.26、Gin、Cobra、Viper、结构化 `slog` |
-| 持久化与缓存 | PostgreSQL、GORM、pgx、Redis |
+| 持久化与临时状态 | SQLite、GORM、有界内存；可选 PostgreSQL、pgx、Redis |
 | API 文档 | Swaggo、gin-swagger |
 | 本地服务 | Docker Compose（PostgreSQL 16、Redis 8） |
 
-身份与组织模块位于 `internal/identity` 和 `internal/organization`，采用 domain、application、infrastructure 分层。HTTP handler 与请求/响应 DTO 位于 `cmd/app/routes`；PostgreSQL 保存账号、会话和组织关系，Redis 保存短期 OAuth 状态与限流计数。
+身份与组织模块位于 `internal/identity` 和 `internal/organization`，采用 domain、application、infrastructure 分层。HTTP handler 与请求/响应 DTO 位于 `cmd/app/routes`；所选 SQL 数据库保存账号、会话和组织关系；短期 OAuth 状态与限流计数默认使用内存，可切换 Redis。
 
 ## 项目结构
 
@@ -32,26 +32,44 @@ Knowledge-Core/
 
 ## 本地启动
 
-要求安装 Go 1.26、Docker Compose v2。首先准备本地配置：
+要求安装 Go 1.26。默认无需 Docker，可直接启动：
+
+```powershell
+go run ./cmd init --email owner@example.com --name Owner --organization Blog
+go run ./cmd
+```
+
+初始化命令交互读取密码，不将密码写入命令行或日志。自动化环境可使用 `--password-stdin` 从标准输入读取。每个部署只允许创建一个组织。只有空账号库允许初始化；所有者账号、组织、成员和审计在同一事务中提交，失败时全部回滚。
+
+默认数据库位于 `data/knowledge-core.db`，启动时自动应用内嵌 SQLite 迁移并检查历史校验和。写事务使用立即写锁；连接数固定为 1，避免连接池产生无界写竞争。内存 OAuth 状态和限流计数有容量限制，重启后失效；登录会话及业务状态持久化到数据库。
+
+默认网页来源为 `http://localhost:8081`，Cookie 保持 `Secure` 属性。通过浏览器登录时使用 localhost；远程部署需 HTTPS，并配置准确的 `identity.web-base-url`。认证接口遵守来源与 CSRF 校验。
+
+需要配置文件时复制示例：
 
 ```powershell
 Copy-Item configs/config-example.yaml configs/config.yaml
 ```
 
-启动 PostgreSQL 与 Redis；数据保存在忽略版本控制的仓库 `data/` 目录：
+若使用 PostgreSQL 和 Redis，显式配置 `database.driver: postgres` 与 `cache.driver: redis`，再启动依赖并运行独立 PostgreSQL 迁移：
 
 ```powershell
 docker compose up -d postgres redis
-```
-
-应用 SQL 迁移，然后启动 API：
-
-```powershell
 .\sql\migrate.ps1 -config configs/config.yaml
 go run ./cmd --config configs/config.yaml
 ```
 
-默认监听 `127.0.0.1:8081`。`/livez` 返回进程存活状态，`/readyz` 检查 PostgreSQL 与 Redis，`/api/v1/version` 返回非敏感构建信息，`/swagger/index.html` 提供 API 文档。
+SQLite 快照支持在线创建，目标文件必须不存在：
+
+```powershell
+go run ./cmd backup --destination data/backup.db
+```
+
+恢复时先停止应用，再将快照复制为配置的 SQLite 数据文件；不要直接复制运行中的数据库或遗留 WAL 文件。快照包含账号、凭据摘要、会话、组织和邮件任务；SMTP 加密密钥若已配置，需在数据库之外安全备份。
+
+默认监听 `127.0.0.1:8081`。浏览器访问 `http://localhost:8081/` 阅读博客，访问 `http://localhost:8081/workspace` 登录创作空间。当前支持 Markdown 草稿、分类标签与检索、不可变版本历史、修改提案及版本冲突检查、发布与撤回、站点设置。公开内容读取固定的发布版本，后续草稿编辑不会改变线上文章。
+
+`/livez` 返回进程存活状态，`/readyz` 检查 PostgreSQL 与 Redis，`/api/v1/version` 返回非敏感构建信息，`/swagger/index.html` 提供 API 文档。
 
 Dockerfile 使用预先编译的二进制。使用 Compose 构建 API 前先运行 `make binary`；需要直接构建带版本号的本地镜像时运行 `make build`：
 
@@ -62,7 +80,7 @@ docker compose --profile app up --build -d
 
 镜像版本、候选标签和稳定版本的管理流程见[版本管理文档](docs/versioning.md)。
 
-认证路由默认关闭。启用前配置 `identity.enabled: true`、SMTP TLS 服务器、HTTPS 网页地址和随机 32 字节 Base64 邮件载荷密钥。通知密钥和 SMTP 凭据通过 `KNOWLEDGE_CORE_NOTIFICATION_*` 环境变量注入；GitHub 客户端密钥通过 `KNOWLEDGE_CORE_IDENTITY_GITHUB_CLIENT_SECRET` 注入。GitHub 登录还需设置 OAuth App ID 和精确回调地址。
+认证默认启用，SMTP 默认关闭。开启邮件注册、密码重置和邮件邀请前，设置 `notification.enabled: true` 并配置 SMTP TLS 服务器和随机 32 字节 Base64 邮件载荷密钥。未启用邮件时，这些操作在业务写入前返回暂不可用；本地初始化、登录、会话与组织管理不依赖邮件。通知密钥和 SMTP 凭据通过 `KNOWLEDGE_CORE_NOTIFICATION_*` 环境变量注入；GitHub 登录需 OAuth App ID、精确回调地址及 `KNOWLEDGE_CORE_IDENTITY_GITHUB_CLIENT_SECRET`。
 
 本地端口 `8081`、`5433`、`6380` 仅绑定回环地址，避免与 Beehive-Blog 的默认端口冲突。Compose 中的 `knowledge_core_local` 数据库密码仅供本地开发；生产环境必须设置 `KNOWLEDGE_CORE_DATABASE_PASSWORD` 并通过部署平台密钥管理注入，不能沿用示例值。
 
@@ -92,6 +110,8 @@ go run ./cmd --config configs/config.yaml --http-port 8082 --postgres-max-open-c
 配置源是可插拔的：`Source` 接口产出快照，`Provider` 负责解码、校验与原子替换，本地文件源内置防抖与轮询看门狗兜底。Nacos 集群接入点与 `pkg/registry` 服务注册发现接口已预留但当前未启用，契约见 [`docs/dynamic-config.md`](docs/dynamic-config.md)。
 
 ## SQL 迁移
+
+SQLite 内嵌迁移位于 `sql/sqlite/`，每份脚本有校验和，随应用启动执行。下面的独立迁移约定仅适用于 PostgreSQL。
 
 将递增版本 SQL 文件放入 `sql/migrations/<domain>/NNN_description.sql`。数字版本必须全库唯一。每份文件在单独的事务中执行。迁移程序使用单个 PostgreSQL 会话级 advisory lock，记录 SHA-256 校验和，并拒绝修改已应用的迁移；服务启动不会自动执行迁移。
 

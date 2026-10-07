@@ -16,6 +16,30 @@ definitions:
     required:
     - token
     type: object
+  v1.ArticleRequest:
+    properties:
+      body:
+        type: string
+      category:
+        type: string
+      expected_revision:
+        type: integer
+      slug:
+        maxLength: 100
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
+      title:
+        maxLength: 200
+        type: string
+      visibility:
+        type: string
+    required:
+    - slug
+    - title
+    type: object
   v1.ChangePasswordRequest:
     properties:
       current_password:
@@ -157,12 +181,43 @@ definitions:
     - new_password
     - token
     type: object
+  v1.ProposalRequest:
+    properties:
+      base_revision:
+        type: integer
+      body:
+        type: string
+      title:
+        maxLength: 200
+        type: string
+    required:
+    - base_revision
+    - title
+    type: object
+  v1.PublishRequest:
+    properties:
+      expected_revision:
+        type: integer
+    required:
+    - expected_revision
+    type: object
   v1.ReauthenticateRequest:
     properties:
       password:
         type: string
     required:
     - password
+    type: object
+  v1.SiteRequest:
+    properties:
+      description:
+        maxLength: 2000
+        type: string
+      title:
+        maxLength: 200
+        type: string
+    required:
+    - title
     type: object
   v1.VersionResponse:
     properties:
@@ -547,6 +602,84 @@ paths:
       summary: 申请注册账号
       tags:
       - identity
+  /api/v1/blog/articles:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      summary: 检索公开发布文章
+      tags:
+      - content
+  /api/v1/blog/articles/{slug}:
+    get:
+      parameters:
+      - description: Resource identifier
+        in: path
+        name: slug
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      summary: 读取已发布文章版本
+      tags:
+      - content
+  /api/v1/blog/site:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      summary: 读取公开站点设置
+      tags:
+      - content
   /api/v1/organization-invitations/accept:
     post:
       consumes:
@@ -700,6 +833,543 @@ paths:
       summary: 修改组织名称
       tags:
       - organization
+  /api/v1/organizations/{organization_id}/articles:
+    get:
+      parameters:
+      - description: Resource identifier
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 列出可访问的文章
+      tags:
+      - content
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Resource identifier
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.ArticleRequest'
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 创建草稿与首个版本
+      tags:
+      - content
+  /api/v1/organizations/{organization_id}/articles/{id}:
+    delete:
+      parameters:
+      - description: Resource identifier
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Resource identifier
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 删除文章
+      tags:
+      - content
+    get:
+      parameters:
+      - description: Resource identifier
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Resource identifier
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 读取文章草稿
+      tags:
+      - content
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Resource identifier
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Resource identifier
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.ArticleRequest'
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 更新草稿并检查基础版本
+      tags:
+      - content
+  /api/v1/organizations/{organization_id}/articles/{id}/proposals:
+    get:
+      parameters:
+      - description: Resource identifier
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Resource identifier
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 读取修改提案
+      tags:
+      - content
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Resource identifier
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Resource identifier
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.ProposalRequest'
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 提交修改提案并保留原草稿
+      tags:
+      - content
+  /api/v1/organizations/{organization_id}/articles/{id}/proposals/{proposal_id}/accept:
+    post:
+      parameters:
+      - description: Resource identifier
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Resource identifier
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Resource identifier
+        in: path
+        name: proposal_id
+        required: true
+        type: string
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 接受提案并检查基础版本冲突
+      tags:
+      - content
+  /api/v1/organizations/{organization_id}/articles/{id}/publish:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Resource identifier
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Resource identifier
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.PublishRequest'
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 发布当前已保存版本
+      tags:
+      - content
+  /api/v1/organizations/{organization_id}/articles/{id}/revisions:
+    get:
+      parameters:
+      - description: Resource identifier
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Resource identifier
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 读取文章版本历史
+      tags:
+      - content
+  /api/v1/organizations/{organization_id}/articles/{id}/unpublish:
+    post:
+      parameters:
+      - description: Resource identifier
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Resource identifier
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 撤回公开发布
+      tags:
+      - content
   /api/v1/organizations/{organization_id}/departments:
     get:
       parameters:
@@ -1139,6 +1809,59 @@ paths:
       summary: 转移组织所有权
       tags:
       - organization
+  /api/v1/organizations/{organization_id}/site:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Resource identifier
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.SiteRequest'
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 更新站点设置
+      tags:
+      - content
   /api/v1/users/me:
     get:
       produces:

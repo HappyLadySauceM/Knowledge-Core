@@ -11,23 +11,26 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/contracts"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
-	"github.com/redis/go-redis/v9"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/ephemeral"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
 type Store struct {
 	db    *gorm.DB
-	cache *redis.Client
+	cache ephemeral.Store
 }
 
 // NewStore binds persistence to a root connection or an explicit transaction.
 // NewStore 将持久化绑定到根连接或显式事务。
-func NewStore(db *gorm.DB, cache *redis.Client) *Store { return &Store{db: db, cache: cache} }
+func NewStore(db *gorm.DB, cache ephemeral.Store) *Store { return &Store{db: db, cache: cache} }
 
 // LockEmail serializes registration and confirmation for the same canonical key.
 // LockEmail 串行化同一规范邮箱的注册和确认。
 func (s *Store) LockEmail(ctx context.Context, email string) error {
+	if s.db.Dialector.Name() == "sqlite" {
+		return s.db.WithContext(ctx).Exec("UPDATE users SET security_version=security_version WHERE normalized_email=?", email).Error
+	}
 	return s.db.WithContext(ctx).Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", email).Error
 }
 
@@ -339,14 +342,14 @@ func (s *Store) SaveOAuthFlow(ctx context.Context, key string, f application.OAu
 	if ttl <= 0 {
 		return domain.ErrInvalidToken
 	}
-	return s.cache.Set(ctx, "identity:oauth:"+key, body, ttl).Err()
+	return s.cache.Set(ctx, "identity:oauth:"+key, body, ttl)
 }
 func (s *Store) ConsumeOAuthFlow(ctx context.Context, key string) (application.OAuthFlow, error) {
 	if s.cache == nil {
 		return application.OAuthFlow{}, domain.ErrUnavailable
 	}
-	body, err := s.cache.GetDel(ctx, "identity:oauth:"+key).Result()
-	if errors.Is(err, redis.Nil) {
+	body, err := s.cache.Take(ctx, "identity:oauth:"+key)
+	if errors.Is(err, ephemeral.ErrMissing) {
 		return application.OAuthFlow{}, domain.ErrInvalidToken
 	}
 	if err != nil {
@@ -365,4 +368,12 @@ func conflict(err error) error {
 		return domain.ErrConflict
 	}
 	return err
+}
+
+// HasAccounts checks whether local initialization has already happened in the bound transaction.
+// HasAccounts 在绑定事务内检查本地初始化是否已经完成。
+func (s *Store) HasAccounts(ctx context.Context) (bool, error) {
+	var count int64
+	err := s.db.WithContext(ctx).Model(&userRow{}).Count(&count).Error
+	return count > 0, err
 }

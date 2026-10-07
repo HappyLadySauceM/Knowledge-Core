@@ -23,10 +23,14 @@ func (p databasePlugin) Initialize(db *gorm.DB) error {
 		parent context.Context
 		end    func(error)
 	}
+	system := db.Dialector.Name()
+	if system == "postgres" {
+		system = "postgresql"
+	}
 	before := func(operation string) func(*gorm.DB) {
 		return func(tx *gorm.DB) {
 			parent := tx.Statement.Context
-			ctx, end := p.runtime.Start(parent, "postgres."+operation, trace.SpanKindClient, trace.WithAttributes(attribute.String("db.system.name", "postgresql"), attribute.String("db.operation.name", operation)))
+			ctx, end := p.runtime.Start(parent, db.Dialector.Name()+"."+operation, trace.SpanKindClient, trace.WithAttributes(attribute.String("db.system.name", system), attribute.String("db.operation.name", operation)))
 			tx.Statement.Context = ctx
 			tx.InstanceSet("observability.query", queryState{parent, end})
 		}

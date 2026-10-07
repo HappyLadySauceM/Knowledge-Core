@@ -6,13 +6,14 @@
 
 ## 战略设计
 
-采用 Go 模块化单体，身份、组织和通知共享 PostgreSQL 实例，但分别拥有模型与表。
-命令与查询采用不同端口；无需独立读库。未实现的知识业务仍待建模，不预建目录、表或授权接口。
+采用 Go 模块化单体，身份、组织和通知共享所选 SQL 数据库（默认 SQLite、可选 PostgreSQL），但分别拥有模型与表。
+命令与查询采用不同端口；无需独立读库。博客内容上下文已实现文章、不可变版本、修改提案和发布快照；文件资产、聊天、Agent 与 MCP 尚待实现。
 
 | 上下文 | 子域定位 | 业务语言与职责 | 自有表 |
 | --- | --- | --- | --- |
 | identity 身份 | 通用子域 | 账号、邮箱验证、凭据、会话、重新认证、操作令牌、GitHub 登录 | users、password_credentials、external_identities、sessions、action_tokens |
 | organization 组织 | 支撑子域 | 组织、所有者、成员、成员状态、部门、主部门、邀请、组织动作权限 | organizations、memberships、departments、membership_departments、organization_invitations、organization_topologies |
+| content 博客内容 | 核心子域 | 文章、版本、修改提案、发布快照、分类、标签、站点设置 | content_articles、content_revisions、content_proposals、content_site |
 | notification 通知 | 通用子域 | 固定模板、加密邮件任务、投递状态、尝试代次、租约与退避 | email_outbox |
 | 技术支撑 | 非业务上下文 | 密码算法、随机数、数据库事务、审计保存、配置与运行监控 | audit_events 为技术审计存储 |
 
@@ -52,8 +53,8 @@ flowchart LR
 凭据仓储是 Account 的持久化细节，应用不能绕过 Account 单独改凭据。
 
 密码计算经 PasswordHasher 端口在写事务前执行；Argon2id 实现在基础设施，四个任务的
-非阻塞并发额度与请求取消仍生效。OAuth state、PKCE 与浏览器绑定保留 Redis GetDel
-单次消费，不机械建立聚合。认证结果明确返回 User、Session、SessionToken、CSRFToken。
+非阻塞并发额度与请求取消仍生效。OAuth state、PKCE 与浏览器绑定通过临时状态端口原子
+单次消费，默认内存实现，Redis 实现使用 GetDel，不机械建立聚合。认证结果明确返回 User、Session、SessionToken、CSRFToken。
 
 ## 组织模型与权限
 
@@ -93,7 +94,7 @@ EmailDelivery 表达 pending → sending → sent，发送失败则重回 pendin
 最多六次尝试。Claim 增加尝试代次并发放租约；Complete/Retry 必须匹配代次且租约有效。
 恢复允许过期状态，由 Claim/Expire 等操作处理，不把持久化恢复误写成新任务创建。
 
-时间使用数据库时钟；认领使用 SKIP LOCKED，更新有条件保护。清理有界，保留有效发送
+时间使用数据库时钟；PostgreSQL 认领使用 SKIP LOCKED，SQLite 使用立即写事务，更新有条件保护。清理有界，保留有效发送
 租约。终止状态清空加密载荷。模板固定白名单；正文 AES-GCM 加密；SMTP 要求 STARTTLS。
 SMTP 接受 DATA 后数据库确认仍可能失败，系统提供至少一次投递，不能宣称恰好一次。
 
@@ -169,3 +170,11 @@ PG/Redis 集成依赖必须指向专用测试实例；缺少实例导致跳过�
 ### 技术追踪载体
 
 追踪信息不属于领域聚合或业务决策。应用追踪端口使用 `Start(context.Context, operation) → context.Context, end(error)`；装配负责 SDK 实现。通知应用载体携带 outbox 来源元数据，持久化适配器在同一入队事务保存 traceparent/tracestate/request_id，worker 每次尝试与来源建立 Link。审计存储保存 trace/span/request 关联标识；审计失败仍使业务事务回滚，遥测导出失败不影响业务事务。技术依赖和运行配置见[架构约定](architecture.md)与[可观测性接入](observability.md)。
+
+## 博客内容
+
+文章独立维护当前草稿版本、发布版本和并发版本。更新草稿使用基础版本及条件写入；文章与不可变版本在同一事务提交。发布指向已经保存的版本；公开查询只读取此版本，不读取当前草稿。公开链接名称具有唯一约束，草稿改名不会改变已发布版本的链接。
+
+修改提案独立保存内容及基础版本。接受时复核文章权限、提案状态与基础版本，更新文章和提案状态一起提交；冲突时提案保持 pending。文章提供私有或组织可见性；所有者及管理员可管理，普通成员只能读取、修改允许组织访问的内容，发布及删除限定为作者或管理员。组织成员资格通过绑定同一事务的成员契约读取，不访问组织业务表。
+
+当前文章权限针对人类账号。Agent 发布授权与 Token 能力范围尚未接入，不能将当前接口宣称为 Agent 原生执行接口。

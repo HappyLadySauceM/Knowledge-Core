@@ -17,8 +17,10 @@ server:
   max-body-bytes: 1048576
   max-concurrent-requests: 256
 
-# database 全部字段均为重启型字段：连接串与连接池在启动期固化。
+# database 默认使用 SQLite；driver: postgres 时使用下面的 PostgreSQL 连接参数。
 database:
+  driver: sqlite
+  path: data/knowledge-core.db
   host: 127.0.0.1
   port: 5433
   user: knowledge_core
@@ -32,8 +34,10 @@ database:
   conn-max-lifetime: 1h
   conn-max-idle-time: 5m
 
-# cache 全部字段均为重启型字段：Redis 客户端在启动期固化。
+# cache 默认使用有界内存；driver: redis 时使用下面的 Redis 连接参数。
 cache:
+  driver: memory
+  capacity: 10000
   host: 127.0.0.1
   port: 6380
   password: ""
@@ -45,14 +49,14 @@ cache:
   write-timeout: 1s
   pool-timeout: 2s
 
-# Authenticated routes are disabled until notification and identity settings are provisioned.
-# 认证路由默认关闭，完成通知和身份配置后再启用。
+# Local initialization provisions an owner without SMTP.
+# 本地初始化无需 SMTP 即可建立所有者账号。
 identity:
-  enabled: false
+  enabled: true
   cookie-secure: true
   session-idle-ttl: 30m
   session-max-ttl: 168h
-  web-base-url: https://knowledge.example.com
+  web-base-url: http://localhost:8081
   # GitHub login is enabled when all three GitHub values are configured.
   # 同时配置以下三个 GitHub 值即可启用 GitHub 登录。
   # github-client-id:
@@ -61,6 +65,7 @@ identity:
   # GitHub 密钥仅通过环境变量 KNOWLEDGE_CORE_IDENTITY_GITHUB_CLIENT_SECRET 注入。
 
 notification:
+  enabled: false
   smtp-host: smtp.example.com
   smtp-port: 587
   smtp-from: noreply@example.com

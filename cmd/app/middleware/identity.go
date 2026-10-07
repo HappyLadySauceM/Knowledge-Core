@@ -17,8 +17,8 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
 	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/ephemeral"
 	"github.com/gin-gonic/gin"
-	"github.com/redis/go-redis/v9"
 )
 
 const (
@@ -40,9 +40,11 @@ type Authenticator interface {
 
 // IdentityLimiter owns the technical Redis adapter, keeping route registration independent of Redis types.
 // IdentityLimiter 管理 Redis 技术适配器，使路由注册不依赖 Redis 类型。
-type IdentityLimiter struct{ cache *redis.Client }
+type IdentityLimiter struct{ cache ephemeral.Store }
 
-func NewIdentityLimiter(cache *redis.Client) *IdentityLimiter { return &IdentityLimiter{cache: cache} }
+func NewIdentityLimiter(cache ephemeral.Store) *IdentityLimiter {
+	return &IdentityLimiter{cache: cache}
+}
 func (l *IdentityLimiter) Limit(scope string, ipLimit, accountLimit int64, ipWindow, accountWindow, minInterval time.Duration) gin.HandlerFunc {
 	return RateLimitIdentity(l.cache, scope, ipLimit, accountLimit, ipWindow, accountWindow, minInterval)
 }
@@ -151,7 +153,7 @@ func equalHash(expected, value string) bool {
 
 // RateLimit rejects requests when a per-key Redis fixed window is exhausted.
 // RateLimit 在指定 Redis 固定窗口额度耗尽时拒绝请求。
-func RateLimit(cache *redis.Client, prefix string, limit int64, window time.Duration, key func(*gin.Context) string) gin.HandlerFunc {
+func RateLimit(cache ephemeral.Store, prefix string, limit int64, window time.Duration, key func(*gin.Context) string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if cache == nil || limit < 1 || window <= 0 {
 			common.Fail(c, common.NewUnavailable("request limiter is unavailable", nil))
@@ -167,13 +169,13 @@ func RateLimit(cache *redis.Client, prefix string, limit int64, window time.Dura
 			value = c.ClientIP()
 		}
 		redisKey := rateKey(prefix, "request", value)
-		count, err := cache.Eval(c.Request.Context(), "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('PEXPIRE',KEYS[1],ARGV[1]) end; return n", []string{redisKey}, window.Milliseconds()).Int64()
+		allowed, err := cache.Allow(c.Request.Context(), []ephemeral.Counter{{Key: redisKey, Limit: limit, Window: window}})
 		if err != nil {
 			common.Fail(c, common.NewUnavailable("request limiter is unavailable", err))
 			c.Abort()
 			return
 		}
-		if count > limit {
+		if !allowed {
 			common.Fail(c, common.NewTooManyRequests("too many requests", nil))
 			c.Abort()
 			return
@@ -184,7 +186,7 @@ func RateLimit(cache *redis.Client, prefix string, limit int64, window time.Dura
 
 // RateLimitIdentity bounds both source-IP and normalized-account attempts without storing email addresses in Redis.
 // RateLimitIdentity 同时限制来源 IP 和规范化账号请求次数，且不在 Redis 中保存邮箱明文。
-func RateLimitIdentity(cache *redis.Client, prefix string, ipLimit, accountLimit int64, ipWindow, accountWindow, minimumInterval time.Duration) gin.HandlerFunc {
+func RateLimitIdentity(cache ephemeral.Store, prefix string, ipLimit, accountLimit int64, ipWindow, accountWindow, minimumInterval time.Duration) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if cache == nil || ipLimit < 1 || accountLimit < 1 || ipWindow <= 0 || accountWindow <= 0 {
 			common.Fail(c, common.NewUnavailable("request limiter is unavailable", nil))
@@ -216,25 +218,21 @@ func RateLimitIdentity(cache *redis.Client, prefix string, ipLimit, accountLimit
 			c.Abort()
 			return
 		}
-		keys := []string{rateKey(prefix, "ip", c.ClientIP())}
-		args := []any{ipLimit, ipWindow.Milliseconds()}
+		counters := []ephemeral.Counter{{Key: rateKey(prefix, "ip", c.ClientIP()), Limit: ipLimit, Window: ipWindow}}
 		account := strings.ToLower(strings.TrimSpace(request.Email))
 		if account != "" {
-			keys = append(keys, rateKey(prefix, "account", account))
-			args = append(args, accountLimit, accountWindow.Milliseconds())
+			counters = append(counters, ephemeral.Counter{Key: rateKey(prefix, "account", account), Limit: accountLimit, Window: accountWindow})
 			if minimumInterval > 0 {
-				keys = append(keys, rateKey(prefix, "interval", account))
-				args = append(args, 1, minimumInterval.Milliseconds())
+				counters = append(counters, ephemeral.Counter{Key: rateKey(prefix, "interval", account), Limit: 1, Window: minimumInterval})
 			}
 		}
-		script := `local blocked=0; for i=1,#KEYS do local count=redis.call('INCR',KEYS[i]); if count==1 then redis.call('PEXPIRE',KEYS[i],ARGV[(i-1)*2+2]) end; if count>tonumber(ARGV[(i-1)*2+1]) then blocked=1 end end; return blocked`
-		blocked, err := cache.Eval(c.Request.Context(), script, keys, args...).Int64()
+		allowed, err := cache.Allow(c.Request.Context(), counters)
 		if err != nil {
 			common.Fail(c, common.NewUnavailable("request limiter is unavailable", err))
 			c.Abort()
 			return
 		}
-		if blocked != 0 {
+		if !allowed {
 			common.Fail(c, common.NewTooManyRequests("too many requests", nil))
 			c.Abort()
 			return

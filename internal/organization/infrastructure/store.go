@@ -385,3 +385,21 @@ func changed(r *gorm.DB) error {
 	}
 	return nil
 }
+
+// RequireEmptyDeployment serializes creation and enforces one organization per deployment.
+// RequireEmptyDeployment 串行化创建并保证每个部署只有一个组织。
+func (s *Store) RequireEmptyDeployment(ctx context.Context) error {
+	if s.db.Dialector.Name() == "postgres" {
+		if err := s.db.WithContext(ctx).Exec("SELECT pg_advisory_xact_lock(hashtextextended('system:organization',0))").Error; err != nil {
+			return err
+		}
+	}
+	var count int64
+	if err := s.db.WithContext(ctx).Model(&orgRow{}).Count(&count).Error; err != nil {
+		return err
+	}
+	if count != 0 {
+		return domain.ErrConflict
+	}
+	return nil
+}

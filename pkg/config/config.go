@@ -49,7 +49,7 @@ func (c Config) Validate() error {
 	if err := c.Identity.Validate(); err != nil {
 		errs = append(errs, err)
 	}
-	if err := c.Notification.Validate(c.Identity.Enabled); err != nil {
+	if err := c.Notification.Validate(c.Notification.Enabled); err != nil {
 		errs = append(errs, err)
 	}
 	if err := c.Logging.validate(); err != nil {

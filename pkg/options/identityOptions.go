@@ -20,10 +20,10 @@ type IdentityOptions struct {
 	WebBaseURL     string        `mapstructure:"web-base-url"`
 }
 
-// NewIdentityOptions returns disabled auth defaults suitable for existing local setups.
-// NewIdentityOptions 返回不会改变现有本地启动行为的默认认证设置。
+// NewIdentityOptions enables local authentication without requiring SMTP.
+// NewIdentityOptions 启用本地认证，无需配置 SMTP。
 func NewIdentityOptions() IdentityOptions {
-	return IdentityOptions{CookieSecure: true, SessionIdleTTL: 30 * time.Minute, SessionMaxTTL: 7 * 24 * time.Hour}
+	return IdentityOptions{Enabled: true, WebBaseURL: "http://localhost:8081", CookieSecure: true, SessionIdleTTL: 30 * time.Minute, SessionMaxTTL: 7 * 24 * time.Hour}
 }
 
 func (o *IdentityOptions) bindings() []optionBinding {

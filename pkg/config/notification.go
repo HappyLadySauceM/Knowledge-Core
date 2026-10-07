@@ -11,6 +11,7 @@ import (
 // NotificationConfig contains email transport and outbox-payload encryption settings.
 // NotificationConfig 保存邮件传输与发件箱载荷加密配置。
 type NotificationConfig struct {
+	Enabled                  bool          `mapstructure:"enabled"`
 	SMTPHost                 string        `mapstructure:"smtp-host"`
 	SMTPPort                 int           `mapstructure:"smtp-port"`
 	SMTPUsername             string        `mapstructure:"smtp-username"`

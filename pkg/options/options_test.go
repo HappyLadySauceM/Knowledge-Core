@@ -92,7 +92,7 @@ func TestConstructorsKeepDomainDefaults(t *testing.T) {
 	if logging.Level != "info" || !swagger.Enabled {
 		t.Errorf("logging or Swagger defaults are incorrect: logging=%+v swagger=%+v", logging, swagger)
 	}
-	if identity.Enabled || !identity.CookieSecure || identity.SessionIdleTTL != 30*time.Minute || identity.SessionMaxTTL != 7*24*time.Hour {
+	if !identity.Enabled || identity.WebBaseURL != "http://localhost:8081" || !identity.CookieSecure || identity.SessionIdleTTL != 30*time.Minute || identity.SessionMaxTTL != 7*24*time.Hour {
 		t.Errorf("identity defaults are incorrect: %+v", identity)
 	}
 	if notification.WorkerCount != 4 || notification.PollInterval != time.Second || notification.SendTimeout != 10*time.Second {

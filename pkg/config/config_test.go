@@ -117,12 +117,12 @@ func validConfig() Config {
 			ShutdownTimeout: 15 * time.Second, StartupTimeout: 10 * time.Second,
 			HealthCheckTimeout: time.Second, MaxBodyBytes: 1 << 20, MaxConcurrentRequests: 256,
 		},
-		Database: DatabaseConfig{
+		Database: DatabaseConfig{Driver: "postgres",
 			Host: "127.0.0.1", Port: 5433, User: "knowledge_core", Password: "secret",
 			Name: "knowledge_core", SSLMode: "disable", MaxIdleConns: 10, MaxOpenConns: 50,
 			ConnMaxLifetime: time.Hour, ConnMaxIdleTime: 5 * time.Minute,
 		},
-		Cache: CacheConfig{
+		Cache: CacheConfig{Driver: "redis",
 			Host: "127.0.0.1", Port: 6380, PoolSize: 32, MinIdleConns: 4,
 			DialTimeout: 2 * time.Second, ReadTimeout: time.Second,
 			WriteTimeout: time.Second, PoolTimeout: 2 * time.Second,

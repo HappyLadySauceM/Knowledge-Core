@@ -7,9 +7,11 @@ import (
 	"time"
 )
 
-// DatabaseConfig contains resolved PostgreSQL connectivity and pool settings.
-// DatabaseConfig 保存解析后的 PostgreSQL 连接与连接池配置。
+// DatabaseConfig selects SQLite persistence or optional PostgreSQL connectivity.
+// DatabaseConfig 选择 SQLite 持久化或可选的 PostgreSQL 连接。
 type DatabaseConfig struct {
+	Driver          string        `mapstructure:"driver"`
+	Path            string        `mapstructure:"path"`
 	Host            string        `mapstructure:"host"`
 	Port            int           `mapstructure:"port"`
 	User            string        `mapstructure:"user"`
@@ -22,9 +24,18 @@ type DatabaseConfig struct {
 	ConnMaxIdleTime time.Duration `mapstructure:"conn-max-idle-time"`
 }
 
-// Validate checks PostgreSQL connection details, TLS mode, pool limits, and lifetimes.
-// Validate 校验 PostgreSQL 连接信息、TLS 模式、连接池边界和连接寿命。
+// Validate checks settings for the selected persistent database driver.
+// Validate 校验所选持久化数据库驱动的配置。
 func (c DatabaseConfig) Validate() error {
+	if c.Driver == "sqlite" {
+		if strings.TrimSpace(c.Path) == "" || strings.ContainsAny(c.Path, "?\x00") || c.Path == ":memory:" {
+			return errors.New("database.path must be a persistent SQLite file path")
+		}
+		return nil
+	}
+	if c.Driver != "postgres" {
+		return errors.New("database.driver must be sqlite or postgres")
+	}
 	var errs []error
 	if strings.TrimSpace(c.Host) == "" || strings.TrimSpace(c.User) == "" || strings.TrimSpace(c.Name) == "" {
 		errs = append(errs, errors.New("database.host, database.user, and database.name are required"))

@@ -4,6 +4,7 @@ package router
 
 import (
 	"errors"
+	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/content"
 	"log/slog"
 	"net/http"
 	"sync/atomic"
@@ -78,6 +79,10 @@ func New(cfg config.Config, log *slog.Logger, service *svc.ServiceContext) (*Ser
 		middleware.LimitConcurrency(cfg.Server.MaxConcurrentRequests),
 	)
 	system.Register(engine, service, &r.read, cfg.Server.HealthCheckTimeout)
+	content.Register(engine, service.Content, service.Identity, cfg.Identity)
+	if err := content.RegisterPages(engine, service.Content); err != nil {
+		return nil, err
+	}
 	if cfg.Identity.Enabled {
 		limiter := middleware.NewIdentityLimiter(service.Cache)
 		user.Register(engine, service.Identity, limiter, cfg.Identity)

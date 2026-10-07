@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/ephemeral"
 	"github.com/redis/go-redis/v9"
 	"net/http"
 	"net/http/httptest"
@@ -103,7 +104,7 @@ func TestIdentityLimiterRejectsMalformedBodyBeforeRedis(t *testing.T) {
 		status int
 	}{{`{`, 400}, {`{"email":"` + strings.Repeat("x", int(common.IdentityBodyLimit)) + `"}`, 413}} {
 		engine := gin.New()
-		engine.POST("/", RateLimitIdentity(cache, "body-test", 1, 1, time.Minute, time.Minute, 0), func(c *gin.Context) { t.Fatal("invalid body reached handler") })
+		engine.POST("/", RateLimitIdentity(ephemeral.NewRedis(cache), "body-test", 1, 1, time.Minute, time.Minute, 0), func(c *gin.Context) { t.Fatal("invalid body reached handler") })
 		response := httptest.NewRecorder()
 		engine.ServeHTTP(response, httptest.NewRequest("POST", "/", strings.NewReader(test.body)))
 		if response.Code != test.status {

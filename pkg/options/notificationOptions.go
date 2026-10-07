@@ -10,6 +10,7 @@ import (
 // NotificationOptions owns email delivery settings and binds credentials from environment variables only.
 // NotificationOptions 管理邮件投递设置，并仅通过环境变量绑定凭据。
 type NotificationOptions struct {
+	Enabled                  bool          `mapstructure:"enabled"`
 	SMTPHost                 string        `mapstructure:"smtp-host"`
 	SMTPPort                 int           `mapstructure:"smtp-port"`
 	SMTPUsername             string        `mapstructure:"smtp-username"`
@@ -33,6 +34,7 @@ func NewNotificationOptions() NotificationOptions {
 
 func (o *NotificationOptions) bindings() []optionBinding {
 	return []optionBinding{
+		{key: "notification.enabled", env: "KNOWLEDGE_CORE_NOTIFICATION_ENABLED", flag: "notification-enabled", usage: "Enable SMTP delivery", value: o.Enabled, target: &o.Enabled},
 		{key: "notification.smtp-host", env: "KNOWLEDGE_CORE_NOTIFICATION_SMTP_HOST", flag: "notification-smtp-host", usage: "SMTP hostname", value: o.SMTPHost, target: &o.SMTPHost},
 		{key: "notification.smtp-port", env: "KNOWLEDGE_CORE_NOTIFICATION_SMTP_PORT", flag: "notification-smtp-port", usage: "SMTP port", value: o.SMTPPort, target: &o.SMTPPort},
 		{key: "notification.smtp-username", env: "KNOWLEDGE_CORE_NOTIFICATION_SMTP_USERNAME", value: o.SMTPUsername},

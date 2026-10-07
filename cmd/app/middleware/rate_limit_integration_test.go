@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"fmt"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/ephemeral"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -22,7 +23,7 @@ func TestRateLimitUsesIPFallbackAndHashedRedisKeys(t *testing.T) {
 		c.Request.RemoteAddr = "192.0.2.51:12345"
 		c.Next()
 	})
-	engine.POST("/limited", RateLimit(client, prefix, 1, time.Hour, nil), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	engine.POST("/limited", RateLimit(ephemeral.NewRedis(client), prefix, 1, time.Hour, nil), func(c *gin.Context) { c.Status(http.StatusNoContent) })
 	for index, want := range []int{http.StatusNoContent, http.StatusTooManyRequests} {
 		request := httptest.NewRequest(http.MethodPost, "/limited", nil)
 		request.RemoteAddr = "192.0.2.51:12345"
@@ -40,8 +41,8 @@ func TestOrganizationInvitationLimitsIncludeOrganizationDimension(t *testing.T) 
 	prefix := testRatePrefix()
 	engine := gin.New()
 	engine.POST("/api/v1/organizations/:organization_id/invitations",
-		RateLimit(client, prefix+"-ip", 10, time.Hour, nil),
-		RateLimit(client, prefix+"-org", 1, time.Hour, func(c *gin.Context) string { return c.Param("organization_id") }),
+		RateLimit(ephemeral.NewRedis(client), prefix+"-ip", 10, time.Hour, nil),
+		RateLimit(ephemeral.NewRedis(client), prefix+"-org", 1, time.Hour, func(c *gin.Context) string { return c.Param("organization_id") }),
 		func(c *gin.Context) { c.Status(http.StatusAccepted) },
 	)
 	call := func(orgID, ip string) int {
@@ -68,11 +69,11 @@ func TestIdentityRateLimitsUseOperationNamespacesAndShareRegistrationBucket(t *t
 	client := redisTestClient(t)
 	engine := gin.New()
 	sharedPrefix := "identity-prefix-" + testRatePrefix()
-	engine.POST("/scope-a", RateLimitIdentity(client, sharedPrefix+"-a", 10, 1, time.Hour, time.Hour, 0), func(c *gin.Context) { c.Status(http.StatusNoContent) })
-	engine.POST("/scope-b", RateLimitIdentity(client, sharedPrefix+"-b", 10, 1, time.Hour, time.Hour, 0), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	engine.POST("/scope-a", RateLimitIdentity(ephemeral.NewRedis(client), sharedPrefix+"-a", 10, 1, time.Hour, time.Hour, 0), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	engine.POST("/scope-b", RateLimitIdentity(ephemeral.NewRedis(client), sharedPrefix+"-b", 10, 1, time.Hour, time.Hour, 0), func(c *gin.Context) { c.Status(http.StatusNoContent) })
 	registrationPrefix := "registration-" + testRatePrefix()
-	engine.POST("/register-a", RateLimitIdentity(client, registrationPrefix, 10, 1, time.Hour, time.Hour, 0), func(c *gin.Context) { c.Status(http.StatusNoContent) })
-	engine.POST("/resend-a", RateLimitIdentity(client, registrationPrefix, 10, 1, time.Hour, time.Hour, 0), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	engine.POST("/register-a", RateLimitIdentity(ephemeral.NewRedis(client), registrationPrefix, 10, 1, time.Hour, time.Hour, 0), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	engine.POST("/resend-a", RateLimitIdentity(ephemeral.NewRedis(client), registrationPrefix, 10, 1, time.Hour, time.Hour, 0), func(c *gin.Context) { c.Status(http.StatusNoContent) })
 	call := func(path, email string) int {
 		t.Helper()
 		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"email":"`+email+`"}`))

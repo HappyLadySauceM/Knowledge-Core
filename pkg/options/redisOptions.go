@@ -10,6 +10,8 @@ import (
 // RedisOptions owns Redis defaults, flags, and environment bindings.
 // RedisOptions 管理 Redis 默认值、命令行标志与环境变量绑定。
 type RedisOptions struct {
+	Driver       string        `mapstructure:"driver"`
+	Capacity     int           `mapstructure:"capacity"`
 	Host         string        `mapstructure:"host"`
 	Port         int           `mapstructure:"port"`
 	Password     string        `mapstructure:"password"`
@@ -26,6 +28,7 @@ type RedisOptions struct {
 // NewRedisOptions 返回本地开发环境的 Redis 默认值。
 func NewRedisOptions() RedisOptions {
 	return RedisOptions{
+		Driver: "memory", Capacity: 10000,
 		Host:         "127.0.0.1",
 		Port:         6380,
 		PoolSize:     32,
@@ -39,6 +42,8 @@ func NewRedisOptions() RedisOptions {
 
 func (o *RedisOptions) bindings() []optionBinding {
 	return []optionBinding{
+		{key: "cache.driver", env: "KNOWLEDGE_CORE_CACHE_DRIVER", flag: "cache-driver", usage: "Temporary state driver: memory or redis", value: o.Driver, target: &o.Driver},
+		{key: "cache.capacity", env: "KNOWLEDGE_CORE_CACHE_CAPACITY", flag: "memory-capacity", usage: "Maximum in-memory state entries", value: o.Capacity, target: &o.Capacity},
 		{key: "cache.host", env: "KNOWLEDGE_CORE_CACHE_HOST", flag: "redis-host", usage: "Redis hostname or IP", value: o.Host, target: &o.Host},
 		{key: "cache.port", env: "KNOWLEDGE_CORE_CACHE_PORT", flag: "redis-port", usage: "Redis server port", value: o.Port, target: &o.Port},
 		{key: "cache.password", env: "KNOWLEDGE_CORE_CACHE_PASSWORD", flag: "redis-password", usage: "Redis password", value: o.Password, target: &o.Password},

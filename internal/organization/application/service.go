@@ -147,6 +147,9 @@ func (s *Service) Create(ctx context.Context, in CreateCommand) (returnedOrganiz
 		return Organization{}, err
 	}
 	err = s.deps.Work.Within(ctx, func(tx Transaction) error {
+		if err := tx.Organizations.RequireEmptyDeployment(ctx); err != nil {
+			return err
+		}
 		profile, err := tx.Eligibility.EligibleAccount(ctx, user)
 		if err != nil {
 			return err

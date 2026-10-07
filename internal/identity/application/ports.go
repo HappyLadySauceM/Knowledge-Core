@@ -8,6 +8,7 @@ import (
 
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
 	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/contracts"
+	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/contracts"
 )
 
 // User and Session are application results, independent of aggregate state.
@@ -50,6 +51,7 @@ type OAuthFlow struct {
 // AccountRepository persists the aggregate including its credentials; updates require a transaction account lock.
 // AccountRepository 保存包括凭据在内的聚合；更新要求事务账号锁。
 type AccountRepository interface {
+	HasAccounts(context.Context) (bool, error)
 	LockEmail(context.Context, string) error
 	Account(context.Context, string, bool) (domain.Account, error)
 	AccountByEmail(context.Context, string) (domain.Account, error)
@@ -84,10 +86,11 @@ type FlowStore interface {
 // Transaction contains repositories and queue adapters bound to one transaction.
 // Transaction 包含绑定同一事务的仓储与队列适配器。
 type Transaction struct {
-	Accounts AccountRepository
-	Sessions SessionRepository
-	Tokens   TokenRepository
-	Emails   notification.EmailQueue
+	InitialOrganization organization.Initializer
+	Accounts            AccountRepository
+	Sessions            SessionRepository
+	Tokens              TokenRepository
+	Emails              notification.EmailQueue
 }
 type UnitOfWork interface {
 	Within(context.Context, func(Transaction) error) error
