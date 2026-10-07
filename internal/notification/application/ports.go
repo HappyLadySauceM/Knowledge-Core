@@ -19,8 +19,8 @@ type OutboxMessage struct {
 	Attempts                           int
 }
 
-// MaxSweepBatch is the largest number of expired rows one cleanup operation may update.
-// MaxSweepBatch 是单次清理最多可更新的过期记录数。
+// MaxSweepBatch is the largest number of expired or exhausted rows one cleanup operation may update.
+// MaxSweepBatch 是单次清理最多可更新的过期或耗尽记录数。
 const MaxSweepBatch = 100
 
 // WorkerConfig bounds the notification worker's concurrent SMTP work and timeouts.

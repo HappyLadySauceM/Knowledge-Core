@@ -96,6 +96,13 @@ func (s *outboxStub) Stats(ctx context.Context) (OutboxStats, error) {
 
 type transportStub func(context.Context, string, string, string) error
 
+func TestPrepareRejectsNilServiceBeforeInspectingObserver(t *testing.T) {
+	var service *Service
+	if result, err := service.Prepare(context.Background(), EmailCommand{}); !errors.Is(err, ErrInvalidCommand) || result.ID != "" {
+		t.Fatal("invalid receiver accepted", err)
+	}
+}
+
 func (f transportStub) Send(ctx context.Context, to, subject, body string) error {
 	return f(ctx, to, subject, body)
 }

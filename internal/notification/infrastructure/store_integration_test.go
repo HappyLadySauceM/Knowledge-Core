@@ -16,20 +16,24 @@ import (
 
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/notification/domain"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/database"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
+	migrations "github.com/HappyLadySauceM/Knowledge-Core/sql/sqlite"
 	"github.com/jackc/pgx/v5"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
 
-func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
+func postgresOutboxDatabase(t *testing.T) (*gorm.DB, context.Context) {
+	t.Helper()
 	dsn := os.Getenv("KNOWLEDGE_CORE_NOTIFICATION_TEST_DSN")
 	if dsn == "" {
 		t.Skip("set KNOWLEDGE_CORE_NOTIFICATION_TEST_DSN to a dedicated disposable PostgreSQL database")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 	admin, err := pgx.Connect(ctx, dsn)
 	if err != nil {
 		t.Fatalf("connect to designated PostgreSQL database: %v", err)
@@ -78,6 +82,19 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 			t.Errorf("close PostgreSQL connection pool: %v", err)
 		}
 	})
+	return db, ctx
+}
+
+func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			db, ctx := outboxDatabase(t, backend)
+			runOutboxTransitions(t, db, ctx)
+		})
+	}
+}
+func runOutboxTransitions(t *testing.T, db *gorm.DB, ctx context.Context) {
+	t.Helper()
 	store := NewStore(db)
 	now := time.Now().UTC()
 	message := preparedEmail(t, now)
@@ -108,16 +125,26 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 		t.Fatal("production schema accepted sending without a lease")
 	}
 
+	peer := store
+	if db.Dialector.Name() == "sqlite" {
+		var path string
+		if err := db.Raw("SELECT file FROM pragma_database_list WHERE name='main'").Scan(&path).Error; err != nil {
+			t.Fatal(err)
+		}
+		peerDB := openOutboxSQLite(t, ctx, path)
+		peer = NewStore(peerDB)
+	}
 	start := make(chan struct{})
 	results := make(chan *application.OutboxMessage, 2)
 	errorsFound := make(chan error, 2)
 	var workers sync.WaitGroup
-	for range 2 {
+	for index := range 2 {
 		workers.Add(1)
+		claimer := []*Store{store, peer}[index]
 		go func() {
 			defer workers.Done()
 			<-start
-			claimed, err := store.Claim(ctx)
+			claimed, err := claimer.Claim(ctx)
 			if err != nil {
 				errorsFound <- err
 				return
@@ -172,13 +199,17 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 	if err != nil || result != application.RetryScheduled {
 		t.Fatalf("schedule retry using database time: %v", err)
 	}
-	var retryState string
-	var retryInSeconds float64
-	if err := db.WithContext(ctx).Raw(`SELECT state, EXTRACT(EPOCH FROM available_at - clock_timestamp()) FROM email_outbox WHERE id = ?`, retryMessage.ID).Row().Scan(&retryState, &retryInSeconds); err != nil || retryState != "pending" || retryInSeconds < 29 || retryInSeconds > 30 {
-		t.Fatalf("retry schedule state=%q remaining=%0.3fs error=%v; want pending near 30s", retryState, retryInSeconds, err)
+	var retryRow outboxRow
+	if err := db.WithContext(ctx).First(&retryRow, "id=?", retryMessage.ID).Error; err != nil {
+		t.Fatal(err)
 	}
-	if err := db.WithContext(ctx).Model(&outboxRow{}).Where("id = ?", retryMessage.ID).Update("available_at", gorm.Expr("clock_timestamp() - interval '3 minutes'")).Error; err != nil {
-		t.Fatalf("make retry notification due for snapshot age test: %v", err)
+	databaseTime, err := databaseNow(db.WithContext(ctx))
+	retryInSeconds := retryRow.AvailableAt.Sub(databaseTime).Seconds()
+	if err != nil || retryRow.State != "pending" || retryInSeconds < 29 || retryInSeconds > 30 {
+		t.Fatal("retry was not scheduled near database time", retryInSeconds, err)
+	}
+	if err := db.WithContext(ctx).Model(&outboxRow{}).Where("id=?", retryMessage.ID).Update("available_at", databaseTime.Add(-3*time.Minute)).Error; err != nil {
+		t.Fatal(err)
 	}
 	stats, err := store.Stats(ctx)
 	if err != nil || stats.Pending != 1 || stats.Sending != 0 || stats.Failed != 0 || stats.OldestPendingAge < 2*time.Minute || stats.OldestPendingAge > 4*time.Minute {
@@ -196,7 +227,7 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 	if err != nil || terminalLease == nil || terminalLease.ID != terminalMessage.ID {
 		t.Fatalf("claim terminal retry test notification: message=%+v err=%v", terminalLease, err)
 	}
-	if err := db.WithContext(ctx).Model(&outboxRow{}).Where("id = ?", terminalMessage.ID).Update("expires_at", gorm.Expr("clock_timestamp() + interval '10 seconds'")).Error; err != nil {
+	if err := db.WithContext(ctx).Model(&outboxRow{}).Where("id = ?", terminalMessage.ID).Update("expires_at", time.Now().UTC().Add(10*time.Second)).Error; err != nil {
 		t.Fatalf("make retry delay exceed database-computed expiry: %v", err)
 	}
 	terminalResult, err := store.Retry(ctx, terminalMessage.ID, terminalLease.Attempts, 30*time.Second)
@@ -227,10 +258,10 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 	if err := store.Enqueue(ctx, third); err != nil {
 		t.Fatalf("append expired notification with an active lease: %v", err)
 	}
-	if err := db.WithContext(ctx).Model(&outboxRow{}).Where("id = ?", second.ID).Updates(map[string]any{"state": "sending", "attempts": domain.MaxDeliveryAttempts, "locked_until": gorm.Expr("clock_timestamp() - interval '1 second'")}).Error; err != nil {
+	if err := db.WithContext(ctx).Model(&outboxRow{}).Where("id = ?", second.ID).Updates(map[string]any{"state": "sending", "attempts": domain.MaxDeliveryAttempts, "locked_until": time.Now().UTC().Add(-time.Second)}).Error; err != nil {
 		t.Fatalf("prepare exhausted expired lease: %v", err)
 	}
-	if err := db.WithContext(ctx).Model(&outboxRow{}).Where("id = ?", third.ID).Updates(map[string]any{"state": "sending", "attempts": 1, "locked_until": gorm.Expr("clock_timestamp() + interval '1 minute'")}).Error; err != nil {
+	if err := db.WithContext(ctx).Model(&outboxRow{}).Where("id = ?", third.ID).Updates(map[string]any{"state": "sending", "attempts": 1, "locked_until": time.Now().UTC().Add(time.Minute)}).Error; err != nil {
 		t.Fatalf("prepare active expired lease: %v", err)
 	}
 	swept, err := store.Sweep(ctx, 100)
@@ -247,7 +278,7 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 	if err := db.WithContext(ctx).First(&active, "id = ?", third.ID).Error; err != nil || active.State != "sending" || active.Ciphertext == "" {
 		t.Fatalf("active lease was swept: row=%+v err=%v", active, err)
 	}
-	if err := db.WithContext(ctx).Model(&outboxRow{}).Where("id = ?", third.ID).Update("locked_until", gorm.Expr("clock_timestamp() - interval '1 second'")).Error; err != nil {
+	if err := db.WithContext(ctx).Model(&outboxRow{}).Where("id = ?", third.ID).Update("locked_until", time.Now().UTC().Add(-time.Second)).Error; err != nil {
 		t.Fatalf("expire active lease for cleanup test: %v", err)
 	}
 	swept, err = store.Sweep(ctx, 100)
@@ -326,7 +357,7 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 	if err != nil || firstLease == nil || firstLease.ID != stale.ID {
 		t.Fatalf("claim first lease: message=%+v err=%v", firstLease, err)
 	}
-	if err := db.WithContext(ctx).Model(&outboxRow{}).Where("id = ?", stale.ID).Update("locked_until", gorm.Expr("clock_timestamp() - interval '1 second'")).Error; err != nil {
+	if err := db.WithContext(ctx).Model(&outboxRow{}).Where("id = ?", stale.ID).Update("locked_until", time.Now().UTC().Add(-time.Second)).Error; err != nil {
 		t.Fatalf("expire first lease: %v", err)
 	}
 	secondLease, err := store.Claim(ctx)
@@ -343,15 +374,18 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 		t.Fatalf("complete replacement lease: %v", err)
 	}
 
-	if _, err := admin.Exec(ctx, `CREATE FUNCTION skip_email_claim_update() RETURNS trigger LANGUAGE plpgsql AS $$
-		BEGIN
-			IF NEW.state = 'sending' THEN RETURN NULL; END IF;
-			RETURN NEW;
-		END $$`); err != nil {
-		t.Fatalf("create claim no-row test trigger: %v", err)
-	}
-	if _, err := admin.Exec(ctx, `CREATE TRIGGER skip_email_claim_update BEFORE UPDATE ON email_outbox FOR EACH ROW EXECUTE FUNCTION skip_email_claim_update()`); err != nil {
-		t.Fatalf("create claim no-row test trigger: %v", err)
+	if db.Dialector.Name() == "sqlite" {
+		if err := db.Exec("CREATE TRIGGER skip_email_claim_update BEFORE UPDATE ON email_outbox WHEN NEW.state='sending' BEGIN SELECT RAISE(IGNORE); END").Error; err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		if err := db.Exec(`CREATE FUNCTION skip_email_claim_update() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN IF NEW.state='sending' THEN RETURN NULL; END IF; RETURN NEW; END $$`).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Exec("CREATE TRIGGER skip_email_claim_update BEFORE UPDATE ON email_outbox FOR EACH ROW EXECUTE FUNCTION skip_email_claim_update()").Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 	noRowMessage := preparedEmail(t, now)
 	if err := store.Enqueue(ctx, noRowMessage); err != nil {
@@ -361,9 +395,19 @@ func TestOutboxAppendUsesCallerTransactionAndClaimsExclusively(t *testing.T) {
 	if err != nil || claimed != nil {
 		t.Fatalf("claim whose update returned no row = %+v, error=%v; want no message and no error", claimed, err)
 	}
-	if _, err := admin.Exec(ctx, `DROP TRIGGER skip_email_claim_update ON email_outbox; DROP FUNCTION skip_email_claim_update()`); err != nil {
-		t.Fatalf("remove claim no-row test trigger: %v", err)
+	if db.Dialector.Name() == "sqlite" {
+		if err := db.Exec("DROP TRIGGER skip_email_claim_update").Error; err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		if err := db.Exec("DROP TRIGGER skip_email_claim_update ON email_outbox").Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Exec("DROP FUNCTION skip_email_claim_update()").Error; err != nil {
+			t.Fatal(err)
+		}
 	}
+
 }
 
 // applyOutboxMigrations verifies leases against the complete production schema rather than a substitute table.
@@ -424,4 +468,194 @@ func preparedEmail(t *testing.T, now time.Time) application.PreparedEmail {
 		t.Fatal(err)
 	}
 	return application.PreparedEmail{ID: id, Recipient: "user@example.com", Subject: "fixed subject", Ciphertext: "encrypted-payload", AvailableAt: now.Add(-time.Second), ExpiresAt: now.Add(time.Hour)}
+}
+
+func TestExhaustedPendingDeliveryTerminatesBeforeExpiry(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			db, ctx := outboxDatabase(t, backend)
+			store := NewStore(db)
+			message := preparedEmail(t, time.Now().UTC())
+			if err := store.Enqueue(ctx, message); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Model(&outboxRow{}).Where("id=?", message.ID).Update("attempts", domain.MaxDeliveryAttempts).Error; err != nil {
+				t.Fatal(err)
+			}
+			if claimed, err := store.Claim(ctx); err != nil || claimed != nil {
+				t.Fatal("exhausted pending message claimed", err)
+			}
+			if count, err := store.Sweep(ctx, 100); err != nil || count != 1 {
+				t.Fatal("exhausted pending message stranded until expiry", count, err)
+			}
+			var row outboxRow
+			if err := db.First(&row, "id=?", message.ID).Error; err != nil || row.State != "failed" || row.Ciphertext != "" || row.LockedUntil != nil {
+				t.Fatal("terminal state or payload cleanup incorrect", err)
+			}
+		})
+	}
+}
+
+type failingDeliveryCommit struct{ application.UnitOfWork }
+
+func (w failingDeliveryCommit) Within(ctx context.Context, fn func(application.Transaction) error) error {
+	return w.UnitOfWork.Within(ctx, func(tx application.Transaction) error {
+		if err := fn(tx); err != nil {
+			return err
+		}
+		return errors.New("injected failure after delivery transition")
+	})
+}
+
+func TestDeliveryWorkFailureRollsBackTransitionsAndResults(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			db, ctx := outboxDatabase(t, backend)
+			store := NewStore(db)
+			message := preparedEmail(t, time.Now().UTC())
+			if err := store.Enqueue(ctx, message); err != nil {
+				t.Fatal(err)
+			}
+			work := NewDeliveryWork(db)
+			broken := application.NewTransactionalOutbox(failingDeliveryCommit{work})
+			good := application.NewTransactionalOutbox(work)
+			if claimed, err := broken.Claim(ctx); !errors.Is(err, application.ErrUnavailable) || claimed != nil {
+				t.Fatal("failed transaction returned a claim", err)
+			}
+			var before outboxRow
+			if err := db.First(&before, "id=?", message.ID).Error; err != nil || before.State != "pending" || before.Attempts != 0 || before.LockedUntil != nil {
+				t.Fatal("claim partially committed", err)
+			}
+			claimed, err := good.Claim(ctx)
+			if err != nil || claimed == nil {
+				t.Fatal(err)
+			}
+			if err := db.First(&before, "id=?", message.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			result, err := broken.Retry(ctx, message.ID, claimed.Attempts, time.Minute)
+			if !errors.Is(err, application.ErrUnavailable) || result != "" {
+				t.Fatal("failed transaction returned committed retry result", result, err)
+			}
+			var after outboxRow
+			if err := db.First(&after, "id=?", message.ID).Error; err != nil || after.State != before.State || after.Attempts != before.Attempts || after.Ciphertext != before.Ciphertext || !after.AvailableAt.Equal(before.AvailableAt) || after.LockedUntil == nil || !after.LockedUntil.Equal(*before.LockedUntil) {
+				t.Fatal("retry partially committed", err)
+			}
+			if err := broken.Complete(ctx, message.ID, claimed.Attempts); !errors.Is(err, application.ErrUnavailable) {
+				t.Fatal(err)
+			}
+			if err := db.First(&after, "id=?", message.ID).Error; err != nil || after.State != "sending" || after.Ciphertext == "" {
+				t.Fatal("completion partially committed", err)
+			}
+			if err := good.Complete(ctx, message.ID, claimed.Attempts); err != nil {
+				t.Fatal(err)
+			}
+			for range 2 {
+				expired := preparedEmail(t, time.Now().UTC().Add(-2*time.Hour))
+				if err := store.Enqueue(ctx, expired); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if count, err := broken.Sweep(ctx, 100); !errors.Is(err, application.ErrUnavailable) || count != 0 {
+				t.Fatal("failed sweep reported changes", count, err)
+			}
+			stats, err := good.Stats(ctx)
+			if err != nil || stats.Pending != 2 || stats.Failed != 0 {
+				t.Fatal("sweep partially committed", stats, err)
+			}
+			if stats, err := broken.Stats(ctx); !errors.Is(err, application.ErrUnavailable) || stats != (application.OutboxStats{}) {
+				t.Fatal("failed transaction returned a queue snapshot", stats, err)
+			}
+			if count, err := good.Sweep(ctx, 100); err != nil || count != 2 {
+				t.Fatal("sweep retry failed", count, err)
+			}
+		})
+	}
+}
+
+func TestOutboxCancellationPreservesState(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			db, ctx := outboxDatabase(t, backend)
+			store := NewStore(db)
+			message := preparedEmail(t, time.Now().UTC())
+			if err := store.Enqueue(ctx, message); err != nil {
+				t.Fatal(err)
+			}
+			canceled, cancel := context.WithCancel(ctx)
+			cancel()
+			if claimed, err := store.Claim(canceled); !errors.Is(err, context.Canceled) || claimed != nil {
+				t.Fatal("canceled claim produced a result", err)
+			}
+			claimed, err := store.Claim(ctx)
+			if err != nil || claimed == nil || claimed.Attempts != 1 {
+				t.Fatal("canceled claim changed attempt", err)
+			}
+			for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
+				operationContext := canceled
+				if cause == context.DeadlineExceeded {
+					expired, stop := context.WithDeadline(ctx, time.Now().Add(-time.Second))
+					defer stop()
+					operationContext = expired
+				}
+				if err := store.Complete(operationContext, message.ID, 1); !errors.Is(err, cause) {
+					t.Fatal("completion cancellation lost", err)
+				}
+				if result, err := store.Retry(operationContext, message.ID, 1, time.Minute); !errors.Is(err, cause) || result != "" {
+					t.Fatal("retry cancellation lost", result, err)
+				}
+				if count, err := store.Sweep(operationContext, 100); !errors.Is(err, cause) || count != 0 {
+					t.Fatal("sweep cancellation lost", count, err)
+				}
+				if _, err := store.Stats(operationContext); !errors.Is(err, cause) {
+					t.Fatal("stats cancellation lost", err)
+				}
+				if err := store.Enqueue(operationContext, preparedEmail(t, time.Now().UTC())); !errors.Is(err, cause) {
+					t.Fatal("enqueue cancellation lost", err)
+				}
+			}
+			var row outboxRow
+			if err := db.First(&row, "id=?", message.ID).Error; err != nil || row.State != "sending" || row.Attempts != 1 || row.Ciphertext == "" || row.LockedUntil == nil {
+				t.Fatal("canceled operation changed state", err)
+			}
+			var count int64
+			if err := db.Model(&outboxRow{}).Count(&count).Error; err != nil || count != 1 {
+				t.Fatal("canceled enqueue persisted", count, err)
+			}
+			if err := store.Complete(ctx, message.ID, 1); err != nil {
+				t.Fatal("valid lease lost after canceled operation", err)
+			}
+		})
+	}
+}
+
+func openOutboxSQLite(t *testing.T, ctx context.Context, path string) *gorm.DB {
+	t.Helper()
+	db, pool, err := database.Open(ctx, config.DatabaseConfig{Driver: "sqlite", Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := pool.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return db
+}
+func outboxDatabase(t *testing.T, backend string) (*gorm.DB, context.Context) {
+	t.Helper()
+	if backend == "postgres" {
+		return postgresOutboxDatabase(t)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+	db := openOutboxSQLite(t, ctx, filepath.Join(t.TempDir(), "outbox.db"))
+	pool, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrations.Apply(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	return db, ctx
 }

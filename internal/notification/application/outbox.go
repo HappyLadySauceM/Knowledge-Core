@@ -32,6 +32,9 @@ func (s *TransactionalOutbox) Retry(ctx context.Context, id string, attempt int,
 		out, err = tx.Deliveries.Retry(ctx, id, attempt, delay)
 		return err
 	})
+	if err != nil {
+		return "", err
+	}
 	return out, err
 }
 func (s *TransactionalOutbox) Sweep(ctx context.Context, limit int) (int64, error) {
@@ -45,5 +48,8 @@ func (s *TransactionalOutbox) Sweep(ctx context.Context, limit int) (int64, erro
 func (s *TransactionalOutbox) Stats(ctx context.Context) (OutboxStats, error) {
 	var out OutboxStats
 	err := s.work.Within(ctx, func(tx Transaction) error { var err error; out, err = tx.Deliveries.Stats(ctx); return err })
+	if err != nil {
+		return OutboxStats{}, err
+	}
 	return out, err
 }

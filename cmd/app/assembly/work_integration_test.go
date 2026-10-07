@@ -509,53 +509,57 @@ func (f *fixture) brokenOrganization(t *testing.T) *organization.Service {
 }
 
 func TestInvitationAndEmailOutboxCommitAtomically(t *testing.T) {
-	f := newFixture(t)
-	a := f.account(t, "owner@example.com")
-	user := string(a.Snapshot().ID)
-	o, e := f.organization.Create(f.ctx, organization.CreateCommand{UserID: user, Name: "Example"})
-	if e != nil {
-		t.Fatal(e)
-	}
-	broken := f.brokenOrganization(t)
-	if e := broken.Invite(f.ctx, organization.InviteCommand{ActorID: user, OrganizationID: o.ID, Email: "invitee@example.com", Role: "member"}); !errors.Is(e, organization.ErrUnavailable) {
-		t.Fatal(e)
-	}
-	for _, table := range []string{"organization_invitations", "email_outbox"} {
-		var count int64
-		if e := f.db.Table(table).Count(&count).Error; e != nil || count != 0 {
-			t.Fatalf("%s partial write: %d %v", table, count, e)
-		}
-	}
-	if e := f.organization.Invite(f.ctx, organization.InviteCommand{ActorID: user, OrganizationID: o.ID, Email: "invitee@example.com", Role: "member"}); e != nil {
-		t.Fatal(e)
-	}
-	invitee := f.account(t, "invitee@example.com")
-	raw := f.mail.token(t)
-	if e := broken.Accept(f.ctx, organization.AcceptCommand{UserID: string(invitee.Snapshot().ID), Token: raw}); e == nil {
-		t.Fatal("injected audit succeeded")
-	}
-	if _, e := f.orgs.MemberByUser(f.ctx, o.ID, string(invitee.Snapshot().ID), organization.NoLock); !errors.Is(e, orgdomain.ErrNotFound) {
-		t.Fatal("membership committed without audit")
-	}
-	start := make(chan struct{})
-	results := make(chan error, 2)
-	for range 2 {
-		go func() {
-			<-start
-			results <- f.organization.Accept(f.ctx, organization.AcceptCommand{UserID: string(invitee.Snapshot().ID), Token: raw})
-		}()
-	}
-	close(start)
-	success := 0
-	for range 2 {
-		if e := <-results; e == nil {
-			success++
-		} else if !errors.Is(e, organization.ErrConflict) {
-			t.Fatal(e)
-		}
-	}
-	if success != 1 {
-		t.Fatalf("invitation consumed %d times", success)
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			f := organizationFixture(t, backend)
+			a := f.account(t, "owner@example.com")
+			user := string(a.Snapshot().ID)
+			o, e := f.organization.Create(f.ctx, organization.CreateCommand{UserID: user, Name: "Example"})
+			if e != nil {
+				t.Fatal(e)
+			}
+			broken := f.brokenOrganization(t)
+			if e := broken.Invite(f.ctx, organization.InviteCommand{ActorID: user, OrganizationID: o.ID, Email: "invitee@example.com", Role: "member"}); !errors.Is(e, organization.ErrUnavailable) {
+				t.Fatal(e)
+			}
+			for _, table := range []string{"organization_invitations", "email_outbox"} {
+				var count int64
+				if e := f.db.Table(table).Count(&count).Error; e != nil || count != 0 {
+					t.Fatalf("%s partial write: %d %v", table, count, e)
+				}
+			}
+			if e := f.organization.Invite(f.ctx, organization.InviteCommand{ActorID: user, OrganizationID: o.ID, Email: "invitee@example.com", Role: "member"}); e != nil {
+				t.Fatal(e)
+			}
+			invitee := f.account(t, "invitee@example.com")
+			raw := f.mail.token(t)
+			if e := broken.Accept(f.ctx, organization.AcceptCommand{UserID: string(invitee.Snapshot().ID), Token: raw}); e == nil {
+				t.Fatal("injected audit succeeded")
+			}
+			if _, e := f.orgs.MemberByUser(f.ctx, o.ID, string(invitee.Snapshot().ID), organization.NoLock); !errors.Is(e, orgdomain.ErrNotFound) {
+				t.Fatal("membership committed without audit")
+			}
+			start := make(chan struct{})
+			results := make(chan error, 2)
+			for range 2 {
+				go func() {
+					<-start
+					results <- f.organization.Accept(f.ctx, organization.AcceptCommand{UserID: string(invitee.Snapshot().ID), Token: raw})
+				}()
+			}
+			close(start)
+			success := 0
+			for range 2 {
+				if e := <-results; e == nil {
+					success++
+				} else if !errors.Is(e, organization.ErrConflict) {
+					t.Fatal(e)
+				}
+			}
+			if success != 1 {
+				t.Fatalf("invitation consumed %d times", success)
+			}
+		})
 	}
 }
 

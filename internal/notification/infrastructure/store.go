@@ -1,5 +1,5 @@
-// Package infrastructure provides the PostgreSQL notification outbox adapter.
-// Package infrastructure 提供 PostgreSQL 通知发件箱适配器。
+// Package infrastructure provides SQLite and PostgreSQL notification outbox adapters.
+// Package infrastructure 提供 SQLite 和 PostgreSQL 通知发件箱适配器。
 package infrastructure
 
 import (
@@ -22,15 +22,15 @@ const (
 	maxDeliveryTries = domain.MaxDeliveryAttempts
 )
 
-// Store persists and claims email delivery rows from the shared PostgreSQL outbox.
-// Store 负责持久化并认领 PostgreSQL 共享发件箱中的邮件任务。
+// Store persists and claims email delivery rows from the configured database outbox.
+// Store 负责持久化并认领所配置数据库发件箱中的邮件任务。
 type Store struct {
 	db    *gorm.DB
 	bound bool
 }
 
-// NewStore creates the outbox adapter backed by the application's PostgreSQL connection.
-// NewStore 使用应用程序的 PostgreSQL 连接创建发件箱适配器。
+// NewStore creates the outbox adapter backed by the application's database connection.
+// NewStore 使用应用程序的数据库连接创建发件箱适配器。
 func NewStore(db *gorm.DB) *Store { return &Store{db: db} }
 
 type outboxRow struct {
@@ -213,8 +213,8 @@ func (s *Store) Retry(ctx context.Context, id string, attempt int, delay time.Du
 	return application.RetryScheduled, nil
 }
 
-// Sweep expires a bounded locked batch while retaining live in-flight deliveries.
-// Sweep 清理有界锁定批次，同时保留仍在有效租约中的投递。
+// Sweep terminates a bounded expired or exhausted batch while retaining live in-flight deliveries.
+// Sweep 终止有界的过期或耗尽批次，同时保留仍在有效租约中的投递。
 func (s *Store) Sweep(ctx context.Context, limit int) (int64, error) {
 	if s == nil || s.db == nil || ctx == nil || limit < 1 {
 		return 0, application.ErrInvalidCommand
@@ -230,9 +230,9 @@ func (s *Store) Sweep(ctx context.Context, limit int) (int64, error) {
 			return err
 		}
 		if tx.Dialector.Name() == "sqlite" {
-			err = tx.Where("(state='pending' AND expires_at<=?) OR (state='sending' AND locked_until<=? AND (expires_at<=? OR attempts>=?))", now, now, now, domain.MaxDeliveryAttempts).Order("expires_at,created_at,id").Limit(limit).Find(&rows).Error
+			err = tx.Where("(state='pending' AND (expires_at<=? OR attempts>=?)) OR (state='sending' AND locked_until<=? AND (expires_at<=? OR attempts>=?))", now, domain.MaxDeliveryAttempts, now, now, domain.MaxDeliveryAttempts).Order("expires_at,created_at,id").Limit(limit).Find(&rows).Error
 		} else {
-			err = tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).Where(`(state='pending' AND expires_at<=clock_timestamp()) OR (state='sending' AND locked_until<=clock_timestamp() AND (expires_at<=clock_timestamp() OR attempts>=?))`, domain.MaxDeliveryAttempts).Order("expires_at,created_at,id").Limit(limit).Find(&rows).Error
+			err = tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).Where(`(state='pending' AND (expires_at<=clock_timestamp() OR attempts>=?)) OR (state='sending' AND locked_until<=clock_timestamp() AND (expires_at<=clock_timestamp() OR attempts>=?))`, domain.MaxDeliveryAttempts, domain.MaxDeliveryAttempts).Order("expires_at,created_at,id").Limit(limit).Find(&rows).Error
 		}
 		if err != nil {
 			return err
@@ -268,8 +268,8 @@ func (s *Store) Sweep(ctx context.Context, limit int) (int64, error) {
 	return count, nil
 }
 
-// Stats reads queue counts and due-pending age using the PostgreSQL clock.
-// Stats 使用 PostgreSQL 时钟读取队列计数和已到期待发时长。
+// Stats reads queue counts and due-pending age using the selected database's clock.
+// Stats 使用所选数据库时钟读取队列计数和已到期待发时长。
 func (s *Store) Stats(ctx context.Context) (application.OutboxStats, error) {
 	if s == nil || s.db == nil || ctx == nil {
 		return application.OutboxStats{}, application.ErrInvalidConfiguration

@@ -44,3 +44,14 @@ func TestDeliverySnapshotDoesNotMutateLease(t *testing.T) {
 		t.Fatal("snapshot altered lease")
 	}
 }
+
+func TestExhaustedPendingDeliveryExpiresWithoutWaitingForDeadline(t *testing.T) {
+	now := time.Now().UTC()
+	delivery, err := RestoreDelivery(DeliverySnapshot{ID: "test", State: Pending, Attempts: MaxDeliveryAttempts, AvailableAt: now, ExpiresAt: now.Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := delivery.Expire(now); err != nil || delivery.Snapshot().State != Failed {
+		t.Fatal("exhausted pending delivery remained pending", err)
+	}
+}

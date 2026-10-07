@@ -2,7 +2,7 @@
 
 ## SMTP 配置
 
-身份功能启用时，通知配置必须包含 SMTP 主机、端口、发件人和 32 字节 Base64 邮件载荷密钥。默认要求同时配置 SMTP 用户名与密码，密钥和凭据应通过部署平台的秘密管理注入。
+默认关闭邮件通知，身份与博客可独立运行。仅启用 `notification.enabled` 时，通知配置必须包含 SMTP 主机、端口、发件人和 32 字节 Base64 邮件载荷密钥。默认要求同时配置 SMTP 用户名与密码，密钥和凭据应通过部署平台的秘密管理注入。
 
 仅当 SMTP 服务位于受信任网络并明确允许来源实例免认证中继时，才设置 `notification.smtp-allow-unauthenticated: true`。这种模式必须保持用户名和密码为空；应用仍强制 STARTTLS 和 TLS 证书校验。
 
@@ -60,3 +60,27 @@ groups:
 验证、重置和邀请落地页应返回 `Referrer-Policy: no-referrer`，避免加载第三方资源，并在处理令牌后将浏览器导航到不含令牌的地址。反向代理、CDN、分析脚本和错误追踪配置不得记录邮件链接中的查询参数、请求正文、Cookie 或 `Authorization` 请求头。
 
 通知 worker 的日志包含任务 ID、状态、错误类型及 request/trace/span/source_trace 关联标识；每次尝试使用独立 trace，以 Span Link 关联入队来源。排查具体收件问题时，应通过受控邮件系统和任务状态进行，不得把令牌、正文、收件地址或 SMTP 凭据复制到日志中。
+
+## 投递状态与双后端验收
+
+通知保留至少一次投递语义。SQLite 通过立即写事务串行认领；PostgreSQL 通过行锁和
+`SKIP LOCKED` 排他认领。候选读取、状态转换和代次写入共用事务，慢速 SMTP 在事务外执行。
+状态决策由领域维护，不新增自动续租、通用任务总线或恰好一次承诺。
+
+有效租约期间不重新认领或清扫 sending 任务，即使任务已过业务期限；租约结束后，过期或达到六次上限的
+任务终止。达到上限的 pending 任务没有有效发送租约，清扫时直接终止，不等到业务期限才处理。
+终止及发送成功均清空密文。旧代次的 Complete/Retry 被拒绝，不覆盖新代次；正常重试使用数据库时钟，
+同时受到剩余有效期和次数上限约束。
+
+显式工作单元失败时，不返回尚未提交的认领、重试结果、清扫数量或快照。数据库回滚保留原状态、
+代次、排期、租约及密文。操作前已取消或超时的 context 被保留为原错误，且不会消费业务状态。
+SMTP 已接受但数据库确认失败时，保留 lease，后续仍可能重复投递；现有 worker 测试保持此行为。
+
+`internal/notification/infrastructure/store_integration_test.go` 用同一场景运行两种后端的完整迁移，
+SQLite 本地必跑并用独立连接验证认领竞争，PG 仅连接 `KNOWLEDGE_CORE_NOTIFICATION_TEST_DSN` 指定的
+隔离临时数据库。覆盖认领唯一性、重试排期/终止、快照年龄、旧代次保护、有效租约保留、限量批次、
+批量 SQL、更新无匹配行、失败回滚及取消。注册令牌、组织邀请与 outbox 的共同提交/回滚由 assembly 测试验证。
+
+时间测试按所选数据库时钟比较排期，年龄统计在真实迁移和真实驱动编码下验证，不凭时间类型名称推断。
+原理参考 [SQLite 时间函数](https://www.sqlite.org/lang_datefunc.html) 和
+[PostgreSQL SELECT/锁行为](https://www.postgresql.org/docs/current/sql-select.html)。

@@ -84,15 +84,15 @@ func NewService(outbox OutboxStore, transport EmailTransport, encryptionKey []by
 // Prepare renders an allow-listed template and encrypts its body before the caller's database transaction.
 // Prepare 在调用方开启数据库事务前渲染白名单模板并加密正文。
 func (s *Service) Prepare(ctx context.Context, command EmailCommand) (result PreparedEmail, retErr error) {
+	if s == nil || s.crypto == nil || ctx == nil {
+		return PreparedEmail{}, ErrInvalidCommand
+	}
 	if observer, ok := s.observer.(interface {
 		Start(context.Context, string) (context.Context, func(error))
 	}); ok {
 		var end func(error)
 		ctx, end = observer.Start(ctx, "Prepare")
 		defer func() { end(retErr) }()
-	}
-	if s == nil || s.crypto == nil || ctx == nil {
-		return PreparedEmail{}, ErrInvalidCommand
 	}
 	if err := ctx.Err(); err != nil {
 		return PreparedEmail{}, err

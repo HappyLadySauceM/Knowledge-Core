@@ -87,7 +87,7 @@ func (d *EmailDelivery) Retry(attempt int, now time.Time, delay time.Duration) e
 }
 func (d *EmailDelivery) Expire(now time.Time) error {
 	v := d.state
-	expired := v.State == Pending && !now.Before(v.ExpiresAt)
+	expired := v.State == Pending && (!now.Before(v.ExpiresAt) || v.Attempts >= MaxDeliveryAttempts)
 	exhausted := v.State == Sending && v.LockedUntil != nil && !now.Before(*v.LockedUntil) && (!now.Before(v.ExpiresAt) || v.Attempts >= MaxDeliveryAttempts)
 	if !expired && !exhausted {
 		return ErrLeaseLost
