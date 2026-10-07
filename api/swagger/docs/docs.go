@@ -2816,7 +2816,7 @@ const docTemplate = `{
         },
         "/readyz": {
             "get": {
-                "description": "This probe checks PostgreSQL and Redis within one shared timeout.\n此探针在统一超时期限内检查 PostgreSQL 与 Redis。",
+                "description": "This probe checks the configured database and temporary-state backend within one shared timeout.\n此探针在统一超时期限内检查配置的数据库与临时状态后端。",
                 "produces": [
                     "application/json"
                 ],

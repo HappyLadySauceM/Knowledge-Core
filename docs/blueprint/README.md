@@ -57,7 +57,7 @@
 | --- | --- |
 | 部门祖先链（已修复） | 双方言共用 UNION 递归查询与父引用重建；1024 节点上限、拒绝及事务回滚已有双方言回归覆盖，见领域设计 |
 | 双迁移链版本号不对齐 | `sql/sqlite/002_content.sql` 对应 PG 的 `sql/migrations/content/007_content.sql`；PG 的 `005_ddd_boundaries`、`006_observability` 无 SQLite 对等 |
-| 两链列类型与约束不一致 | SQLite 用 `datetime`，PG 用 `timestamptz`；SQLite `attempts BETWEEN 0 AND 6` 与 PG `attempts >= 0` 不同 |
+| 两链最终结构已核对 | PG 005 已补尝试次数上限；时间按实际瞬间验证；SQLite 003 补上非整数主键非空保护，保留两条历史链 |
 | SQLite 连接串未收敛到 `pkg/database` | `pkg/database/dsn.go` 只有 `PostgreSQLDSN`，SQLite DSN 内联在组合根 |
 | 内存后端无遥测 | `pkg/observability/dependencies.go` 的缓存埋点仍绑定 `*redis.Client`，`ephemeral.Memory` 无插桩 |
 | 站点设置权限待内容模块验收 | 已确认一个部署、一个组织、一个站点；保留全局单行 `id=1`，不扩展多组织，后续验证所有者写权限 |

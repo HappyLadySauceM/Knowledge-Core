@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -58,6 +59,8 @@ func TestStartupHonorsDeadline(t *testing.T) {
 	}
 	cfg.Database.Driver = "postgres"
 	cfg.Cache.Driver = "redis"
+	cfg.Database.Password = "database-secret-probe"
+	cfg.Cache.Password = "cache-secret-probe"
 	cfg.Database.Host, cfg.Database.Port = host, port
 	cfg.Cache.Host, cfg.Cache.Port = host, port
 	cfg.Cache.MinIdleConns = 0
@@ -72,6 +75,9 @@ func TestStartupHonorsDeadline(t *testing.T) {
 	}
 	if err == nil {
 		t.Fatal("expected a connection check error")
+	}
+	if strings.Contains(err.Error(), cfg.Database.Password) || strings.Contains(err.Error(), cfg.Cache.Password) {
+		t.Fatal("startup error exposed credentials")
 	}
 	if elapsed >= time.Second {
 		t.Fatalf("startup checks took %s, exceeding the 100ms deadline allowance", elapsed)
@@ -115,5 +121,8 @@ func TestWorkersDrainWithoutMetricsListener(t *testing.T) {
 	}
 	if service.workerCancel != nil || service.workerDone != nil {
 		t.Fatal("worker resources remained after shutdown")
+	}
+	if err := service.Start(context.Background(), nil); err == nil {
+		t.Fatal("closed service restarted its worker")
 	}
 }

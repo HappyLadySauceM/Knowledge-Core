@@ -12,11 +12,11 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/assembly"
 	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/organization/domain"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/database"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
 	migrations "github.com/HappyLadySauceM/Knowledge-Core/sql/sqlite"
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 func organizationFixture(t *testing.T, backend string) *fixture {
@@ -39,17 +39,10 @@ func organizationFixture(t *testing.T, backend string) *fixture {
 
 func openOrganizationSQLite(t *testing.T, path string) *gorm.DB {
 	t.Helper()
-	dsn := filepath.ToSlash(path) + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{TranslateError: true, Logger: logger.Default.LogMode(logger.Silent)})
+	db, pool, err := database.Open(context.Background(), config.DatabaseConfig{Driver: "sqlite", Path: path})
 	if err != nil {
 		t.Fatal(err)
 	}
-	pool, err := db.DB()
-	if err != nil {
-		t.Fatal(err)
-	}
-	pool.SetMaxOpenConns(1)
-	pool.SetMaxIdleConns(1)
 	t.Cleanup(func() {
 		if err := pool.Close(); err != nil {
 			t.Error(err)

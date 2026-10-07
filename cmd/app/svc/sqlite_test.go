@@ -3,7 +3,11 @@ package svc
 import (
 	"context"
 	"errors"
+	content "github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/database"
 	sqlitemigrations "github.com/HappyLadySauceM/Knowledge-Core/sql/sqlite"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -143,6 +147,16 @@ func TestSQLiteSnapshotRestoresIdentityAndMigrationGuards(t *testing.T) {
 		t.Fatal(err)
 	}
 	destination := filepath.Join(t.TempDir(), "restored.db")
+	article, err := service.Content.Create(ctx, content.ArticleCommand{ActorID: initialized.UserID, OrganizationID: initialized.OrganizationID, Title: "Saved", Slug: "saved", Body: "Published snapshot", Visibility: "private"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Content.Publish(ctx, content.PublishCommand{ActorID: initialized.UserID, OrganizationID: initialized.OrganizationID, ID: article.ID, ExpectedRevision: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Content.Revise(ctx, content.ArticleCommand{ActorID: initialized.UserID, OrganizationID: initialized.OrganizationID, ID: article.ID, ExpectedRevision: 1, Title: "Draft", Slug: "saved", Body: "Unpublished changes", Visibility: "private"}); err != nil {
+		t.Fatal(err)
+	}
 	if err = sqlitemigrations.Backup(ctx, service.SQL, destination); err != nil {
 		t.Fatal(err)
 	}
@@ -164,10 +178,139 @@ func TestSQLiteSnapshotRestoresIdentityAndMigrationGuards(t *testing.T) {
 	if err != nil || len(organizations) != 1 || organizations[0].ID != initialized.OrganizationID {
 		t.Fatal(organizations, err)
 	}
+	post, err := restored.Content.PublishedBySlug(ctx, "saved")
+	if err != nil || post.Body != "Published snapshot" || post.Revision != 1 {
+		t.Fatal("restored publication changed", post, err)
+	}
+	draft, err := restored.Content.Get(ctx, content.ArticleQuery{ActorID: initialized.UserID, OrganizationID: initialized.OrganizationID, ID: article.ID})
+	if err != nil || draft.Body != "Unpublished changes" || draft.Revision != 2 {
+		t.Fatal("draft was not restored", draft, err)
+	}
 	if _, err = restored.SQL.ExecContext(ctx, "UPDATE schema_migrations SET checksum='changed'"); err != nil {
 		t.Fatal(err)
 	}
 	if err = sqlitemigrations.Apply(ctx, restored.SQL); err == nil {
 		t.Fatal("migration drift accepted")
+	}
+}
+
+// TestSQLiteMigrationFailureRollsBackAllFiles fails the second real migration after the first has executed.
+// TestSQLiteMigrationFailureRollsBackAllFiles 在第一份真实迁移执行后使第二份失败，验证整体回滚。
+func TestSQLiteMigrationFailureRollsBackAllFiles(t *testing.T) {
+	ctx := context.Background()
+	_, pool, err := database.Open(ctx, config.DatabaseConfig{Driver: "sqlite", Path: filepath.Join(t.TempDir(), "migration.db")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if _, err := pool.Exec("CREATE TABLE content_site (sentinel text); INSERT INTO content_site VALUES ('original')"); err != nil {
+		t.Fatal(err)
+	}
+	if err := sqlitemigrations.Apply(ctx, pool); err == nil {
+		t.Fatal("conflicting migration accepted")
+	}
+	var count int
+	if err := pool.QueryRow("SELECT count(*) FROM sqlite_schema WHERE name IN ('users','content_articles','schema_migrations')").Scan(&count); err != nil || count != 0 {
+		t.Fatal("migration partially committed", count, err)
+	}
+	var sentinel string
+	if err := pool.QueryRow("SELECT sentinel FROM content_site").Scan(&sentinel); err != nil || sentinel != "original" {
+		t.Fatal("existing data changed", sentinel, err)
+	}
+	if _, err := pool.Exec("DROP TABLE content_site"); err != nil {
+		t.Fatal(err)
+	}
+	if err := sqlitemigrations.Apply(ctx, pool); err != nil {
+		t.Fatal("retry failed", err)
+	}
+	if err := sqlitemigrations.Apply(ctx, pool); err != nil {
+		t.Fatal("reapplication failed", err)
+	}
+}
+
+func TestSQLiteBackupFailureCleansOnlyNewDestination(t *testing.T) {
+	service := sqliteService(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	destination := filepath.Join(t.TempDir(), "failed.db")
+	if err := sqlitemigrations.Backup(ctx, service.SQL, destination); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("failed backup retained a file", err)
+	}
+	if err := os.WriteFile(destination, []byte("existing"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := sqlitemigrations.Backup(context.Background(), service.SQL, destination); err == nil {
+		t.Fatal("existing destination overwritten")
+	}
+	body, err := os.ReadFile(destination)
+	if err != nil || string(body) != "existing" {
+		t.Fatal("existing destination changed", err)
+	}
+}
+
+func TestSQLitePrimaryIdentityMigrationRejectsInvalidLegacyRows(t *testing.T) {
+	service := sqliteService(t)
+	ctx := context.Background()
+	var triggers []string
+	if err := service.DB.Raw("SELECT name FROM sqlite_schema WHERE type='trigger'").Scan(&triggers).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range triggers {
+		if _, err := service.SQL.ExecContext(ctx, "DROP TRIGGER "+name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := service.SQL.ExecContext(ctx, "DELETE FROM schema_migrations WHERE name='003_primary_identity.sql'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SQL.ExecContext(ctx, "INSERT INTO audit_events(id,action,result,created_at) VALUES(NULL,'legacy','success',?)", time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	if err := sqlitemigrations.Apply(ctx, service.SQL); err == nil {
+		t.Fatal("invalid legacy identity accepted")
+	}
+	var count int
+	if err := service.SQL.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations WHERE name='003_primary_identity.sql'").Scan(&count); err != nil || count != 0 {
+		t.Fatal("failed migration recorded", count, err)
+	}
+	if _, err := service.SQL.ExecContext(ctx, "DELETE FROM audit_events WHERE id IS NULL"); err != nil {
+		t.Fatal(err)
+	}
+	if err := sqlitemigrations.Apply(ctx, service.SQL); err != nil {
+		t.Fatal("repair and retry failed", err)
+	}
+	if _, err := service.SQL.ExecContext(ctx, "INSERT INTO audit_events(id,action,result,created_at) VALUES(NULL,'probe','success',?)", time.Now().UTC()); err == nil {
+		t.Fatal("null insert accepted after migration")
+	}
+	if _, err := service.SQL.ExecContext(ctx, "INSERT INTO audit_events(id,action,result,created_at) VALUES('existing','probe','success',?)", time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SQL.ExecContext(ctx, "UPDATE audit_events SET id=NULL WHERE id='existing'"); err == nil {
+		t.Fatal("null update accepted after migration")
+	}
+}
+
+func TestSQLiteStartupFailureReleasesDatabase(t *testing.T) {
+	cfg := appoptions.NewOptions().RuntimeConfig()
+	cfg.Database.Path = filepath.Join(t.TempDir(), "invalid.db")
+	service, err := NewServiceContext(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SQL.Exec("UPDATE schema_migrations SET checksum='invalid'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Close(); err != nil {
+		t.Fatal(err)
+	}
+	failed, err := NewServiceContext(context.Background(), cfg)
+	if err == nil || failed != nil {
+		t.Fatal("drifted database started", err)
+	}
+	if err := os.Remove(cfg.Database.Path); err != nil {
+		t.Fatal("failed startup retained file handle", err)
 	}
 }

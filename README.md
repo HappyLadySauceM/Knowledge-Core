@@ -59,17 +59,17 @@ docker compose up -d postgres redis
 go run ./cmd --config configs/config.yaml
 ```
 
-SQLite 快照支持在线创建，目标文件必须不存在：
+SQLite 快照支持在线创建，源数据库必须已经存在且非空，目标文件必须不存在；备份命令只连接数据库，不启动缓存、邮件或遥测：
 
 ```powershell
 go run ./cmd backup --destination data/backup.db
 ```
 
-恢复时先停止应用，再将快照复制为配置的 SQLite 数据文件；不要直接复制运行中的数据库或遗留 WAL 文件。快照包含账号、凭据摘要、会话、组织和邮件任务；SMTP 加密密钥若已配置，需在数据库之外安全备份。
+恢复时先停止应用，将旧数据库及其同名 `-wal`、`-shm` 文件一起移至保留目录，再将快照复制为配置的 SQLite 数据文件；不要直接复制运行中的数据库或遗留 WAL 文件。快照包含账号、凭据摘要、会话、组织、文章草稿、版本、提案、发布快照及邮件任务；SMTP 加密密钥若已配置，需在数据库之外安全备份。
 
 默认监听 `127.0.0.1:8081`。浏览器访问 `http://localhost:8081/` 阅读博客，访问 `http://localhost:8081/workspace` 登录创作空间。当前支持 Markdown 草稿、分类标签与检索、不可变版本历史、修改提案及版本冲突检查、发布与撤回、站点设置。公开内容读取固定的发布版本，后续草稿编辑不会改变线上文章。
 
-`/livez` 返回进程存活状态，`/readyz` 检查 PostgreSQL 与 Redis，`/api/v1/version` 返回非敏感构建信息，`/swagger/index.html` 提供 API 文档。
+`/livez` 返回进程存活状态，`/readyz` 检查实际配置的数据库与临时状态后端，`/api/v1/version` 返回非敏感构建信息，`/swagger/index.html` 提供 API 文档。
 
 Dockerfile 使用预先编译的二进制。使用 Compose 构建 API 前先运行 `make binary`；需要直接构建带版本号的本地镜像时运行 `make build`：
 

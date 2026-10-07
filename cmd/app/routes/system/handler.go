@@ -55,13 +55,13 @@ func liveHandler(c *gin.Context) {
 	common.Success(c, v1.HealthResponse{Status: "alive"})
 }
 
-// readinessHandler constructs a bounded probe that checks each external dependency.
-// readinessHandler 构造一个有界探针，用于检查每个外部依赖。
+// readinessHandler constructs a bounded probe that checks the configured database and temporary-state backend.
+// readinessHandler 构造一个有界探针，用于检查配置的数据库与临时状态后端。
 //
 // @Summary     Probe dependency readiness
 // @Summary     检查依赖就绪状态
-// @Description This probe checks PostgreSQL and Redis within one shared timeout.
-// @Description 此探针在统一超时期限内检查 PostgreSQL 与 Redis。
+// @Description This probe checks the configured database and temporary-state backend within one shared timeout.
+// @Description 此探针在统一超时期限内检查配置的数据库与临时状态后端。
 // @Tags        system
 // @Produce     json
 // @Success     200 {object} common.BaseResponse{data=v1.HealthResponse}

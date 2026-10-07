@@ -13,19 +13,14 @@ import (
 	notificationcontracts "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/contracts"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/ephemeral"
 	sqlitemigrations "github.com/HappyLadySauceM/Knowledge-Core/sql/sqlite"
-	"github.com/glebarez/sqlite"
 	"log/slog"
 	"net"
-	"os"
-	"path/filepath"
 	"strconv"
 	"sync"
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/assembly"
 	idapp "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
@@ -55,6 +50,9 @@ type ServiceContext struct {
 	workerCancel  context.CancelFunc
 	workerDone    chan struct{}
 	workerMu      sync.Mutex
+	closed        bool
+	closeOnce     sync.Once
+	closeErr      error
 }
 
 // NewServiceContext opens the selected database and temporary-state backends within one startup deadline.
@@ -95,62 +93,27 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 	if err != nil {
 		return nil, err
 	}
+	service := &ServiceContext{Observability: telemetry}
 	defer func() {
 		if initErr != nil {
-			cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			initErr = errors.Join(initErr, telemetry.Shutdown(cleanup))
+			initErr = errors.Join(initErr, service.Close())
 		}
 	}()
-	var dialector gorm.Dialector
-	if cfg.Database.Driver == "sqlite" {
-		absolute, err := filepath.Abs(cfg.Database.Path)
-		if err != nil {
-			return nil, err
-		}
-		if err = os.MkdirAll(filepath.Dir(absolute), 0700); err != nil {
-			return nil, err
-		}
-		file, err := os.OpenFile(absolute, os.O_CREATE|os.O_RDWR, 0600)
-		if err != nil {
-			return nil, err
-		}
-		if err = file.Close(); err != nil {
-			return nil, err
-		}
-		dsn := filepath.ToSlash(absolute) + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate"
-		dialector = sqlite.Open(dsn)
-	} else {
-		dialector = postgres.Open(database.PostgreSQLDSN(cfg.Database))
-	}
-	db, err := gorm.Open(dialector, &gorm.Config{DisableAutomaticPing: true, TranslateError: true, Logger: logger.Default.LogMode(logger.Silent)})
+	db, sqlDB, err := database.Open(ctx, cfg.Database)
 	if err != nil {
-		return nil, fmt.Errorf("open database connection pool: %w", err)
+		return nil, err
 	}
-	sqlDB, err := db.DB()
-	if err != nil {
-		return nil, fmt.Errorf("get database connection pool: %w", err)
-	}
+	service.DB, service.SQL = db, sqlDB
 	if err := telemetry.InstrumentDatabase(db); err != nil {
-		return nil, errors.Join(err, sqlDB.Close())
+		return nil, err
 	}
 	if err := telemetry.ObservePool(sqlDB); err != nil {
-		return nil, errors.Join(err, sqlDB.Close())
+		return nil, err
 	}
 	if cfg.Database.Driver == "sqlite" {
-		sqlDB.SetMaxOpenConns(1)
-		sqlDB.SetMaxIdleConns(1)
 		if err := sqlitemigrations.Apply(ctx, sqlDB); err != nil {
-			return nil, errors.Join(err, sqlDB.Close())
+			return nil, err
 		}
-		if err := os.Chmod(cfg.Database.Path, 0600); err != nil {
-			return nil, errors.Join(err, sqlDB.Close())
-		}
-	} else {
-		sqlDB.SetMaxOpenConns(cfg.Database.MaxOpenConns)
-		sqlDB.SetMaxIdleConns(cfg.Database.MaxIdleConns)
-		sqlDB.SetConnMaxLifetime(cfg.Database.ConnMaxLifetime)
-		sqlDB.SetConnMaxIdleTime(cfg.Database.ConnMaxIdleTime)
 	}
 
 	var cache ephemeral.Store
@@ -173,6 +136,7 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 		telemetry.InstrumentRedis(client)
 		cache = ephemeral.NewRedis(client)
 	}
+	service.Cache = cache
 	type probeResult struct {
 		dependency string
 		err        error
@@ -188,15 +152,15 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 		}
 	}
 	if err := errors.Join(probeErrors...); err != nil {
-		return nil, errors.Join(err, sqlDB.Close(), cache.Close())
+		return nil, err
 	}
-	service := &ServiceContext{Content: content.New(assembly.NewContentWork(db, telemetry), contentinfra.NewStore(db)), DB: db, Cache: cache, SQL: sqlDB, Observability: telemetry}
+	service.Content = content.New(assembly.NewContentWork(db, telemetry), contentinfra.NewStore(db))
 	if cfg.Identity.Enabled {
 		var preparer notificationcontracts.EmailPreparer = disabledEmail{}
 		if cfg.Notification.Enabled {
 			key, err := base64.StdEncoding.DecodeString(cfg.Notification.PayloadEncryptionKey)
 			if err != nil {
-				return nil, errors.Join(fmt.Errorf("decode notification payload encryption key: %w", err), sqlDB.Close(), cache.Close())
+				return nil, fmt.Errorf("decode notification payload encryption key: %w", err)
 			}
 			outbox := notificationapp.NewTransactionalOutbox(notificationinfra.NewDeliveryWork(db))
 			mailer, err := mail.NewSMTPTransport(mail.SMTPOptions{
@@ -210,7 +174,7 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 				Timeout:              cfg.Notification.SendTimeout,
 			})
 			if err != nil {
-				return nil, errors.Join(fmt.Errorf("configure SMTP transport: %w", err), sqlDB.Close(), cache.Close())
+				return nil, fmt.Errorf("configure SMTP transport: %w", err)
 			}
 			notificationService, err := notificationapp.NewService(outbox, mailer, key, notificationapp.WorkerConfig{
 				WorkerCount:  cfg.Notification.WorkerCount,
@@ -218,7 +182,7 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 				SendTimeout:  cfg.Notification.SendTimeout,
 			}, assembly.NotificationObserver{Runtime: telemetry})
 			if err != nil {
-				return nil, errors.Join(fmt.Errorf("configure notification services: %w", err), sqlDB.Close(), cache.Close())
+				return nil, fmt.Errorf("configure notification services: %w", err)
 			}
 			preparer = notificationService
 			service.Notification = notificationService
@@ -230,12 +194,12 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 		identityStore := idinfra.NewStore(db, cache)
 		identityService, err := idapp.New(idapp.Dependencies{Tracer: telemetry.Scope("identity"), Accounts: identityStore, Sessions: identityStore, Tokens: identityStore, Flows: identityStore, Work: assembly.NewIdentityWork(db, telemetry), Passwords: idinfra.NewPasswords(), EmailPreparer: preparer, GitHub: github}, cfg.Identity.WebBaseURL, cfg.Identity.SessionIdleTTL, cfg.Identity.SessionMaxTTL)
 		if err != nil {
-			return nil, errors.Join(fmt.Errorf("configure identity services: %w", err), sqlDB.Close(), cache.Close())
+			return nil, fmt.Errorf("configure identity services: %w", err)
 		}
 		organizationStore := orginfra.NewStore(db)
 		organizationService, err := orgapp.New(orgapp.Dependencies{Tracer: telemetry.Scope("organization"), Work: assembly.NewOrganizationWork(db, telemetry), Queries: organizationStore, Invitations: organizationStore, Directory: identityStore, EmailPreparer: preparer}, cfg.Identity.WebBaseURL)
 		if err != nil {
-			return nil, errors.Join(fmt.Errorf("configure organization services: %w", err), sqlDB.Close(), cache.Close())
+			return nil, fmt.Errorf("configure organization services: %w", err)
 		}
 		service.Identity, service.Organization = identityService, organizationService
 	}
@@ -250,6 +214,9 @@ func (s *ServiceContext) Start(ctx context.Context, log *slog.Logger) error {
 	}
 	s.workerMu.Lock()
 	defer s.workerMu.Unlock()
+	if s.closed {
+		return errors.New("service context is closed")
+	}
 	if s.Notification == nil {
 		return nil
 	}
@@ -299,28 +266,32 @@ func (s *ServiceContext) Close() error {
 	if s == nil {
 		return nil
 	}
-	s.workerMu.Lock()
-	cancel, done := s.workerCancel, s.workerDone
-	s.workerCancel = nil
-	s.workerDone = nil
-	s.workerMu.Unlock()
-	if cancel != nil {
-		cancel()
-		<-done
-	}
-	var errs []error
-	if s.SQL != nil {
-		errs = append(errs, s.SQL.Close())
-	}
-	if s.Cache != nil {
-		errs = append(errs, s.Cache.Close())
-	}
-	if s.Observability != nil {
-		flush, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		errs = append(errs, s.Observability.Shutdown(flush))
-		cancel()
-	}
-	return errors.Join(errs...)
+	s.closeOnce.Do(func() {
+		s.workerMu.Lock()
+		s.closed = true
+		cancel, done := s.workerCancel, s.workerDone
+		s.workerCancel = nil
+		s.workerDone = nil
+		s.workerMu.Unlock()
+		if cancel != nil {
+			cancel()
+			<-done
+		}
+		var errs []error
+		if s.SQL != nil {
+			errs = append(errs, s.SQL.Close())
+		}
+		if s.Cache != nil {
+			errs = append(errs, s.Cache.Close())
+		}
+		if s.Observability != nil {
+			flush, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			errs = append(errs, s.Observability.Shutdown(flush))
+			cancel()
+		}
+		s.closeErr = errors.Join(errs...)
+	})
+	return s.closeErr
 }
 
 // disabledEmail rejects email-dependent operations before any business write.

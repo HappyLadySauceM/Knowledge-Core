@@ -1,5 +1,5 @@
-// Package database contains shared, secret-safe PostgreSQL connection helpers.
-// Package database 提供共享且不会记录敏感信息的 PostgreSQL 连接辅助函数。
+// Package database contains shared persistent database connection helpers.
+// Package database 提供共享的持久化数据库连接辅助函数。
 package database
 
 import (

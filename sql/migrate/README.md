@@ -27,3 +27,37 @@ bash ./sql/migrate.sh --config configs/config.yaml
 ## PostgreSQL 集成测试
 
 `go test ./...` 不要求外部数据库。需要运行迁移器的 PostgreSQL 集成用例时，将 `KNOWLEDGE_CORE_MIGRATION_TEST_DSN` 指向专用测试数据库。测试会创建随机临时 schema，并在结束时删除该 schema；该连接串只能指向可创建和删除测试 schema 的数据库，不要指向生产环境。
+
+## SQLite 与 PostgreSQL 的最终结构
+
+SQLite 由服务启动执行 `sql/sqlite/` 内嵌脚本，所有待应用脚本及迁移记录在一个立即写事务中提交。
+失败时整个批次回滚；允许修复失败原因后重试，已应用脚本校验和不能修改。PostgreSQL 保留逐脚本事务、
+独立迁移命令和会话锁，不改变两条迁移历史的编号。
+
+| 逻辑结构 | SQLite | PostgreSQL |
+| --- | --- | --- |
+| 身份、组织、通知基础表 | `001_foundation` | `001_identity`、`002_organizations`、`003_notification_outbox` |
+| 聚合版本、所有权、层级及租约约束 | 已纳入 `001_foundation` | `005_ddd_boundaries` |
+| 执行关联字段 | 已纳入 `001_foundation` | `006_observability` |
+| 博客文章、版本、提案与站点 | `002_content` | `007_content` |
+| 非整数主键非空 | `003_primary_identity` 的插入/更新触发器 | 原生 PRIMARY KEY 非空约束 |
+
+[SQLite rowid 表的非整数 PRIMARY KEY 不自动禁止 NULL](https://www.sqlite.org/lang_createtable.html)。新增迁移先拒绝已有非法主键，再增加保护，
+不重建或改写历史表。发现非法数据时迁移失败，需排查数据来源并修复，不能绕过校验。
+
+当前真实迁移测试比较全部业务表和列；两种后端均验证主键非空、outbox 尝试次数上下限、发送租约和
+单行站点约束。延迟所有权外键在提交时拒绝缺失所有者并完整回滚；原有组织测试验证复合外键、所有权和成员分配；不以类型名相同作为兼容要求。
+SQLite 的 `uuid`、`char(64)` 为类型亲和声明，不等同 PostgreSQL 的 UUID/定长类型校验，格式仍由领域输入校验负责。
+`datetime` 与 `timestamptz` 的测试以实际时间点为准，使用非 UTC 输入和微秒精度往返，不要求返回时区名称一致。
+
+SQLite 迁移失败、校验和漂移、取消备份清理及备份恢复测试无需外部服务。
+表列对照与约束测试位于 `cmd/app/assembly/schema_integration_test.go`，PG 使用
+`KNOWLEDGE_CORE_NOTIFICATION_TEST_DSN`；迁移器测试使用 `KNOWLEDGE_CORE_MIGRATION_TEST_DSN`。
+两个地址均只允许指向隔离的一次性测试库；没有配置时 PG 测试明确跳过，不算通过。
+
+SQLite 连接层保留驱动的 context 接口，并在失败 COMMIT 后执行 ROLLBACK，防止延迟外键错误让
+未结束事务的连接回到池中；回滚也失败时标记连接无效，交由 `database/sql` 丢弃。
+
+连接使用 [SQLite file URI](https://www.sqlite.org/uri.html) 对路径中的百分号、空格及井号转义，
+Windows 驱动器路径使用 `/X:/` 形式。双方言延迟所有权校验依据
+[SQLite 延迟外键](https://www.sqlite.org/foreignkeys.html#fk_deferred) 的提交行为验证。
