@@ -77,6 +77,9 @@ Collector 采用 UnderscoreEscapingWithSuffixes 名称转换。下表为该策�
 | knowledge_core_http_requests_in_flight | knowledge_core_http_requests_in_flight | 无 |
 | knowledge_core_db_pool_connections | knowledge_core_db_pool_connections | state=in_use/idle |
 | knowledge_core_db_pool_waits | knowledge_core_db_pool_waits_total | 无 |
+| knowledge_core_temporary_state_operations | knowledge_core_temporary_state_operations_total | backend/operation/outcome |
+| knowledge_core_temporary_state_entries | 同名 | backend=memory |
+| knowledge_core_temporary_state_capacity | 同名 | backend=memory |
 | knowledge_core_notification_delivery_attempts | knowledge_core_notification_delivery_attempts_total | outcome=success/failure |
 | knowledge_core_notification_terminal_failures | knowledge_core_notification_terminal_failures_total | 无 |
 | knowledge_core_notification_outbox_stats_refresh_failures | knowledge_core_notification_outbox_stats_refresh_failures_total | 无 |
@@ -103,3 +106,31 @@ max(knowledge_core_notification_outbox_oldest_pending_age_seconds)
 本地测试使用 OTLP HTTP protobuf 接收器验证三类信号、资源、TLS、鉴权、超时与导出隔离；验证 W3C 父子关系、异常日志关联、采样 exemplar 与敏感信息缺省。专用 PostgreSQL schema 执行完整迁移链，验证来源保存、重新认领、不同尝试的 Link、审计关联、回滚和租约保护；Redis 与 SMTP 保留技术包测试。架构违规样例随 go test 执行。
 
 真实环境须单独验收：先确认三条 pipeline 和后端接收能力，再通过受控请求核对 X-Trace-ID、Tempo 同步链路、Loki 的关联字段和两种内部链接、Prometheus exemplar 跳转、邮件 worker Link；随后模拟 Collector 不可用并确认 readiness 与业务提交保持正常，最后验证停机刷新。采样或遥测丢失可导致链接查不到 trace。本地协议通过不能证明跨集群连通或真实 Grafana 跳转已完成。
+
+## 临时状态语义与指标
+
+`pkg/ephemeral.Store` 的 Memory 与单实例 Redis 后端共用消费和限流契约。`Set` 替换已有键及其 TTL；
+`Take` 原子消费状态值，包括空字符串。状态与计数器类型不匹配时拒绝操作，保留原数据；非法批次、
+重复键和容量不足不消费任何有效计数器。成功执行的批次计入每个键的尝试，即使某个键已达限额而导致整批拒绝。
+窗口从首次尝试开始，后续请求不延长；计数在 int64 上限饱和，避免溢出重新放行。
+
+TTL 和限流窗口至少一毫秒，零值、负值、亚毫秒值返回 `ErrInvalid`；有效值截断不足整毫秒的部分。
+空键、非正额度、空批次和 nil context 同样返回 `ErrInvalid`。`ErrMissing`、`ErrType`、`ErrClosed` 和
+`ErrCapacity` 提供可判定的错误；`ErrCapacity` 只用于有条目上限的 Memory，Redis 连接或服务错误保留为后端错误。
+两者关闭均幂等，关闭后的操作拒绝执行。操作前已取消的 context 不修改状态；Redis 命令发出后出现取消或
+网络错误时，不能推断服务端没有执行，调用方应拒绝继续敏感操作。
+
+Redis 状态为字符串、计数器为带到期时间的 hash。Lua 脚本先检查整个批次的类型及计数格式，再执行更新，
+避免中途类型错误留下部分计数；decimal 字符串比较避免 Lua 浮点精度损失。依据
+[Redis Lua 原子执行说明](https://redis.io/docs/latest/develop/programmability/eval-intro/) 和
+[毫秒过期语义](https://redis.io/docs/latest/commands/pexpire/)。缓存仅保留可丢弃数据，不承诺跨进程重启或
+版本升级保存 OAuth 状态及限流计数，不新增持久化迁移。
+
+公共观测包装器覆盖两个后端。`operation` 只取 set/take/allow/ping/close；`outcome` 只取
+success/missing/denied/capacity/invalid/closed/type_mismatch/canceled/failure。不记录键、值、邮箱、IP、令牌或错误正文。
+Memory 的 entries 是仍保留的条目数，可能包含尚未按需清理的过期条目；capacity 是条目数上限，非字节配额。
+指标采样仅获取常数时间的 map 长度，不扫描或清理缓存。Redis 不上报未知容量，不将其表示为零。
+关闭包装器注销容量回调；原有 Redis 客户端 span 继续用于低层连接诊断。
+
+模块测试用同一组行为场景验证两种后端；Redis 用 `KNOWLEDGE_CORE_REDIS_TEST_ADDR` 指向隔离临时实例，
+测试只清理自身前缀的键。验收同时运行默认 SQLite 服务测试、限流中间件、指标导出维度检查和竞态检查。

@@ -18,9 +18,12 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/ephemeral"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/logging"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/observability"
 	"go.opentelemetry.io/otel/propagation"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
@@ -407,5 +410,149 @@ func TestRedisSpansExcludeArguments(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("Redis command span missing")
+	}
+}
+
+// TestTemporaryStoreMetrics verifies exported operation outcomes and memory-only capacity without sensitive dimensions.
+// TestTemporaryStoreMetrics 验证实际导出的操作结果及仅内存容量指标，并检查不存在敏感维度。
+func TestTemporaryStoreMetrics(t *testing.T) {
+	for _, backend := range []string{"memory", "redis"} {
+		t.Run(backend, func(t *testing.T) {
+			ctx := context.Background()
+			reader := sdkmetric.NewManualReader()
+			provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+			defer provider.Shutdown(ctx)
+			runtime := &observability.Runtime{Meters: provider}
+			var raw ephemeral.Store = ephemeral.NewMemory(2)
+			prefix := "sensitive-state@example.com:192.0.2.1:private-token:" + time.Now().Format("150405.000000000")
+			if backend == "redis" {
+				addr := os.Getenv("KNOWLEDGE_CORE_REDIS_TEST_ADDR")
+				if addr == "" {
+					t.Skip("set KNOWLEDGE_CORE_REDIS_TEST_ADDR to a disposable Redis instance")
+				}
+				raw = ephemeral.NewRedis(redis.NewClient(&redis.Options{Addr: addr, ContextTimeoutEnabled: true, MaxRetries: -1}))
+				t.Cleanup(func() {
+					cleanup := redis.NewClient(&redis.Options{Addr: addr, MaxRetries: -1})
+					defer cleanup.Close()
+					cleanupCtx, cancel := context.WithTimeout(ctx, time.Second)
+					defer cancel()
+					if err := cleanup.Del(cleanupCtx, prefix+"counter", prefix+"value").Err(); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+			store, err := runtime.InstrumentEphemeral(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			if err := store.Set(ctx, prefix, "private-value", time.Minute); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.Take(ctx, prefix); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.Take(ctx, prefix); !errors.Is(err, ephemeral.ErrMissing) {
+				t.Fatal(err)
+			}
+			rules := []ephemeral.Counter{{Key: prefix + "counter", Limit: 1, Window: time.Minute}}
+			if allowed, err := store.Allow(ctx, rules); err != nil || !allowed {
+				t.Fatal(allowed, err)
+			}
+			if allowed, err := store.Allow(ctx, rules); err != nil || allowed {
+				t.Fatal(allowed, err)
+			}
+			if _, err := store.Take(ctx, rules[0].Key); !errors.Is(err, ephemeral.ErrType) {
+				t.Fatal(err)
+			}
+			if err := store.Set(ctx, prefix, "private-value", 0); !errors.Is(err, ephemeral.ErrInvalid) {
+				t.Fatal(err)
+			}
+			canceled, cancel := context.WithCancel(ctx)
+			cancel()
+			if err := store.Set(canceled, prefix, "private-value", time.Minute); !errors.Is(err, context.Canceled) {
+				t.Fatal(err)
+			}
+			if err := store.Set(ctx, prefix+"value", "private-value", time.Minute); err != nil {
+				t.Fatal(err)
+			}
+			if backend == "memory" {
+				if err := store.Set(ctx, prefix+"overflow", "private-value", time.Minute); !errors.Is(err, ephemeral.ErrCapacity) {
+					t.Fatal(err)
+				}
+			} else {
+				failed, err := runtime.InstrumentEphemeral(ephemeral.NewRedis(redis.NewClient(&redis.Options{Addr: "127.0.0.1:0", MaxRetries: -1, DialTimeout: time.Second})))
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer failed.Close()
+				if allowed, err := failed.Allow(ctx, rules); err == nil || allowed {
+					t.Fatal("backend failure admitted request", allowed, err)
+				}
+			}
+			var data metricdata.ResourceMetrics
+			if err := reader.Collect(ctx, &data); err != nil {
+				t.Fatal(err)
+			}
+			outcomes := map[string]int64{}
+			gauges := map[string]int64{}
+			for _, scope := range data.ScopeMetrics {
+				for _, m := range scope.Metrics {
+					switch aggregation := m.Data.(type) {
+					case metricdata.Sum[int64]:
+						for _, point := range aggregation.DataPoints {
+							for _, attr := range point.Attributes.ToSlice() {
+								switch string(attr.Key) {
+								case "backend", "operation", "outcome":
+								default:
+									t.Fatal("unexpected temporary state dimension", attr.Key)
+								}
+								if strings.Contains(attr.Value.AsString(), "private") || strings.Contains(attr.Value.AsString(), "192.0.2.1") || strings.Contains(attr.Value.AsString(), "@") {
+									t.Fatal("sensitive attribute exported")
+								}
+							}
+							b, _ := point.Attributes.Value("backend")
+							if b.AsString() != backend {
+								t.Fatal("backend attribute missing")
+							}
+							outcome, _ := point.Attributes.Value("outcome")
+							outcomes[outcome.AsString()] += point.Value
+						}
+					case metricdata.Gauge[int64]:
+						for _, point := range aggregation.DataPoints {
+							gauges[m.Name] = point.Value
+						}
+					}
+				}
+			}
+			for _, outcome := range []string{"success", "missing", "denied", "type_mismatch", "invalid", "canceled"} {
+				if outcomes[outcome] == 0 {
+					t.Fatal("operation outcome absent", outcome)
+				}
+			}
+			if backend == "memory" {
+				if outcomes["capacity"] != 1 || gauges["knowledge_core_temporary_state_capacity"] != 2 || gauges["knowledge_core_temporary_state_entries"] != 2 {
+					t.Fatal("memory capacity facts missing", outcomes, gauges)
+				}
+			} else if len(gauges) != 0 || outcomes["failure"] != 1 {
+				t.Fatal("Redis reported unknown capacity as a gauge", gauges)
+			}
+			if err := store.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.Ping(ctx); !errors.Is(err, ephemeral.ErrClosed) {
+				t.Fatal(err)
+			}
+			if err := reader.Collect(ctx, &data); err != nil {
+				t.Fatal(err)
+			}
+			for _, scope := range data.ScopeMetrics {
+				for _, m := range scope.Metrics {
+					if gauge, ok := m.Data.(metricdata.Gauge[int64]); ok && len(gauge.DataPoints) != 0 {
+						t.Fatal("closed store callback retained")
+					}
+				}
+			}
+		})
 	}
 }

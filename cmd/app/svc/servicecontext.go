@@ -137,6 +137,11 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 		cache = ephemeral.NewRedis(client)
 	}
 	service.Cache = cache
+	cache, err = telemetry.InstrumentEphemeral(cache)
+	if err != nil {
+		return nil, err
+	}
+	service.Cache = cache
 	type probeResult struct {
 		dependency string
 		err        error
