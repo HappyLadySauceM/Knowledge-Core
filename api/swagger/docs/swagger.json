@@ -28,6 +28,12 @@
                             "$ref": "#/definitions/common.BaseResponse"
                         }
                     },
+                    "408": {
+                        "description": "Request was canceled",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
                     "504": {
                         "description": "Request deadline exceeded",
                         "schema": {
@@ -70,6 +76,12 @@
                 "responses": {
                     "201": {
                         "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "408": {
+                        "description": "Request was canceled",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }
@@ -122,6 +134,12 @@
                 "responses": {
                     "202": {
                         "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "408": {
+                        "description": "Request was canceled",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }
@@ -215,6 +233,12 @@
                             "$ref": "#/definitions/common.BaseResponse"
                         }
                     },
+                    "408": {
+                        "description": "Request was canceled",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
                     "413": {
                         "description": "Request body exceeds the allowed limit",
                         "schema": {
@@ -267,6 +291,12 @@
                             "$ref": "#/definitions/common.BaseResponse"
                         }
                     },
+                    "408": {
+                        "description": "Request was canceled",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
                     "413": {
                         "description": "Request body exceeds the allowed limit",
                         "schema": {
@@ -312,6 +342,12 @@
                             "$ref": "#/definitions/common.BaseResponse"
                         }
                     },
+                    "408": {
+                        "description": "Request was canceled",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
                     "504": {
                         "description": "Request deadline exceeded",
                         "schema": {
@@ -347,6 +383,12 @@
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "408": {
+                        "description": "Request was canceled",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }
@@ -393,6 +435,12 @@
                 "responses": {
                     "202": {
                         "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "408": {
+                        "description": "Request was canceled",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }
@@ -445,6 +493,12 @@
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "408": {
+                        "description": "Request was canceled",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }
@@ -506,6 +560,12 @@
                             "$ref": "#/definitions/common.BaseResponse"
                         }
                     },
+                    "408": {
+                        "description": "Request was canceled",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
                     "413": {
                         "description": "Request body exceeds the allowed limit",
                         "schema": {
@@ -554,6 +614,12 @@
                 "responses": {
                     "202": {
                         "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "408": {
+                        "description": "Request was canceled",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }
@@ -2566,6 +2632,12 @@
                             "$ref": "#/definitions/common.BaseResponse"
                         }
                     },
+                    "408": {
+                        "description": "Request was canceled",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
                     "504": {
                         "description": "Request deadline exceeded",
                         "schema": {
@@ -2601,6 +2673,12 @@
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "408": {
+                        "description": "Request was canceled",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }
@@ -2656,6 +2734,12 @@
                             "$ref": "#/definitions/common.BaseResponse"
                         }
                     },
+                    "408": {
+                        "description": "Request was canceled",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
                     "413": {
                         "description": "Request body exceeds the allowed limit",
                         "schema": {
@@ -2688,6 +2772,12 @@
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "408": {
+                        "description": "Request was canceled",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }
@@ -2734,6 +2824,12 @@
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "408": {
+                        "description": "Request was canceled",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }

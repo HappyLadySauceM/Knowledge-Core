@@ -86,6 +86,21 @@ func TestSQLiteDefaultWorkflow(t *testing.T) {
 	if err = service.Identity.Register(ctx, "new@example.com"); !errors.Is(err, identity.ErrUnavailable) {
 		t.Fatal("disabled mail accepted registration", err)
 	}
+	if err := service.Identity.ResendVerification(ctx, "new@example.com"); !errors.Is(err, identity.ErrUnavailable) {
+		t.Fatal("disabled mail accepted verification resend", err)
+	}
+	if err := service.Identity.RequestPasswordReset(ctx, in.Email); !errors.Is(err, identity.ErrUnavailable) {
+		t.Fatal("disabled mail accepted password reset", err)
+	}
+	if err := service.Organization.Invite(ctx, organization.InviteCommand{ActorID: result.UserID, OrganizationID: result.OrganizationID, Email: "invitee@example.com", Role: "member"}); !errors.Is(err, organization.ErrUnavailable) {
+		t.Fatal("disabled mail accepted invitation", err)
+	}
+	for _, table := range []string{"action_tokens", "organization_invitations", "email_outbox"} {
+		var count int64
+		if err := service.DB.Table(table).Count(&count).Error; err != nil || count != 0 {
+			t.Fatal("disabled mail retained business state", table, count, err)
+		}
+	}
 	// SQLite clock and claim fencing must work even when email delivery is disabled.
 	// 即使邮件投递关闭，SQLite 时钟与认领代次保护也必须正确工作。
 	store := notification.NewStore(service.DB)

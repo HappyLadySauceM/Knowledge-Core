@@ -140,6 +140,16 @@ func authFixture(t *testing.T) (*Service, *authStore, string) {
 	}
 	return s, r, string(a.Snapshot().ID)
 }
+
+func TestIdentitySessionTTLsMatchTimestampPrecision(t *testing.T) {
+	s, _, _ := authFixture(t)
+	if _, err := New(s.deps, "https://example.com", 500*time.Millisecond, 500*time.Millisecond); err == nil {
+		t.Fatal("subsecond TTL accepted")
+	}
+	if _, err := New(s.deps, "https://example.com", time.Second, 2*time.Second); err != nil {
+		t.Fatal("supported TTL rejected", err)
+	}
+}
 func authLogin(t *testing.T, s *Service) AuthenticationResult {
 	t.Helper()
 	v, err := s.Login(context.Background(), LoginCommand{Email: "alice@example.com", Password: "correct password"})

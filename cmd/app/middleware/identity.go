@@ -38,8 +38,8 @@ type Authenticator interface {
 	VerifyCSRF(identity.Session, string) bool
 }
 
-// IdentityLimiter owns the technical Redis adapter, keeping route registration independent of Redis types.
-// IdentityLimiter 管理 Redis 技术适配器，使路由注册不依赖 Redis 类型。
+// IdentityLimiter binds the temporary-state port, keeping route registration independent of backend types.
+// IdentityLimiter 绑定临时状态端口，使路由注册不依赖后端类型。
 type IdentityLimiter struct{ cache ephemeral.Store }
 
 func NewIdentityLimiter(cache ephemeral.Store) *IdentityLimiter {
@@ -74,6 +74,10 @@ func IdentityAuth(service Authenticator) gin.HandlerFunc {
 		}
 		user, session, err := service.Authenticate(c.Request.Context(), cookie)
 		if err != nil {
+			if common.FailCommon(c, err) {
+				c.Abort()
+				return
+			}
 			if errors.Is(err, identity.ErrInvalidToken) || errors.Is(err, identity.ErrNotFound) {
 				common.Fail(c, common.NewUnauthorized("authentication required", err))
 			} else {
@@ -151,8 +155,8 @@ func equalHash(expected, value string) bool {
 	return subtle.ConstantTimeCompare([]byte(expected), []byte(hex.EncodeToString(sum[:]))) == 1
 }
 
-// RateLimit rejects requests when a per-key Redis fixed window is exhausted.
-// RateLimit 在指定 Redis 固定窗口额度耗尽时拒绝请求。
+// RateLimit rejects requests when a per-key fixed window is exhausted.
+// RateLimit 在指定键的固定窗口额度耗尽时拒绝请求。
 func RateLimit(cache ephemeral.Store, prefix string, limit int64, window time.Duration, key func(*gin.Context) string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if cache == nil || limit < 1 || window <= 0 {
@@ -184,8 +188,8 @@ func RateLimit(cache ephemeral.Store, prefix string, limit int64, window time.Du
 	}
 }
 
-// RateLimitIdentity bounds both source-IP and normalized-account attempts without storing email addresses in Redis.
-// RateLimitIdentity 同时限制来源 IP 和规范化账号请求次数，且不在 Redis 中保存邮箱明文。
+// RateLimitIdentity bounds both source-IP and normalized-account attempts without storing raw email addresses in counter keys.
+// RateLimitIdentity 同时限制来源 IP 和规范化账号请求次数，且不在计数器键中保存邮箱明文。
 func RateLimitIdentity(cache ephemeral.Store, prefix string, ipLimit, accountLimit int64, ipWindow, accountWindow, minimumInterval time.Duration) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if cache == nil || ipLimit < 1 || accountLimit < 1 || ipWindow <= 0 || accountWindow <= 0 {

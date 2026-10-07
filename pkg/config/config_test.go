@@ -23,6 +23,34 @@ func TestIdentityConfigRequiresSecureCompleteSettings(t *testing.T) {
 	}
 }
 
+func TestIdentityConfigRejectsUnusableOriginsAndSubsecondSessions(t *testing.T) {
+	base := IdentityConfig{Enabled: true, CookieSecure: true, SessionIdleTTL: time.Minute, SessionMaxTTL: time.Hour, WebBaseURL: "https://example.com"}
+	for _, value := range []string{"ftp://localhost", "https://user:private-secret@example.com", "https://example.com?token=private-secret", "https://example.com/#fragment"} {
+		cfg := base
+		cfg.WebBaseURL = value
+		if err := cfg.Validate(); err == nil {
+			t.Error("unusable or unsafe web origin accepted")
+		} else if strings.Contains(err.Error(), "private-secret") {
+			t.Error("configuration secret appeared in error")
+		}
+	}
+	cfg := base
+	cfg.SessionIdleTTL = 500 * time.Millisecond
+	cfg.SessionMaxTTL = 500 * time.Millisecond
+	if err := cfg.Validate(); err == nil {
+		t.Error("subsecond session TTL accepted despite second precision storage")
+	}
+	for _, callback := range []string{"https://user:private-secret@example.com/callback", "https://example.com/callback#fragment"} {
+		cfg := base
+		cfg.GitHubClientID = "client"
+		cfg.GitHubSecret = "secret"
+		cfg.GitHubCallback = callback
+		if err := cfg.Validate(); err == nil {
+			t.Error("unsafe OAuth callback accepted")
+		}
+	}
+}
+
 func TestNotificationConfigRequiresSecureCompleteSettings(t *testing.T) {
 	key := base64.StdEncoding.EncodeToString(make([]byte, 32))
 	cfg := NotificationConfig{

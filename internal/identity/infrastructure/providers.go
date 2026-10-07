@@ -20,8 +20,12 @@ type GitHubClient struct {
 	http                       *http.Client
 }
 
+const maxGitHubJSONBytes = 1 << 20
+
+var errGitHubRedirect = errors.New("GitHub redirect rejected")
+
 func NewGitHubClient(clientID, secret, callback string, transport http.RoundTripper) *GitHubClient {
-	return &GitHubClient{clientID: clientID, secret: secret, callback: callback, http: &http.Client{Timeout: 8 * time.Second, Transport: transport}}
+	return &GitHubClient{clientID: clientID, secret: secret, callback: callback, http: &http.Client{Timeout: 8 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return errGitHubRedirect }}}
 }
 func (g *GitHubClient) AuthorizationURL(state, challenge string) (string, error) {
 	if g.clientID == "" {
@@ -45,7 +49,7 @@ func (g *GitHubClient) Exchange(ctx context.Context, code, verifier, scope strin
 	if err := g.doJSON(req, &token); err != nil {
 		return application.GitHubProfile{}, fmt.Errorf("request GitHub access token: %w", err)
 	}
-	if token.AccessToken == "" {
+	if token.AccessToken == "" || token.Error != "" {
 		return application.GitHubProfile{}, errors.New("GitHub authorization was declined")
 	}
 	req, err = http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/user", nil)
@@ -97,12 +101,21 @@ func (g *GitHubClient) Exchange(ctx context.Context, code, verifier, scope strin
 func (g *GitHubClient) doJSON(req *http.Request, target any) error {
 	resp, err := g.http.Do(req)
 	if err != nil {
+		if errors.Is(err, errGitHubRedirect) {
+			return errGitHubRedirect
+		}
 		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("GitHub returned HTTP %d", resp.StatusCode)
 	}
-	decoder := json.NewDecoder(io.LimitReader(resp.Body, 1<<20))
-	return decoder.Decode(target)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxGitHubJSONBytes+1))
+	if err != nil {
+		return err
+	}
+	if len(body) > maxGitHubJSONBytes {
+		return errors.New("GitHub response exceeded the size limit")
+	}
+	return json.Unmarshal(body, target)
 }

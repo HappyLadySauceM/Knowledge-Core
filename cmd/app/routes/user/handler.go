@@ -283,14 +283,14 @@ func csrfHandler(service csrfIssuer, cfg config.IdentityConfig) gin.HandlerFunc 
 				}
 				token, operationErr = service.RotateCSRF(c.Request.Context(), session)
 				if operationErr != nil {
-					fail(c, identity.ErrUnavailable)
+					fail(c, operationErr)
 					return
 				}
 				setCSRFCookie(c, cfg, token, time.Hour)
 				common.Success(c, v1.CSRFResponse{Token: token})
 				return
 			} else if !errors.Is(operationErr, identity.ErrInvalidToken) && !errors.Is(operationErr, identity.ErrNotFound) {
-				fail(c, identity.ErrUnavailable)
+				fail(c, operationErr)
 				return
 			}
 		}

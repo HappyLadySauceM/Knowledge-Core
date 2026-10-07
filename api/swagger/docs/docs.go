@@ -31,6 +31,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/common.BaseResponse"
                         }
                     },
+                    "408": {
+                        "description": "Request was canceled",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
                     "504": {
                         "description": "Request deadline exceeded",
                         "schema": {
@@ -73,6 +79,12 @@ const docTemplate = `{
                 "responses": {
                     "201": {
                         "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "408": {
+                        "description": "Request was canceled",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }
@@ -125,6 +137,12 @@ const docTemplate = `{
                 "responses": {
                     "202": {
                         "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "408": {
+                        "description": "Request was canceled",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }
@@ -218,6 +236,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/common.BaseResponse"
                         }
                     },
+                    "408": {
+                        "description": "Request was canceled",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
                     "413": {
                         "description": "Request body exceeds the allowed limit",
                         "schema": {
@@ -270,6 +294,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/common.BaseResponse"
                         }
                     },
+                    "408": {
+                        "description": "Request was canceled",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
                     "413": {
                         "description": "Request body exceeds the allowed limit",
                         "schema": {
@@ -315,6 +345,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/common.BaseResponse"
                         }
                     },
+                    "408": {
+                        "description": "Request was canceled",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
                     "504": {
                         "description": "Request deadline exceeded",
                         "schema": {
@@ -350,6 +386,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "408": {
+                        "description": "Request was canceled",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }
@@ -396,6 +438,12 @@ const docTemplate = `{
                 "responses": {
                     "202": {
                         "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "408": {
+                        "description": "Request was canceled",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }
@@ -448,6 +496,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "408": {
+                        "description": "Request was canceled",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }
@@ -509,6 +563,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/common.BaseResponse"
                         }
                     },
+                    "408": {
+                        "description": "Request was canceled",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
                     "413": {
                         "description": "Request body exceeds the allowed limit",
                         "schema": {
@@ -557,6 +617,12 @@ const docTemplate = `{
                 "responses": {
                     "202": {
                         "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "408": {
+                        "description": "Request was canceled",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }
@@ -2569,6 +2635,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/common.BaseResponse"
                         }
                     },
+                    "408": {
+                        "description": "Request was canceled",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
                     "504": {
                         "description": "Request deadline exceeded",
                         "schema": {
@@ -2604,6 +2676,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "408": {
+                        "description": "Request was canceled",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }
@@ -2659,6 +2737,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/common.BaseResponse"
                         }
                     },
+                    "408": {
+                        "description": "Request was canceled",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
                     "413": {
                         "description": "Request body exceeds the allowed limit",
                         "schema": {
@@ -2691,6 +2775,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "408": {
+                        "description": "Request was canceled",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }
@@ -2737,6 +2827,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "408": {
+                        "description": "Request was canceled",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }

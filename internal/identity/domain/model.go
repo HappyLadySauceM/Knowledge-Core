@@ -12,6 +12,10 @@ import (
 	"unicode/utf8"
 )
 
+// MaxPasswordBytes bounds password input independently of Unicode character count.
+// MaxPasswordBytes 独立于 Unicode 字符数限制密码输入字节数。
+const MaxPasswordBytes = 512
+
 var (
 	ErrInvalidEmail             = errors.New("invalid email address")
 	ErrInvalidPassword          = errors.New("password must be between 15 and 128 characters and at most 512 bytes")
@@ -58,7 +62,7 @@ func NormalizeEmail(email string) (string, error) {
 // ValidatePassword 校验密码长度，不裁剪或改写用户输入。
 func ValidatePassword(password string) error {
 	length := utf8.RuneCountInString(password)
-	if !utf8.ValidString(password) || length < 15 || length > 128 || len(password) > 512 {
+	if !utf8.ValidString(password) || length < 15 || length > 128 || len(password) > MaxPasswordBytes {
 		return ErrInvalidPassword
 	}
 	if isCommonPassword(strings.ToLower(password)) {

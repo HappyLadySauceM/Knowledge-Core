@@ -38,7 +38,7 @@ func (p *Passwords) Verify(ctx context.Context, encoded, value string) (bool, er
 	if encoded == "" {
 		encoded = cryptoutil.DummyPasswordHash()
 	}
-	tooLong := len(value) > 512
+	tooLong := len(value) > domain.MaxPasswordBytes
 	if tooLong {
 		value = ""
 	}

@@ -23,70 +23,78 @@ import (
 // TestAccountSaveRejectsStaleCredentials exercises repository fencing without relying on a locking read.
 // TestAccountSaveRejectsStaleCredentials 验证仓储无需依赖加锁读取也能拒绝陈旧凭据覆盖。
 func TestAccountSaveRejectsStaleCredentials(t *testing.T) {
-	f := newFixture(t)
-	a := f.account(t, "version@example.com")
-	first, err := f.ids.Account(f.ctx, string(a.Snapshot().ID), false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	stale, err := f.ids.Account(f.ctx, string(a.Snapshot().ID), false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := first.ResetPassword("hashed:first replacement"); err != nil {
-		t.Fatal(err)
-	}
-	if err := stale.ResetPassword("hashed:stale replacement"); err != nil {
-		t.Fatal(err)
-	}
-	work := assembly.NewIdentityWork(f.db, nil)
-	if err := work.Within(f.ctx, func(tx identity.Transaction) error { return tx.Accounts.SaveAccount(f.ctx, first) }); err != nil {
-		t.Fatal(err)
-	}
-	if err := work.Within(f.ctx, func(tx identity.Transaction) error { return tx.Accounts.SaveAccount(f.ctx, stale) }); !errors.Is(err, idomain.ErrConflict) {
-		t.Fatalf("stale write = %v; want conflict", err)
-	}
-	stored, err := f.ids.Account(f.ctx, string(a.Snapshot().ID), false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := stored.Snapshot(); got.SecurityVersion != 2 || got.PasswordHash != "hashed:first replacement" {
-		t.Fatal("stale save changed committed account state")
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			f := organizationFixture(t, backend)
+			a := f.account(t, "version@example.com")
+			first, err := f.ids.Account(f.ctx, string(a.Snapshot().ID), false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stale, err := f.ids.Account(f.ctx, string(a.Snapshot().ID), false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := first.ResetPassword("hashed:first replacement"); err != nil {
+				t.Fatal(err)
+			}
+			if err := stale.ResetPassword("hashed:stale replacement"); err != nil {
+				t.Fatal(err)
+			}
+			work := assembly.NewIdentityWork(f.db, nil)
+			if err := work.Within(f.ctx, func(tx identity.Transaction) error { return tx.Accounts.SaveAccount(f.ctx, first) }); err != nil {
+				t.Fatal(err)
+			}
+			if err := work.Within(f.ctx, func(tx identity.Transaction) error { return tx.Accounts.SaveAccount(f.ctx, stale) }); !errors.Is(err, idomain.ErrConflict) {
+				t.Fatalf("stale write = %v; want conflict", err)
+			}
+			stored, err := f.ids.Account(f.ctx, string(a.Snapshot().ID), false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := stored.Snapshot(); got.SecurityVersion != 2 || got.PasswordHash != "hashed:first replacement" {
+				t.Fatal("stale save changed committed account state")
+			}
+		})
 	}
 }
 
 func TestLoginReplacementFailureAndCrossAccountRotation(t *testing.T) {
-	f := newFixture(t)
-	a := f.account(t, "one@example.com")
-	b := f.account(t, "two@example.com")
-	old := f.login(t, a)
-	cmd := identity.LoginCommand{Email: string(b.Snapshot().Email), Password: "original passphrase", PreviousCookie: old.SessionToken}
-	if result, e := f.failingIdentity(t).Login(f.ctx, cmd); !errors.Is(e, identity.ErrUnavailable) || result.SessionToken != "" || result.CSRFToken != "" {
-		t.Fatal(e)
-	}
-	if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); e != nil {
-		t.Fatal("replacement failure revoked old session", e)
-	}
-	cmd.Password = "incorrect"
-	if _, e := f.identity.Login(f.ctx, cmd); !errors.Is(e, identity.ErrInvalidCredentials) {
-		t.Fatal(e)
-	}
-	if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); e != nil {
-		t.Fatal("failed credentials revoked old session", e)
-	}
-	cmd.Password = "original passphrase"
-	next, e := f.identity.Login(f.ctx, cmd)
-	if e != nil {
-		t.Fatal(e)
-	}
-	if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); !errors.Is(e, identity.ErrInvalidToken) {
-		t.Fatal("old cross-account session retained", e)
-	}
-	if _, _, e := f.identity.Authenticate(f.ctx, next.SessionToken); e != nil {
-		t.Fatal(e)
-	}
-	if _, e := f.identity.Reauthenticate(f.ctx, identity.ReauthenticateCommand{UserID: old.User.ID, SessionID: old.Session.ID, Password: "original passphrase"}); !errors.Is(e, identity.ErrInvalidToken) {
-		t.Fatal("revoked session reauthenticated", e)
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			f := organizationFixture(t, backend)
+			a := f.account(t, "one@example.com")
+			b := f.account(t, "two@example.com")
+			old := f.login(t, a)
+			cmd := identity.LoginCommand{Email: string(b.Snapshot().Email), Password: "original passphrase", PreviousCookie: old.SessionToken}
+			if result, e := f.failingIdentity(t).Login(f.ctx, cmd); !errors.Is(e, identity.ErrUnavailable) || result.SessionToken != "" || result.CSRFToken != "" {
+				t.Fatal(e)
+			}
+			if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); e != nil {
+				t.Fatal("replacement failure revoked old session", e)
+			}
+			cmd.Password = "incorrect"
+			if _, e := f.identity.Login(f.ctx, cmd); !errors.Is(e, identity.ErrInvalidCredentials) {
+				t.Fatal(e)
+			}
+			if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); e != nil {
+				t.Fatal("failed credentials revoked old session", e)
+			}
+			cmd.Password = "original passphrase"
+			next, e := f.identity.Login(f.ctx, cmd)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); !errors.Is(e, identity.ErrInvalidToken) {
+				t.Fatal("old cross-account session retained", e)
+			}
+			if _, _, e := f.identity.Authenticate(f.ctx, next.SessionToken); e != nil {
+				t.Fatal(e)
+			}
+			if _, e := f.identity.Reauthenticate(f.ctx, identity.ReauthenticateCommand{UserID: old.User.ID, SessionID: old.Session.ID, Password: "original passphrase"}); !errors.Is(e, identity.ErrInvalidToken) {
+				t.Fatal("revoked session reauthenticated", e)
+			}
+		})
 	}
 }
 
@@ -109,75 +117,83 @@ func (p pausedPasswords) Verify(ctx context.Context, hash, value string) (bool, 
 // TestPasswordChangeRacingWithLogin forces verification against a stale credential snapshot.
 // TestPasswordChangeRacingWithLogin 强制登录使用改密前的凭据快照验证。
 func TestPasswordChangeRacingWithLogin(t *testing.T) {
-	f := newFixture(t)
-	a := f.account(t, "race@example.com")
-	old := f.login(t, a)
-	p := pausedPasswords{entered: make(chan struct{}), release: make(chan struct{})}
-	s, e := identity.New(identity.Dependencies{Accounts: f.ids, Sessions: f.ids, Tokens: f.ids, Flows: f.ids, Work: assembly.NewIdentityWork(f.db, nil), Passwords: p, EmailPreparer: f.mail}, "https://example.com", 30*time.Minute, 24*time.Hour)
-	if e != nil {
-		t.Fatal(e)
-	}
-	result := make(chan error, 1)
-	go func() {
-		_, e := s.Login(f.ctx, identity.LoginCommand{Email: string(a.Snapshot().Email), Password: "original passphrase"})
-		result <- e
-	}()
-	select {
-	case <-p.entered:
-	case <-f.ctx.Done():
-		t.Fatal(f.ctx.Err())
-	}
-	next, e := f.identity.ChangePassword(f.ctx, identity.ChangePasswordCommand{UserID: old.User.ID, CurrentPassword: "original passphrase", NewPassword: "new secure passphrase"})
-	close(p.release)
-	loginErr := <-result
-	if e != nil {
-		t.Fatal(e)
-	}
-	if !errors.Is(loginErr, identity.ErrInvalidCredentials) {
-		t.Fatal("stale credentials admitted", loginErr)
-	}
-	if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); !errors.Is(e, identity.ErrInvalidToken) {
-		t.Fatal(e)
-	}
-	if _, _, e := f.identity.Authenticate(f.ctx, next.SessionToken); e != nil {
-		t.Fatal(e)
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			f := organizationFixture(t, backend)
+			a := f.account(t, "race@example.com")
+			old := f.login(t, a)
+			p := pausedPasswords{entered: make(chan struct{}), release: make(chan struct{})}
+			s, e := identity.New(identity.Dependencies{Accounts: f.ids, Sessions: f.ids, Tokens: f.ids, Flows: f.ids, Work: assembly.NewIdentityWork(f.db, nil), Passwords: p, EmailPreparer: f.mail}, "https://example.com", 30*time.Minute, 24*time.Hour)
+			if e != nil {
+				t.Fatal(e)
+			}
+			result := make(chan error, 1)
+			go func() {
+				_, e := s.Login(f.ctx, identity.LoginCommand{Email: string(a.Snapshot().Email), Password: "original passphrase"})
+				result <- e
+			}()
+			select {
+			case <-p.entered:
+			case <-f.ctx.Done():
+				t.Fatal(f.ctx.Err())
+			}
+			next, e := f.identity.ChangePassword(f.ctx, identity.ChangePasswordCommand{UserID: old.User.ID, CurrentPassword: "original passphrase", NewPassword: "new secure passphrase"})
+			close(p.release)
+			loginErr := <-result
+			if e != nil {
+				t.Fatal(e)
+			}
+			if !errors.Is(loginErr, identity.ErrInvalidCredentials) {
+				t.Fatal("stale credentials admitted", loginErr)
+			}
+			if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); !errors.Is(e, identity.ErrInvalidToken) {
+				t.Fatal(e)
+			}
+			if _, _, e := f.identity.Authenticate(f.ctx, next.SessionToken); e != nil {
+				t.Fatal(e)
+			}
+		})
 	}
 }
 
 func TestPasswordResetTokenHasOneWinner(t *testing.T) {
-	f := newFixture(t)
-	a := f.account(t, "reset@example.com")
-	old := f.login(t, a)
-	if e := f.identity.RequestPasswordReset(f.ctx, string(a.Snapshot().Email)); e != nil {
-		t.Fatal(e)
-	}
-	raw := f.mail.token(t)
-	results := make(chan error, 2)
-	start := make(chan struct{})
-	for range 2 {
-		go func() {
-			<-start
-			results <- f.identity.ResetPassword(f.ctx, identity.ResetPasswordCommand{Token: raw, Password: "reset secure passphrase"})
-		}()
-	}
-	close(start)
-	winners := 0
-	for range 2 {
-		if e := <-results; e == nil {
-			winners++
-		} else if !errors.Is(e, identity.ErrInvalidToken) {
-			t.Fatal(e)
-		}
-	}
-	if winners != 1 {
-		t.Fatalf("reset winners=%d", winners)
-	}
-	after, e := f.ids.Account(f.ctx, old.User.ID, false)
-	if e != nil || after.Snapshot().SecurityVersion != 2 {
-		t.Fatal("reset version mismatch", e)
-	}
-	if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); !errors.Is(e, identity.ErrInvalidToken) {
-		t.Fatal("reset retained old session", e)
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			f := organizationFixture(t, backend)
+			a := f.account(t, "reset@example.com")
+			old := f.login(t, a)
+			if e := f.identity.RequestPasswordReset(f.ctx, string(a.Snapshot().Email)); e != nil {
+				t.Fatal(e)
+			}
+			raw := f.mail.token(t)
+			results := make(chan error, 2)
+			start := make(chan struct{})
+			for range 2 {
+				go func() {
+					<-start
+					results <- f.identity.ResetPassword(f.ctx, identity.ResetPasswordCommand{Token: raw, Password: "reset secure passphrase"})
+				}()
+			}
+			close(start)
+			winners := 0
+			for range 2 {
+				if e := <-results; e == nil {
+					winners++
+				} else if !errors.Is(e, identity.ErrInvalidToken) {
+					t.Fatal(e)
+				}
+			}
+			if winners != 1 {
+				t.Fatalf("reset winners=%d", winners)
+			}
+			after, e := f.ids.Account(f.ctx, old.User.ID, false)
+			if e != nil || after.Snapshot().SecurityVersion != 2 {
+				t.Fatal("reset version mismatch", e)
+			}
+			if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); !errors.Is(e, identity.ErrInvalidToken) {
+				t.Fatal("reset retained old session", e)
+			}
+		})
 	}
 }
 
@@ -233,59 +249,68 @@ func (githubStub) Exchange(context.Context, string, string, string) (identity.Gi
 }
 
 func TestGitHubBindingFailureKeepsCredentialsAndSession(t *testing.T) {
-	f := newFixture(t)
-	address := os.Getenv("KNOWLEDGE_CORE_REDIS_TEST_ADDR")
-	if address == "" {
-		t.Skip("set KNOWLEDGE_CORE_REDIS_TEST_ADDR to disposable Redis")
-	}
-	cache := redis.NewClient(&redis.Options{Addr: address, Password: os.Getenv("KNOWLEDGE_CORE_REDIS_TEST_PASSWORD")})
-	t.Cleanup(func() { _ = cache.Close() })
-	flowStore := idinfra.NewStore(f.db, ephemeral.NewRedis(cache))
-	a := f.account(t, "binding@example.com")
-	old := f.login(t, a)
-	newService := func(work identity.UnitOfWork) *identity.Service {
-		s, e := identity.New(identity.Dependencies{Accounts: f.ids, Sessions: f.ids, Tokens: f.ids, Flows: flowStore, Work: work, Passwords: passwordStub{}, EmailPreparer: f.mail, GitHub: githubStub{}}, "https://example.com", 30*time.Minute, 24*time.Hour)
-		if e != nil {
-			t.Fatal(e)
+	for _, databaseBackend := range []string{"sqlite", "postgres"} {
+		for _, cacheBackend := range []string{"memory", "redis"} {
+			t.Run(databaseBackend+"/"+cacheBackend, func(t *testing.T) {
+				f := organizationFixture(t, databaseBackend)
+				var cache ephemeral.Store = ephemeral.NewMemory(100)
+				if cacheBackend == "redis" {
+					address := os.Getenv("KNOWLEDGE_CORE_REDIS_TEST_ADDR")
+					if address == "" {
+						t.Skip("set KNOWLEDGE_CORE_REDIS_TEST_ADDR to disposable Redis")
+					}
+					cache = ephemeral.NewRedis(redis.NewClient(&redis.Options{Addr: address, Password: os.Getenv("KNOWLEDGE_CORE_REDIS_TEST_PASSWORD")}))
+				}
+				t.Cleanup(func() { _ = cache.Close() })
+				flowStore := idinfra.NewStore(f.db, cache)
+				a := f.account(t, "binding@example.com")
+				old := f.login(t, a)
+				newService := func(work identity.UnitOfWork) *identity.Service {
+					s, e := identity.New(identity.Dependencies{Accounts: f.ids, Sessions: f.ids, Tokens: f.ids, Flows: flowStore, Work: work, Passwords: passwordStub{}, EmailPreparer: f.mail, GitHub: githubStub{}}, "https://example.com", 30*time.Minute, 24*time.Hour)
+					if e != nil {
+						t.Fatal(e)
+					}
+					return s
+				}
+				broken := newService(failingIdentityWork{assembly.NewIdentityWork(f.db, nil)})
+				begin := func(s *identity.Service) identity.CompleteGitHubCommand {
+					link, browser, e := s.BeginGitHub(f.ctx, identity.BeginGitHubCommand{Intent: "link", UserID: old.User.ID, SessionID: old.Session.ID, AuthTime: old.Session.AuthTime})
+					if e != nil {
+						t.Fatal(e)
+					}
+					u, e := url.Parse(link)
+					if e != nil {
+						t.Fatal(e)
+					}
+					return identity.CompleteGitHubCommand{Code: "test-code", State: u.Query().Get("state"), Browser: browser, Cookie: old.SessionToken}
+				}
+				cmd := begin(broken)
+				if _, e := broken.CompleteGitHub(f.ctx, cmd); !errors.Is(e, identity.ErrUnavailable) {
+					t.Fatal(e)
+				}
+				current, e := f.ids.Account(f.ctx, old.User.ID, false)
+				if e != nil || current.Snapshot().GitHubSubject != "" || current.Snapshot().SecurityVersion != 1 {
+					t.Fatal("binding partially committed", e)
+				}
+				if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); e != nil {
+					t.Fatal("binding failure lost old session", e)
+				}
+				if _, e := broken.CompleteGitHub(f.ctx, cmd); !errors.Is(e, identity.ErrInvalidToken) {
+					t.Fatal("OAuth flow replayed", e)
+				}
+				good := newService(assembly.NewIdentityWork(f.db, nil))
+				next, e := good.CompleteGitHub(f.ctx, begin(good))
+				if e != nil {
+					t.Fatal(e)
+				}
+				if _, _, e := good.Authenticate(f.ctx, old.SessionToken); !errors.Is(e, identity.ErrInvalidToken) {
+					t.Fatal(e)
+				}
+				if _, _, e := good.Authenticate(f.ctx, next.SessionToken); e != nil {
+					t.Fatal(e)
+				}
+			})
 		}
-		return s
-	}
-	broken := newService(failingIdentityWork{assembly.NewIdentityWork(f.db, nil)})
-	begin := func(s *identity.Service) identity.CompleteGitHubCommand {
-		link, browser, e := s.BeginGitHub(f.ctx, identity.BeginGitHubCommand{Intent: "link", UserID: old.User.ID, SessionID: old.Session.ID, AuthTime: old.Session.AuthTime})
-		if e != nil {
-			t.Fatal(e)
-		}
-		u, e := url.Parse(link)
-		if e != nil {
-			t.Fatal(e)
-		}
-		return identity.CompleteGitHubCommand{Code: "test-code", State: u.Query().Get("state"), Browser: browser, Cookie: old.SessionToken}
-	}
-	cmd := begin(broken)
-	if _, e := broken.CompleteGitHub(f.ctx, cmd); !errors.Is(e, identity.ErrUnavailable) {
-		t.Fatal(e)
-	}
-	current, e := f.ids.Account(f.ctx, old.User.ID, false)
-	if e != nil || current.Snapshot().GitHubSubject != "" || current.Snapshot().SecurityVersion != 1 {
-		t.Fatal("binding partially committed", e)
-	}
-	if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); e != nil {
-		t.Fatal("binding failure lost old session", e)
-	}
-	if _, e := broken.CompleteGitHub(f.ctx, cmd); !errors.Is(e, identity.ErrInvalidToken) {
-		t.Fatal("OAuth flow replayed", e)
-	}
-	good := newService(assembly.NewIdentityWork(f.db, nil))
-	next, e := good.CompleteGitHub(f.ctx, begin(good))
-	if e != nil {
-		t.Fatal(e)
-	}
-	if _, _, e := good.Authenticate(f.ctx, old.SessionToken); !errors.Is(e, identity.ErrInvalidToken) {
-		t.Fatal(e)
-	}
-	if _, _, e := good.Authenticate(f.ctx, next.SessionToken); e != nil {
-		t.Fatal(e)
 	}
 }
 

@@ -22,6 +22,7 @@ import (
 	idinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/infrastructure"
 	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/contracts"
 	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
+	orgcontracts "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/contracts"
 	orgdomain "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/domain"
 	orginfra "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/infrastructure"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
@@ -35,6 +36,101 @@ import (
 // testDatabase 将全部真实迁移应用到隔离的临时 schema。
 func testDatabase(t *testing.T) (*gorm.DB, context.Context) {
 	return testDatabaseThrough(t, true)
+}
+
+type failingInitializer struct{ orgcontracts.Initializer }
+
+func (i failingInitializer) Initialize(ctx context.Context, in orgcontracts.InitializationCommand) (orgcontracts.InitialOrganization, error) {
+	result, err := i.Initializer.Initialize(ctx, in)
+	if err != nil {
+		return result, err
+	}
+	return result, errors.New("injected failure after initial organization audit")
+}
+
+type failingInitializationWork struct{ identity.UnitOfWork }
+
+func (w failingInitializationWork) Within(ctx context.Context, fn func(identity.Transaction) error) error {
+	return w.UnitOfWork.Within(ctx, func(tx identity.Transaction) error {
+		tx.InitialOrganization = failingInitializer{tx.InitialOrganization}
+		return fn(tx)
+	})
+}
+
+func TestInitializationFailureRollsBackAccountOrganizationAndAudit(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			f := organizationFixture(t, backend)
+			broken, err := identity.New(identity.Dependencies{Accounts: f.ids, Sessions: f.ids, Tokens: f.ids, Flows: f.ids, Work: failingInitializationWork{assembly.NewIdentityWork(f.db, nil)}, Passwords: passwordStub{}, EmailPreparer: f.mail}, "https://example.com", 30*time.Minute, 24*time.Hour)
+			if err != nil {
+				t.Fatal(err)
+			}
+			command := identity.InitializeCommand{Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"}
+			result, err := broken.InitializeOwner(f.ctx, command)
+			if err == nil || result.UserID != "" || result.OrganizationID != "" {
+				t.Fatal("failed initialization returned success", err)
+			}
+			for _, table := range []string{"users", "password_credentials", "organizations", "memberships", "organization_topologies", "audit_events"} {
+				var count int64
+				if err := f.db.Table(table).Count(&count).Error; err != nil || count != 0 {
+					t.Fatal("partial initialization retained", table, count, err)
+				}
+			}
+			if _, err := f.identity.InitializeOwner(f.ctx, command); err != nil {
+				t.Fatal("retry after rollback failed", err)
+			}
+		})
+	}
+}
+
+func TestInitializationAcrossConnectionsHasOneOwner(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			f := organizationFixture(t, backend)
+			peer := f
+			if backend == "sqlite" {
+				var path string
+				if err := f.db.Raw("SELECT file FROM pragma_database_list WHERE name='main'").Scan(&path).Error; err != nil {
+					t.Fatal(err)
+				}
+				peer = newFixtureWithDatabase(t, openOrganizationSQLite(t, path), f.ctx)
+			}
+			type outcome struct {
+				result identity.InitializationResult
+				err    error
+			}
+			results := make(chan outcome, 2)
+			start := make(chan struct{})
+			var group sync.WaitGroup
+			for index, service := range []*identity.Service{f.identity, peer.identity} {
+				group.Go(func() {
+					<-start
+					result, err := service.InitializeOwner(f.ctx, identity.InitializeCommand{Email: []string{"one@example.com", "two@example.com"}[index], Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"})
+					results <- outcome{result, err}
+				})
+			}
+			close(start)
+			group.Wait()
+			close(results)
+			winners := 0
+			for result := range results {
+				if result.err == nil {
+					winners++
+				} else if !errors.Is(result.err, identity.ErrConflict) || result.result.UserID != "" {
+					t.Fatal("losing initialization result", result.err)
+				}
+			}
+			if winners != 1 {
+				t.Fatal("initialization winners", winners)
+			}
+			for _, table := range []string{"users", "password_credentials", "organizations", "memberships", "organization_topologies", "audit_events"} {
+				var count int64
+				if err := f.db.Table(table).Count(&count).Error; err != nil || count != 1 {
+					t.Fatal("unexpected initialization state", table, count, err)
+				}
+			}
+		})
+	}
 }
 func testDatabaseThrough(t *testing.T, ddd bool) (*gorm.DB, context.Context) {
 	t.Helper()
@@ -242,138 +338,150 @@ func (f *fixture) failingIdentity(t *testing.T) *identity.Service {
 }
 
 func TestPasswordChangeAndReauthenticationRollbackPreserveOldSession(t *testing.T) {
-	f := newFixture(t)
-	a := f.account(t, "user@example.com")
-	old := f.login(t, a)
-	broken := f.failingIdentity(t)
-	if _, e := broken.ChangePassword(f.ctx, identity.ChangePasswordCommand{UserID: old.User.ID, CurrentPassword: "original passphrase", NewPassword: "new secure passphrase"}); !errors.Is(e, identity.ErrUnavailable) {
-		t.Fatalf("expected injected failure, got %v", e)
-	}
-	restored, e := f.ids.Account(f.ctx, old.User.ID, false)
-	if e != nil {
-		t.Fatal(e)
-	}
-	if restored.Snapshot().PasswordHash != a.Snapshot().PasswordHash || restored.Snapshot().SecurityVersion != 1 {
-		t.Fatal("partial password change committed")
-	}
-	if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); e != nil {
-		t.Fatal("old session lost after failure", e)
-	}
-	if _, e := broken.Reauthenticate(f.ctx, identity.ReauthenticateCommand{UserID: old.User.ID, SessionID: old.Session.ID, Password: "original passphrase"}); e == nil {
-		t.Fatal("expected reauthentication failure")
-	}
-	if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); e != nil {
-		t.Fatal("old session revoked before replacement")
-	}
-	next, e := f.identity.ChangePassword(f.ctx, identity.ChangePasswordCommand{UserID: old.User.ID, CurrentPassword: "original passphrase", NewPassword: "new secure passphrase"})
-	if e != nil {
-		t.Fatal(e)
-	}
-	if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); !errors.Is(e, identity.ErrInvalidToken) {
-		t.Fatal("old session remained valid")
-	}
-	if _, _, e := f.identity.Authenticate(f.ctx, next.SessionToken); e != nil {
-		t.Fatal(e)
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			f := organizationFixture(t, backend)
+			a := f.account(t, "user@example.com")
+			old := f.login(t, a)
+			broken := f.failingIdentity(t)
+			if _, e := broken.ChangePassword(f.ctx, identity.ChangePasswordCommand{UserID: old.User.ID, CurrentPassword: "original passphrase", NewPassword: "new secure passphrase"}); !errors.Is(e, identity.ErrUnavailable) {
+				t.Fatalf("expected injected failure, got %v", e)
+			}
+			restored, e := f.ids.Account(f.ctx, old.User.ID, false)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if restored.Snapshot().PasswordHash != a.Snapshot().PasswordHash || restored.Snapshot().SecurityVersion != 1 {
+				t.Fatal("partial password change committed")
+			}
+			if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); e != nil {
+				t.Fatal("old session lost after failure", e)
+			}
+			if _, e := broken.Reauthenticate(f.ctx, identity.ReauthenticateCommand{UserID: old.User.ID, SessionID: old.Session.ID, Password: "original passphrase"}); e == nil {
+				t.Fatal("expected reauthentication failure")
+			}
+			if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); e != nil {
+				t.Fatal("old session revoked before replacement")
+			}
+			next, e := f.identity.ChangePassword(f.ctx, identity.ChangePasswordCommand{UserID: old.User.ID, CurrentPassword: "original passphrase", NewPassword: "new secure passphrase"})
+			if e != nil {
+				t.Fatal(e)
+			}
+			if _, _, e := f.identity.Authenticate(f.ctx, old.SessionToken); !errors.Is(e, identity.ErrInvalidToken) {
+				t.Fatal("old session remained valid")
+			}
+			if _, _, e := f.identity.Authenticate(f.ctx, next.SessionToken); e != nil {
+				t.Fatal(e)
+			}
+		})
 	}
 }
 
 func TestConcurrentSessionAdmissionAndTokenConsumption(t *testing.T) {
-	f := newFixture(t)
-	a := f.account(t, "session@example.com")
-	start := make(chan struct{})
-	results := make(chan error, 12)
-	for range 12 {
-		go func() {
-			<-start
-			_, e := f.identity.Login(f.ctx, identity.LoginCommand{Email: string(a.Snapshot().Email), Password: "original passphrase"})
-			results <- e
-		}()
-	}
-	close(start)
-	for range 12 {
-		if e := <-results; e != nil {
-			t.Fatal(e)
-		}
-	}
-	sessions, e := f.identity.Sessions(f.ctx, string(a.Snapshot().ID))
-	if e != nil || len(sessions) != 10 {
-		t.Fatalf("session cap violated: %d %v", len(sessions), e)
-	}
-	if e := f.identity.Register(f.ctx, "new@example.com"); e != nil {
-		t.Fatal(e)
-	}
-	raw := f.mail.token(t)
-	results = make(chan error, 2)
-	start = make(chan struct{})
-	for range 2 {
-		go func() {
-			<-start
-			_, e := f.identity.ConfirmRegistration(f.ctx, identity.ConfirmRegistrationCommand{Token: raw, Password: "secure registration phrase", DisplayName: "New"})
-			results <- e
-		}()
-	}
-	close(start)
-	success := 0
-	for range 2 {
-		if e := <-results; e == nil {
-			success++
-		} else if !errors.Is(e, identity.ErrInvalidToken) {
-			t.Fatal(e)
-		}
-	}
-	if success != 1 {
-		t.Fatalf("token consumed %d times", success)
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			f := organizationFixture(t, backend)
+			a := f.account(t, "session@example.com")
+			start := make(chan struct{})
+			results := make(chan error, 12)
+			for range 12 {
+				go func() {
+					<-start
+					_, e := f.identity.Login(f.ctx, identity.LoginCommand{Email: string(a.Snapshot().Email), Password: "original passphrase"})
+					results <- e
+				}()
+			}
+			close(start)
+			for range 12 {
+				if e := <-results; e != nil {
+					t.Fatal(e)
+				}
+			}
+			sessions, e := f.identity.Sessions(f.ctx, string(a.Snapshot().ID))
+			if e != nil || len(sessions) != 10 {
+				t.Fatalf("session cap violated: %d %v", len(sessions), e)
+			}
+			if e := f.identity.Register(f.ctx, "new@example.com"); e != nil {
+				t.Fatal(e)
+			}
+			raw := f.mail.token(t)
+			results = make(chan error, 2)
+			start = make(chan struct{})
+			for range 2 {
+				go func() {
+					<-start
+					_, e := f.identity.ConfirmRegistration(f.ctx, identity.ConfirmRegistrationCommand{Token: raw, Password: "secure registration phrase", DisplayName: "New"})
+					results <- e
+				}()
+			}
+			close(start)
+			success := 0
+			for range 2 {
+				if e := <-results; e == nil {
+					success++
+				} else if !errors.Is(e, identity.ErrInvalidToken) {
+					t.Fatal(e)
+				}
+			}
+			if success != 1 {
+				t.Fatalf("token consumed %d times", success)
+			}
+		})
 	}
 }
 
 // TestRegistrationTokenAndEmailOutboxCommitAtomically replaces the old simplified-table regression.
 // TestRegistrationTokenAndEmailOutboxCommitAtomically 使用真实迁移替代旧简化表回归验证。
 func TestRegistrationTokenAndEmailOutboxCommitAtomically(t *testing.T) {
-	f := newFixture(t)
-	id, e := cryptoutil.NewID()
-	if e != nil {
-		t.Fatal(e)
-	}
-	now := time.Now()
-	mail, e := f.mail.Prepare(f.ctx, notification.EmailCommand{Recipient: "new@example.com", AvailableAt: now, ExpiresAt: now.Add(time.Hour)})
-	if e != nil {
-		t.Fatal(e)
-	}
-	token, e := idomain.RestoreToken(idomain.TokenState{ID: idomain.TokenID(id), Email: "new@example.com", Purpose: idomain.EmailVerification, Hash: idomain.Digest(digest("one")), ExpiresAt: now.Add(time.Hour).Unix()})
-	if e != nil {
-		t.Fatal(e)
-	}
-	work := assembly.NewIdentityWork(f.db, nil)
-	if e := work.Within(f.ctx, func(tx identity.Transaction) error {
-		if e := tx.Tokens.InsertToken(f.ctx, token); e != nil {
-			return e
-		}
-		return tx.Emails.Enqueue(f.ctx, mail)
-	}); e != nil {
-		t.Fatal(e)
-	}
-	secondID, e := cryptoutil.NewID()
-	if e != nil {
-		t.Fatal(e)
-	}
-	v := token.Snapshot()
-	v.ID = idomain.TokenID(secondID)
-	v.Hash = idomain.Digest(digest("two"))
-	second, e := idomain.RestoreToken(v)
-	if e != nil {
-		t.Fatal(e)
-	}
-	if e := work.Within(f.ctx, func(tx identity.Transaction) error {
-		if e := tx.Tokens.InsertToken(f.ctx, second); e != nil {
-			return e
-		}
-		return tx.Emails.Enqueue(f.ctx, mail)
-	}); e == nil {
-		t.Fatal("duplicate email committed")
-	}
-	var count int64
-	if e := f.db.Table("action_tokens").Where("id=?", secondID).Count(&count).Error; e != nil || count != 0 {
-		t.Fatal("token did not roll back", e)
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			f := organizationFixture(t, backend)
+			id, e := cryptoutil.NewID()
+			if e != nil {
+				t.Fatal(e)
+			}
+			now := time.Now()
+			mail, e := f.mail.Prepare(f.ctx, notification.EmailCommand{Recipient: "new@example.com", AvailableAt: now, ExpiresAt: now.Add(time.Hour)})
+			if e != nil {
+				t.Fatal(e)
+			}
+			token, e := idomain.RestoreToken(idomain.TokenState{ID: idomain.TokenID(id), Email: "new@example.com", Purpose: idomain.EmailVerification, Hash: idomain.Digest(digest("one")), ExpiresAt: now.Add(time.Hour).Unix()})
+			if e != nil {
+				t.Fatal(e)
+			}
+			work := assembly.NewIdentityWork(f.db, nil)
+			if e := work.Within(f.ctx, func(tx identity.Transaction) error {
+				if e := tx.Tokens.InsertToken(f.ctx, token); e != nil {
+					return e
+				}
+				return tx.Emails.Enqueue(f.ctx, mail)
+			}); e != nil {
+				t.Fatal(e)
+			}
+			secondID, e := cryptoutil.NewID()
+			if e != nil {
+				t.Fatal(e)
+			}
+			v := token.Snapshot()
+			v.ID = idomain.TokenID(secondID)
+			v.Hash = idomain.Digest(digest("two"))
+			second, e := idomain.RestoreToken(v)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if e := work.Within(f.ctx, func(tx identity.Transaction) error {
+				if e := tx.Tokens.InsertToken(f.ctx, second); e != nil {
+					return e
+				}
+				return tx.Emails.Enqueue(f.ctx, mail)
+			}); e == nil {
+				t.Fatal("duplicate email committed")
+			}
+			var count int64
+			if e := f.db.Table("action_tokens").Where("id=?", secondID).Count(&count).Error; e != nil || count != 0 {
+				t.Fatal("token did not roll back", e)
+			}
+		})
 	}
 }
 

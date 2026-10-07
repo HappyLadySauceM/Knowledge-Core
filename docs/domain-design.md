@@ -54,7 +54,23 @@ flowchart LR
 
 密码计算经 PasswordHasher 端口在写事务前执行；Argon2id 实现在基础设施，四个任务的
 非阻塞并发额度与请求取消仍生效。OAuth state、PKCE 与浏览器绑定通过临时状态端口原子
-单次消费，默认内存实现，Redis 实现使用 GetDel，不机械建立聚合。认证结果明确返回 User、Session、SessionToken、CSRFToken。
+单次消费，默认内存实现，Redis 实现使用类型校验脚本和 GetDel，不机械建立聚合。认证结果明确返回 User、Session、SessionToken、CSRFToken。
+
+本地初始化仅在空账号库运行，账号、密码凭据、组织、所有者成员、拓扑及审计共用根事务；
+初始化锁阻止两个初始化操作同时建立所有者。SQLite 的独立连接测试和 PG 的真实并发测试均覆盖单一赢家，
+事务末尾故障不保留任何初始业务状态。密码计算仍在写事务前执行。
+
+标准输入仅移除一个可选 LF/CRLF 行结束符，保留其他字符和空格；按领域字节上限读取并额外探测超限，
+禁止把长输入截成可接受密码。关闭邮件时，注册、补发、重置和邀请在业务写入前返回不可用；
+保留已有账号枚举防护，不改变已有账号/未知账号的静默返回规则。
+
+OAuth 客户端保持 HTTPS 固定端点、PKCE S256、随机 state 和浏览器绑定，拒绝 HTTP 重定向，
+响应正文最多 1 MiB 且必须是完整的单个 JSON。状态消费保留取消/超时错误，认证中间件和 CSRF 入口同样保留
+408/504 分类；数据库及厂商原始错误不进入公开响应。
+Web 来源配置只接受 HTTPS 或 localhost HTTP，不含凭据、查询或 fragment；OAuth 回调拒绝凭据及 fragment。
+会话 TTL 至少一秒，与当前时间戳精度相符，最大 TTL 覆盖闲置 TTL。实现依据
+[OWASP 认证建议](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html) 与
+[OAuth 安全建议](https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html)。
 
 ## 组织模型与权限
 

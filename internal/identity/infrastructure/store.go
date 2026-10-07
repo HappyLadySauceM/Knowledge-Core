@@ -353,6 +353,9 @@ func (s *Store) ConsumeOAuthFlow(ctx context.Context, key string) (application.O
 		return application.OAuthFlow{}, domain.ErrInvalidToken
 	}
 	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return application.OAuthFlow{}, err
+		}
 		return application.OAuthFlow{}, fmt.Errorf("%w: consume OAuth state", domain.ErrUnavailable)
 	}
 	return application.DecodeFlow(body)

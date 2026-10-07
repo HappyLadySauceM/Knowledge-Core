@@ -40,7 +40,7 @@ SQLite 迁移由 `sql/sqlite` 内嵌、事务化执行，校验已应用脚本�
 
 模型、权限矩阵、锁顺序及事务表统一维护在 [领域设计](domain-design.md)，开发流程由 [DDD skill](../.agents/skills/ddd/SKILL.md) 约束。博客内容已接入文章、版本、提案及发布快照；文件、聊天和 Agent 能力尚未接入。写仓储按聚合定义，分页查询独立；成员展示经身份契约有界批量补齐。组织读取使用可重复快照，写入使用组织、拓扑及目标成员锁；SQL 获取事实，领域策略判断合法性。
 
-认证使用带 `Secure`、`HttpOnly`、`SameSite=Lax` 的不透明 host-only Cookie。PostgreSQL 保存会话令牌摘要，临时状态后端只保存短期 OAuth 流程状态和限流计数。Argon2id 通过密码端口实现，使用独立的四任务非阻塞并发上限。通知上下文管理固定邮件模板、AES-256-GCM 加密的事务发件箱和配置化的有界投递 worker；应用经通知契约入队，由集成适配器保证与业务状态原子提交。SMTP 必须支持 STARTTLS，投递失败按有限次数退避重试。数据库快照通过通知观察端口交给公共 OpenTelemetry 指标实现，以 OTLP HTTP/protobuf 推送至既有 Collector。
+认证使用带 `Secure`、`HttpOnly`、`SameSite=Lax` 的不透明 host-only Cookie。所选数据库保存会话令牌摘要，临时状态后端只保存短期 OAuth 流程状态和限流计数。Argon2id 通过密码端口实现，使用独立的四任务非阻塞并发上限。通知上下文管理固定邮件模板、AES-256-GCM 加密的事务发件箱和配置化的有界投递 worker；应用经通知契约入队，由集成适配器保证与业务状态原子提交。SMTP 必须支持 STARTTLS，投递失败按有限次数退避重试。数据库快照通过通知观察端口交给公共 OpenTelemetry 指标实现，以 OTLP HTTP/protobuf 推送至既有 Collector。
 
 ## 请求与资源流程
 

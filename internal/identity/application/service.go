@@ -52,7 +52,7 @@ type Service struct {
 // New creates a service whose writes are coordinated by an explicit unit of work.
 // New 创建由显式工作单元协调写入的服务。
 func New(deps Dependencies, webURL string, idle, max time.Duration) (*Service, error) {
-	if deps.Accounts == nil || deps.Sessions == nil || deps.Tokens == nil || deps.Flows == nil || deps.Work == nil || deps.Passwords == nil || deps.EmailPreparer == nil || idle <= 0 || max < idle {
+	if deps.Accounts == nil || deps.Sessions == nil || deps.Tokens == nil || deps.Flows == nil || deps.Work == nil || deps.Passwords == nil || deps.EmailPreparer == nil || idle < time.Second || max < idle {
 		return nil, errors.New("invalid identity dependencies")
 	}
 	return &Service{deps: deps, webURL: strings.TrimRight(webURL, "/"), idleTTL: idle, maxTTL: max}, nil

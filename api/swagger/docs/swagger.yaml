@@ -249,6 +249,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/common.BaseResponse'
+        "408":
+          description: Request was canceled
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
         "504":
           description: Request deadline exceeded
           schema:
@@ -277,6 +281,10 @@ paths:
       responses:
         "201":
           description: Created
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "408":
+          description: Request was canceled
           schema:
             $ref: '#/definitions/common.BaseResponse'
         "413":
@@ -311,6 +319,10 @@ paths:
       responses:
         "202":
           description: Accepted
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "408":
+          description: Request was canceled
           schema:
             $ref: '#/definitions/common.BaseResponse'
         "413":
@@ -371,6 +383,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/common.BaseResponse'
+        "408":
+          description: Request was canceled
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
         "413":
           description: Request body exceeds the allowed limit
           schema:
@@ -405,6 +421,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/common.BaseResponse'
+        "408":
+          description: Request was canceled
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
         "413":
           description: Request body exceeds the allowed limit
           schema:
@@ -431,6 +451,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/common.BaseResponse'
+        "408":
+          description: Request was canceled
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
         "504":
           description: Request deadline exceeded
           schema:
@@ -453,6 +477,10 @@ paths:
       responses:
         "200":
           description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "408":
+          description: Request was canceled
           schema:
             $ref: '#/definitions/common.BaseResponse'
         "504":
@@ -485,6 +513,10 @@ paths:
       responses:
         "202":
           description: Accepted
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "408":
+          description: Request was canceled
           schema:
             $ref: '#/definitions/common.BaseResponse'
         "413":
@@ -521,6 +553,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/common.BaseResponse'
+        "408":
+          description: Request was canceled
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
         "413":
           description: Request body exceeds the allowed limit
           schema:
@@ -553,6 +589,10 @@ paths:
       responses:
         "200":
           description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "408":
+          description: Request was canceled
           schema:
             $ref: '#/definitions/common.BaseResponse'
         "413":
@@ -589,6 +629,10 @@ paths:
       responses:
         "202":
           description: Accepted
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "408":
+          description: Request was canceled
           schema:
             $ref: '#/definitions/common.BaseResponse'
         "413":
@@ -1885,6 +1929,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/common.BaseResponse'
+        "408":
+          description: Request was canceled
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
         "504":
           description: Request deadline exceeded
           schema:
@@ -1907,6 +1955,10 @@ paths:
       responses:
         "200":
           description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "408":
+          description: Request was canceled
           schema:
             $ref: '#/definitions/common.BaseResponse'
         "504":
@@ -1941,6 +1993,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/common.BaseResponse'
+        "408":
+          description: Request was canceled
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
         "413":
           description: Request body exceeds the allowed limit
           schema:
@@ -1961,6 +2017,10 @@ paths:
       responses:
         "200":
           description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "408":
+          description: Request was canceled
           schema:
             $ref: '#/definitions/common.BaseResponse'
         "504":
@@ -1990,6 +2050,10 @@ paths:
       responses:
         "200":
           description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "408":
+          description: Request was canceled
           schema:
             $ref: '#/definitions/common.BaseResponse'
         "504":

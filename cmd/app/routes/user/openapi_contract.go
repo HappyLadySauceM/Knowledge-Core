@@ -15,6 +15,7 @@ var _ common.BaseResponse
 // @Tags identity
 // @Produce json
 // @Success 200 {object} common.BaseResponse
+// @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/auth/csrf [get]
 func csrfContract() {}
@@ -28,6 +29,7 @@ func csrfContract() {}
 // @Param X-CSRF-Token header string true "Token returned by GET /auth/csrf"
 // @Success 202 {object} common.BaseResponse
 // @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
+// @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/auth/register [post]
 func registerContract(_ v1.EmailRequest) {}
@@ -41,6 +43,7 @@ func registerContract(_ v1.EmailRequest) {}
 // @Param X-CSRF-Token header string true "Token returned by GET /auth/csrf"
 // @Success 202 {object} common.BaseResponse
 // @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
+// @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/auth/email-verification/resend [post]
 func resendVerificationContract(_ v1.EmailRequest) {}
@@ -54,6 +57,7 @@ func resendVerificationContract(_ v1.EmailRequest) {}
 // @Param X-CSRF-Token header string true "Token returned by GET /auth/csrf"
 // @Success 201 {object} common.BaseResponse
 // @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
+// @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/auth/email-verification/confirm [post]
 func confirmRegistrationContract(_ v1.ConfirmRegistrationRequest) {}
@@ -67,6 +71,7 @@ func confirmRegistrationContract(_ v1.ConfirmRegistrationRequest) {}
 // @Param X-CSRF-Token header string true "Token returned by GET /auth/csrf"
 // @Success 200 {object} common.BaseResponse
 // @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
+// @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/auth/login [post]
 func loginContract(_ v1.LoginRequest) {}
@@ -78,6 +83,7 @@ func loginContract(_ v1.LoginRequest) {}
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/auth/logout [post]
 func logoutContract() {}
@@ -89,6 +95,7 @@ func logoutContract() {}
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/auth/logout-all [post]
 func logoutAllContract() {}
@@ -102,6 +109,7 @@ func logoutAllContract() {}
 // @Param X-CSRF-Token header string true "Token returned by GET /auth/csrf"
 // @Success 202 {object} common.BaseResponse
 // @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
+// @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/auth/password/forgot [post]
 func forgotPasswordContract(_ v1.EmailRequest) {}
@@ -115,6 +123,7 @@ func forgotPasswordContract(_ v1.EmailRequest) {}
 // @Param X-CSRF-Token header string true "Token returned by GET /auth/csrf"
 // @Success 200 {object} common.BaseResponse
 // @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
+// @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/auth/password/reset [post]
 func resetPasswordContract(_ v1.PasswordResetRequest) {}
@@ -129,6 +138,7 @@ func resetPasswordContract(_ v1.PasswordResetRequest) {}
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
 // @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
+// @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/users/me/password [post]
 func changePasswordContract(_ v1.ChangePasswordRequest) {}
@@ -139,6 +149,7 @@ func changePasswordContract(_ v1.ChangePasswordRequest) {}
 // @Produce json
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/users/me [get]
 func currentUserContract() {}
@@ -149,6 +160,7 @@ func currentUserContract() {}
 // @Produce json
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/users/me/sessions [get]
 func listSessionsContract() {}
@@ -161,6 +173,7 @@ func listSessionsContract() {}
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/users/me/sessions/{id} [delete]
 func revokeSessionContract() {}
@@ -175,6 +188,7 @@ func revokeSessionContract() {}
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
 // @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
+// @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/auth/reauthenticate [post]
 func reauthenticateContract(_ v1.ReauthenticateRequest) {}
@@ -188,6 +202,7 @@ func reauthenticateContract(_ v1.ReauthenticateRequest) {}
 // @Param X-CSRF-Token header string false "Current CSRF token for linking"
 // @Success 200 {object} common.BaseResponse
 // @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
+// @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/auth/github/start [post]
 func githubStartContract(_ v1.GitHubStartRequest) {}
@@ -210,6 +225,7 @@ func githubCallbackContract() {}
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/users/me/identities/github [delete]
 func unlinkGitHubContract() {}

@@ -30,13 +30,13 @@ func (c IdentityConfig) Validate() error {
 	if !c.CookieSecure {
 		errs = append(errs, errors.New("identity.cookie-secure must remain enabled"))
 	}
-	if c.SessionIdleTTL <= 0 || c.SessionMaxTTL < c.SessionIdleTTL {
-		errs = append(errs, errors.New("identity session TTLs must be positive and maximum TTL must cover idle TTL"))
+	if c.SessionIdleTTL < time.Second || c.SessionMaxTTL < c.SessionIdleTTL {
+		errs = append(errs, errors.New("identity session TTLs must be at least one second and maximum TTL must cover idle TTL"))
 	}
 	if strings.TrimSpace(c.WebBaseURL) == "" {
 		errs = append(errs, errors.New("identity.web-base-url is required"))
-	} else if parsed, err := url.ParseRequestURI(c.WebBaseURL); err != nil || parsed.Host == "" || (parsed.Scheme != "https" && parsed.Hostname() != "localhost" && parsed.Hostname() != "127.0.0.1") {
-		errs = append(errs, errors.New("identity.web-base-url must be HTTPS except for localhost"))
+	} else if parsed, err := url.Parse(c.WebBaseURL); err != nil || parsed.Hostname() == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || (parsed.Scheme != "https" && !(parsed.Scheme == "http" && (parsed.Hostname() == "localhost" || parsed.Hostname() == "127.0.0.1"))) {
+		errs = append(errs, errors.New("identity.web-base-url must be HTTPS without credentials, query or fragment; HTTP is allowed only for localhost"))
 	}
 	if (c.GitHubClientID == "") != (c.GitHubSecret == "") {
 		errs = append(errs, errors.New("GitHub client ID and secret must be configured together"))
@@ -44,9 +44,9 @@ func (c IdentityConfig) Validate() error {
 	if c.GitHubClientID != "" && c.GitHubCallback == "" {
 		errs = append(errs, errors.New("identity.github-callback-url is required when GitHub login is configured"))
 	} else if c.GitHubCallback != "" {
-		parsed, err := url.ParseRequestURI(c.GitHubCallback)
-		if err != nil || parsed.Host == "" || parsed.Scheme != "https" {
-			errs = append(errs, errors.New("identity.github-callback-url must be an HTTPS URL"))
+		parsed, err := url.Parse(c.GitHubCallback)
+		if err != nil || parsed.Hostname() == "" || parsed.Scheme != "https" || parsed.User != nil || parsed.Fragment != "" {
+			errs = append(errs, errors.New("identity.github-callback-url must be an HTTPS URL without credentials or fragment"))
 		}
 	}
 	return errors.Join(errs...)
