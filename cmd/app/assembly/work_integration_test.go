@@ -177,6 +177,11 @@ type fixture struct {
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	db, ctx := testDatabase(t)
+	return newFixtureWithDatabase(t, db, ctx)
+}
+
+func newFixtureWithDatabase(t *testing.T, db *gorm.DB, ctx context.Context) *fixture {
+	t.Helper()
 	ids := idinfra.NewStore(db, nil)
 	orgs := orginfra.NewStore(db)
 	mail := &mailStub{}
@@ -447,7 +452,15 @@ func TestInvitationAndEmailOutboxCommitAtomically(t *testing.T) {
 }
 
 func TestConcurrentDepartmentMovesAndDeletionAssignment(t *testing.T) {
-	f := newFixture(t)
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			runConcurrentDepartmentMovesAndDeletionAssignment(t, organizationFixture(t, backend))
+		})
+	}
+}
+
+func runConcurrentDepartmentMovesAndDeletionAssignment(t *testing.T, f *fixture) {
+	peer := organizationPeer(t, f)
 	owner := f.account(t, "owner@example.com")
 	user := string(owner.Snapshot().ID)
 	o, e := f.organization.Create(f.ctx, organization.CreateCommand{UserID: user, Name: "Example"})
@@ -464,10 +477,15 @@ func TestConcurrentDepartmentMovesAndDeletionAssignment(t *testing.T) {
 		t.Fatal(e)
 	}
 	a, b := departments[0], departments[1]
+	auditsBefore := auditCount(t, f, o.ID)
 	start := make(chan struct{})
 	results := make(chan error, 2)
-	for _, cmd := range []organization.DepartmentCommand{{ActorID: user, OrganizationID: o.ID, DepartmentID: a.ID, ParentID: b.ID, Name: "A"}, {ActorID: user, OrganizationID: o.ID, DepartmentID: b.ID, ParentID: a.ID, Name: "B"}} {
-		go func() { <-start; results <- f.organization.UpdateDepartment(f.ctx, cmd) }()
+	for i, cmd := range []organization.DepartmentCommand{{ActorID: user, OrganizationID: o.ID, DepartmentID: a.ID, ParentID: b.ID, Name: "A"}, {ActorID: user, OrganizationID: o.ID, DepartmentID: b.ID, ParentID: a.ID, Name: "B"}} {
+		executor := f.organization
+		if i == 1 {
+			executor = peer
+		}
+		go func() { <-start; results <- executor.UpdateDepartment(f.ctx, cmd) }()
 	}
 	close(start)
 	success := 0
@@ -481,6 +499,20 @@ func TestConcurrentDepartmentMovesAndDeletionAssignment(t *testing.T) {
 	if success != 1 {
 		t.Fatal("concurrent cycle prevention failed")
 	}
+	aAfter, err := f.orgs.LoadDepartment(f.ctx, o.ID, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bAfter, err := f.orgs.LoadDepartment(f.ctx, o.ID, b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	aMoved := string(aAfter.Snapshot().ParentID) == b.ID
+	bMoved := string(bAfter.Snapshot().ParentID) == a.ID
+	if aMoved == bMoved || auditCount(t, f, o.ID) != auditsBefore+1 {
+		t.Fatal("move race left invalid topology or audit")
+	}
+
 	if e := f.organization.CreateDepartment(f.ctx, organization.DepartmentCommand{ActorID: user, OrganizationID: o.ID, Name: "Unassigned"}); e != nil {
 		t.Fatal(e)
 	}
@@ -498,6 +530,7 @@ func TestConcurrentDepartmentMovesAndDeletionAssignment(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	auditsBefore = auditCount(t, f, o.ID)
 	start = make(chan struct{})
 	go func() {
 		<-start
@@ -505,7 +538,7 @@ func TestConcurrentDepartmentMovesAndDeletionAssignment(t *testing.T) {
 	}()
 	go func() {
 		<-start
-		results <- f.organization.SetMemberDepartments(f.ctx, organization.AssignDepartmentsCommand{ActorID: user, OrganizationID: o.ID, MembershipID: string(member.Snapshot().ID), DepartmentIDs: []string{target}, PrimaryDepartmentID: target})
+		results <- peer.SetMemberDepartments(f.ctx, organization.AssignDepartmentsCommand{ActorID: user, OrganizationID: o.ID, MembershipID: string(member.Snapshot().ID), DepartmentIDs: []string{target}, PrimaryDepartmentID: target})
 	}()
 	close(start)
 	success = 0
@@ -519,6 +552,25 @@ func TestConcurrentDepartmentMovesAndDeletionAssignment(t *testing.T) {
 	if success != 1 {
 		t.Fatalf("deletion/assignment outcomes: %d", success)
 	}
+	_, departmentErr := f.orgs.LoadDepartment(f.ctx, o.ID, target)
+	restored, err := f.orgs.MemberByUser(f.ctx, o.ID, user, organization.NoLock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := restored.Snapshot()
+	if errors.Is(departmentErr, organization.ErrNotFound) {
+		if len(state.DepartmentIDs) != 0 || state.PrimaryDepartmentID != "" {
+			t.Fatal("deleted department retained member references")
+		}
+	} else if departmentErr != nil {
+		t.Fatal(departmentErr)
+	} else if len(state.DepartmentIDs) != 1 || string(state.DepartmentIDs[0]) != target || string(state.PrimaryDepartmentID) != target {
+		t.Fatal("assignment winner left incomplete references")
+	}
+	if auditCount(t, f, o.ID) != auditsBefore+1 {
+		t.Fatal("race committed unexpected audit records")
+	}
+
 }
 
 func TestOwnershipTransferAndPermissionRevocation(t *testing.T) {

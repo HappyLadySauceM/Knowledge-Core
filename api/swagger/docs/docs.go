@@ -1811,6 +1811,7 @@ const docTemplate = `{
                         "SessionCookie": []
                     }
                 ],
+                "description": "Parent ancestry is limited to 1024 nodes; invalid or oversized hierarchies return 400.\n父节点祖先最多 1024 个；非法或超限的层级返回 400。",
                 "consumes": [
                     "application/json"
                 ],
@@ -1849,6 +1850,12 @@ const docTemplate = `{
                 "responses": {
                     "201": {
                         "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid or oversized department hierarchy",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }
@@ -1926,6 +1933,7 @@ const docTemplate = `{
                         "SessionCookie": []
                     }
                 ],
+                "description": "Parent ancestry is limited to 1024 nodes; invalid or oversized hierarchies return 400.\n父节点祖先最多 1024 个；非法或超限的层级返回 400。",
                 "consumes": [
                     "application/json"
                 ],
@@ -1971,6 +1979,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid or oversized department hierarchy",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }

@@ -17,10 +17,11 @@
 
 ## 现状基线
 
-### 已实现（位于工作区，尚未提交）
+### 已实现（已保存基线，按模块继续验收）
 
 仓库已经从「PostgreSQL + Redis 底座」演进为「SQLite + 有界内存默认，PostgreSQL + Redis 可选」，
-并已交付博客内容域与公开站点。以下事实均已核对到文件与行号。
+并已交付博客内容域与公开站点。实现基线为 `1d4148e`，六篇蓝图基线为 `fe5e754`。
+后续只逐模块修复和验收；以下事实以代码与事实文档为准。
 
 | 能力 | 关键位置 | 说明 |
 | --- | --- | --- |
@@ -54,14 +55,14 @@
 
 | 问题 | 证据 |
 | --- | --- |
-| 部门祖先链仍为 PostgreSQL 专属 | `internal/organization/infrastructure/store.go` 的 `Ancestors` 使用 `WITH RECURSIVE` + `ARRAY` + `=ANY`，无方言分支，SQLite 下会失败 |
+| 部门祖先链（已修复） | 双方言共用 UNION 递归查询与父引用重建；1024 节点上限、拒绝及事务回滚已有双方言回归覆盖，见领域设计 |
 | 双迁移链版本号不对齐 | `sql/sqlite/002_content.sql` 对应 PG 的 `sql/migrations/content/007_content.sql`；PG 的 `005_ddd_boundaries`、`006_observability` 无 SQLite 对等 |
 | 两链列类型与约束不一致 | SQLite 用 `datetime`，PG 用 `timestamptz`；SQLite `attempts BETWEEN 0 AND 6` 与 PG `attempts >= 0` 不同 |
 | SQLite 连接串未收敛到 `pkg/database` | `pkg/database/dsn.go` 只有 `PostgreSQLDSN`，SQLite DSN 内联在组合根 |
 | 内存后端无遥测 | `pkg/observability/dependencies.go` 的缓存埋点仍绑定 `*redis.Client`，`ephemeral.Memory` 无插桩 |
-| 站点设置未按组织隔离 | `content_site` 为全局单行 `id=1`，与「组织即站点」的目标冲突 |
+| 站点设置权限待内容模块验收 | 已确认一个部署、一个组织、一个站点；保留全局单行 `id=1`，不扩展多组织，后续验证所有者写权限 |
 | 提案缺少拒绝路径 | 迁移允许 `rejected` 状态，但 `ResolveProposal` 只以 `accepted` 调用 |
-| 内容上下文无对外契约 | `internal/content/contracts/` 为空目录 |
+| 内容跨上下文契约暂缓 | 当前没有实际消费者，后续 Agent 或媒体模块接入时再设计契约，不提前建立空接口 |
 | 集成测试默认跳过 | 需要 `KNOWLEDGE_CORE_NOTIFICATION_TEST_DSN` 与 `KNOWLEDGE_CORE_REDIS_TEST_ADDR`，否则并发与回滚路径不执行 |
 | 残余过时文案 | 通知仓储注释仍称 PostgreSQL adapter；`/readyz` 的接口描述仍写 PostgreSQL and Redis |
 

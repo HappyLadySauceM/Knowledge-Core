@@ -160,6 +160,8 @@ func listDepartmentsContract() {}
 
 // @Summary Create a department
 // @Summary 创建部门
+// @Description Parent ancestry is limited to 1024 nodes; invalid or oversized hierarchies return 400.
+// @Description 父节点祖先最多 1024 个；非法或超限的层级返回 400。
 // @Tags organization
 // @Accept json
 // @Produce json
@@ -168,6 +170,7 @@ func listDepartmentsContract() {}
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Success 201 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 400 {object} common.BaseResponse "Invalid or oversized department hierarchy"
 // @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/organizations/{organization_id}/departments [post]
@@ -175,6 +178,8 @@ func createDepartmentContract(_ v1.DepartmentRequest) {}
 
 // @Summary Update a department
 // @Summary 修改部门
+// @Description Parent ancestry is limited to 1024 nodes; invalid or oversized hierarchies return 400.
+// @Description 父节点祖先最多 1024 个；非法或超限的层级返回 400。
 // @Tags organization
 // @Accept json
 // @Produce json
@@ -184,6 +189,7 @@ func createDepartmentContract(_ v1.DepartmentRequest) {}
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Success 200 {object} common.BaseResponse
 // @Security SessionCookie
+// @Failure 400 {object} common.BaseResponse "Invalid or oversized department hierarchy"
 // @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/organizations/{organization_id}/departments/{department_id} [patch]

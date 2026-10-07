@@ -72,23 +72,23 @@ flowchart LR
 | PostgreSQL 能力 | 使用位置 | SQLite 等价或替代语义 | 现状 |
 | --- | --- | --- | --- |
 | 邮箱串行 advisory 事务锁 | `identity` 注册与确认 | 空写更新模拟行锁 | 已实现 |
-| 部署级 advisory 事务锁 | `organization` 初始化校验 | 无锁，依赖单连接串行与唯一约束 | 已实现 |
+| 部署级 advisory 事务锁 | `organization` 初始化校验 | 立即写事务串行化创建校验 | 已实现，单组织拒绝已有双方言测试 |
 | `FOR UPDATE` 行锁 | identity、organization、content 加载 | 由 GORM 生成，SQLite 下退化为单写者串行 | 已实现 |
-| `FOR SHARE` 共享锁 | organization 组织与成员读取 | SQLite 无读写锁语义，读事务在 WAL 下为一致快照 | 部分实现，降级语义待明确 |
+| `FOR SHARE` 共享锁 | organization 组织与成员读取 | 写事务由立即写锁保护；只读工作单元在 WAL 下保持一致快照 | 已验证独立连接的竞争与读取快照 |
 | `REPEATABLE READ + READ ONLY` | organization 只读快照 | 仅 `READ ONLY`，WAL 读事务提供一致视图 | 已实现 |
 | `SKIP LOCKED` 认领与清扫 | notification outbox | 单连接立即写事务 + 参数化当前时间 | 已实现 |
 | `clock_timestamp()` | notification 租约比较与统计 | `strftime` 参数化当前时间 | 已实现 |
 | `EXTRACT(EPOCH FROM ...)` | notification 积压统计 | `julianday` 差值换算毫秒 | 已实现 |
 | `ON CONFLICT DO UPDATE` | identity 凭据与外部身份 upsert | GORM `clause.OnConflict` | 已实现 |
 | 部分索引 | 两链迁移 | SQLite 支持部分索引 | 兼容 |
-| `WITH RECURSIVE` + `ARRAY` + `=ANY` | organization 部门祖先链 | 需改写为方言无关的递归遍历 | **未实现，阻塞 SQLite 下的部门层级** |
+| `WITH RECURSIVE` | organization 部门祖先链 | UNION 固定行事实去重，Go 按父引用重建，最多 1024 个祖先 | **已实现并通过 SQLite/PG 验收** |
 | PL/pgSQL 匿名块数据迁移 | PG 迁移 005 | SQLite 链不重放历史数据迁移，改为应用层校验 | 设计待定 |
 | `DEFERRABLE INITIALLY DEFERRED` 复合外键 | PG 迁移 002 | SQLite 不支持延迟约束，需用事务内写入顺序保证 | 设计待定 |
 
 三条必须固化的规则：
 
-1. **祖先链改写是 SQLite 完成度的前置条件**。它当前是唯一会让运行时失败而非降级的方言差异，
-   必须优先解决，且需要一条覆盖 SQLite 的部门移动与环路拒绝测试。
+1. **祖先链共用双方言实现**。已移除 ARRAY/ANY，保留领域层级策略及现有锁顺序。
+   创建、移动、环路与外部目标拒绝、边界和审计回滚均有双方言回归。
 2. **降级必须语义等价或有明确说明**。`FOR SHARE` 的降级改变的是并发读写行为，不是错误；蓝图
    要求把「组织读快照与成员共享锁在 SQLite 下的实际语义」写清楚，而不是默认忽略。
 3. **禁止在应用层出现方言判断**。方言分支只允许出现在 `internal/<context>/infrastructure`、
@@ -171,9 +171,9 @@ SQLite 的 advisory lock 替代语义：以单连接串行加立即写事务保�
 
 | 编号 | 问题 | 影响 |
 | --- | --- | --- |
-| A1 | 部门祖先链改写为通用递归还是为 SQLite 单独实现 | 完成度与后续维护成本 |
+| A1（已决定） | 双方言共用 UNION 递归查询，并按父引用重建 | 已完成部门模块验收 |
 | A2 | SQLite 与 PG 迁移链是否合并为单一目录加方言输出 | 长期维护成本，直接影响每次加表 |
 | A3 | 平台 MCP 的传输形态（本地进程 / 远程 HTTP）与鉴权载体 | Agent 凭证模型 |
 | A4 | 媒体存储端口落在 `pkg` 技术包还是 media 基础设施层 | 架构检查的例外范围 |
-| A5 | `FOR SHARE` 降级后，组织读路径是否需要额外的应用层一致性保护 | 组织并发正确性 |
+| A5（已验证） | 保留 WAL/可重复读快照与现有写保护，不新增应用锁 | 独立连接写入提交后，读取快照仍保持一致 |
 | A6 | 内存后端的容量与过期策略是否需要持久化落盘 | 重启体验与磁盘占用 |

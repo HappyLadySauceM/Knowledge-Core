@@ -202,25 +202,57 @@ func restoreDepartment(r departmentRow) (domain.Department, error) {
 	}
 	return domain.RestoreDepartment(domain.DepartmentState{ID: domain.DepartmentID(r.ID), OrganizationID: domain.OrganizationID(r.OrganizationID), ParentID: parent, Name: r.Name, SortOrder: r.SortOrder, Version: r.Version})
 }
+
+const maxAncestorCount = 1024
+
+// Ancestors reads at most 1024 same-organization nodes and returns them nearest-parent first.
+// Ancestors 最多读取 1024 个同组织节点，并按最近父节点优先返回。
+// Empty parents have no ancestors. Missing or repeated nodes stop reconstruction;
+// DepartmentHierarchyPolicy rejects the resulting incomplete chain. Oversized reads
+// return ErrInvalid without truncating, and database cancellation errors are preserved.
+// 空父节点没有祖先。缺失或重复节点停止重建，由 DepartmentHierarchyPolicy 拒绝不完整链；
+// 超限读取返回 ErrInvalid，不截断后继续处理；数据库取消错误保持原样。
 func (s *Store) Ancestors(ctx context.Context, org, parent string) ([]domain.DepartmentState, error) {
 	if parent == "" {
 		return nil, nil
 	}
 	var rows []departmentRow
 	const query = `WITH RECURSIVE ancestors AS (
- SELECT d.*, 0 AS depth, ARRAY[d.id] AS path FROM departments d WHERE organization_id=? AND id=?
- UNION ALL SELECT p.*, a.depth+1, a.path||p.id FROM departments p JOIN ancestors a ON p.id=a.parent_id AND p.organization_id=a.organization_id WHERE NOT p.id=ANY(a.path)
-) SELECT id,organization_id,parent_id,name,sort_order,version FROM ancestors ORDER BY depth`
-	if err := s.db.WithContext(ctx).Raw(query, org, parent).Scan(&rows).Error; err != nil {
+ SELECT id,organization_id,parent_id,name,sort_order,version
+ FROM departments WHERE organization_id=? AND id=?
+ UNION
+ SELECT p.id,p.organization_id,p.parent_id,p.name,p.sort_order,p.version
+ FROM departments p JOIN ancestors a ON p.id=a.parent_id AND p.organization_id=a.organization_id
+) SELECT id,organization_id,parent_id,name,sort_order,version FROM ancestors LIMIT ?`
+	// UNION deduplicates immutable row facts, making traversal finite even for corrupt cycles.
+	// UNION 对固定的行事实去重，使损坏环路的遍历也能够结束。
+	if err := s.db.WithContext(ctx).Raw(query, org, parent, maxAncestorCount+1).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
+	if len(rows) > maxAncestorCount {
+		return nil, domain.ErrInvalid
+	}
+	byID := make(map[string]departmentRow, len(rows))
+	for _, row := range rows {
+		byID[row.ID] = row
+	}
 	out := make([]domain.DepartmentState, 0, len(rows))
-	for _, r := range rows {
-		d, err := restoreDepartment(r)
+	seen := make(map[string]bool, len(rows))
+	for next := parent; next != "" && !seen[next]; {
+		row, ok := byID[next]
+		if !ok {
+			break
+		}
+		d, err := restoreDepartment(row)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, d.Snapshot())
+		seen[next] = true
+		next = ""
+		if row.ParentID != nil {
+			next = *row.ParentID
+		}
 	}
 	return out, nil
 }

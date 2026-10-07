@@ -83,3 +83,14 @@ PostgreSQL 和 Redis 在单一启动期限内并发进行连接检查，连接�
 `internal/content` 保持 domain、application 和 infrastructure 分层。文章工作单元在同一事务中绑定内容仓储和组织成员读取契约。HTTP 与内嵌网页共用内容应用服务；`ui` 内嵌静态界面与模板，无需单独的前端运行服务。公开 Markdown 由 Goldmark 默认安全渲染器处理，禁用原始 HTML 和危险 URL；其他用户文本由 HTML 模板自动转义，页面设置限制脚本来源的 CSP。
 
 `/` 与 `/posts/:slug` 是公开博客，`/workspace` 提供登录、文章编辑、提案和站点设置。公开 API 位于 `/api/v1/blog`，组织文章 API 位于 `/api/v1/organizations/:organization_id/articles`，遵循已有 Cookie 和 CSRF 规则。未保存的编辑不会被发布，浏览器对离开未保存草稿进行提示。
+
+## 组织与部门模块验收
+
+部门祖先读取不再依赖 PostgreSQL 的 ARRAY/ANY：双方言共用递归 CTE，取得固定行事实后按父引用
+重建最近父节点优先的链。UNION 去重使损坏环的查询有限终止；领域策略仍负责拒绝环路及不完整链。
+祖先上限为 1024，超限作为输入错误返回，不继续创建或移动；部门接口形状保持不变。
+
+`cmd/app/assembly/organization_hierarchy_test.go` 对 SQLite 与隔离 PostgreSQL schema 运行相同场景，
+覆盖层级、输入拒绝、边界、查询取消、单组织约束和审计失败回滚。既有移动及删除/分配竞争测试现已
+覆盖双方言，并核对最终引用与审计；SQLite 竞争及只读快照场景使用两个独立连接池，避免把单连接
+排队误当成数据库一致性证明。PostgreSQL 验收使用临时容器，不连接实际业务数据。
