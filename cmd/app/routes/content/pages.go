@@ -77,7 +77,7 @@ func RegisterPages(engine *gin.Engine, service *application.Service) error {
 		var err error
 		if c.Query("offset") != "" {
 			offset, err = strconv.Atoi(c.Query("offset"))
-			if err != nil || offset < 0 {
+			if err != nil || offset < 0 || offset > int(^uint(0)>>1)-20 {
 				c.Status(400)
 				return
 			}
@@ -87,7 +87,7 @@ func RegisterPages(engine *gin.Engine, service *application.Service) error {
 			fail(c, err)
 			return
 		}
-		posts, err := service.Published(c.Request.Context(), c.Query("q"), offset, 20)
+		posts, err := service.Published(c.Request.Context(), c.Query("q"), offset, 21)
 		if err != nil {
 			fail(c, err)
 			return
@@ -96,7 +96,11 @@ func RegisterPages(engine *gin.Engine, service *application.Service) error {
 		if previous < 0 {
 			previous = 0
 		}
-		render(c, blogPage{Site: site, Posts: posts, Search: c.Query("q"), Previous: offset > 0, PreviousOffset: previous, Next: len(posts) == 20, NextOffset: offset + 20})
+		next := len(posts) > 20
+		if next {
+			posts = posts[:20]
+		}
+		render(c, blogPage{Site: site, Posts: posts, Search: c.Query("q"), Previous: offset > 0, PreviousOffset: previous, Next: next, NextOffset: offset + 20})
 	})
 	engine.GET("/posts/:slug", func(c *gin.Context) {
 		post, err := service.PublishedBySlug(c.Request.Context(), c.Param("slug"))

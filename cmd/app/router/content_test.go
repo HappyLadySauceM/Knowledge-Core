@@ -19,6 +19,49 @@ import (
 	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 )
 
+// TestPublicPagePaginationRequiresAnActualNextRow avoids empty trailing pages and offset overflow.
+// TestPublicPagePaginationRequiresAnActualNextRow 避免空白尾页及偏移量溢出。
+func TestPublicPagePaginationRequiresAnActualNextRow(t *testing.T) {
+	cfg := appoptions.NewOptions().RuntimeConfig()
+	cfg.Database.Path = filepath.Join(t.TempDir(), "pages.db")
+	service, err := svc.NewServiceContext(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	ctx := context.Background()
+	owner, err := service.Identity.InitializeOwner(ctx, identity.InitializeCommand{Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes, err := New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), service)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 21; i++ {
+		article, err := service.Content.Create(ctx, content.ArticleCommand{ActorID: owner.UserID, OrganizationID: owner.OrganizationID, Title: fmt.Sprintf("Page %d", i), Slug: fmt.Sprintf("page-%d", i), Body: "body", Visibility: "private"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := service.Content.Publish(ctx, content.PublishCommand{ActorID: owner.UserID, OrganizationID: owner.OrganizationID, ID: article.ID, ExpectedRevision: 1}); err != nil {
+			t.Fatal(err)
+		}
+		if i == 19 || i == 20 {
+			response := httptest.NewRecorder()
+			routes.Engine.ServeHTTP(response, httptest.NewRequest("GET", "/?q=Page", nil))
+			hasNext := strings.Contains(response.Body.String(), "下一页")
+			if response.Code != 200 || hasNext != (i == 20) {
+				t.Fatalf("count=%d status=%d next=%v", i+1, response.Code, hasNext)
+			}
+		}
+	}
+	response := httptest.NewRecorder()
+	routes.Engine.ServeHTTP(response, httptest.NewRequest("GET", "/?offset="+fmt.Sprint(int(^uint(0)>>1)), nil))
+	if response.Code != 400 {
+		t.Fatal("overflowing next offset accepted", response.Code)
+	}
+}
+
 func TestPublishedPagesRejectActiveMarkdownAndHideDrafts(t *testing.T) {
 	cfg := appoptions.NewOptions().RuntimeConfig()
 	cfg.Database.Path = filepath.Join(t.TempDir(), "core.db")
