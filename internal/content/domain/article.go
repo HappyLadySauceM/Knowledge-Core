@@ -6,6 +6,7 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -53,8 +54,14 @@ func validate(title, slug, body, category string, tags []string, visibility stri
 	if !utf8.ValidString(title) || strings.TrimSpace(title) == "" || utf8.RuneCountInString(title) > 200 || !slugPattern.MatchString(slug) || !utf8.ValidString(body) || len(body) > 512*1024 || !utf8.ValidString(category) || utf8.RuneCountInString(category) > 80 || len(tags) > 20 || (visibility != "private" && visibility != "organization") {
 		return ErrInvalid
 	}
+	if hasControl(title) || hasControl(category) {
+		return ErrInvalid
+	}
 	seen := map[string]bool{}
 	for _, tag := range tags {
+		if hasControl(tag) {
+			return ErrInvalid
+		}
 		if !utf8.ValidString(tag) || strings.TrimSpace(tag) == "" || tag != strings.TrimSpace(tag) || utf8.RuneCountInString(tag) > 40 || seen[tag] {
 			return ErrInvalid
 		}
@@ -101,7 +108,10 @@ func (a *Article) Publish(expected int64) error {
 	a.state.Version++
 	return nil
 }
-func (a *Article) Unpublish() error {
+func (a *Article) Unpublish(expected int64) error {
+	if expected < 1 || expected != a.state.Version {
+		return ErrConflict
+	}
 	if a.state.Version >= 9223372036854775806 {
 		return ErrConflict
 	}
@@ -136,7 +146,19 @@ func ValidateProposal(title, body string, base, current int64) error {
 	if strings.TrimSpace(title) == "" || utf8.RuneCountInString(title) > 200 || !utf8.ValidString(title) || !utf8.ValidString(body) || len(body) > 512*1024 || base < 1 || base > current {
 		return ErrInvalid
 	}
+	if hasControl(title) {
+		return ErrInvalid
+	}
 	return nil
+}
+
+func hasControl(value string) bool {
+	for _, r := range value {
+		if unicode.IsControl(r) {
+			return true
+		}
+	}
+	return false
 }
 
 // ReviewProposal rejects consumed proposals and stale bases before accepting changes.
@@ -144,6 +166,37 @@ func ValidateProposal(title, body string, base, current int64) error {
 func ReviewProposal(status string, base, current int64) error {
 	if status != "pending" || base != current {
 		return ErrConflict
+	}
+	return nil
+}
+
+// RejectProposal permits only pending decisions and requires a bounded plain-text reason, including for stale bases.
+// RejectProposal 仅允许处理待审核提案，并要求长度受限的纯文本理由；过期基础版本也可驳回。
+func RejectProposal(status, reason string) error {
+	if status != "pending" {
+		return ErrConflict
+	}
+	if strings.TrimSpace(reason) == "" || !utf8.ValidString(reason) || utf8.RuneCountInString(reason) > 2000 {
+		return ErrInvalid
+	}
+	for _, r := range reason {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return ErrInvalid
+		}
+	}
+	return nil
+}
+
+// ValidateSite keeps public display settings bounded and valid UTF-8.
+// ValidateSite 使公开展示设置保持长度受限且 UTF-8 有效。
+func ValidateSite(title, description string) error {
+	if strings.TrimSpace(title) == "" || !utf8.ValidString(title) || !utf8.ValidString(description) || utf8.RuneCountInString(title) > 200 || utf8.RuneCountInString(description) > 2000 {
+		return ErrInvalid
+	}
+	for _, r := range title + description {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return ErrInvalid
+		}
 	}
 	return nil
 }

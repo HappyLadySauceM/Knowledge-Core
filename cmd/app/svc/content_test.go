@@ -3,6 +3,9 @@ package svc
 import (
 	"context"
 	"errors"
+	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/options"
+	"gorm.io/gorm"
+	"path/filepath"
 	"testing"
 
 	content "github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
@@ -11,6 +14,46 @@ import (
 	orginfra "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/infrastructure"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
 )
+
+// TestContentStartupRejectsMultipleOrganizations protects singleton public site data after imports.
+// TestContentStartupRejectsMultipleOrganizations 防止导入的多组织数据混入单站点公开读取。
+func TestContentStartupRejectsMultipleOrganizations(t *testing.T) {
+	cfg := options.NewOptions().RuntimeConfig()
+	cfg.Database.Path = filepath.Join(t.TempDir(), "import.db")
+	ctx := context.Background()
+	service, err := NewServiceContext(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = service.Close() })
+	owner, err := service.Identity.InitializeOwner(ctx, identity.InitializeCommand{Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	org, member := "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"
+	err = service.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("INSERT INTO organizations(id,name,owner_membership_id,created_at,updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", org, "Imported", member).Error; err != nil {
+			return err
+		}
+		return tx.Exec("INSERT INTO memberships(id,organization_id,user_id,role,status,created_at,updated_at) VALUES (?, ?, ?, 'admin', 'active', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", member, org, owner.UserID).Error
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, enabled := range []bool{true, false} {
+		cfg.Identity.Enabled = enabled
+		reopened, err := NewServiceContext(ctx, cfg)
+		if reopened != nil {
+			_ = reopened.Close()
+		}
+		if err == nil {
+			t.Fatalf("multi-organization deployment accepted, identity enabled=%v", enabled)
+		}
+	}
+}
 
 // TestArticlePublicationAndProposalConflicts verifies that draft edits never replace a published snapshot.
 // TestArticlePublicationAndProposalConflicts 验证草稿修改不会覆盖发布快照。
@@ -87,6 +130,7 @@ func TestArticlePublicationAndProposalConflicts(t *testing.T) {
 	if err != nil || published.Body != "New final body" {
 		t.Fatal(published, err)
 	}
+	publication.ExpectedVersion = article.Version + 1
 	if err = service.Content.Unpublish(ctx, publication); err != nil {
 		t.Fatal(err)
 	}

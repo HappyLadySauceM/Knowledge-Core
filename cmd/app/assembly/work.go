@@ -99,6 +99,12 @@ func NewContentWork(db *gorm.DB, telemetry *observability.Runtime) *ContentWork 
 }
 func (w *ContentWork) Within(ctx context.Context, fn func(content.Transaction) error) error {
 	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(content.Transaction{Articles: contentinfra.NewStore(tx), Memberships: membershipReader{NewOrganizationWork(tx, w.telemetry).ports(tx)}})
+		return fn(content.Transaction{Audit: contentAudit{audit.NewStore(tx)}, Articles: contentinfra.NewStore(tx), Memberships: membershipReader{NewOrganizationWork(tx, w.telemetry).ports(tx)}})
 	})
+}
+
+type contentAudit struct{ store *audit.Store }
+
+func (a contentAudit) Record(ctx context.Context, record content.AuditRecord) error {
+	return a.store.Append(ctx, audit.Entry{OrganizationID: record.OrganizationID, ActorID: record.ActorID, Action: record.Action, TargetID: record.TargetID})
 }

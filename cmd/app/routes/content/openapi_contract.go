@@ -12,10 +12,12 @@ var _ common.BaseResponse
 // @Summary 列出可访问的文章
 // @Tags content
 // @Produce json
+// @Param offset query int false "Offset" minimum(0)
+// @Param limit query int false "Page size" minimum(1) maximum(100) default(50)
 // @Param organization_id path string true "Resource identifier"
 // @Security SessionCookie
 // @Failure 403 {object} common.BaseResponse
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=[]v1.ArticleResponse}
 // @Failure 400 {object} common.BaseResponse
 // @Failure 404 {object} common.BaseResponse
 // @Failure 504 {object} common.BaseResponse
@@ -34,7 +36,7 @@ func listArticlesContract() {}
 // @Failure 403 {object} common.BaseResponse
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Failure 409 {object} common.BaseResponse
-// @Success 201 {object} common.BaseResponse
+// @Success 201 {object} common.BaseResponse{data=v1.ArticleResponse}
 // @Failure 400 {object} common.BaseResponse
 // @Failure 404 {object} common.BaseResponse
 // @Failure 504 {object} common.BaseResponse
@@ -50,7 +52,7 @@ func createArticleContract(_ v1.ArticleRequest) {}
 // @Param id path string true "Resource identifier"
 // @Security SessionCookie
 // @Failure 403 {object} common.BaseResponse
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=v1.ArticleResponse}
 // @Failure 400 {object} common.BaseResponse
 // @Failure 404 {object} common.BaseResponse
 // @Failure 504 {object} common.BaseResponse
@@ -70,7 +72,7 @@ func getArticleContract() {}
 // @Failure 403 {object} common.BaseResponse
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Failure 409 {object} common.BaseResponse
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=v1.ArticleResponse}
 // @Failure 400 {object} common.BaseResponse
 // @Failure 404 {object} common.BaseResponse
 // @Failure 504 {object} common.BaseResponse
@@ -82,6 +84,8 @@ func reviseArticleContract(_ v1.ArticleRequest) {}
 // @Summary 删除文章
 // @Tags content
 // @Produce json
+// @Accept json
+// @Param request body v1.VersionRequest true "Expected resource version"
 // @Param organization_id path string true "Resource identifier"
 // @Param id path string true "Resource identifier"
 // @Security SessionCookie
@@ -93,7 +97,7 @@ func reviseArticleContract(_ v1.ArticleRequest) {}
 // @Failure 404 {object} common.BaseResponse
 // @Failure 504 {object} common.BaseResponse
 // @Router /api/v1/organizations/{organization_id}/articles/{id} [delete]
-func deleteArticleContract() {}
+func deleteArticleContract(_ v1.VersionRequest) {}
 
 // publishArticleContract documents the registered blog operation.
 // publishArticleContract 声明已注册的博客操作契约。
@@ -120,6 +124,8 @@ func publishArticleContract(_ v1.PublishRequest) {}
 // @Summary 撤回公开发布
 // @Tags content
 // @Produce json
+// @Accept json
+// @Param request body v1.VersionRequest true "Expected resource version"
 // @Param organization_id path string true "Resource identifier"
 // @Param id path string true "Resource identifier"
 // @Security SessionCookie
@@ -131,18 +137,20 @@ func publishArticleContract(_ v1.PublishRequest) {}
 // @Failure 404 {object} common.BaseResponse
 // @Failure 504 {object} common.BaseResponse
 // @Router /api/v1/organizations/{organization_id}/articles/{id}/unpublish [post]
-func unpublishArticleContract() {}
+func unpublishArticleContract(_ v1.VersionRequest) {}
 
 // articleRevisionsContract documents the registered blog operation.
 // articleRevisionsContract 声明已注册的博客操作契约。
 // @Summary 读取文章版本历史
 // @Tags content
 // @Produce json
+// @Param offset query int false "Offset" minimum(0)
+// @Param limit query int false "Page size" minimum(1) maximum(100) default(50)
 // @Param organization_id path string true "Resource identifier"
 // @Param id path string true "Resource identifier"
 // @Security SessionCookie
 // @Failure 403 {object} common.BaseResponse
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=[]v1.ArticleResponse}
 // @Failure 400 {object} common.BaseResponse
 // @Failure 404 {object} common.BaseResponse
 // @Failure 504 {object} common.BaseResponse
@@ -154,11 +162,13 @@ func articleRevisionsContract() {}
 // @Summary 读取修改提案
 // @Tags content
 // @Produce json
+// @Param offset query int false "Offset" minimum(0)
+// @Param limit query int false "Page size" minimum(1) maximum(100) default(50)
 // @Param organization_id path string true "Resource identifier"
 // @Param id path string true "Resource identifier"
 // @Security SessionCookie
 // @Failure 403 {object} common.BaseResponse
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=[]v1.ProposalResponse}
 // @Failure 400 {object} common.BaseResponse
 // @Failure 404 {object} common.BaseResponse
 // @Failure 504 {object} common.BaseResponse
@@ -178,7 +188,7 @@ func articleProposalsContract() {}
 // @Failure 403 {object} common.BaseResponse
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Failure 409 {object} common.BaseResponse
-// @Success 201 {object} common.BaseResponse
+// @Success 201 {object} common.BaseResponse{data=v1.ProposalResponse}
 // @Failure 400 {object} common.BaseResponse
 // @Failure 404 {object} common.BaseResponse
 // @Failure 504 {object} common.BaseResponse
@@ -197,7 +207,7 @@ func proposeArticleContract(_ v1.ProposalRequest) {}
 // @Failure 403 {object} common.BaseResponse
 // @Param X-CSRF-Token header string true "Current CSRF token"
 // @Failure 409 {object} common.BaseResponse
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=v1.ArticleResponse}
 // @Failure 400 {object} common.BaseResponse
 // @Failure 404 {object} common.BaseResponse
 // @Failure 504 {object} common.BaseResponse
@@ -259,3 +269,23 @@ func publishedArticleContract() {}
 // @Failure 504 {object} common.BaseResponse
 // @Router /api/v1/blog/site [get]
 func siteSettingsContract() {}
+
+// rejectArticleProposalContract documents a terminal review without modifying the article.
+// rejectArticleProposalContract 声明不修改文章的终止审核。
+// @Summary 驳回待审核提案
+// @Tags content
+// @Accept json
+// @Produce json
+// @Param organization_id path string true "Organization identifier"
+// @Param id path string true "Article identifier"
+// @Param proposal_id path string true "Proposal identifier"
+// @Param request body v1.RejectProposalRequest true "Mandatory rejection reason"
+// @Param X-CSRF-Token header string true "Current CSRF token"
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse
+// @Failure 400 {object} common.BaseResponse
+// @Failure 403 {object} common.BaseResponse
+// @Failure 404 {object} common.BaseResponse
+// @Failure 409 {object} common.BaseResponse
+// @Router /api/v1/organizations/{organization_id}/articles/{id}/proposals/{proposal_id}/reject [post]
+func rejectArticleProposalContract(_ v1.RejectProposalRequest) {}

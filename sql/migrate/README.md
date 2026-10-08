@@ -40,6 +40,7 @@ SQLite 由服务启动执行 `sql/sqlite/` 内嵌脚本，所有待应用脚本�
 | 聚合版本、所有权、层级及租约约束 | 已纳入 `001_foundation` | `005_ddd_boundaries` |
 | 执行关联字段 | 已纳入 `001_foundation` | `006_observability` |
 | 博客文章、版本、提案与站点 | `002_content` | `007_content` |
+| 提案审核元数据 | `004_content_review` | `008_content_review` |
 | 非整数主键非空 | `003_primary_identity` 的插入/更新触发器 | 原生 PRIMARY KEY 非空约束 |
 
 [SQLite rowid 表的非整数 PRIMARY KEY 不自动禁止 NULL](https://www.sqlite.org/lang_createtable.html)。新增迁移先拒绝已有非法主键，再增加保护，

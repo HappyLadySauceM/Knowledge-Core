@@ -41,6 +41,9 @@ type proposalRow struct {
 	ID                                       string `gorm:"primaryKey"`
 	ArticleID, AuthorID, Title, Body, Status string
 	BaseRevision                             int64
+	ReviewedBy                               *string
+	ReviewedAt                               *time.Time
+	RejectionReason                          string
 	CreatedAt                                time.Time
 }
 
@@ -131,7 +134,7 @@ func articleView(r articleRow) (application.ArticleView, error) {
 		return application.ArticleView{}, err
 	}
 	v := a.Snapshot()
-	return application.ArticleView{ID: string(v.ID), OrganizationID: string(v.OrganizationID), OwnerID: string(v.OwnerID), Title: v.Title, Slug: v.Slug, Body: v.Body, Category: v.Category, Tags: v.Tags, Visibility: v.Visibility, Revision: v.Revision, PublishedRevision: v.PublishedRevision}, nil
+	return application.ArticleView{ID: string(v.ID), OrganizationID: string(v.OrganizationID), OwnerID: string(v.OwnerID), Title: v.Title, Slug: v.Slug, Body: v.Body, Category: v.Category, Tags: v.Tags, Visibility: v.Visibility, Revision: v.Revision, PublishedRevision: v.PublishedRevision, Version: v.Version}, nil
 }
 func (s *Store) List(ctx context.Context, in application.ArticleQuery) ([]application.ArticleView, error) {
 	q := s.db.WithContext(ctx).Where("organization_id=?", in.OrganizationID)
@@ -159,9 +162,9 @@ func revisionView(r revisionRow) (application.ArticleView, error) {
 	}
 	return application.ArticleView{ID: r.ArticleID, OrganizationID: r.OrganizationID, OwnerID: r.OwnerID, Title: r.Title, Slug: r.Slug, Body: r.Body, Category: r.Category, Tags: tags, Visibility: r.Visibility, Revision: r.Revision}, nil
 }
-func (s *Store) Revisions(ctx context.Context, org, id string) ([]application.ArticleView, error) {
+func (s *Store) Revisions(ctx context.Context, in application.ArticleQuery) ([]application.ArticleView, error) {
 	var rows []revisionRow
-	if err := s.db.WithContext(ctx).Where("organization_id=? AND article_id=?", org, id).Order("revision DESC").Limit(100).Find(&rows).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("organization_id=? AND article_id=?", in.OrganizationID, in.ID).Order("revision DESC").Offset(in.Offset).Limit(in.Limit).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := []application.ArticleView{}
@@ -178,24 +181,28 @@ func (s *Store) InsertProposal(ctx context.Context, p application.ProposalView) 
 	return translate(s.db.WithContext(ctx).Create(&proposalRow{ID: p.ID, ArticleID: p.ArticleID, AuthorID: p.AuthorID, Title: p.Title, Body: p.Body, BaseRevision: p.BaseRevision, Status: p.Status, CreatedAt: time.Now().UTC()}).Error)
 }
 func proposalView(r proposalRow) application.ProposalView {
-	return application.ProposalView{ID: r.ID, ArticleID: r.ArticleID, AuthorID: r.AuthorID, Title: r.Title, Body: r.Body, BaseRevision: r.BaseRevision, Status: r.Status}
+	reviewer := ""
+	if r.ReviewedBy != nil {
+		reviewer = *r.ReviewedBy
+	}
+	return application.ProposalView{ID: r.ID, ArticleID: r.ArticleID, AuthorID: r.AuthorID, Title: r.Title, Body: r.Body, BaseRevision: r.BaseRevision, Status: r.Status, ReviewedBy: reviewer, ReviewedAt: r.ReviewedAt, RejectionReason: r.RejectionReason}
 }
 func (s *Store) Proposal(ctx context.Context, article, id string) (application.ProposalView, error) {
 	var r proposalRow
 	err := s.db.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Where("article_id=? AND id=?", article, id).First(&r).Error
 	return proposalView(r), translate(err)
 }
-func (s *Store) Proposals(ctx context.Context, org, article string) ([]application.ProposalView, error) {
+func (s *Store) Proposals(ctx context.Context, in application.ArticleQuery) ([]application.ProposalView, error) {
 	var rows []proposalRow
-	err := s.db.WithContext(ctx).Where("article_id=?", article).Order("created_at DESC,id").Limit(100).Find(&rows).Error
+	err := s.db.WithContext(ctx).Where("article_id=?", in.ID).Order("created_at DESC,id").Offset(in.Offset).Limit(in.Limit).Find(&rows).Error
 	out := []application.ProposalView{}
 	for _, r := range rows {
 		out = append(out, proposalView(r))
 	}
 	return out, err
 }
-func (s *Store) ResolveProposal(ctx context.Context, article, id, status string) error {
-	r := s.db.WithContext(ctx).Model(&proposalRow{}).Where("article_id=? AND id=? AND status='pending'", article, id).Update("status", status)
+func (s *Store) ResolveProposal(ctx context.Context, p application.ProposalView) error {
+	r := s.db.WithContext(ctx).Model(&proposalRow{}).Where("article_id=? AND id=? AND status='pending'", p.ArticleID, p.ID).Updates(map[string]any{"status": p.Status, "reviewed_by": p.ReviewedBy, "reviewed_at": p.ReviewedAt, "rejection_reason": p.RejectionReason})
 	if r.Error != nil {
 		return r.Error
 	}

@@ -40,6 +40,35 @@ definitions:
     - slug
     - title
     type: object
+  v1.ArticleResponse:
+    properties:
+      body:
+        type: string
+      category:
+        type: string
+      id:
+        type: string
+      organization_id:
+        type: string
+      owner_id:
+        type: string
+      published_revision:
+        type: integer
+      revision:
+        type: integer
+      slug:
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
+      title:
+        type: string
+      version:
+        type: integer
+      visibility:
+        type: string
+    type: object
   v1.ChangePasswordRequest:
     properties:
       current_password:
@@ -194,6 +223,29 @@ definitions:
     - base_revision
     - title
     type: object
+  v1.ProposalResponse:
+    properties:
+      article_id:
+        type: string
+      author_id:
+        type: string
+      base_revision:
+        type: integer
+      body:
+        type: string
+      id:
+        type: string
+      rejection_reason:
+        type: string
+      reviewed_at:
+        type: string
+      reviewed_by:
+        type: string
+      status:
+        type: string
+      title:
+        type: string
+    type: object
   v1.PublishRequest:
     properties:
       expected_revision:
@@ -208,6 +260,13 @@ definitions:
     required:
     - password
     type: object
+  v1.RejectProposalRequest:
+    properties:
+      reason:
+        type: string
+    required:
+    - reason
+    type: object
   v1.SiteRequest:
     properties:
       description:
@@ -218,6 +277,13 @@ definitions:
         type: string
     required:
     - title
+    type: object
+  v1.VersionRequest:
+    properties:
+      expected_version:
+        type: integer
+    required:
+    - expected_version
     type: object
   v1.VersionResponse:
     properties:
@@ -880,6 +946,18 @@ paths:
   /api/v1/organizations/{organization_id}/articles:
     get:
       parameters:
+      - description: Offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      - default: 50
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
       - description: Resource identifier
         in: path
         name: organization_id
@@ -891,7 +969,14 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.ArticleResponse'
+                  type: array
+              type: object
         "400":
           description: Bad Request
           schema:
@@ -939,7 +1024,12 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ArticleResponse'
+              type: object
         "400":
           description: Bad Request
           schema:
@@ -967,7 +1057,15 @@ paths:
       - content
   /api/v1/organizations/{organization_id}/articles/{id}:
     delete:
+      consumes:
+      - application/json
       parameters:
+      - description: Expected resource version
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.VersionRequest'
       - description: Resource identifier
         in: path
         name: organization_id
@@ -1033,7 +1131,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ArticleResponse'
+              type: object
         "400":
           description: Bad Request
           schema:
@@ -1086,7 +1189,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ArticleResponse'
+              type: object
         "400":
           description: Bad Request
           schema:
@@ -1115,6 +1223,18 @@ paths:
   /api/v1/organizations/{organization_id}/articles/{id}/proposals:
     get:
       parameters:
+      - description: Offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      - default: 50
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
       - description: Resource identifier
         in: path
         name: organization_id
@@ -1131,7 +1251,14 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.ProposalResponse'
+                  type: array
+              type: object
         "400":
           description: Bad Request
           schema:
@@ -1184,7 +1311,12 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ProposalResponse'
+              type: object
         "400":
           description: Bad Request
           schema:
@@ -1239,7 +1371,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ArticleResponse'
+              type: object
         "400":
           description: Bad Request
           schema:
@@ -1263,6 +1400,65 @@ paths:
       security:
       - SessionCookie: []
       summary: 接受提案并检查基础版本冲突
+      tags:
+      - content
+  /api/v1/organizations/{organization_id}/articles/{id}/proposals/{proposal_id}/reject:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization identifier
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Article identifier
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Proposal identifier
+        in: path
+        name: proposal_id
+        required: true
+        type: string
+      - description: Mandatory rejection reason
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.RejectProposalRequest'
+      - description: Current CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 驳回待审核提案
       tags:
       - content
   /api/v1/organizations/{organization_id}/articles/{id}/publish:
@@ -1326,6 +1522,18 @@ paths:
   /api/v1/organizations/{organization_id}/articles/{id}/revisions:
     get:
       parameters:
+      - description: Offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      - default: 50
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
       - description: Resource identifier
         in: path
         name: organization_id
@@ -1342,7 +1550,14 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.ArticleResponse'
+                  type: array
+              type: object
         "400":
           description: Bad Request
           schema:
@@ -1366,7 +1581,15 @@ paths:
       - content
   /api/v1/organizations/{organization_id}/articles/{id}/unpublish:
     post:
+      consumes:
+      - application/json
       parameters:
+      - description: Expected resource version
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.VersionRequest'
       - description: Resource identifier
         in: path
         name: organization_id

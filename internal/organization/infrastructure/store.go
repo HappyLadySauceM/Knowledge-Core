@@ -435,3 +435,11 @@ func (s *Store) RequireEmptyDeployment(ctx context.Context) error {
 	}
 	return nil
 }
+
+// OrganizationCount reads deployment cardinality for startup validation without mutating organizations.
+// OrganizationCount 读取部署的组织数量用于启动校验，不修改组织数据。
+func (s *Store) OrganizationCount(ctx context.Context) (int64, error) {
+	var count int64
+	err := s.db.WithContext(ctx).Model(&orgRow{}).Count(&count).Error
+	return count, err
+}

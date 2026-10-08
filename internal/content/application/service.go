@@ -6,6 +6,7 @@ import (
 	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/contracts"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
 	"strings"
+	"time"
 )
 
 type Service struct {
@@ -18,9 +19,12 @@ type Service struct {
 func New(work UnitOfWork, public PublicReader) *Service { return &Service{work: work, public: public} }
 func view(a domain.Article) ArticleView {
 	s := a.Snapshot()
-	return ArticleView{ID: string(s.ID), OrganizationID: string(s.OrganizationID), OwnerID: string(s.OwnerID), Title: s.Title, Slug: s.Slug, Body: s.Body, Category: s.Category, Tags: s.Tags, Visibility: s.Visibility, Revision: s.Revision, PublishedRevision: s.PublishedRevision}
+	return ArticleView{ID: string(s.ID), OrganizationID: string(s.OrganizationID), OwnerID: string(s.OwnerID), Title: s.Title, Slug: s.Slug, Body: s.Body, Category: s.Category, Tags: s.Tags, Visibility: s.Visibility, Revision: s.Revision, PublishedRevision: s.PublishedRevision, Version: s.Version}
 }
 func membership(ctx context.Context, tx Transaction, org, actor string) (string, error) {
+	if !domain.ValidArticleID(org) || !domain.ValidArticleID(actor) {
+		return "", ErrInvalid
+	}
 	m, err := tx.Memberships.Membership(ctx, organization.MembershipRequest{OrganizationID: org, UserID: actor})
 	return m.Role, err
 }
@@ -79,7 +83,10 @@ func (s *Service) Get(ctx context.Context, in ArticleQuery) (ArticleView, error)
 		}
 		return err
 	})
-	return out, err
+	if err != nil {
+		return ArticleView{}, err
+	}
+	return out, nil
 }
 
 // List applies resource visibility before bounded pagination.
@@ -104,7 +111,10 @@ func (s *Service) List(ctx context.Context, in ArticleQuery) ([]ArticleView, err
 		out, err = tx.Articles.List(ctx, in)
 		return err
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // Revise uses compare-and-swap; failure leaves the current and published revisions unchanged.
@@ -126,7 +136,10 @@ func (s *Service) Revise(ctx context.Context, in ArticleCommand) (ArticleView, e
 		out = view(a)
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return ArticleView{}, err
+	}
+	return out, nil
 }
 
 // Publish fixes the public revision to the expected saved draft.
@@ -148,32 +161,43 @@ func (s *Service) Publish(ctx context.Context, in PublishCommand) error {
 // Unpublish removes public access while retaining drafts and history.
 // Unpublish 撤回公开访问并保留草稿与历史。
 func (s *Service) Unpublish(ctx context.Context, in PublishCommand) error {
+	if in.ExpectedVersion < 1 {
+		return ErrInvalid
+	}
 	return s.work.Within(ctx, func(tx Transaction) error {
 		a, err := loadAuthorized(ctx, tx, in.OrganizationID, in.ID, in.ActorID, "publish")
 		if err != nil {
 			return err
 		}
 		old := a.Snapshot().Version
-		if err = a.Unpublish(); err != nil {
+		if err = a.Unpublish(in.ExpectedVersion); err != nil {
 			return err
 		}
 		return tx.Articles.Save(ctx, a, old, false)
 	})
 }
 
-// Revisions returns at most one hundred authorized immutable snapshots.
-// Revisions 最多返回一百个经过授权的不可变快照。
+// Revisions returns one bounded page of authorized immutable snapshots.
+// Revisions 返回一页有界的已授权不可变快照。
 func (s *Service) Revisions(ctx context.Context, in ArticleQuery) ([]ArticleView, error) {
+	var validationErr error
+	in, validationErr = pageQuery(in)
+	if validationErr != nil {
+		return nil, validationErr
+	}
 	var out []ArticleView
 	err := s.work.Within(ctx, func(tx Transaction) error {
 		if _, err := loadAuthorized(ctx, tx, in.OrganizationID, in.ID, in.ActorID, "read"); err != nil {
 			return err
 		}
 		var err error
-		out, err = tx.Articles.Revisions(ctx, in.OrganizationID, in.ID)
+		out, err = tx.Articles.Revisions(ctx, in)
 		return err
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // Propose stores a validated candidate without modifying the draft.
@@ -195,22 +219,33 @@ func (s *Service) Propose(ctx context.Context, in ProposalCommand) (ProposalView
 		}
 		return tx.Articles.InsertProposal(ctx, p)
 	})
-	return p, err
+	if err != nil {
+		return ProposalView{}, err
+	}
+	return p, nil
 }
 
 // Proposals returns authorized review candidates for an article.
 // Proposals 返回文章经过授权的候选提案。
 func (s *Service) Proposals(ctx context.Context, in ArticleQuery) ([]ProposalView, error) {
+	var validationErr error
+	in, validationErr = pageQuery(in)
+	if validationErr != nil {
+		return nil, validationErr
+	}
 	var out []ProposalView
 	err := s.work.Within(ctx, func(tx Transaction) error {
 		if _, err := loadAuthorized(ctx, tx, in.OrganizationID, in.ID, in.ActorID, "read"); err != nil {
 			return err
 		}
 		var err error
-		out, err = tx.Articles.Proposals(ctx, in.OrganizationID, in.ID)
+		out, err = tx.Articles.Proposals(ctx, in)
 		return err
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // AcceptProposal atomically applies a pending proposal and rejects stale bases.
@@ -221,6 +256,9 @@ func (s *Service) AcceptProposal(ctx context.Context, in ProposalCommand) (Artic
 		a, err := loadAuthorized(ctx, tx, in.OrganizationID, in.ArticleID, in.ActorID, "edit")
 		if err != nil {
 			return err
+		}
+		if !domain.ValidArticleID(in.ID) {
+			return ErrInvalid
 		}
 		p, err := tx.Articles.Proposal(ctx, in.ArticleID, in.ID)
 		if err != nil {
@@ -236,13 +274,23 @@ func (s *Service) AcceptProposal(ctx context.Context, in ProposalCommand) (Artic
 		if err = tx.Articles.Save(ctx, a, state.Version, true); err != nil {
 			return err
 		}
-		if err = tx.Articles.ResolveProposal(ctx, in.ArticleID, in.ID, "accepted"); err != nil {
+		now := time.Now().UTC()
+		p.Status = "accepted"
+		p.ReviewedBy = in.ActorID
+		p.ReviewedAt = &now
+		if err = tx.Articles.ResolveProposal(ctx, p); err != nil {
+			return err
+		}
+		if err := tx.Audit.Record(ctx, AuditRecord{in.OrganizationID, in.ActorID, "content.proposal.accepted", in.ID}); err != nil {
 			return err
 		}
 		out = view(a)
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return ArticleView{}, err
+	}
+	return out, nil
 }
 
 // Published searches bounded pages of public snapshots only.
@@ -272,15 +320,21 @@ func (s *Service) Delete(ctx context.Context, in PublishCommand) error {
 		if err != nil {
 			return err
 		}
-		return tx.Articles.Delete(ctx, in.OrganizationID, in.ID, a.Snapshot().Version)
+		if in.ExpectedVersion < 1 {
+			return ErrInvalid
+		}
+		if in.ExpectedVersion != a.Snapshot().Version {
+			return ErrConflict
+		}
+		return tx.Articles.Delete(ctx, in.OrganizationID, in.ID, in.ExpectedVersion)
 	})
 }
 
 // SaveSite permits only the active organization owner to update settings.
 // SaveSite 只允许活跃的组织所有者更新设置。
 func (s *Service) SaveSite(ctx context.Context, actor, org string, in Site) error {
-	if strings.TrimSpace(in.Title) == "" || len(in.Title) > 200 || len(in.Description) > 2000 {
-		return ErrInvalid
+	if err := domain.ValidateSite(in.Title, in.Description); err != nil {
+		return err
 	}
 	return s.work.Within(ctx, func(tx Transaction) error {
 		role, err := membership(ctx, tx, org, actor)
@@ -291,5 +345,44 @@ func (s *Service) SaveSite(ctx context.Context, actor, org string, in Site) erro
 			return ErrForbidden
 		}
 		return tx.Articles.SaveSite(ctx, in)
+	})
+}
+
+func pageQuery(in ArticleQuery) (ArticleQuery, error) {
+	if in.Limit == 0 {
+		in.Limit = 50
+	}
+	if in.Offset < 0 || in.Limit < 1 || in.Limit > 100 {
+		return in, ErrInvalid
+	}
+	return in, nil
+}
+
+// RejectProposal commits a pending decision and its audit without changing draft or published revisions.
+// RejectProposal 提交待审核提案的驳回决定及审计，不改变草稿或发布版本。
+func (s *Service) RejectProposal(ctx context.Context, in ProposalCommand) error {
+	return s.work.Within(ctx, func(tx Transaction) error {
+		if _, err := loadAuthorized(ctx, tx, in.OrganizationID, in.ArticleID, in.ActorID, "edit"); err != nil {
+			return err
+		}
+		if !domain.ValidArticleID(in.ID) {
+			return ErrInvalid
+		}
+		p, err := tx.Articles.Proposal(ctx, in.ArticleID, in.ID)
+		if err != nil {
+			return err
+		}
+		if err := domain.RejectProposal(p.Status, in.Reason); err != nil {
+			return err
+		}
+		now := time.Now().UTC()
+		p.Status = "rejected"
+		p.ReviewedBy = in.ActorID
+		p.ReviewedAt = &now
+		p.RejectionReason = strings.TrimSpace(in.Reason)
+		if err := tx.Articles.ResolveProposal(ctx, p); err != nil {
+			return err
+		}
+		return tx.Audit.Record(ctx, AuditRecord{in.OrganizationID, in.ActorID, "content.proposal.rejected", in.ID})
 	})
 }

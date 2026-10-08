@@ -159,6 +159,9 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 	if err := errors.Join(probeErrors...); err != nil {
 		return nil, err
 	}
+	if err := orgapp.ValidateDeployment(ctx, orginfra.NewStore(db)); err != nil {
+		return nil, fmt.Errorf("validate organization deployment: %w", err)
+	}
 	service.Content = content.New(assembly.NewContentWork(db, telemetry), contentinfra.NewStore(db))
 	if cfg.Identity.Enabled {
 		var preparer notificationcontracts.EmailPreparer = disabledEmail{}

@@ -39,7 +39,7 @@ func TestRepositoryMigrationCatalogIsUnique(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load repository migrations: %v", err)
 	}
-	if len(files) != 6 || files[0].version != "identity/001_identity" || files[1].version != "organizations/002_organizations" || files[2].version != "notification/003_notification_outbox" || files[3].version != "organizations/005_ddd_boundaries" || files[4].version != "platform/006_observability" || files[5].version != "content/007_content" {
+	if len(files) != 7 || files[0].version != "identity/001_identity" || files[1].version != "organizations/002_organizations" || files[2].version != "notification/003_notification_outbox" || files[3].version != "organizations/005_ddd_boundaries" || files[4].version != "platform/006_observability" || files[5].version != "content/007_content" || files[6].version != "content/008_content_review" {
 		t.Fatalf("repository migration order = %#v", files)
 	}
 	if strings.Contains(files[0].sql, "email_outbox") || !strings.Contains(files[2].sql, "CREATE TABLE email_outbox") || !strings.Contains(files[2].sql, "email_outbox_failed_idx") {
