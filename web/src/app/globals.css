@@ -253,3 +253,30 @@
     animation: none !important;
   }
 }
+
+.workspace-select {
+  min-width: 0;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 13px;
+}
+.workspace-page {
+  overflow-wrap: anywhere;
+}
+.public-site {
+  --primary: var(--site-brand, #2563eb);
+  --primary-foreground: var(--site-brand-foreground, #fff);
+}
+.public-site .text-primary,
+.public-site .reading a {
+  color: var(--site-text-light, #2563eb);
+}
+.dark .public-site .text-primary,
+.dark .public-site .reading a {
+  color: var(--site-text-dark, #60a5fa);
+}

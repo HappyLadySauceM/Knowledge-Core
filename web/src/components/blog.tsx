@@ -9,7 +9,6 @@ import {
   Search,
   Tag,
 } from "lucide-react";
-import { Brand } from "./brand";
 import { ThemeToggle } from "./theme-toggle";
 import { SafeLink, useDemo } from "./providers";
 import { EmptyState, Pagination, ScenarioState } from "./shared";
@@ -17,15 +16,34 @@ import { Markdown, headings } from "./markdown";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Badge } from "./ui/badge";
-import { site } from "@/lib/demo/fixtures";
+import Image from "next/image";
 import type { Article } from "@/lib/demo/types";
 
 function BlogHeader() {
+  const { state } = useDemo(),
+    logo = state.assets.find(
+      (a) =>
+        a.id === state.site.logo &&
+        a.visibility === "public" &&
+        a.status === "ready",
+    );
   return (
     <header className="sticky top-0 z-30 h-16 border-b bg-card/95 backdrop-blur-sm">
       <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-3 px-5 sm:px-8">
         <SafeLink href="/" aria-label="Knowledge Core 博客首页">
-          <Brand />
+          <span className="flex items-center gap-2">
+            {logo?.preview ? (
+              <Image
+                unoptimized
+                src={logo.preview}
+                alt="站点 Logo"
+                width={32}
+                height={32}
+                className="size-8 rounded-md object-cover"
+              />
+            ) : null}
+            <span className="font-semibold">{state.site.title}</span>
+          </span>
         </SafeLink>
         <nav aria-label="博客导航" className="flex items-center gap-1 sm:gap-4">
           <SafeLink
@@ -47,10 +65,11 @@ function BlogHeader() {
   );
 }
 function BlogFooter() {
+  const { state } = useDemo();
   return (
     <footer className="mt-16 border-t">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-7 text-xs text-muted-foreground">
-        <span>Knowledge Lab · 组织中的共同创作</span>
+        <span>{state.site.title} · 组织中的共同创作</span>
         <span>从一个想法开始，留下有价值的记录。</span>
       </div>
     </footer>
@@ -66,6 +85,7 @@ function excerpt(article: Article) {
 
 export function BlogHome() {
   const { state, store } = useDemo();
+  const site = state.site;
   const [query, setQuery] = useState(""),
     [category, setCategory] = useState("全部"),
     [page, setPage] = useState(1);
@@ -80,7 +100,7 @@ export function BlogHome() {
   );
   const featured = published[0];
   return (
-    <>
+    <div className="public-site">
       <BlogHeader />
       <main className="mx-auto max-w-6xl px-5 sm:px-8">
         <section className="grid gap-10 py-12 sm:py-16 lg:grid-cols-[1.25fr_1fr] lg:items-center lg:gap-16">
@@ -90,7 +110,9 @@ export function BlogHome() {
               KNOWLEDGE LAB
             </div>
             <h1 className="max-w-xl text-[clamp(2rem,4vw,3.15rem)] font-semibold leading-[1.28] tracking-tight">
-              把值得留下的想法，
+              {site.title === "Knowledge Lab"
+                ? "把值得留下的想法，"
+                : site.title}
               <br />
               <span className="text-muted-foreground">写成下一篇好文章。</span>
             </h1>
@@ -241,7 +263,7 @@ export function BlogHome() {
         </section>
       </main>
       <BlogFooter />
-    </>
+    </div>
   );
 }
 
@@ -250,7 +272,7 @@ export function BlogPost({ slug }: { slug: string }) {
   const article = Object.values(state.published).find((a) => a.slug === slug);
   const toc = useMemo(() => headings(article?.body ?? ""), [article?.body]);
   return (
-    <>
+    <div className="public-site">
       <BlogHeader />
       <main className="mx-auto max-w-6xl px-5 pb-8 pt-8 sm:px-8 sm:pt-12">
         <SafeLink
@@ -294,7 +316,7 @@ export function BlogPost({ slug }: { slug: string }) {
                   已发布 v{article.revision}
                 </span>
               </div>
-              <Markdown source={article.body} />
+              <Markdown source={article.body} publicOnly />
               <div className="mt-14 border-t pt-6">
                 <SafeLink
                   href="/"
@@ -328,6 +350,6 @@ export function BlogPost({ slug }: { slug: string }) {
         )}
       </main>
       <BlogFooter />
-    </>
+    </div>
   );
 }

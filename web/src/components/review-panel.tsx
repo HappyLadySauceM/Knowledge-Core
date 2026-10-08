@@ -25,7 +25,6 @@ import {
 } from "./ui/dialog";
 import { Markdown } from "./markdown";
 import type { Article, Proposal } from "@/lib/demo/types";
-import { OWNER_ID } from "@/lib/demo/fixtures";
 
 const Diff = dynamic(() => import("./merge-view"), {
   ssr: false,
@@ -214,9 +213,8 @@ export function ReviewPanel({
               {selected.reviewed_at && (
                 <p className="text-xs text-muted-foreground">
                   审核人：
-                  {selected.reviewed_by === OWNER_ID
-                    ? "演示所有者"
-                    : selected.reviewed_by}{" "}
+                  {state.members.find((m) => m.id === selected.reviewed_by)
+                    ?.name ?? selected.reviewed_by}{" "}
                   · {new Date(selected.reviewed_at).toLocaleString("zh-CN")}
                 </p>
               )}

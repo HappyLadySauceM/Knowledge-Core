@@ -37,7 +37,7 @@ export default defineConfig({
     ),
     {
       name: "interactions",
-      testMatch: "interactions.spec.ts",
+      testMatch: ["interactions.spec.ts", "workspace.spec.ts"],
       use: {
         browserName: "chromium",
         viewport: { width: 1440, height: 1000 },

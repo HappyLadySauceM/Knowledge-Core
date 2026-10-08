@@ -17,11 +17,12 @@ import { Input } from "./ui/input";
 
 export function ArticleList() {
   const { state, store } = useDemo();
+  const readable = state.articles.filter((a) => store.canReadArticle(a));
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState("all"),
     [category, setCategory] = useState("全部分类"),
     [page, setPage] = useState(1);
-  const rows = state.articles.filter(
+  const rows = readable.filter(
     (a) =>
       (filter === "all" ||
         (filter === "published"
@@ -30,7 +31,7 @@ export function ArticleList() {
       (category === "全部分类" || category === a.category) &&
       `${a.title} ${a.tags.join(" ")}`.includes(query),
   );
-  const categories = [...new Set(state.articles.map((a) => a.category))];
+  const categories = [...new Set(readable.map((a) => a.category))];
   return (
     <WorkspaceShell>
       <main className="mx-auto max-w-[1380px] px-4 py-7 sm:px-7 lg:px-9 lg:py-9">
@@ -56,16 +57,16 @@ export function ArticleList() {
           aria-label="文章状态筛选"
         >
           {[
-            ["all", "全部文章", state.articles.length],
+            ["all", "全部文章", readable.length],
             [
               "draft",
               "未发布",
-              state.articles.filter((a) => !a.published_revision).length,
+              readable.filter((a) => !a.published_revision).length,
             ],
             [
               "published",
               "已发布",
-              state.articles.filter((a) => a.published_revision).length,
+              readable.filter((a) => a.published_revision).length,
             ],
           ].map(([value, label, count]) => (
             <button

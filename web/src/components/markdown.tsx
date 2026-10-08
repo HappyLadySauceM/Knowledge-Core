@@ -1,9 +1,11 @@
 "use client";
 import { Children, isValidElement, useState, type ReactNode } from "react";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useDemo } from "./providers";
+import Image from "next/image";
 
 function textOf(node: ReactNode): string {
   return Children.toArray(node)
@@ -73,13 +75,44 @@ function CodeBlock({ children }: { children: ReactNode }) {
 
 // One inert Markdown renderer is shared by published reading and live draft preview; raw HTML is discarded.
 // 已发布阅读与实时草稿预览共用不可执行的 Markdown 渲染器；原始 HTML 被丢弃。
-export function Markdown({ source }: { source: string }) {
+export function Markdown({
+  source,
+  publicOnly = false,
+}: {
+  source: string;
+  publicOnly?: boolean;
+}) {
   return (
     <div className="reading">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         skipHtml
+        urlTransform={(url) =>
+          /^asset:[\w-]+$/.test(url) ? url : defaultUrlTransform(url)
+        }
         components={{
+          img: ({ src, alt }) => {
+            const url = typeof src === "string" ? src : "";
+            return url.startsWith("asset:") ? (
+              <DemoAsset url={url} alt={alt} image publicOnly={publicOnly} />
+            ) : url ? (
+              <Image
+                unoptimized
+                src={url}
+                alt={alt || "图片"}
+                width={800}
+                height={500}
+              />
+            ) : (
+              <span>图片不可用</span>
+            );
+          },
+          a: ({ href, children }) =>
+            href?.startsWith("asset:") ? (
+              <DemoAsset url={href} publicOnly={publicOnly} />
+            ) : (
+              <a href={href}>{children}</a>
+            ),
           h2: ({ children }) => (
             <h2 id={headingID(textOf(children))}>{children}</h2>
           ),
@@ -97,5 +130,45 @@ export function Markdown({ source }: { source: string }) {
         {source}
       </ReactMarkdown>
     </div>
+  );
+}
+
+function DemoAsset({
+  url,
+  alt,
+  image = false,
+  publicOnly,
+}: {
+  url: string;
+  alt?: string;
+  image?: boolean;
+  publicOnly: boolean;
+}) {
+  const { state, store } = useDemo();
+  const id = /^asset:([\w-]+)$/.exec(url)?.[1];
+  const file = state.assets.find(
+    (a) =>
+      a.id === id &&
+      a.status === "ready" &&
+      (publicOnly ? a.visibility === "public" : store.canReadAsset(a)),
+  );
+  if (image)
+    return file?.kind === "image" && file.preview ? (
+      <Image
+        unoptimized
+        src={file.preview}
+        alt={alt || file.name}
+        width={800}
+        height={500}
+      />
+    ) : (
+      <span className="text-sm text-muted-foreground">
+        素材不可用或无权查看
+      </span>
+    );
+  return (
+    <span className="inline-flex rounded border bg-muted px-3 py-1 text-sm">
+      附件：{file ? file.name : "不可用或无权查看"} · 本地演示
+    </span>
   );
 }

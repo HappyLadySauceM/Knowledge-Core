@@ -1,5 +1,6 @@
-import { createFixtures, ORG_ID, OWNER_ID } from "./fixtures";
-import type { Article, DemoState, Draft, Proposal, Scenario } from "./types";
+import { createFixtures, ORG_ID } from "./fixtures";
+import type { Article, Draft, Proposal, Scenario } from "./types";
+import { WorkspaceStore } from "./workspace-store";
 
 function wait(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -24,20 +25,9 @@ function wait(ms: number, signal?: AbortSignal): Promise<void> {
 // DemoStore 仅实现设计预览的编辑操作，并保留独立的发布快照。
 // Writes are explicit and single-flight; errors leave the previous state intact. Nothing is persisted or sent over the network.
 // 写入显式且串行；错误不改变原状态。数据不会持久化或通过网络发送。
-export class DemoStore {
-  private state: DemoState = createFixtures();
-  private listeners = new Set<() => void>();
-  private writing = false;
-  getSnapshot = () => this.state;
-  subscribe = (listener: () => void) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
-  private update(state: DemoState) {
-    this.state = state;
-    this.listeners.forEach((fn) => fn());
+export class DemoStore extends WorkspaceStore {
+  constructor() {
+    super(createFixtures());
   }
   setScenario = (scenario: Scenario) =>
     this.update({ ...this.state, scenario });
@@ -45,40 +35,32 @@ export class DemoStore {
     id: string,
     signal?: AbortSignal,
   ): Promise<Article | undefined> {
+    const actor = this.state.actorId;
     const captured = this.state.articles.find((a) => a.id === id);
     await wait(350, signal);
     if (this.state.scenario === "forbidden")
       throw new Error("当前演示身份无权访问这篇文章。");
     if (this.state.scenario === "failure")
       throw new Error("演示请求失败，请重试；编辑内容仍保留。");
+    if (captured) this.requireArticle(id, actor);
     return captured ? structuredClone(captured) : undefined;
-  }
-  private async write<T>(operation: () => T): Promise<T> {
-    if (this.writing) throw new Error("已有操作正在执行，请稍后重试。");
-    this.writing = true;
-    const scenario = this.state.scenario;
-    try {
-      await wait(900);
-      if (scenario === "forbidden")
-        throw new Error("当前演示身份无权执行此操作。");
-      if (scenario === "failure")
-        throw new Error("演示请求失败，请重试；编辑内容仍保留。");
-      if (scenario === "conflict")
-        throw new Error(
-          "版本或审核状态已变化；编辑内容仍保留，请核对最新记录。",
-        );
-      return operation();
-    } finally {
-      this.writing = false;
-    }
   }
   save(
     id: string | undefined,
     draft: Draft,
     expected: number,
   ): Promise<Article> {
+    const actor = this.state.actorId;
     return this.write(() => {
+      this.actor(actor);
       const old = id ? this.state.articles.find((a) => a.id === id) : undefined;
+      if (old) this.requireArticle(old.id, actor);
+      for (const asset of this.state.assets)
+        if (
+          draft.body.includes(`asset:${asset.id}`) &&
+          !this.canReadAsset(asset, actor)
+        )
+          throw new Error("无权引用此素材。");
       if (id && !old) throw new Error("文章不存在。");
       if (old && old.revision !== expected)
         throw new Error("草稿版本已变化，请核对最新记录。");
@@ -95,7 +77,7 @@ export class DemoStore {
             ...structuredClone(draft),
             id: crypto.randomUUID(),
             organization_id: ORG_ID,
-            owner_id: OWNER_ID,
+            owner_id: actor,
             revision: 1,
             published_revision: 0,
             version: 1,
@@ -121,10 +103,13 @@ export class DemoStore {
     });
   }
   publish(id: string, expected: number): Promise<Article> {
+    const actor = this.state.actorId;
     return this.write(() => {
+      this.requireArticle(id, actor, true);
       const article = this.state.articles.find((a) => a.id === id);
       if (!article || article.revision !== expected)
         throw new Error("草稿版本已变化，请先重新读取。");
+      this.assertPublicAssets(article.body);
       const saved = {
         ...article,
         published_revision: article.revision,
@@ -139,7 +124,9 @@ export class DemoStore {
     });
   }
   unpublish(id: string, expected: number): Promise<Article> {
+    const actor = this.state.actorId;
     return this.write(() => {
+      this.requireArticle(id, actor, true);
       const article = this.state.articles.find((a) => a.id === id);
       if (!article || article.version !== expected)
         throw new Error("文章版本已变化，请先重新读取。");
@@ -164,14 +151,16 @@ export class DemoStore {
     body: string,
     base: number,
   ): Promise<void> {
+    const actor = this.state.actorId;
     return this.write(() => {
+      this.requireArticle(id, actor);
       const article = this.state.articles.find((a) => a.id === id);
       if (!article || base < 1 || base > article.revision)
         throw new Error("提案基础版本无效。");
       const proposal: Proposal = {
         id: crypto.randomUUID(),
         article_id: id,
-        author_id: OWNER_ID,
+        author_id: actor,
         title,
         body,
         base_revision: base,
@@ -192,7 +181,9 @@ export class DemoStore {
     action: "accept" | "reject",
     reason = "",
   ): Promise<Article> {
+    const actor = this.state.actorId;
     return this.write(() => {
+      this.requireArticle(id, actor);
       const article = this.state.articles.find((a) => a.id === id),
         proposal = this.state.proposals[id]?.find((p) => p.id === proposalID);
       if (!article || !proposal) throw new Error("文章或提案不存在。");
@@ -208,7 +199,7 @@ export class DemoStore {
       const reviewed: Proposal = {
         ...proposal,
         status: action === "accept" ? "accepted" : "rejected",
-        reviewed_by: OWNER_ID,
+        reviewed_by: actor,
         reviewed_at: new Date().toISOString(),
         ...(action === "reject" ? { rejection_reason: reason.trim() } : {}),
       };

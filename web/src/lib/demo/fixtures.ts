@@ -1,4 +1,5 @@
 import type { Article, DemoState, Proposal } from "./types";
+import { workspaceFixtures } from "./workspace-fixtures";
 
 export const OWNER_ID = "10000000-0000-4000-8000-000000000001";
 export const ORG_ID = "20000000-0000-4000-8000-000000000001";
@@ -169,5 +170,12 @@ export function createFixtures(): DemoState {
         : [],
     ]),
   );
-  return { articles, published, revisions, proposals, scenario: "normal" };
+  return {
+    ...workspaceFixtures(OWNER_ID, FIRST_ID),
+    articles,
+    published,
+    revisions,
+    proposals,
+    scenario: "normal",
+  };
 }

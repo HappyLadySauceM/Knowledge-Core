@@ -40,6 +40,8 @@ import {
 } from "@/lib/editor-schema";
 import type { Article, Proposal } from "@/lib/demo/types";
 import type { EditorHandle } from "./markdown-editor";
+import { AssetPicker } from "./workspace/files";
+import { TaskLauncher } from "./workspace/ai";
 
 const Editor = dynamic(() => import("./markdown-editor"), {
   ssr: false,
@@ -61,6 +63,10 @@ function subscribePanel(listener: () => void) {
 const widePanel = () => window.matchMedia("(min-width: 1280px)").matches;
 
 export function ArticleEditor({ id }: { id: string }) {
+  const { state } = useDemo();
+  return <ArticleEditorSession id={id} key={`${id}-${state.actorId}`} />;
+}
+function ArticleEditorSession({ id }: { id: string }) {
   const { store, state } = useDemo(),
     guard = useGuard();
   const form = useForm<EditorValues>({
@@ -72,6 +78,7 @@ export function ArticleEditor({ id }: { id: string }) {
     [loading, setLoading] = useState(id !== "new"),
     [loadError, setLoadError] = useState("");
   const [mobilePanel, setMobilePanel] = useState(false);
+  const [assetPicker, setAssetPicker] = useState(false);
   const wide = useSyncExternalStore(subscribePanel, widePanel, () => true);
   const [pending, setPending] = useState(false),
     [notice, setNotice] = useState<{ text: string; error: boolean } | null>(
@@ -91,6 +98,10 @@ export function ArticleEditor({ id }: { id: string }) {
   const serialized = JSON.stringify(values),
     savedValues = JSON.stringify(editorValues(base));
   const dirty = serialized !== savedValues;
+  const canPublish = Boolean(
+    base &&
+    (store.actor().role !== "member" || base.owner_id === state.actorId),
+  );
   useEffect(() => {
     guard.setDirty(dirty);
     return () => guard.setDirty(false);
@@ -328,7 +339,7 @@ export function ArticleEditor({ id }: { id: string }) {
             variant="ghost"
             size="sm"
             className="w-full text-xs text-muted-foreground"
-            disabled={pending}
+            disabled={pending || !canPublish}
             onClick={unpublish}
           >
             <Undo2 className="size-3.5" />
@@ -415,9 +426,15 @@ export function ArticleEditor({ id }: { id: string }) {
             </Button>
             <Button
               size="sm"
-              disabled={pending || dirty || !base || loading}
+              disabled={pending || dirty || !base || loading || !canPublish}
               onClick={publish}
-              title={dirty ? "请先保存修改" : "发布当前已保存版本"}
+              title={
+                !canPublish
+                  ? "仅文章作者或管理员可发布"
+                  : dirty
+                    ? "请先保存修改"
+                    : "发布当前已保存版本"
+              }
             >
               <Send className="size-3.5" />
               发布
@@ -491,6 +508,19 @@ export function ArticleEditor({ id }: { id: string }) {
                 )}
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
                   <div className="flex gap-0.5">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setAssetPicker(true)}
+                    >
+                      插入素材
+                    </Button>
+                    {base && (
+                      <TaskLauncher
+                        articleId={base.id}
+                        disabled={dirty || pending}
+                      />
+                    )}
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -621,6 +651,20 @@ export function ArticleEditor({ id }: { id: string }) {
           </Sheet>
         </div>
       </main>
+      <AssetPicker
+        open={assetPicker}
+        onClose={() => setAssetPicker(false)}
+        onSelect={(a) => {
+          const label = a.name.replace(/[[\]\\\n]/g, "");
+          const insertion = `\n${a.kind === "image" ? "!" : ""}[${label}](asset:${a.id})\n`;
+          if (editor.current && effectiveMode !== "preview")
+            editor.current.insert(insertion, "");
+          else
+            form.setValue("body", (form.getValues("body") || "") + insertion, {
+              shouldDirty: true,
+            });
+        }}
+      />
     </WorkspaceShell>
   );
 }

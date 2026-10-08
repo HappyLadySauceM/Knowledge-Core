@@ -1,7 +1,7 @@
-# 首批界面与设计规范
+# 界面设计稿与设计规范
 
-2026-10-08 交付：Next.js / React 可交互设计稿，四个关键页面，蓝色＋中性灰，浅深色同时实现。
-工作台采用协作工具的明确分区，公开博客突出阅读；没有 Agent、聊天或文件上传的假功能入口。
+2026-10-08 交付：Next.js / React 可交互设计稿，十个关键页面，蓝色＋中性灰，浅深色同时实现。
+工作台采用协作工具的明确分区，公开博客突出阅读；新增模块明确标注演示，未接入模型、服务端文件或业务 API。
 
 ## 设计令牌
 
@@ -29,13 +29,23 @@
 - 历史：每页五条、只读查看。切换页面提示未保存内容，刷新提示丢弃；查看历史不会改变输入。
 - 演示：底部固定场景工具，注明数据合成、刷新重置和未接 API。加载/无权限状态可恢复；错误不会清空编辑器。
 
-组织管理、站点设置和账号菜单明确提示后续实施。未来页面规划为成员表格＋部门树、
-站点设置表单和账号/会话安全页面；本批只交付上述四页，没有模拟真实授权、邮件或账号修改。
+- AI 协作：多人、多 Agent 会话，选择提及对象分别生成模拟回复；每个任务显式指定一个 Agent。
+  桌面为会话列表／消息／上下文三列，平板两列，手机通过按钮展开会话及上下文，消息区可用键盘滚动。
+- 任务：按状态浏览，查看执行记录、取消、手动重试及人工接管；执行成功与提案审核分开。
+  创建时固定基础版本，取消或停用后不产生后续结果，不自动发布，也不自动唤醒其他 Agent。
+- Agent：配置职责、提示词、演示模型和工具／文章／文件范围，创建后同步成为组织成员；组织停用状态同步。
+- 文件：图片网格，文档／压缩包默认列表；文件夹独立于类型，详情显示私有／公开状态及引用。
+  本地添加模拟进度，可取消或重试；支持移动、批量操作、素材插入，引用阻止删除。文档不解析，压缩包不解压。
+- 组织：成员、部门与邀请页签，筛选、权限、主部门和邀请状态可交互；所有者受保护，管理员限制明确。
+- 站点：基础、品牌、SEO 分组和预览卡片，保存后博客同步；品牌素材来自公开图片库，手动主题优先。
+- 演示工具：身份与场景切换位于底部；所有状态仅供设计评审，刷新重置，账号安全仍作为后续入口。
+
+资源边界、演示限额与数据流详见 [前端说明](../README.md)。新增品牌和 SEO 字段属于设计稿类型，未改变 Go DTO。
 
 ## 截图
 
 以下为生产构建在 Chromium 中实际渲染的视口截图。每个页面均导出桌面、平板、手机浅深色，
-共 24 张，文件名格式 `页面-尺寸-主题.png`。
+共 60 张，文件名格式 `页面-尺寸-主题.png`。
 
 | 页面 | 桌面浅色 | 桌面深色 | 手机浅色 | 手机深色 |
 | --- | --- | --- | --- | --- |
@@ -43,9 +53,25 @@
 | 阅读 | [查看](screenshots/reading-desktop-light.png) | [查看](screenshots/reading-desktop-dark.png) | [查看](screenshots/reading-mobile-light.png) | [查看](screenshots/reading-mobile-dark.png) |
 | 文章列表 | [查看](screenshots/articles-desktop-light.png) | [查看](screenshots/articles-desktop-dark.png) | [查看](screenshots/articles-mobile-light.png) | [查看](screenshots/articles-mobile-dark.png) |
 | 编辑审核 | [查看](screenshots/editor-desktop-light.png) | [查看](screenshots/editor-desktop-dark.png) | [查看](screenshots/editor-mobile-light.png) | [查看](screenshots/editor-mobile-dark.png) |
+| AI 协作 | [查看](screenshots/ai-desktop-light.png) | [查看](screenshots/ai-desktop-dark.png) | [查看](screenshots/ai-mobile-light.png) | [查看](screenshots/ai-mobile-dark.png) |
+| 任务管理 | [查看](screenshots/tasks-desktop-light.png) | [查看](screenshots/tasks-desktop-dark.png) | [查看](screenshots/tasks-mobile-light.png) | [查看](screenshots/tasks-mobile-dark.png) |
+| Agent 管理 | [查看](screenshots/agents-desktop-light.png) | [查看](screenshots/agents-desktop-dark.png) | [查看](screenshots/agents-mobile-light.png) | [查看](screenshots/agents-mobile-dark.png) |
+| 文件管理 | [查看](screenshots/files-desktop-light.png) | [查看](screenshots/files-desktop-dark.png) | [查看](screenshots/files-mobile-light.png) | [查看](screenshots/files-mobile-dark.png) |
+| 组织管理 | [查看](screenshots/organization-desktop-light.png) | [查看](screenshots/organization-desktop-dark.png) | [查看](screenshots/organization-mobile-light.png) | [查看](screenshots/organization-mobile-dark.png) |
+| 站点设置 | [查看](screenshots/site-settings-desktop-light.png) | [查看](screenshots/site-settings-desktop-dark.png) | [查看](screenshots/site-settings-mobile-light.png) | [查看](screenshots/site-settings-mobile-dark.png) |
 
 平板截图位于同一目录，文件名尺寸部分为 `tablet`。Playwright 默认把最新截图写入忽略的
 `test-results`；只有人工检查后导出的设计截图进入此目录，不提交测试日志、trace 或构建文件。
 
 ![博客首页](screenshots/blog-desktop-light.png)
 ![编辑工作台](screenshots/editor-desktop-dark.png)
+![AI 协作](screenshots/ai-desktop-light.png)
+![文件管理](screenshots/files-desktop-light.png)
+
+## 验收记录
+
+类型检查、ESLint、生产构建及依赖审计通过；27 个单元／组件用例，85 个浏览器用例，无跳过。
+浏览器覆盖十页的 60 个尺寸／主题组合及 25 个交互场景，正常页面 WCAG AA 扫描无违规，无横向溢出。
+保留此前文章保存、审核、发布及请求竞态覆盖，新增组织权限、文件引用、Agent 状态、任务取消和站点联动覆盖。
+根目录按顺序执行 `make api`、`make verify`；没有修改业务 API 或数据库结构。
+PostgreSQL／Redis 条件集成测试未配置，本轮不将其报告为已执行；这些新增页面仍为前端原型。

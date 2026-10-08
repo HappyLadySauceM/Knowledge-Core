@@ -9,9 +9,13 @@ import {
   Users,
   PanelLeft,
   LockKeyhole,
+  Bot,
+  FolderOpen,
+  ListTodo,
 } from "lucide-react";
 import { Brand } from "./brand";
-import { SafeLink } from "./providers";
+import { SafeLink, useDemo } from "./providers";
+import { usePathname } from "next/navigation";
 import { ThemeToggle } from "./theme-toggle";
 import { Button } from "./ui/button";
 import {
@@ -30,6 +34,21 @@ import {
 } from "./ui/dialog";
 
 export function WorkspaceShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname(),
+    { store } = useDemo(),
+    actor = store.actor();
+  const links = [
+    { href: "/workspace/articles", label: "文章工作区", icon: FileText },
+    { href: "/workspace/ai", label: "AI 协作", icon: Bot },
+    { href: "/workspace/ai/tasks", label: "任务管理", icon: ListTodo },
+    { href: "/workspace/ai/agents", label: "Agent 管理", icon: Users },
+    { href: "/workspace/files", label: "文件管理", icon: FolderOpen },
+    { href: "/workspace/organization", label: "组织管理", icon: Users },
+    { href: "/workspace/settings/site", label: "站点设置", icon: Settings },
+  ];
+  const current = [...links]
+    .sort((a, b) => b.href.length - a.href.length)
+    .find((l) => pathname.startsWith(l.href));
   const [mobile, setMobile] = useState(false),
     [future, setFuture] = useState("");
   const navigation = (
@@ -55,28 +74,18 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
         工作空间
       </p>
       <nav aria-label="工作台导航" className="mt-3 space-y-1 px-3">
-        <SafeLink
-          href="/workspace/articles"
-          onNavigate={() => setMobile(false)}
-          className="flex h-10 items-center gap-3 rounded-lg bg-accent px-3 text-sm font-medium text-accent-foreground"
-        >
-          <FileText className="size-4" />
-          文章工作区
-        </SafeLink>
-        <button
-          className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-muted"
-          onClick={() => setFuture("组织管理")}
-        >
-          <Users className="size-4" />
-          组织管理<span className="ml-auto text-[10px]">后续</span>
-        </button>
-        <button
-          className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-muted"
-          onClick={() => setFuture("站点设置")}
-        >
-          <Settings className="size-4" />
-          站点设置<span className="ml-auto text-[10px]">后续</span>
-        </button>
+        {links.map(({ href, label, icon: Icon }) => (
+          <SafeLink
+            key={href}
+            href={href}
+            onNavigate={() => setMobile(false)}
+            aria-current={current?.href === href ? "page" : undefined}
+            className={`flex h-10 items-center gap-3 rounded-lg px-3 text-sm ${current?.href === href ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-muted"}`}
+          >
+            <Icon className="size-4" />
+            {label}
+          </SafeLink>
+        ))}
       </nav>
       <div className="mt-auto px-4 pb-5">
         <SafeLink
@@ -94,9 +103,9 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
             演
           </span>
           <span className="flex-1">
-            <span className="block text-xs font-medium">演示所有者</span>
+            <span className="block text-xs font-medium">{actor.name}</span>
             <span className="text-[11px] text-muted-foreground">
-              Owner · 合成身份
+              {actor.role} · 合成身份
             </span>
           </span>
           <ChevronDown className="size-3 text-muted-foreground" />
@@ -137,7 +146,9 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
             <PanelLeft className="hidden size-4 text-muted-foreground md:block" />
             <span className="text-xs text-muted-foreground">工作空间</span>
             <span className="text-muted-foreground/50">/</span>
-            <span className="truncate text-xs font-medium">文章</span>
+            <span className="truncate text-xs font-medium">
+              {current?.label ?? "工作台"}
+            </span>
           </div>
           <div className="flex items-center gap-2">
             <span className="rounded-md bg-accent px-2 py-1 text-[10px] font-medium text-accent-foreground">
@@ -158,8 +169,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           <DialogHeader>
             <DialogTitle>{future}</DialogTitle>
             <DialogDescription>
-              这个页面将在内容模块接入真实 API
-              后逐项实施。当前设计预览只包含博客和文章工作区，不会修改组织或账号。
+              账号安全将在接入真实身份接口后实施。当前为浏览器内存中的设计预览。
             </DialogDescription>
           </DialogHeader>
         </DialogContent>

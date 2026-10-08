@@ -9,10 +9,14 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { ThemeProvider } from "next-themes";
+import { ThemeProvider, useTheme } from "next-themes";
+import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { DemoStore } from "@/lib/demo/store";
 import type { Scenario } from "@/lib/demo/types";
+import { ADMIN_ID, MEMBER_ID } from "@/lib/demo/workspace-fixtures";
+import { OWNER_ID } from "@/lib/demo/fixtures";
+import { primaryForeground, readableBrand } from "@/lib/demo/workspace-store";
 
 const DemoContext = createContext<DemoStore | null>(null);
 const GuardContext = createContext<{
@@ -24,6 +28,10 @@ export function Providers({ children }: { children: ReactNode }) {
   const [store] = useState(() => new DemoStore());
   const dirty = useRef(false);
   useEffect(() => {
+    const dispose = (event: PageTransitionEvent) => {
+      if (!event.persisted) store.dispose();
+    };
+    window.addEventListener("pagehide", dispose);
     const unload = (event: BeforeUnloadEvent) => {
       if (dirty.current) {
         event.preventDefault();
@@ -49,8 +57,10 @@ export function Providers({ children }: { children: ReactNode }) {
     return () => {
       window.removeEventListener("beforeunload", unload);
       navigation?.removeEventListener("navigate", traverse);
+      window.removeEventListener("pagehide", dispose);
+      store.dispose();
     };
-  }, []);
+  }, [store]);
   return (
     <ThemeProvider
       attribute="class"
@@ -70,6 +80,7 @@ export function Providers({ children }: { children: ReactNode }) {
           }}
         >
           {children}
+          <SiteAppearance />
           <PreviewControls />
         </GuardContext.Provider>
       </DemoContext.Provider>
@@ -112,7 +123,8 @@ export const scenarioNames: Record<Scenario, string> = {
   failure: "请求失败",
 };
 function PreviewControls() {
-  const { state, store } = useDemo();
+  const { state, store } = useDemo(),
+    guard = useGuard();
   return (
     <div className="fixed inset-x-0 bottom-0 z-40 flex h-11 items-center justify-between gap-2 border-t bg-card/95 px-4 text-xs backdrop-blur-sm sm:px-6">
       <div className="flex items-center gap-2">
@@ -122,23 +134,87 @@ function PreviewControls() {
           合成数据 · 刷新重置 · 未接入业务 API
         </span>
       </div>
-      <label className="flex items-center gap-2 text-muted-foreground">
-        演示场景
-        <select
-          aria-label="演示场景"
-          value={state.scenario}
-          onChange={(event) =>
-            store.setScenario(event.target.value as Scenario)
-          }
-          className="h-7 rounded border bg-card px-2 text-foreground"
-        >
-          {Object.entries(scenarioNames).map(([value, label]) => (
-            <option value={value} key={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="flex items-center gap-2">
+        <label className="flex items-center gap-1 text-muted-foreground">
+          <span className="hidden lg:inline">演示身份</span>
+          <select
+            aria-label="演示身份"
+            className="h-7 max-w-24 rounded border bg-card px-1 text-foreground"
+            value={state.actorId}
+            onChange={(e) => {
+              if (guard.canLeave()) store.setActor(e.target.value);
+            }}
+          >
+            {[
+              [OWNER_ID, "所有者"],
+              [ADMIN_ID, "管理员"],
+              [MEMBER_ID, "成员"],
+            ]
+              .filter(([id]) =>
+                state.members.some((m) => m.id === id && m.status === "active"),
+              )
+              .map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-muted-foreground">
+          <span className="hidden sm:inline">演示场景</span>
+          <select
+            aria-label="演示场景"
+            value={state.scenario}
+            onChange={(event) =>
+              store.setScenario(event.target.value as Scenario)
+            }
+            className="h-7 rounded border bg-card px-2 text-foreground"
+          >
+            {Object.entries(scenarioNames).map(([value, label]) => (
+              <option value={value} key={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
     </div>
   );
+}
+
+function SiteAppearance() {
+  const { state } = useDemo();
+  const { theme, setTheme } = useTheme();
+  const path = usePathname();
+  useEffect(() => {
+    if (path !== "/" && !path.startsWith("/posts/")) return;
+    // Apply the organization's default only when there is no saved visitor choice; keep defaults out of preference storage.
+    // 没有已保存的访客选择时才应用组织默认值；默认值不写入偏好存储。
+    try {
+      if (!localStorage.getItem("theme") && theme !== state.site.theme) {
+        setTheme(state.site.theme);
+        localStorage.removeItem("theme");
+      }
+    } catch {
+      /* In-memory rendering remains usable when preference storage is unavailable. */
+      /* 偏好存储不可用时仍可使用内存中的主题渲染。 */
+    }
+  }, [path, setTheme, state.site.theme, theme]);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty("--site-brand", state.site.color);
+    root.style.setProperty(
+      "--site-brand-foreground",
+      primaryForeground(state.site.color),
+    );
+    root.style.setProperty(
+      "--site-text-light",
+      readableBrand(state.site.color, false),
+    );
+    root.style.setProperty(
+      "--site-text-dark",
+      readableBrand(state.site.color, true),
+    );
+  }, [state.site.color]);
+  return null;
 }

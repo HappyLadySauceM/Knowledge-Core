@@ -7,6 +7,12 @@ const pages = [
   { name: "reading", path: "/posts/knowledge-in-motion" },
   { name: "articles", path: "/workspace/articles" },
   { name: "editor", path: `/workspace/articles/${FIRST_ID}` },
+  { name: "ai", path: "/workspace/ai" },
+  { name: "tasks", path: "/workspace/ai/tasks" },
+  { name: "agents", path: "/workspace/ai/agents" },
+  { name: "files", path: "/workspace/files" },
+  { name: "organization", path: "/workspace/organization" },
+  { name: "site-settings", path: "/workspace/settings/site" },
 ];
 for (const route of pages) {
   test(`${route.name}: theme, responsive layout and accessibility`, async ({

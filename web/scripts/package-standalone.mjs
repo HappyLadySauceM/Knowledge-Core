@@ -10,3 +10,6 @@ await cp(
   resolve(root, ".next/standalone/.next/static"),
   { recursive: true },
 );
+await cp(resolve(root, "public"), resolve(root, ".next/standalone/public"), {
+  recursive: true,
+});
