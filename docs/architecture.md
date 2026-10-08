@@ -84,6 +84,18 @@ PostgreSQL 和 Redis 在单一启动期限内并发进行连接检查，连接�
 
 `/` 与 `/posts/:slug` 是公开博客，`/workspace` 提供登录、文章编辑、提案和站点设置。公开 API 位于 `/api/v1/blog`，组织文章 API 位于 `/api/v1/organizations/:organization_id/articles`，遵循已有 Cookie 和 CSRF 规则。未保存的编辑不会被发布，浏览器对离开未保存草稿进行提示。
 
+## 独立前端设计预览
+
+`web/` 已采用 Next.js App Router、React、严格 TypeScript、Tailwind CSS 和定制 shadcn/ui，
+统一公开博客和工作台的设计。当前首批是独立运行的四页设计预览，不读取 Go API 或数据库，
+使用每个 Provider 独立的内存数据，路由切换共享、刷新重置；页面与响应头均禁止收录。
+公开阅读与实时预览共用禁用原始 HTML 的 Markdown 渲染器，CodeMirror 编辑和差异按需加载。
+
+生产构建生成 Next.js standalone 输出，构建脚本同时复制必要静态资源；自托管 Next.js 需要 Node 服务。
+真实业务接口接入与 Go 页面移除留到下一阶段单独验收。权限、会话及业务事务仍归 Go，
+当前设计预览不构成登录、授权或业务写入的实现。接口接入边界、运行方式和测试见
+[前端说明](../web/README.md)，视觉令牌和屏幕交付见 [设计规范](../web/design/README.md)。
+
 ## 组织与部门模块验收
 
 部门祖先读取不再依赖 PostgreSQL 的 ARRAY/ANY：双方言共用递归 CTE，取得固定行事实后按父引用

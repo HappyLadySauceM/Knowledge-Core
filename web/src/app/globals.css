@@ -1,0 +1,255 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: #f7f8fa;
+  --foreground: #172033;
+  --card: #fff;
+  --card-foreground: #172033;
+  --popover: #fff;
+  --popover-foreground: #172033;
+  --primary: #2563eb;
+  --primary-foreground: #fff;
+  --secondary: #edf2fa;
+  --secondary-foreground: #31415b;
+  --muted: #f1f3f7;
+  --muted-foreground: #647084;
+  --accent: #eaf1ff;
+  --accent-foreground: #1e4dbc;
+  --destructive: #b42335;
+  --border: #e1e6ef;
+  --input: #d5dce8;
+  --ring: #2563eb;
+  --radius: 0.5rem;
+  --sidebar: #fff;
+  --sidebar-foreground: #172033;
+}
+.dark {
+  --background: #101216;
+  --foreground: #ecf0f7;
+  --card: #191c22;
+  --card-foreground: #ecf0f7;
+  --popover: #191c22;
+  --popover-foreground: #ecf0f7;
+  --primary: #60a5fa;
+  --primary-foreground: #101b2d;
+  --secondary: #232a36;
+  --secondary-foreground: #c9d6eb;
+  --muted: #20252d;
+  --muted-foreground: #a5afc0;
+  --accent: #202f49;
+  --accent-foreground: #9ec5ff;
+  --destructive: #ff8c9e;
+  --border: #303743;
+  --input: #3c4656;
+  --ring: #60a5fa;
+  --sidebar: #15181e;
+  --sidebar-foreground: #ecf0f7;
+}
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family:
+      -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei",
+      sans-serif;
+  }
+  button,
+  a,
+  input,
+  textarea,
+  select,
+  summary {
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 22%, transparent);
+  }
+}
+.reading {
+  font-size: 18px;
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+}
+.reading h2 {
+  margin: 2.4rem 0 1rem;
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  scroll-margin-top: 100px;
+}
+.reading h3 {
+  margin: 1.8rem 0 0.75rem;
+  font-size: 1.2rem;
+  font-weight: 600;
+  scroll-margin-top: 100px;
+}
+.reading p {
+  margin: 1.1rem 0;
+}
+.reading ul,
+.reading ol {
+  padding-left: 1.5rem;
+  margin: 1rem 0;
+}
+.reading ul {
+  list-style: disc;
+}
+.reading ol {
+  list-style: decimal;
+}
+.reading li {
+  margin: 0.4rem 0;
+}
+.reading blockquote {
+  border-left: 3px solid var(--primary);
+  padding: 0.2rem 1.2rem;
+  margin: 1.5rem 0;
+  color: var(--muted-foreground);
+  background: var(--muted);
+  border-radius: 0 8px 8px 0;
+}
+.reading a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.reading pre {
+  white-space: pre;
+  overflow: auto;
+  font-size: 14px;
+  line-height: 1.7;
+  padding: 1.25rem;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.reading code {
+  font-family: Consolas, "SFMono-Regular", monospace;
+  font-size: 0.85em;
+  background: var(--muted);
+  padding: 0.12em 0.35em;
+  border-radius: 4px;
+}
+.reading pre code {
+  background: transparent;
+  padding: 0;
+}
+.reading table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.reading th,
+.reading td {
+  padding: 0.6rem;
+  border: 1px solid var(--border);
+  text-align: left;
+}
+.reading img {
+  max-width: 100%;
+  height: auto;
+}
+.cm-editor {
+  height: 100%;
+  font-size: 15px;
+  background: transparent !important;
+}
+.cm-scroller {
+  font-family:
+    Consolas, "SFMono-Regular", "Microsoft YaHei", monospace !important;
+}
+.cm-gutters {
+  background: var(--muted) !important;
+  color: var(--muted-foreground) !important;
+  border-color: var(--border) !important;
+}
+.cm-content {
+  color: var(--foreground);
+}
+.cm-cursor {
+  border-left-color: var(--foreground) !important;
+}
+.cm-activeLine {
+  background: var(--accent) !important;
+}
+.cm-selectionBackground {
+  background: color-mix(in srgb, var(--primary) 22%, transparent) !important;
+}
+.cm-token-heading,
+.cm-token-strong {
+  font-weight: 650;
+}
+.cm-token-emphasis {
+  font-style: italic;
+}
+.cm-token-link {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.cm-token-quote {
+  color: var(--muted-foreground);
+}
+.cm-token-code {
+  color: var(--accent-foreground);
+}
+.cm-mergeView {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.cm-mergeView .cm-editor {
+  max-height: 420px;
+  min-width: 0;
+}
+.dark .cm-changedLine {
+  background: #243d32 !important;
+}
+.dark .cm-deletedChunk {
+  background: #482936 !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}

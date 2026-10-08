@@ -14,3 +14,9 @@
 Thumbs.db
 /ui/node_modules/
 /ui/.next/
+/web/node_modules/
+/web/.next/
+/web/coverage/
+/web/test-results/
+/web/playwright-report/
+/web/tsconfig.tsbuildinfo

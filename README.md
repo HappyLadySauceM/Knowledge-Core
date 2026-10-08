@@ -9,6 +9,7 @@ Knowledge-Core 正在建设自托管的 Agent 原生博客系统，以组织承�
 | HTTP API | Go 1.26、Gin、Cobra、Viper、结构化 `slog` |
 | 持久化与临时状态 | SQLite、GORM、有界内存；可选 PostgreSQL、pgx、Redis |
 | API 文档 | Swaggo、gin-swagger |
+| 前端设计预览 | Next.js、React、TypeScript、Tailwind CSS、shadcn/ui；独立 `web/` 工程 |
 | 本地服务 | Docker Compose（PostgreSQL 16、Redis 8） |
 
 身份与组织模块位于 `internal/identity` 和 `internal/organization`，采用 domain、application、infrastructure 分层。HTTP handler 与请求/响应 DTO 位于 `cmd/app/routes`；所选 SQL 数据库保存账号、会话和组织关系；短期 OAuth 状态与限流计数默认使用内存，可切换 Redis。
@@ -21,6 +22,7 @@ Knowledge-Core/
 ├── pkg/                 # 配置、基础设施辅助工具与版本信息
 ├── configs/             # 可提交的 config-example.yaml
 ├── api/swagger/docs/    # 生成并提交的 Swagger 文档
+├── web/                 # Next.js 公开博客与工作台设计预览
 ├── sql/migrate/         # 独立 SQL 迁移 CLI
 ├── sql/migrations/      # 按数字版本排序的 SQL 迁移
 ├── scripts/api/         # Swagger 生成脚本
@@ -31,6 +33,19 @@ Knowledge-Core/
 进程入口保持轻量。`cmd/app` 负责配置加载、依赖装配和 HTTP 生命周期；路由将共享服务显式传入处理器；PostgreSQL 和 Redis 连接由 ServiceContext 创建并在停止时释放。共享 `pkg` 不依赖 `cmd`。
 
 ## 本地启动
+
+前端设计预览可独立启动，不需要 Go、数据库或 Docker：
+
+```powershell
+cd web
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+使用 Node.js 24 LTS 与 pnpm 10.22，浏览 `http://localhost:3000`。
+四个页面均使用明确标注的合成数据；状态在浏览器内存共享，刷新重置。
+启动、生产构建和检查见 [前端说明](web/README.md)，界面规范和截图见 [设计交付](web/design/README.md)。
+真实 API 接入与切换尚未执行，以下 Go 启动流程仍提供现有内嵌页面。
 
 要求安装 Go 1.26。默认无需 Docker，可直接启动：
 
