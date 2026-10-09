@@ -1,10 +1,21 @@
+import { defaultFolders } from "./directories";
 import type { WorkspaceState, Asset, Document } from "./types";
 import { snapshotAsset } from "./assets";
 
 function seedAssets(values: Omit<Asset, "revision" | "versions">[]): Asset[] {
   return values.map((value) => {
     const asset: Asset = { ...value, revision: 1, versions: [] };
-    return { ...asset, versions: [snapshotAsset(asset)] };
+    return {
+      ...asset,
+      versions: [
+        {
+          ...snapshotAsset(asset),
+          ...(asset.id === "asset-notes"
+            ? { text: "# 研究笔记\n\n这是一份合成文本附件。" }
+            : {}),
+        },
+      ],
+    };
   });
 }
 
@@ -103,6 +114,8 @@ export function workspaceFixtures(
         files: ["asset-cover", "asset-guide"],
         skills: ["writing", "assets"],
         sandbox: "unavailable",
+        retainWorkspace: false,
+        workspaceNumber: 0,
       },
       {
         id: REVIEWER_ID,
@@ -114,12 +127,37 @@ export function workspaceFixtures(
         files: ["asset-guide"],
         skills: ["proofreading"],
         sandbox: "unavailable",
+        retainWorkspace: false,
+        workspaceNumber: 1,
       },
     ],
     folders: [
-      { id: "brand", name: "品牌素材", parent: "" },
-      { id: "writing", name: "写作资料", parent: "" },
-      { id: "archive", name: "归档", parent: "writing" },
+      ...defaultFolders,
+      {
+        id: "agent-0",
+        name: "agent-0",
+        parent: "sandbox",
+        kind: "agent",
+        agent: WRITER_ID,
+      },
+      {
+        id: "agent-1",
+        name: "agent-1",
+        parent: "sandbox",
+        kind: "agent",
+        agent: REVIEWER_ID,
+      },
+      { id: "brand", name: "品牌素材", parent: "images" },
+      { id: "writing", name: "写作资料", parent: "documents" },
+      { id: "archive", name: "归档", parent: "attachment" },
+      {
+        id: "directory-run-failed",
+        name: "run-run-failed",
+        parent: "agent-1",
+        kind: "run",
+        agent: REVIEWER_ID,
+        run: "run-failed",
+      },
     ],
     assets: seedAssets([
       {
@@ -190,7 +228,7 @@ export function workspaceFixtures(
         kind: "other",
         size: 783000,
         mime: "application/octet-stream",
-        folder: "brand",
+        folder: "attachment",
         owner,
         visibility: "private",
         status: "ready",
@@ -262,6 +300,13 @@ export function workspaceFixtures(
     runs: [
       {
         id: "run-example",
+        directory: {
+          id: "directory-run-example",
+          path: "/sandbox/agent-0/run-run-example/",
+          retain: false,
+          status: "cleaned",
+          cleanedAt: "2026-10-08T02:01:00Z",
+        },
         taskId: "task-example",
         attempt: 1,
         base: 23,
@@ -274,6 +319,12 @@ export function workspaceFixtures(
       },
       {
         id: "run-failed",
+        directory: {
+          id: "directory-run-failed",
+          path: "/sandbox/agent-1/run-run-failed/",
+          retain: false,
+          status: "exception",
+        },
         taskId: "task-failed",
         attempt: 1,
         base: 23,

@@ -13,6 +13,7 @@ const pages: { name: string; path: string; view?: string }[] = [
   { name: "task-schedules", path: "/workspace/ai/tasks", view: "定时计划" },
   { name: "agents", path: "/workspace/ai/agents" },
   { name: "files", path: "/workspace/files" },
+  { name: "sandbox", path: "/workspace/files?folder=directory-run-failed" },
   { name: "organization", path: "/workspace/organization" },
   { name: "site-settings", path: "/workspace/settings/site" },
 ];

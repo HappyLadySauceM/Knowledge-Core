@@ -95,6 +95,10 @@ test("local raster files are previewed privately and archive view stays metadata
     mimeType: "image/png",
     buffer: readFileSync("public/demo-logo.png"),
   });
+  await page
+    .getByRole("navigation", { name: "文件目录树" })
+    .getByRole("button", { name: "images", exact: true })
+    .click();
   await expect(page.getByText("本地图片.png", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /本地图片.png/ }).click();
   await expect(
@@ -104,6 +108,10 @@ test("local raster files are previewed privately and archive view stays metadata
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "关闭", exact: true })
+    .click();
+  await page
+    .getByRole("navigation", { name: "文件目录树" })
+    .getByRole("button", { name: "归档", exact: true })
     .click();
   await page.getByRole("button", { name: "压缩包", exact: true }).click();
   await page.getByRole("button", { name: /项目资料.zip/ }).click();
@@ -116,11 +124,22 @@ test("referenced assets resist deletion and material insertion reaches Markdown 
 }) => {
   page.on("dialog", (dialog) => dialog.accept());
   await page.goto("/workspace/files");
+  await page
+    .getByRole("navigation", { name: "文件目录树" })
+    .getByRole("button", { name: "品牌素材", exact: true })
+    .click();
   await page.getByRole("button", { name: /知识流动.png/ }).click();
   await page.getByRole("button", { name: "删除文件", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText(
-    "文件仍被引用，不能删除",
-  );
+  await page
+    .getByRole("button", { name: "确认删除全部目标", exact: true })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "确认删除目录内容" }),
+  ).toContainText("文件仍被引用，不能删除");
+  await page
+    .getByRole("dialog", { name: "确认删除目录内容" })
+    .getByRole("button", { name: "关闭", exact: true })
+    .click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "关闭", exact: true })

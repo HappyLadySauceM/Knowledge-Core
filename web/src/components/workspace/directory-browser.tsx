@@ -1,0 +1,899 @@
+"use client";
+import { useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  FileText,
+  FolderOpen,
+  LayoutGrid,
+  List,
+  Plus,
+  Upload,
+} from "lucide-react";
+import { SafeLink, useDemo, useGuard } from "../providers";
+import { Button } from "../ui/button";
+import { Input } from "../ui/input";
+import { Badge } from "../ui/badge";
+import { AssetPreview } from "./files";
+import { TextAttachmentEditor } from "./text-attachment-editor";
+import {
+  Field,
+  ListPager,
+  Modal,
+  ModuleEmpty,
+  ModulePage,
+  Selection,
+  useAction,
+} from "./common";
+import { managedDirectory } from "@/lib/demo/directories";
+import { runStates } from "@/lib/demo/task-policy";
+import { assetKinds, sizeLabel } from "@/lib/demo/workspace-store";
+import type { AssetKind, Folder } from "@/lib/demo/types";
+
+export function DirectoryBrowser() {
+  const { store, state } = useDemo(),
+    guard = useGuard(),
+    action = useAction(),
+    params = useSearchParams();
+  const [localFolder, setLocalFolder] = useState<string | null>(null);
+  const desired = localFolder ?? params.get("folder") ?? "";
+  const folder = store.canViewFolder(desired) ? desired : "";
+  const current = state.folders.find((f) => f.id === folder);
+  const system = managedDirectory(state.folders, folder);
+  const [query, setQuery] = useState(""),
+    [type, setType] = useState<AssetKind | "all">("all"),
+    [sort, setSort] = useState("name"),
+    [layout, setLayout] = useState("list"),
+    [page, setPage] = useState(1),
+    [selected, setSelected] = useState<string[]>([]);
+  const [editing, setEditing] = useState<Folder | null>(null),
+    [detail, setDetail] = useState(""),
+    [name, setName] = useState(""),
+    [target, setTarget] = useState(""),
+    [moving, setMoving] = useState(false),
+    [revision, setRevision] = useState<number>();
+  const [deleting, setDeleting] = useState<{
+    assets: string[];
+    folders: string[];
+  } | null>(null);
+  const [textEditor, setTextEditor] = useState<{
+    id?: string;
+    name: string;
+    folder: string;
+    revision: number;
+  } | null>(null);
+  const upload = useRef<HTMLInputElement>(null),
+    replacement = useRef<HTMLInputElement>(null);
+  const directories = state.folders.filter((f) => store.canViewFolder(f.id));
+  const childFolders =
+    state.scenario === "empty"
+      ? []
+      : directories.filter(
+          (f) =>
+            f.parent === folder &&
+            f.name.toLowerCase().includes(query.toLowerCase()),
+        );
+  const assets =
+    state.scenario === "empty"
+      ? []
+      : state.assets
+          .filter(
+            (a) =>
+              a.folder === folder &&
+              store.canReadAsset(a) &&
+              (type === "all" || type === a.kind) &&
+              a.name.toLowerCase().includes(query.toLowerCase()),
+          )
+          .sort((a, b) =>
+            sort === "size" ? b.size - a.size : a.name.localeCompare(b.name),
+          );
+  const entries = [
+    ...childFolders.map((f) => ({ folder: f, asset: null })),
+    ...assets.map((a) => ({ folder: null, asset: a })),
+  ];
+  const options = [
+    { value: "", label: "根目录 /" },
+    ...directories
+      .filter((f) => !managedDirectory(state.folders, f.id))
+      .map((f) => ({ value: f.id, label: store.directoryPath(f.id) })),
+  ];
+  const file = state.assets.find(
+    (a) => a.id === detail && store.canReadAsset(a),
+  );
+  const run = current?.run
+    ? state.runs.find((r) => r.id === current.run)
+    : undefined;
+  const task = run && state.tasks.find((t) => t.id === run.taskId);
+  const canSeeRun = Boolean(run && task && store.canViewRunResult(task, run));
+  const parts = directories
+    .filter(
+      (f) =>
+        folder &&
+        store.directoryPath(folder).startsWith(store.directoryPath(f.id)),
+    )
+    .sort(
+      (a, b) =>
+        store.directoryPath(a.id).length - store.directoryPath(b.id).length,
+    );
+  function browse(id: string) {
+    if (!guard.canLeave()) return;
+    setLocalFolder(id);
+    setPage(1);
+    setSelected([]);
+    setQuery("");
+    setType("all");
+    setLayout(store.directoryPath(id).startsWith("/images/") ? "grid" : "list");
+  }
+  function toggle(id: string) {
+    setSelected((old) =>
+      old.includes(id) ? old.filter((v) => v !== id) : [...old, id],
+    );
+  }
+  function split(ids: string[]) {
+    return {
+      assets: ids.filter((id) => state.assets.some((a) => a.id === id)),
+      folders: ids.filter((id) => state.folders.some((f) => f.id === id)),
+    };
+  }
+  async function add(files: File[]) {
+    await action.run(
+      () => store.addFiles(files, folder),
+      "已加入内存演示队列。根目录上传按类型归入默认目录。",
+    );
+  }
+  return (
+    <ModulePage
+      keepFailure={Boolean(textEditor)}
+      title="文件管理"
+      description="目录组织图片、文档附件与其他文件。Agent 每次执行使用独立工作目录，知识库文档仍在文档工作区管理。"
+      message={action.message}
+      actions={
+        <>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={system}
+            onClick={() =>
+              setEditing({ id: crypto.randomUUID(), name: "", parent: folder })
+            }
+          >
+            <Plus className="size-4" />
+            新建文件夹
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={system}
+            onClick={() =>
+              setTextEditor({ name: "新建文件.md", folder, revision: 0 })
+            }
+          >
+            <FileText className="size-4" />
+            新建文件
+          </Button>
+          <Button
+            size="sm"
+            disabled={system}
+            onClick={() => upload.current?.click()}
+          >
+            <Upload className="size-4" />
+            添加文件
+          </Button>
+          <input
+            type="file"
+            multiple
+            className="hidden"
+            ref={upload}
+            aria-label="本地文件选择"
+            onChange={(e) => {
+              void add(Array.from(e.target.files ?? []));
+              e.target.value = "";
+            }}
+          />
+        </>
+      }
+    >
+      <div className="grid gap-4 lg:grid-cols-[210px_minmax(0,1fr)]">
+        <aside className="min-w-0 space-y-4">
+          <div className="rounded-xl border bg-card p-3">
+            <p className="mb-3 flex items-center gap-2 text-xs font-semibold">
+              <FolderOpen className="size-4 text-primary" />
+              文件目录
+            </p>
+            <nav
+              aria-label="文件目录树"
+              className="hidden lg:block max-h-[55vh] overflow-auto space-y-1"
+            >
+              <Button
+                size="sm"
+                variant={!folder ? "secondary" : "ghost"}
+                className="w-full justify-start"
+                onClick={() => browse("")}
+              >
+                根目录 /
+              </Button>
+              {[...directories]
+                .sort((a, b) =>
+                  store
+                    .directoryPath(a.id)
+                    .localeCompare(store.directoryPath(b.id)),
+                )
+                .map((f) => (
+                  <div
+                    key={f.id}
+                    style={{
+                      paddingLeft:
+                        Math.min(
+                          4,
+                          store.directoryPath(f.id).split("/").length - 3,
+                        ) * 12,
+                    }}
+                  >
+                    <Button
+                      size="sm"
+                      variant={folder === f.id ? "secondary" : "ghost"}
+                      className="w-full justify-start min-w-0"
+                      title={store.directoryPath(f.id)}
+                      onClick={() => browse(f.id)}
+                    >
+                      <FolderOpen className="size-4" />
+                      <span className="truncate">{f.name}</span>
+                    </Button>
+                  </div>
+                ))}
+            </nav>
+            <div className="lg:hidden">
+              <Selection
+                label="浏览位置"
+                value={folder}
+                onChange={browse}
+                options={[
+                  { value: "", label: "根目录 /" },
+                  ...directories.map((f) => ({
+                    value: f.id,
+                    label: store.directoryPath(f.id),
+                  })),
+                ]}
+              />
+            </div>
+            {current && !current.kind && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="mt-2"
+                onClick={() => setEditing({ ...current })}
+              >
+                管理文件夹
+              </Button>
+            )}
+          </div>
+          <div className="hidden lg:block rounded-xl border border-dashed p-4 text-xs leading-6 text-muted-foreground">
+            <p className="font-semibold text-foreground">浏览器内存演示</p>
+            <p>刷新重置。单文件 20 MiB，总计 100 MiB；文本编辑最多 1 MiB。</p>
+            <p>PDF / Office 不解析，压缩包不解压。沙箱不执行真实命令。</p>
+          </div>
+        </aside>
+        <section
+          className="min-w-0 space-y-4"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            void add(Array.from(e.dataTransfer.files));
+          }}
+        >
+          {desired && desired !== folder && (
+            <p role="status" className="rounded-lg border p-3 text-sm">
+              目录已清理、不存在或无权访问，已返回根目录。
+            </p>
+          )}
+          <nav
+            aria-label="目录面包屑"
+            className="flex flex-wrap gap-1 items-center rounded-lg border bg-card p-2"
+          >
+            <Button size="sm" variant="ghost" onClick={() => browse("")}>
+              根目录
+            </Button>
+            {parts.map((f) => (
+              <span key={f.id} className="flex min-w-0 items-center text-xs">
+                /
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="max-w-44 truncate"
+                  title={f.name}
+                  onClick={() => browse(f.id)}
+                >
+                  {f.name}
+                </Button>
+              </span>
+            ))}
+          </nav>
+          {system && (
+            <div className="rounded-lg border bg-card p-4 text-xs space-y-3">
+              <p>系统管理的工作目录 · 只读浏览</p>
+              {run && task && canSeeRun && (
+                <>
+                  <code className="block break-all">{run.directory?.path}</code>
+                  <p>
+                    执行状态：{runStates[run.status]} · {run.logs.at(-1)}
+                  </p>
+                  <p>
+                    {run.directory?.retain ? "保留目录" : "执行后清理"} ·{" "}
+                    {
+                      {
+                        active: "运行中",
+                        retained: "已保留",
+                        exception: "异常暂留",
+                        cleaned: "已清理",
+                      }[run.directory?.status ?? "active"]
+                    }
+                  </p>
+                  <SafeLink
+                    href={`/workspace/ai/tasks?task=${task.id}`}
+                    className="text-primary underline"
+                  >
+                    查看任务详情
+                  </SafeLink>
+                  {!["queued", "running"].includes(run.status) && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            "清理工作目录？源文件和执行结果仍保留。",
+                          )
+                        )
+                          void action.run(() =>
+                            store.cleanRunDirectory(run.id),
+                          );
+                      }}
+                    >
+                      清理工作目录
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {[["all", "全部文件"], ...Object.entries(assetKinds)].map(
+              ([value, label]) => (
+                <Button
+                  key={value}
+                  size="sm"
+                  variant={type === value ? "secondary" : "outline"}
+                  aria-pressed={type === value}
+                  onClick={() => {
+                    setType(value as typeof type);
+                    setLayout(value === "image" ? "grid" : "list");
+                    setPage(1);
+                    setSelected([]);
+                  }}
+                >
+                  {label}
+                </Button>
+              ),
+            )}
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-0 flex-1">
+              <Field label="搜索文件">
+                <Input
+                  placeholder="搜索当前目录名称"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setPage(1);
+                  }}
+                />
+              </Field>
+            </div>
+            <div className="w-32">
+              <Selection
+                label="排序"
+                value={sort}
+                onChange={(v) => {
+                  setSort(v);
+                  setPage(1);
+                }}
+                options={[
+                  { value: "name", label: "按名称" },
+                  { value: "size", label: "按大小" },
+                ]}
+              />
+            </div>
+            <Button
+              size="icon"
+              variant="outline"
+              aria-label="网格视图"
+              aria-pressed={layout === "grid"}
+              onClick={() => setLayout("grid")}
+            >
+              <LayoutGrid className="size-4" />
+            </Button>
+            <Button
+              size="icon"
+              variant="outline"
+              aria-label="列表视图"
+              aria-pressed={layout === "list"}
+              onClick={() => setLayout("list")}
+            >
+              <List className="size-4" />
+            </Button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="mr-auto text-muted-foreground">
+              {system ? "执行目录不可直接修改" : "可拖放文件到当前目录"} ·
+              已选择 {selected.length} 项
+            </span>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!selected.length || system}
+              onClick={() => {
+                setTarget("");
+                setMoving(true);
+              }}
+            >
+              批量移动
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!selected.length || system}
+              onClick={() => setDeleting(split(selected))}
+            >
+              批量删除
+            </Button>
+          </div>
+          {!entries.length && !run ? (
+            <ModuleEmpty title="没有匹配的文件" />
+          ) : (
+            <div
+              className={
+                layout === "grid"
+                  ? "grid grid-cols-2 xl:grid-cols-3 gap-3"
+                  : "space-y-2"
+              }
+            >
+              {entries.slice((page - 1) * 8, page * 8).map((entry) => {
+                if (entry.folder) {
+                  const f = entry.folder;
+                  return (
+                    <div
+                      key={f.id}
+                      className="flex min-w-0 items-center gap-3 rounded-xl border bg-card p-3"
+                    >
+                      {!f.kind && (
+                        <input
+                          type="checkbox"
+                          aria-label={`选择 ${f.name}`}
+                          checked={selected.includes(f.id)}
+                          onChange={() => toggle(f.id)}
+                        />
+                      )}
+                      <button
+                        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                        onClick={() => browse(f.id)}
+                      >
+                        <FolderOpen className="size-8 shrink-0 text-primary" />
+                        <span className="truncate text-sm font-medium">
+                          {f.name}
+                        </span>
+                      </button>
+                      {!f.kind && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setEditing({ ...f })}
+                        >
+                          设置
+                        </Button>
+                      )}
+                    </div>
+                  );
+                }
+                const a = entry.asset!;
+                return (
+                  <div
+                    key={a.id}
+                    className={`rounded-xl border bg-card p-3 min-w-0 ${layout === "grid" ? "" : "flex flex-wrap items-center gap-3"}`}
+                  >
+                    <div
+                      className={`flex items-center gap-2 ${layout === "grid" ? "mb-3" : ""}`}
+                    >
+                      <input
+                        type="checkbox"
+                        aria-label={`选择 ${a.name}`}
+                        checked={selected.includes(a.id)}
+                        onChange={() => toggle(a.id)}
+                      />
+                      <Badge variant="secondary" className="text-[10px]">
+                        {assetKinds[a.kind]}
+                      </Badge>
+                    </div>
+                    <button
+                      className={`min-w-0 text-left ${layout === "grid" ? "w-full" : "flex flex-1 items-center gap-3"}`}
+                      onClick={() => {
+                        setDetail(a.id);
+                        setRevision(undefined);
+                        setName(a.name);
+                        setTarget(a.folder);
+                      }}
+                    >
+                      <AssetPreview asset={a} compact={layout === "list"} />
+                      <span className="block min-w-0">
+                        <span className="mt-2 block truncate text-xs font-semibold">
+                          {a.name}
+                        </span>
+                        <span className="mt-1 block text-[10px] text-muted-foreground">
+                          {sizeLabel(a.size)} · v{a.revision} ·{" "}
+                          {a.visibility === "public" ? "公开" : "私有"}
+                        </span>
+                      </span>
+                    </button>
+                    {a.status !== "ready" && (
+                      <div className="w-full text-xs">
+                        <p role="status">
+                          {a.status === "uploading"
+                            ? `模拟添加中 ${a.progress}%`
+                            : a.status === "failed"
+                              ? "添加失败"
+                              : "已取消"}
+                        </p>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            action.run(() =>
+                              a.status === "uploading"
+                                ? store.cancelUpload(a.id)
+                                : store.retryUpload(a.id),
+                            )
+                          }
+                        >
+                          {a.status === "uploading" ? "取消添加" : "重试添加"}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              {run && task && canSeeRun && (
+                <div className="col-span-full space-y-3 rounded-lg border bg-card p-4 text-xs">
+                  <p className="font-semibold">受控工作副本（只读）</p>
+                  {run.workspace.document && (
+                    <details>
+                      <summary className="cursor-pointer break-all">
+                        documents/{run.workspace.document.id}.md · v{run.base}
+                      </summary>
+                      <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words">
+                        {run.workspace.document.body}
+                      </pre>
+                    </details>
+                  )}
+                  {run.workspace.files.map((f) => (
+                    <p key={f.id} className="break-all">
+                      attachments/{f.id}/v{f.revision}/{f.name}
+                    </p>
+                  ))}
+                  {run.output?.attachments.map((a, i) => (
+                    <div key={i} className="rounded-lg border p-3">
+                      <p>{a.name} · 生成结果</p>
+                      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words">
+                        {a.text}
+                      </pre>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={Boolean(a.imported)}
+                        onClick={() =>
+                          action.run(() => store.importRunAttachment(run.id, i))
+                        }
+                      >
+                        {a.imported ? "已导入" : "导入附件"}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          <ListPager total={entries.length} page={page} onChange={setPage} />
+        </section>
+      </div>
+      <Modal
+        open={Boolean(file)}
+        title="文件详情"
+        onClose={() => setDetail("")}
+      >
+        {file && (
+          <div className="space-y-4">
+            <AssetPreview asset={file} revision={revision} />
+            <Selection
+              label="附件版本"
+              value={String(revision ?? file.revision)}
+              onChange={(v) => setRevision(Number(v))}
+              options={[...file.versions].reverse().map((v) => ({
+                value: String(v.revision),
+                label: `v${v.revision} · ${v.name} · ${sizeLabel(v.size)}`,
+              }))}
+            />
+            <p className="text-xs text-muted-foreground">
+              替换创建新版本，发布与历史引用保持固定。当前版本：v{file.revision}
+            </p>
+            <Field label="文件名称">
+              <Input value={name} onChange={(e) => setName(e.target.value)} />
+            </Field>
+            <Selection
+              label="所属文件夹"
+              value={target}
+              onChange={setTarget}
+              options={options}
+            />
+            <p className="text-xs">
+              类型：{assetKinds[file.kind]} · {sizeLabel(file.size)} · 可见性：
+              {file.visibility === "public" ? "公开" : "私有"}
+            </p>
+            <div className="text-xs space-y-1">
+              <p className="font-semibold">引用位置</p>
+              {store.references(file.id).map((r) => (
+                <p key={r}>{r}</p>
+              ))}
+              {!store.references(file.id).length && <p>暂无引用</p>}
+            </div>
+            {action.message && (
+              <p role="status" className="text-sm">
+                {action.message}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                disabled={action.busy}
+                onClick={() =>
+                  action.run(() =>
+                    store.updateAssets([file.id], { name, folder: target }),
+                  )
+                }
+              >
+                保存文件信息
+              </Button>
+              {/\.(txt|md)$/i.test(file.name) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setTextEditor({
+                      id: file.id,
+                      name: file.name,
+                      folder: file.folder,
+                      revision: file.revision,
+                    });
+                    setDetail("");
+                  }}
+                >
+                  编辑文本附件
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={file.status === "uploading"}
+                onClick={() => replacement.current?.click()}
+              >
+                添加新版本
+              </Button>
+              <input
+                type="file"
+                className="hidden"
+                ref={replacement}
+                aria-label="替换附件文件"
+                onChange={(e) => {
+                  const incoming = e.target.files?.[0];
+                  if (incoming)
+                    void action.run(() => store.replaceFile(file.id, incoming));
+                  e.target.value = "";
+                }}
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={action.busy || file.status !== "ready"}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      file.visibility === "private"
+                        ? "明确公开这个演示文件？"
+                        : "将文件改为私有？",
+                    )
+                  )
+                    void action.run(() =>
+                      store.updateAssets([file.id], {
+                        visibility:
+                          file.visibility === "private" ? "public" : "private",
+                      }),
+                    );
+                }}
+              >
+                {file.visibility === "public" ? "改为私有" : "设为公开"}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setDeleting({ assets: [file.id], folders: [] })}
+              >
+                删除文件
+              </Button>
+            </div>
+            {file.visibility === "public" && (
+              <div className="rounded-lg border p-3 text-xs">
+                <p>公开链接示例 · 非真实图床</p>
+                <code className="block break-all">
+                  https://files.example.invalid/{file.id}
+                </code>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    action.run(
+                      () =>
+                        navigator.clipboard.writeText(
+                          `https://files.example.invalid/${file.id}`,
+                        ),
+                      "已复制公开链接示例。",
+                    )
+                  }
+                >
+                  复制链接示例
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+      <Modal
+        open={moving}
+        title="批量移动文件和目录"
+        onClose={() => setMoving(false)}
+      >
+        <Selection
+          label="目标文件夹"
+          value={target}
+          onChange={setTarget}
+          options={options}
+        />
+        {action.message && <p role="status">{action.message}</p>}
+        <Button
+          disabled={action.busy}
+          onClick={async () => {
+            const ids = split(selected);
+            if (
+              await action.run(() =>
+                store.moveEntries(ids.assets, ids.folders, target),
+              )
+            ) {
+              setMoving(false);
+              setSelected([]);
+            }
+          }}
+        >
+          移动 {selected.length} 项
+        </Button>
+      </Modal>
+      <Modal
+        open={Boolean(editing)}
+        title="文件夹设置"
+        onClose={() => setEditing(null)}
+      >
+        {editing && (
+          <div className="space-y-4">
+            <Field label="文件夹名称">
+              <Input
+                value={editing.name}
+                onChange={(e) =>
+                  setEditing({ ...editing, name: e.target.value })
+                }
+              />
+            </Field>
+            <Selection
+              label="父文件夹"
+              value={editing.parent}
+              onChange={(parent) => setEditing({ ...editing, parent })}
+              options={options}
+            />
+            {action.message && <p role="status">{action.message}</p>}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                disabled={action.busy}
+                onClick={async () => {
+                  if (await action.run(() => store.saveFolder(editing)))
+                    setEditing(null);
+                }}
+              >
+                保存文件夹
+              </Button>
+              {state.folders.some((f) => f.id === editing.id) && (
+                <Button
+                  variant="outline"
+                  disabled={action.busy}
+                  onClick={() =>
+                    setDeleting({ assets: [], folders: [editing.id] })
+                  }
+                >
+                  删除文件夹
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
+      <Modal
+        open={Boolean(deleting)}
+        title="确认删除目录内容"
+        description="全量检查权限、引用和运行占用；失败时不部分删除。"
+        onClose={() => setDeleting(null)}
+      >
+        {deleting &&
+          (() => {
+            const impact = store.deletionImpact(
+              deleting.assets,
+              deleting.folders,
+            );
+            return (
+              <div className="space-y-3">
+                <p>
+                  将删除 {impact.folders.length} 个目录、{impact.assets.length}{" "}
+                  个文件。
+                </p>
+                <ul className="max-h-64 overflow-auto text-xs space-y-2">
+                  {impact.folders.map((f) => (
+                    <li key={f.id}>
+                      {store.directoryPath(f.id)}
+                      {f.kind ? " · 系统保护" : ""}
+                    </li>
+                  ))}
+                  {impact.assets.map((a) => (
+                    <li key={a.id}>
+                      {a.name}
+                      {store.references(a.id).length
+                        ? ` · 引用：${store.references(a.id).join("、")}`
+                        : ""}
+                    </li>
+                  ))}
+                </ul>
+                {action.message && <p role="status">{action.message}</p>}
+                <Button
+                  disabled={action.busy}
+                  onClick={async () => {
+                    if (
+                      await action.run(() =>
+                        store.deleteEntries(deleting.assets, deleting.folders),
+                      )
+                    ) {
+                      setDeleting(null);
+                      setEditing(null);
+                      setDetail("");
+                      setSelected([]);
+                    }
+                  }}
+                >
+                  确认删除全部目标
+                </Button>
+              </div>
+            );
+          })()}
+      </Modal>
+      {textEditor && (
+        <TextAttachmentEditor
+          key={textEditor.id ?? "new"}
+          entry={textEditor}
+          onClose={() => setTextEditor(null)}
+          onCreated={(_id, target) => {
+            setLocalFolder(target);
+          }}
+        />
+      )}
+    </ModulePage>
+  );
+}

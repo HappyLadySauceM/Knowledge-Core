@@ -256,6 +256,10 @@ test("attachment replacements retain the exact version referenced by a published
     page.getByRole("status").filter({ hasText: "已发布当前" }),
   ).toBeVisible();
   await page.getByRole("link", { name: "文件管理", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "文件目录树" })
+    .getByRole("button", { name: "品牌素材", exact: true })
+    .click();
   await page.getByRole("button", { name: /知识流动.png/ }).click();
   await page.getByLabel("替换附件文件").setInputFiles({
     name: "新版封面.png",

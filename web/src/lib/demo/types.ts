@@ -68,6 +68,8 @@ export type Agent = {
   files: string[];
   skills: string[];
   sandbox: "unavailable" | "demo";
+  retainWorkspace?: boolean;
+  workspaceNumber?: number;
 };
 export type AssetKind = "image" | "document" | "archive" | "other";
 export type Asset = {
@@ -92,8 +94,16 @@ export type AssetVersion = {
   size: number;
   mime: string;
   preview?: string;
+  text?: string;
 };
-export type Folder = { id: string; name: string; parent: string };
+export type Folder = {
+  id: string;
+  name: string;
+  parent: string;
+  kind?: "system" | "agent" | "run";
+  agent?: string;
+  run?: string;
+};
 export type Message = {
   id: string;
   author: string;
@@ -123,12 +133,13 @@ export type Task = {
   requiresCommand: boolean;
   source: "manual" | "schedule";
   scheduleId?: string;
+  retention?: "inherit" | "cleanup" | "retain";
 };
 export type TaskInput = Pick<
   Task,
   "title" | "instruction" | "agent" | "conversation" | "document" | "files"
 > &
-  Partial<Pick<Task, "mode" | "skill" | "requiresCommand">>;
+  Partial<Pick<Task, "mode" | "skill" | "requiresCommand" | "retention">>;
 export type RunStatus =
   | "queued"
   | "running"
@@ -163,6 +174,13 @@ export type TaskRun = {
     }[];
   };
   proposal?: string;
+  directory?: {
+    id: string;
+    path: string;
+    retain: boolean;
+    status: "active" | "retained" | "exception" | "cleaned";
+    cleanedAt?: string;
+  };
 };
 export type Schedule = {
   id: string;

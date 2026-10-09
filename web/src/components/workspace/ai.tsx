@@ -673,6 +673,16 @@ export function AgentsPage() {
                 { value: "demo", label: "演示沙箱（不执行真实命令）" },
               ]}
             />
+            <label className="flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={editing.retainWorkspace ?? false}
+                onChange={(e) =>
+                  setEditing({ ...editing, retainWorkspace: e.target.checked })
+                }
+              />
+              默认保留工作目录（浏览器内存演示）
+            </label>
             <Checks
               label="文档访问范围"
               values={editing.documents}

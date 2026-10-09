@@ -95,10 +95,10 @@ describe("shared organization, assets and collaboration decisions", () => {
     const store = create(),
       before = store.getSnapshot();
     await refuses(
-      store.saveFolder({ id: "writing", name: "写作资料", parent: "archive" }),
+      store.saveFolder({ id: "writing", name: "写作资料", parent: "writing" }),
       "子文件夹",
     );
-    await refuses(store.deleteFolder("writing"), "非空");
+    await refuses(store.deleteFolder("writing"), "引用");
     await refuses(store.deleteAssets(["asset-other", "asset-cover"]), "引用");
     expect(store.getSnapshot()).toBe(before);
   });

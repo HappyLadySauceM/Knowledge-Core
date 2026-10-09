@@ -12,6 +12,12 @@ import type {
 } from "./types";
 import { assetReferences, assetVersion, snapshotAsset } from "./assets";
 import { skills } from "./task-policy";
+import {
+  assertNamespace,
+  folderPath,
+  managedDirectory,
+  validEntryName,
+} from "./directories";
 
 export const assetKinds: Record<AssetKind, string> = {
   image: "图片",
@@ -377,7 +383,10 @@ export class WorkspaceStore {
     const actor = this.state.actorId;
     return this.write(() => {
       this.actor(actor);
-      if (!input.name.trim()) throw new Error("文件夹名称不能为空。");
+      const old = this.state.folders.find((f) => f.id === input.id);
+      if (old?.kind) throw new Error("系统目录不能重命名或移动。");
+      this.writableFolder(input.parent);
+      const name = validEntryName(input.name);
       let parent = input.parent;
       const seen = new Set([input.id]);
       while (parent) {
@@ -387,30 +396,20 @@ export class WorkspaceStore {
         if (!p) throw new Error("文件夹不存在。");
         parent = p.parent;
       }
+      const folders = old
+        ? this.state.folders.map((f) =>
+            f.id === input.id ? { ...input, name } : f,
+          )
+        : [...this.state.folders, { ...input, name }];
+      assertNamespace({ ...this.state, folders });
       this.update({
         ...this.state,
-        folders: this.state.folders.some((f) => f.id === input.id)
-          ? this.state.folders.map((f) =>
-              f.id === input.id ? { ...input, name: input.name.trim() } : f,
-            )
-          : [...this.state.folders, { ...input, name: input.name.trim() }],
+        folders,
       });
     });
   }
   deleteFolder(id: string) {
-    const actor = this.state.actorId;
-    return this.write(() => {
-      this.actor(actor);
-      if (
-        this.state.folders.some((f) => f.parent === id) ||
-        this.state.assets.some((a) => a.folder === id)
-      )
-        throw new Error("文件夹非空，请先移动内容。");
-      this.update({
-        ...this.state,
-        folders: this.state.folders.filter((f) => f.id !== id),
-      });
-    });
+    return this.deleteEntries([], [id]);
   }
   updateAssets(
     ids: string[],
@@ -419,13 +418,9 @@ export class WorkspaceStore {
     const actor = this.state.actorId;
     return this.write(() => {
       ids.forEach((id) => this.editAsset(id, actor));
-      if (changes.name !== undefined && !changes.name.trim())
-        throw new Error("文件名称不能为空。");
-      if (
-        changes.folder &&
-        !this.state.folders.some((f) => f.id === changes.folder)
-      )
-        throw new Error("文件夹不存在。");
+      if (changes.name !== undefined)
+        changes = { ...changes, name: validEntryName(changes.name) };
+      if (changes.folder !== undefined) this.writableFolder(changes.folder);
       if (
         changes.visibility === "private" &&
         ids.some((id) =>
@@ -433,31 +428,222 @@ export class WorkspaceStore {
         )
       )
         throw new Error("公开文档或站点正在引用，不能改为私有。");
+      const assets = this.state.assets.map((a) =>
+        ids.includes(a.id) ? { ...a, ...changes } : a,
+      );
+      assertNamespace({ ...this.state, assets });
       this.update({
         ...this.state,
-        assets: this.state.assets.map((a) =>
-          ids.includes(a.id) ? { ...a, ...changes } : a,
-        ),
+        assets,
       });
     });
   }
   deleteAssets(ids: string[]) {
+    return this.deleteEntries(ids);
+  }
+  directoryPath(id: string) {
+    return folderPath(this.state.folders, id);
+  }
+  canViewFolder(id: string): boolean {
+    try {
+      const actor = this.actor(),
+        folder = this.state.folders.find((f) => f.id === id);
+      if (!folder) return !id;
+      if (
+        folder.agent &&
+        actor.role === "member" &&
+        actor.id !== folder.agent &&
+        !this.state.tasks.some(
+          (t) => t.agent === folder.agent && t.actor === actor.id,
+        )
+      )
+        return false;
+      if (folder.run) {
+        const run = this.state.runs.find((r) => r.id === folder.run),
+          task = run && this.state.tasks.find((t) => t.id === run.taskId);
+        if (
+          !run ||
+          !task ||
+          (actor.role === "member" && task.actor !== actor.id)
+        )
+          return false;
+        if (
+          task.document &&
+          !this.state.documents.some(
+            (d) => d.id === task.document && this.canReadDocument(d),
+          )
+        )
+          return false;
+        if (
+          !run.workspace.files.every((f) =>
+            this.state.assets.some(
+              (a) => a.id === f.id && this.canReadAsset(a),
+            ),
+          )
+        )
+          return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  private writableFolder(id: string) {
+    this.actor();
+    if (!this.canViewFolder(id) || managedDirectory(this.state.folders, id))
+      throw new Error("目录不可写或无权访问。");
+  }
+  // Expand descendants for a read-only confirmation preview; mutations still recheck the current complete target set.
+  // 展开后代供只读确认预览；修改时仍重新检查当前完整目标集合。
+  deletionImpact(ids: string[], folderIds: string[] = []) {
+    const directories = new Set(folderIds);
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const f of this.state.folders)
+        if (directories.has(f.parent) && !directories.has(f.id)) {
+          directories.add(f.id);
+          changed = true;
+        }
+    }
+    return {
+      folders: this.state.folders.filter((f) => directories.has(f.id)),
+      assets: this.state.assets.filter(
+        (a) => ids.includes(a.id) || directories.has(a.folder),
+      ),
+    };
+  }
+  // Release resources only after all permissions, references and running uploads pass preflight.
+  // 所有权限、引用及正在上传检查通过后，才释放资源并提交整次删除。
+  deleteEntries(ids: string[], folderIds: string[] = []) {
     const actor = this.state.actorId;
     return this.write(() => {
-      ids.forEach((id) => {
-        this.editAsset(id, actor);
-        if (this.references(id).length)
+      this.actor(actor);
+      if (
+        ids.some((id) => !this.state.assets.some((a) => a.id === id)) ||
+        folderIds.some((id) => !this.state.folders.some((f) => f.id === id))
+      )
+        throw new Error("目标已不存在。");
+      const impact = this.deletionImpact(ids, folderIds);
+      for (const f of impact.folders)
+        if (f.kind || !this.canViewFolder(f.id))
+          throw new Error("系统目录或无权访问的目录不能删除。");
+      impact.assets.forEach((a) => {
+        this.editAsset(a.id, actor);
+        if (a.status === "uploading" || this.references(a.id).length)
           throw new Error("文件仍被引用，不能删除。");
       });
-      for (const id of ids) this.releaseAsset(id);
+      const removed = new Set(impact.assets.map((a) => a.id));
+      for (const id of removed) this.releaseAsset(id);
       this.update({
         ...this.state,
-        assets: this.state.assets.filter((a) => !ids.includes(a.id)),
+        assets: this.state.assets.filter((a) => !removed.has(a.id)),
+        folders: this.state.folders.filter(
+          (f) => !impact.folders.some((v) => v.id === f.id),
+        ),
         agents: this.state.agents.map((a) => ({
           ...a,
-          files: a.files.filter((id) => !ids.includes(id)),
+          files: a.files.filter((id) => !removed.has(id)),
         })),
       });
+    });
+  }
+  moveEntries(ids: string[], folderIds: string[], target: string) {
+    const actor = this.state.actorId;
+    return this.write(() => {
+      this.actor(actor);
+      this.writableFolder(target);
+      ids.forEach((id) => this.editAsset(id, actor));
+      for (const id of folderIds) {
+        const f = this.state.folders.find((f) => f.id === id);
+        if (!f || f.kind || !this.canViewFolder(id))
+          throw new Error("系统目录不能移动。");
+        let cursor = target;
+        while (cursor) {
+          if (cursor === id) throw new Error("不能移入自身或子文件夹。");
+          cursor =
+            this.state.folders.find((f) => f.id === cursor)?.parent ?? "";
+        }
+      }
+      const folders = this.state.folders.map((f) =>
+        folderIds.includes(f.id) ? { ...f, parent: target } : f,
+      );
+      const assets = this.state.assets.map((a) =>
+        ids.includes(a.id) ? { ...a, folder: target } : a,
+      );
+      assertNamespace({ folders, assets });
+      this.update({ ...this.state, folders, assets });
+    });
+  }
+  createTextFile(name: string, folder: string, text: string): Promise<string> {
+    const actor = this.state.actorId;
+    return this.write(() => {
+      this.actor(actor);
+      this.writableFolder(folder);
+      name = validEntryName(name);
+      if (!/\.(txt|md)$/i.test(name))
+        throw new Error("新建文本附件仅支持 .txt 和 .md。");
+      const size = new TextEncoder().encode(text).length;
+      if (size > 1048576 || this.storageBytes() + size > 100 * 1048576)
+        throw new Error("文本编辑最多 1 MiB，总计 100 MiB。");
+      const asset: Asset = {
+        id: crypto.randomUUID(),
+        name,
+        folder: folder || "documents",
+        kind: "document",
+        mime: name.endsWith(".md") ? "text/markdown" : "text/plain",
+        size,
+        owner: actor,
+        visibility: "private",
+        status: "ready",
+        progress: 100,
+        revision: 1,
+        versions: [],
+      };
+      asset.versions = [{ ...snapshotAsset(asset), text }];
+      const assets = [asset, ...this.state.assets];
+      assertNamespace({ ...this.state, assets });
+      this.update({ ...this.state, assets });
+      return asset.id;
+    });
+  }
+  async readTextFile(id: string, revision?: number) {
+    const a = this.asset(id, this.state.actorId),
+      v = assetVersion(a, revision);
+    if (!v || !/\.(txt|md)$/i.test(v.name) || v.size > 1048576)
+      throw new Error("只支持编辑 1 MiB 以内的 UTF-8 文本附件。");
+    if (v.text !== undefined) return v.text;
+    const file = this.versionFiles.get(`${id}@${v.revision}`);
+    if (!file)
+      throw new Error("该合成附件没有可编辑正文，请上传或新建文本文件。");
+    const actor = this.state.actorId,
+      text = new TextDecoder("utf-8", { fatal: true }).decode(
+        await file.arrayBuffer(),
+      );
+    if (actor !== this.state.actorId)
+      throw new Error("身份已切换，请重新打开附件。");
+    this.asset(id, actor);
+    return text;
+  }
+  // Commit a new immutable attachment version with compare-and-swap; the caller keeps its independent editing buffer.
+  // 通过基础版本检查提交新的不可变附件版本；调用方独立保留编辑缓冲。
+  saveTextFile(id: string, text: string, expected: number): Promise<number> {
+    const actor = this.state.actorId;
+    return this.write(() => {
+      const a = this.editAsset(id, actor);
+      if (a.status !== "ready" || a.revision !== expected)
+        throw new Error("附件版本已变化，请保留输入并核对最新版本。");
+      if (!/\.(txt|md)$/i.test(a.name))
+        throw new Error("只支持 .txt 和 .md 文本附件。");
+      const size = new TextEncoder().encode(text).length;
+      if (size > 1048576 || this.storageBytes() + size > 100 * 1048576)
+        throw new Error("文本编辑最多 1 MiB，总计 100 MiB。");
+      const next = { ...a, size, revision: a.revision + 1 };
+      next.versions = [...a.versions, { ...snapshotAsset(next), text }];
+      this.update({
+        ...this.state,
+        assets: this.state.assets.map((v) => (v.id === id ? next : v)),
+      });
+      return next.revision;
     });
   }
   // Reserve the entire batch before starting previews. Only recognized raster signatures receive object URLs.
@@ -467,8 +653,7 @@ export class WorkspaceStore {
     this.checkScenario(
       this.state.scenario === "failure" ? "normal" : this.state.scenario,
     );
-    if (folder && !this.state.folders.some((f) => f.id === folder))
-      throw new Error("文件夹不存在。");
+    this.writableFolder(folder);
     if (!files.length) return;
     if (
       files.length > 30 ||
@@ -485,7 +670,13 @@ export class WorkspaceStore {
       kind: fileKind(f.name),
       size: f.size,
       mime: f.type || "application/octet-stream",
-      folder,
+      folder:
+        folder ||
+        (fileKind(f.name) === "image"
+          ? "images"
+          : fileKind(f.name) === "document"
+            ? "documents"
+            : "attachment"),
       owner: this.state.actorId,
       visibility: "private",
       status: "uploading",
@@ -493,6 +684,10 @@ export class WorkspaceStore {
       revision: 1,
       versions: [],
     }));
+    assertNamespace({
+      ...this.state,
+      assets: [...assets, ...this.state.assets],
+    });
     assets.forEach((a, i) => this.localFiles.set(a.id, files[i]));
     this.update({ ...this.state, assets: [...assets, ...this.state.assets] });
     assets.forEach((a) => this.upload(a.id));
@@ -530,6 +725,13 @@ export class WorkspaceStore {
         100 * 1048576
     )
       throw new Error("替换须保持附件类型，单文件 20 MiB，总计 100 MiB。");
+    validEntryName(file.name);
+    assertNamespace({
+      ...this.state,
+      assets: this.state.assets.map((a) =>
+        a.id === id ? { ...a, name: file.name } : a,
+      ),
+    });
     const revision = Math.max(0, ...asset.versions.map((v) => v.revision)) + 1;
     this.localFiles.set(id, file);
     this.patchAsset(id, {
@@ -703,11 +905,37 @@ export class WorkspaceStore {
             departments: [],
             primary: "",
           };
+      const number =
+        this.state.agents.find((a) => a.id === input.id)?.workspaceNumber ??
+        Math.max(
+          -1,
+          ...this.state.folders
+            .filter((f) => f.kind === "agent")
+            .map((f) => Number(f.name.slice(6))),
+        ) + 1;
       this.update({
         ...this.state,
+        folders: this.state.folders.some(
+          (f) => f.kind === "agent" && f.agent === input.id,
+        )
+          ? this.state.folders
+          : [
+              ...this.state.folders,
+              {
+                id: "agent-" + number,
+                name: "agent-" + number,
+                parent: "sandbox",
+                kind: "agent",
+                agent: input.id,
+              },
+            ],
         agents: [
           ...this.state.agents.filter((a) => a.id !== input.id),
-          structuredClone(input),
+          {
+            ...structuredClone(input),
+            retainWorkspace: input.retainWorkspace ?? false,
+            workspaceNumber: number,
+          },
         ],
         members: [
           ...this.state.members.filter((m) => m.id !== input.id),

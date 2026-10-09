@@ -41,6 +41,7 @@ export default defineConfig({
         "interactions.spec.ts",
         "workspace.spec.ts",
         "knowledge.spec.ts",
+        "directories.spec.ts",
       ],
       use: {
         browserName: "chromium",

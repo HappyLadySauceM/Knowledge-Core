@@ -35,8 +35,9 @@
   一次性／每天／每周计划明确显示 Asia/Shanghai，下次时间与触发历史；暂停、启用、编辑、删除及显式模拟触发可评审。
   创建时固定基础版本，取消或停用后不产生后续结果，不自动发布，也不自动唤醒其他 Agent。
 - Agent：配置职责、内置 Skill、提示词、演示模型、工具／文档／附件范围及合成沙箱，创建后同步成为组织成员；组织停用状态同步。
-- 文件：图片网格，文档附件／压缩包默认列表；文件夹独立于类型，详情显示私有／公开状态、附件版本及引用。替换新增版本，已发布引用保持原版本。
-  本地添加模拟进度，可取消或重试；支持移动、批量操作、素材插入，引用阻止删除。文档不解析，压缩包不解压。
+- 文件：目录树、面包屑与当前目录内容，类型为辅助筛选；默认图片、文档附件、其他目录。普通目录支持嵌套、改名、移动和全量预检递归删除。
+  本地添加模拟进度，可取消或重试；UTF-8 文本附件可编辑保存新版本。PDF / Office 不解析，压缩包不解压；固定引用保护历史和发布内容。
+- 沙箱：每个 Agent 每次执行独立目录；运行中只读，默认成功／取消清理，异常暂留，持久策略保留。手动清理不会删除执行结果，任务详情与目录双向链接。
 - 组织：成员、部门与邀请页签，筛选、权限、主部门和邀请状态可交互；所有者受保护，管理员限制明确。
 - 站点：基础、品牌、SEO 分组和预览卡片，保存后知识库同步；品牌素材来自公开图片库，手动主题优先。
 - 演示工具：身份与场景切换位于底部；所有状态仅供设计评审，刷新重置，账号安全仍作为后续入口。
@@ -46,7 +47,7 @@
 ## 截图
 
 以下为生产构建在 Chromium 中实际渲染的视口截图。每个页面均导出桌面、平板、手机浅深色，
-共 72 张，文件名格式 `页面-尺寸-主题.png`。
+共 78 张，文件名格式 `页面-尺寸-主题.png`。
 
 | 页面 | 桌面浅色 | 桌面深色 | 手机浅色 | 手机深色 |
 | --- | --- | --- | --- | --- |
@@ -60,6 +61,7 @@
 | 定时计划 | [查看](screenshots/task-schedules-desktop-light.png) | [查看](screenshots/task-schedules-desktop-dark.png) | [查看](screenshots/task-schedules-mobile-light.png) | [查看](screenshots/task-schedules-mobile-dark.png) |
 | Agent 管理 | [查看](screenshots/agents-desktop-light.png) | [查看](screenshots/agents-desktop-dark.png) | [查看](screenshots/agents-mobile-light.png) | [查看](screenshots/agents-mobile-dark.png) |
 | 文件管理 | [查看](screenshots/files-desktop-light.png) | [查看](screenshots/files-desktop-dark.png) | [查看](screenshots/files-mobile-light.png) | [查看](screenshots/files-mobile-dark.png) |
+| Agent 执行目录 | [查看](screenshots/sandbox-desktop-light.png) | [查看](screenshots/sandbox-desktop-dark.png) | [查看](screenshots/sandbox-mobile-light.png) | [查看](screenshots/sandbox-mobile-dark.png) |
 | 组织管理 | [查看](screenshots/organization-desktop-light.png) | [查看](screenshots/organization-desktop-dark.png) | [查看](screenshots/organization-mobile-light.png) | [查看](screenshots/organization-mobile-dark.png) |
 | 站点设置 | [查看](screenshots/site-settings-desktop-light.png) | [查看](screenshots/site-settings-desktop-dark.png) | [查看](screenshots/site-settings-mobile-light.png) | [查看](screenshots/site-settings-mobile-dark.png) |
 
@@ -73,8 +75,8 @@
 
 ## 验收记录
 
-类型检查、ESLint、生产构建及依赖审计通过；38 个单元／组件用例，106 个浏览器用例，无跳过。
-浏览器覆盖十页及任务页三个视图的 72 个尺寸／主题组合及 34 个交互场景，正常页面 WCAG AA 扫描无违规，无横向溢出。
+类型检查、ESLint、生产构建及依赖审计通过；47 个单元／组件用例，118 个浏览器用例，无跳过。
+浏览器覆盖十页、任务页三个视图及沙箱目录的 78 个尺寸／主题组合及 40 个交互场景，正常页面 WCAG AA 扫描无违规，无横向溢出。
 保留此前文档保存、审核、发布及请求竞态覆盖，新增组织权限、文件引用、Agent 状态、任务取消和站点联动覆盖。
 根目录按顺序执行 `make api`、`make verify`；没有修改业务 API 或数据库结构。
 PostgreSQL／Redis 条件集成测试未配置，本轮不将其报告为已执行；这些新增页面仍为前端原型。

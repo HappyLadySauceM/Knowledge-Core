@@ -94,6 +94,7 @@ export class ExecutionStore extends WorkspaceStore {
       requiresCommand: input.requiresCommand ?? false,
       source,
       scheduleId,
+      retention: input.retention ?? "inherit",
     };
     const run = this.newRun(task);
     this.update({
@@ -106,8 +107,18 @@ export class ExecutionStore extends WorkspaceStore {
   }
   private newRun(task: Task): TaskRun {
     const document = this.validateTask(task, task.actor);
+    const id = crypto.randomUUID();
+    const profile = this.state.agents.find((a) => a.id === task.agent)!;
     return {
-      id: crypto.randomUUID(),
+      id,
+      directory: {
+        id: `directory-${id}`,
+        path: `/sandbox/agent-${profile.workspaceNumber}/run-${id}/`,
+        retain:
+          task.retention === "retain" ||
+          (task.retention !== "cleanup" && Boolean(profile.retainWorkspace)),
+        status: "active",
+      },
       taskId: task.id,
       attempt: this.state.runs.filter((r) => r.taskId === task.id).length + 1,
       base: document?.revision ?? 0,
@@ -130,6 +141,22 @@ export class ExecutionStore extends WorkspaceStore {
     });
   }
   private execute(task: Task, run: TaskRun) {
+    const profile = this.state.agents.find((a) => a.id === task.agent)!;
+    if (run.directory)
+      this.update({
+        ...this.state,
+        folders: [
+          ...this.state.folders,
+          {
+            id: run.directory.id,
+            name: `run-${run.id}`,
+            parent: `agent-${profile.workspaceNumber}`,
+            kind: "run",
+            agent: task.agent,
+            run: run.id,
+          },
+        ],
+      });
     this.enqueue(`run-${run.id}`, () => {
       this.patchRun(run.id, {
         status: "running",
@@ -307,6 +334,7 @@ export class ExecutionStore extends WorkspaceStore {
             ],
           });
         } finally {
+          this.settleDirectory(run.id);
           this.finish(`run-${run.id}`);
         }
       });
@@ -335,6 +363,61 @@ export class ExecutionStore extends WorkspaceStore {
       ],
     });
     this.removeRunner(`run-${run.id}`);
+    this.settleDirectory(run.id);
+  }
+  // Clean only disposable working directories; result snapshots and immutable source versions survive independently.
+  // 仅清理可丢弃的工作目录；结果快照和不可变源版本独立保留。
+  private settleDirectory(id: string) {
+    const run = this.state.runs.find((r) => r.id === id);
+    if (
+      !run?.directory ||
+      run.directory.status === "cleaned" ||
+      ["queued", "running"].includes(run.status)
+    )
+      return;
+    if (
+      run.directory.retain ||
+      !["succeeded", "cancelled"].includes(run.status)
+    ) {
+      this.patchRun(id, {
+        directory: {
+          ...run.directory,
+          status: run.directory.retain ? "retained" : "exception",
+        },
+      });
+      return;
+    }
+    this.removeDirectory(id);
+  }
+  private removeDirectory(id: string) {
+    const run = this.state.runs.find((r) => r.id === id)!;
+    this.update({
+      ...this.state,
+      folders: this.state.folders.filter((f) => f.id !== run.directory?.id),
+      runs: this.state.runs.map((r) =>
+        r.id === id && r.directory
+          ? {
+              ...r,
+              directory: {
+                ...r.directory,
+                status: "cleaned" as const,
+                cleanedAt: new Date().toISOString(),
+              },
+            }
+          : r,
+      ),
+    });
+  }
+  cleanRunDirectory(id: string) {
+    this.checkScenario();
+    const run = this.state.runs.find((r) => r.id === id),
+      task = run && this.state.tasks.find((t) => t.id === run.taskId);
+    if (!run?.directory || !task || !this.canViewRunResult(task, run))
+      throw new Error("无权清理执行目录。");
+    if (["queued", "running"].includes(run.status))
+      throw new Error("运行中的目录不能清理。");
+    if (run.directory.status === "cleaned") throw new Error("目录已清理。");
+    this.removeDirectory(id);
   }
   retryTask(id: string) {
     const task = this.state.tasks.find((t) => t.id === id),

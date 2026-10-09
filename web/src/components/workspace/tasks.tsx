@@ -1,5 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import {
   CalendarClock,
@@ -182,6 +183,21 @@ export function TaskFields({
           name: `${f.name} · v${f.revision}`,
         }))}
       />
+      <Selection
+        label="工作目录保留策略"
+        value={value.retention ?? "inherit"}
+        onChange={(retention) =>
+          onChange({ ...value, retention: retention as TaskInput["retention"] })
+        }
+        options={[
+          {
+            value: "inherit",
+            label: `沿用 Agent（${profile?.retainWorkspace ? "保留目录" : "执行后清理"}）`,
+          },
+          { value: "cleanup", label: "执行后清理（失败或冲突暂留）" },
+          { value: "retain", label: "保留目录（仅当前浏览器演示）" },
+        ]}
+      />
       <label className="flex items-center gap-2 text-xs">
         <input
           type="checkbox"
@@ -317,7 +333,8 @@ export function TasksPage() {
       : state.schedules.filter(
           (s) => s.actor === state.actorId || store.canManage(),
         );
-  const task = visible.find((t) => t.id === selected),
+  const params = useSearchParams();
+  const task = visible.find((t) => t.id === (selected || params.get("task"))),
     runs = task
       ? state.runs
           .filter((r) => r.taskId === task.id)
@@ -701,7 +718,7 @@ export function TasksPage() {
       <Modal
         title="任务详情与执行记录"
         open={Boolean(task)}
-        onClose={() => setSelected("")}
+        onClose={() => setSelected("closed")}
         description="任务身份保持不变，重试创建新的执行记录。工作副本与差异仅向当前有权访问的身份展示。"
       >
         {task && run && (
@@ -762,6 +779,54 @@ export function TasksPage() {
             )}
             {detailTab === "workspace" && canSeeResult && (
               <div className="space-y-3 rounded-lg bg-muted p-4 text-xs leading-6">
+                {run.directory && (
+                  <div className="rounded-lg border p-3 space-y-2">
+                    <code className="block break-all">
+                      {run.directory.path}
+                    </code>
+                    <p>
+                      {run.directory.retain ? "保留目录" : "执行后清理"} ·{" "}
+                      {
+                        {
+                          active: "运行中",
+                          retained: "已保留",
+                          exception: "异常暂留",
+                          cleaned: "已清理",
+                        }[run.directory.status]
+                      }
+                    </p>
+                    {run.directory.status !== "cleaned" && (
+                      <SafeLink
+                        href={`/workspace/files?folder=${run.directory.id}`}
+                        className="text-primary underline"
+                      >
+                        在文件管理中打开
+                      </SafeLink>
+                    )}
+                    {!["queued", "running"].includes(run.status) &&
+                      run.directory.status !== "cleaned" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                "清理工作目录？执行结果和源文件仍保留。",
+                              )
+                            )
+                              void action.run(() =>
+                                store.cleanRunDirectory(run.id),
+                              );
+                          }}
+                        >
+                          清理工作目录
+                        </Button>
+                      )}
+                    <p className="text-muted-foreground">
+                      下面为独立执行快照，清理目录后仍可查看；浏览器刷新重置全部演示状态。
+                    </p>
+                  </div>
+                )}
                 <p className="font-semibold">演示工作区 · 受控副本</p>
                 {run.workspace.document && (
                   <p className="break-all">

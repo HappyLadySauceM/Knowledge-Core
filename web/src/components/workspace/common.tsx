@@ -56,12 +56,14 @@ export function ModulePage({
   actions,
   children,
   message,
+  keepFailure = false,
 }: {
   title: string;
   description: string;
   actions?: ReactNode;
   children: ReactNode;
   message?: string;
+  keepFailure?: boolean;
 }) {
   const { state, store } = useDemo();
   return (
@@ -87,7 +89,8 @@ export function ModulePage({
             {message}
           </div>
         )}
-        {["loading", "forbidden", "failure"].includes(state.scenario) ? (
+        {["loading", "forbidden"].includes(state.scenario) ||
+        (state.scenario === "failure" && !keepFailure) ? (
           <ScenarioState
             scenario={state.scenario}
             onReset={() => store.setScenario("normal")}
