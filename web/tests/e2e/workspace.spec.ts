@@ -23,7 +23,7 @@ test("multiple agents reply only when mentioned and conversation drafts stay sep
   await page
     .getByRole("textbox", { name: "协作消息" })
     .fill("另一个会话中的未发送内容");
-  await page.getByRole("button", { name: /下一篇文章 · 编辑讨论/ }).click();
+  await page.getByRole("button", { name: /下一篇文档 · 编辑讨论/ }).click();
   await expect(page.getByRole("textbox", { name: "协作消息" })).toHaveValue("");
   await expect(
     page.getByRole("log").getByText(/合成演示回复，未调用模型/),
@@ -37,7 +37,7 @@ test("multiple agents reply only when mentioned and conversation drafts stay sep
   );
 });
 
-test("a dispatched task produces a pending article proposal without publishing", async ({
+test("a dispatched task produces a pending document proposal without publishing", async ({
   page,
 }) => {
   await page.goto("/workspace/ai");
@@ -46,13 +46,16 @@ test("a dispatched task produces a pending article proposal without publishing",
   await page
     .getByRole("textbox", { name: "任务说明" })
     .fill("补充组织中的协作案例");
+  await page
+    .getByLabel("结果提交方式", { exact: true })
+    .selectOption("proposal");
   await page.getByRole("button", { name: "确认分派" }).click();
   await page.getByRole("link", { name: "查看已分派任务" }).click();
   await page.getByRole("button", { name: /浏览器协作任务/ }).click();
   await expect(page.getByRole("dialog")).toContainText(
     "已提交修改提案，等待人工审核",
   );
-  await page.getByRole("link", { name: "查看草稿／提案" }).click();
+  await page.getByRole("link", { name: "查看文档／提案" }).click();
   await expect(page).toHaveURL(new RegExp(FIRST_ID));
   await expect(page.getByText("已保存 v23", { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "提案", exact: true }).click();
@@ -66,7 +69,7 @@ test("cancelled tasks cannot create late proposals", async ({ page }) => {
   await page.getByRole("button", { name: "分派任务", exact: true }).click();
   await page.getByRole("textbox", { name: "任务标题" }).fill("即刻取消任务");
   await page.getByRole("textbox", { name: "任务说明" }).fill("不应产生结果");
-  await page.getByLabel("目标文章").selectOption(FIRST_ID);
+  await page.getByLabel("目标文档").selectOption(FIRST_ID);
   await page.getByRole("button", { name: "确认分派" }).click();
   await page
     .getByRole("dialog")
@@ -78,7 +81,7 @@ test("cancelled tasks cannot create late proposals", async ({ page }) => {
   await expect(page.getByRole("dialog")).toContainText(
     "任务已取消，不再产生结果",
   );
-  await expect(page.getByRole("link", { name: "查看草稿／提案" })).toHaveCount(
+  await expect(page.getByRole("link", { name: "查看文档／提案" })).toHaveCount(
     0,
   );
 });
@@ -122,9 +125,9 @@ test("referenced assets resist deletion and material insertion reaches Markdown 
     .getByRole("dialog")
     .getByRole("button", { name: "关闭", exact: true })
     .click();
-  await page.getByRole("link", { name: "文章工作区", exact: true }).click();
-  await page.locator(`a[href="/workspace/articles/${FIRST_ID}"]`).click();
-  await expect(page.getByRole("textbox", { name: "文章标题" })).toHaveValue(
+  await page.getByRole("link", { name: "文档工作区", exact: true }).click();
+  await page.locator(`a[href="/workspace/documents/${FIRST_ID}"]`).click();
+  await expect(page.getByRole("textbox", { name: "文档标题" })).toHaveValue(
     "让知识流动，而不只是被存储",
   );
   await page.getByRole("button", { name: "插入素材", exact: true }).click();
@@ -218,7 +221,7 @@ test("site settings preserve failed input and saved branding reaches the public 
   await page.getByLabel("演示场景").selectOption("normal");
   await page.getByRole("button", { name: "保存设置", exact: true }).click();
   await expect(page.getByText("设置已保存。", { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "查看博客", exact: true }).click();
+  await page.getByRole("link", { name: "查看知识库", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
     "组织里的知识花园",
   );
@@ -249,12 +252,12 @@ test("site forms warn before losing input and ordinary members cannot save setti
     page.getByRole("textbox", { name: "站点标题", exact: true }),
   ).toBeDisabled();
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("link", { name: "文章工作区", exact: true }).click();
+  await page.getByRole("link", { name: "文档工作区", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "全部文章 20", exact: true }),
+    page.getByRole("button", { name: "全部文档 20", exact: true }),
   ).toBeVisible();
-  await page.locator(`a[href="/workspace/articles/${FIRST_ID}"]`).click();
-  await expect(page.getByRole("textbox", { name: "文章标题" })).toHaveValue(
+  await page.locator(`a[href="/workspace/documents/${FIRST_ID}"]`).click();
+  await expect(page.getByRole("textbox", { name: "文档标题" })).toHaveValue(
     "让知识流动，而不只是被存储",
   );
   await expect(
@@ -321,13 +324,13 @@ test("the site's default theme applies to new visitors while manual preferences 
   await page.getByLabel("新访客默认主题", { exact: true }).selectOption("dark");
   await page.getByRole("button", { name: "保存设置", exact: true }).click();
   await expect(page.getByText("设置已保存。", { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "查看博客", exact: true }).click();
+  await page.getByRole("link", { name: "查看知识库", exact: true }).click();
   await expect(page.locator("html")).toHaveClass(/dark/);
   await page.getByRole("button", { name: "切换主题", exact: true }).click();
   await page.getByRole("menuitem", { name: "浅色", exact: true }).click();
   await expect(page.locator("html")).toHaveClass(/light/);
   await page.getByRole("link", { name: /创作空间/ }).click();
   await page.getByRole("link", { name: "站点设置", exact: true }).click();
-  await page.getByRole("link", { name: "查看博客", exact: true }).click();
+  await page.getByRole("link", { name: "查看知识库", exact: true }).click();
   await expect(page.locator("html")).toHaveClass(/light/);
 });

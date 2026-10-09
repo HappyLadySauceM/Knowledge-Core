@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Article, Draft } from "./demo/types";
+import type { Document, Draft } from "./demo/types";
 
 const characters = (value: string) => [...value].length;
 const singleLine = (value: string) =>
@@ -50,14 +50,14 @@ export const editorSchema = z.object({
   visibility: z.enum(["private", "organization"]),
 });
 export type EditorValues = z.infer<typeof editorSchema>;
-export function editorValues(article?: Article): EditorValues {
+export function editorValues(document?: Document): EditorValues {
   return {
-    title: article?.title ?? "",
-    slug: article?.slug ?? "",
-    body: article?.body ?? "",
-    category: article?.category ?? "",
-    tags: article?.tags.join(", ") ?? "",
-    visibility: article?.visibility ?? "organization",
+    title: document?.title ?? "",
+    slug: document?.slug ?? "",
+    body: document?.body ?? "",
+    category: document?.category ?? "",
+    tags: document?.tags.join(", ") ?? "",
+    visibility: document?.visibility ?? "organization",
   };
 }
 export function toDraft(values: EditorValues): Draft {

@@ -1,6 +1,7 @@
 import { createFixtures, ORG_ID } from "./fixtures";
-import type { Article, Draft, Proposal, Scenario } from "./types";
-import { WorkspaceStore } from "./workspace-store";
+import type { Document, Draft, Proposal, Scenario } from "./types";
+import { ExecutionStore } from "./execution-store";
+import { assetReferences, pinAssets } from "./assets";
 
 function wait(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -25,56 +26,63 @@ function wait(ms: number, signal?: AbortSignal): Promise<void> {
 // DemoStore 仅实现设计预览的编辑操作，并保留独立的发布快照。
 // Writes are explicit and single-flight; errors leave the previous state intact. Nothing is persisted or sent over the network.
 // 写入显式且串行；错误不改变原状态。数据不会持久化或通过网络发送。
-export class DemoStore extends WorkspaceStore {
+export class DemoStore extends ExecutionStore {
   constructor() {
     super(createFixtures());
   }
   setScenario = (scenario: Scenario) =>
     this.update({ ...this.state, scenario });
-  async loadArticle(
+  async loadDocument(
     id: string,
     signal?: AbortSignal,
-  ): Promise<Article | undefined> {
+  ): Promise<Document | undefined> {
     const actor = this.state.actorId;
-    const captured = this.state.articles.find((a) => a.id === id);
+    const captured = this.state.documents.find((a) => a.id === id);
     await wait(350, signal);
     if (this.state.scenario === "forbidden")
-      throw new Error("当前演示身份无权访问这篇文章。");
+      throw new Error("当前演示身份无权访问这篇文档。");
     if (this.state.scenario === "failure")
       throw new Error("演示请求失败，请重试；编辑内容仍保留。");
-    if (captured) this.requireArticle(id, actor);
+    if (captured) this.requireDocument(id, actor);
     return captured ? structuredClone(captured) : undefined;
   }
   save(
     id: string | undefined,
     draft: Draft,
     expected: number,
-  ): Promise<Article> {
+  ): Promise<Document> {
     const actor = this.state.actorId;
     return this.write(() => {
       this.actor(actor);
-      const old = id ? this.state.articles.find((a) => a.id === id) : undefined;
-      if (old) this.requireArticle(old.id, actor);
-      for (const asset of this.state.assets)
-        if (
-          draft.body.includes(`asset:${asset.id}`) &&
-          !this.canReadAsset(asset, actor)
-        )
-          throw new Error("无权引用此素材。");
-      if (id && !old) throw new Error("文章不存在。");
+      const old = id
+        ? this.state.documents.find((a) => a.id === id)
+        : undefined;
+      if (old) this.requireDocument(old.id, actor);
+      assetReferences(draft.body).forEach((r) => this.asset(r.id, actor));
+      const body = pinAssets(draft.body, this.state.assets);
+      if (id && !old) throw new Error("文档不存在。");
       if (old && old.revision !== expected)
         throw new Error("草稿版本已变化，请核对最新记录。");
-      if (this.state.articles.some((a) => a.slug === draft.slug && a.id !== id))
+      if (
+        this.state.documents.some((a) => a.slug === draft.slug && a.id !== id)
+      )
         throw new Error("链接名称已被使用，请换一个名称。");
-      const saved: Article = old
+      const saved: Document = old
         ? {
             ...old,
             ...structuredClone(draft),
+            body,
+            edited_by: actor,
+            edit_source: "human",
+            source_run: undefined,
             revision: old.revision + 1,
             version: old.version + 1,
           }
         : {
             ...structuredClone(draft),
+            body,
+            edited_by: actor,
+            edit_source: "human",
             id: crypto.randomUUID(),
             organization_id: ORG_ID,
             owner_id: actor,
@@ -84,9 +92,9 @@ export class DemoStore extends WorkspaceStore {
           };
       this.update({
         ...this.state,
-        articles: old
-          ? this.state.articles.map((a) => (a.id === id ? saved : a))
-          : [saved, ...this.state.articles],
+        documents: old
+          ? this.state.documents.map((a) => (a.id === id ? saved : a))
+          : [saved, ...this.state.documents],
         revisions: {
           ...this.state.revisions,
           [saved.id]: [
@@ -102,44 +110,44 @@ export class DemoStore extends WorkspaceStore {
       return structuredClone(saved);
     });
   }
-  publish(id: string, expected: number): Promise<Article> {
+  publish(id: string, expected: number): Promise<Document> {
     const actor = this.state.actorId;
     return this.write(() => {
-      this.requireArticle(id, actor, true);
-      const article = this.state.articles.find((a) => a.id === id);
-      if (!article || article.revision !== expected)
+      this.requireDocument(id, actor, true);
+      const document = this.state.documents.find((a) => a.id === id);
+      if (!document || document.revision !== expected)
         throw new Error("草稿版本已变化，请先重新读取。");
-      this.assertPublicAssets(article.body);
+      this.assertPublicAssets(document.body);
       const saved = {
-        ...article,
-        published_revision: article.revision,
-        version: article.version + 1,
+        ...document,
+        published_revision: document.revision,
+        version: document.version + 1,
       };
       this.update({
         ...this.state,
-        articles: this.state.articles.map((a) => (a.id === id ? saved : a)),
+        documents: this.state.documents.map((a) => (a.id === id ? saved : a)),
         published: { ...this.state.published, [id]: structuredClone(saved) },
       });
       return structuredClone(saved);
     });
   }
-  unpublish(id: string, expected: number): Promise<Article> {
+  unpublish(id: string, expected: number): Promise<Document> {
     const actor = this.state.actorId;
     return this.write(() => {
-      this.requireArticle(id, actor, true);
-      const article = this.state.articles.find((a) => a.id === id);
-      if (!article || article.version !== expected)
-        throw new Error("文章版本已变化，请先重新读取。");
+      this.requireDocument(id, actor, true);
+      const document = this.state.documents.find((a) => a.id === id);
+      if (!document || document.version !== expected)
+        throw new Error("文档版本已变化，请先重新读取。");
       const saved = {
-        ...article,
+        ...document,
         published_revision: 0,
-        version: article.version + 1,
+        version: document.version + 1,
       };
       const published = { ...this.state.published };
       delete published[id];
       this.update({
         ...this.state,
-        articles: this.state.articles.map((a) => (a.id === id ? saved : a)),
+        documents: this.state.documents.map((a) => (a.id === id ? saved : a)),
         published,
       });
       return structuredClone(saved);
@@ -153,16 +161,16 @@ export class DemoStore extends WorkspaceStore {
   ): Promise<void> {
     const actor = this.state.actorId;
     return this.write(() => {
-      this.requireArticle(id, actor);
-      const article = this.state.articles.find((a) => a.id === id);
-      if (!article || base < 1 || base > article.revision)
+      this.requireDocument(id, actor);
+      const document = this.state.documents.find((a) => a.id === id);
+      if (!document || base < 1 || base > document.revision)
         throw new Error("提案基础版本无效。");
       const proposal: Proposal = {
         id: crypto.randomUUID(),
-        article_id: id,
+        document_id: id,
         author_id: actor,
         title,
-        body,
+        body: pinAssets(body, this.state.assets),
         base_revision: base,
         status: "pending",
       };
@@ -180,16 +188,16 @@ export class DemoStore extends WorkspaceStore {
     proposalID: string,
     action: "accept" | "reject",
     reason = "",
-  ): Promise<Article> {
+  ): Promise<Document> {
     const actor = this.state.actorId;
     return this.write(() => {
-      this.requireArticle(id, actor);
-      const article = this.state.articles.find((a) => a.id === id),
+      this.requireDocument(id, actor);
+      const document = this.state.documents.find((a) => a.id === id),
         proposal = this.state.proposals[id]?.find((p) => p.id === proposalID);
-      if (!article || !proposal) throw new Error("文章或提案不存在。");
+      if (!document || !proposal) throw new Error("文档或提案不存在。");
       if (proposal.status !== "pending")
         throw new Error("提案已完成审核，不能重复处理。");
-      if (action === "accept" && proposal.base_revision !== article.revision)
+      if (action === "accept" && proposal.base_revision !== document.revision)
         throw new Error("提案基础版本已过期，请保留提案并重新处理。");
       if (
         action === "reject" &&
@@ -206,16 +214,19 @@ export class DemoStore extends WorkspaceStore {
       const saved =
         action === "accept"
           ? {
-              ...article,
+              ...document,
               title: proposal.title,
               body: proposal.body,
-              revision: article.revision + 1,
-              version: article.version + 1,
+              edited_by: actor,
+              edit_source: "proposal" as const,
+              source_run: undefined,
+              revision: document.revision + 1,
+              version: document.version + 1,
             }
-          : article;
+          : document;
       this.update({
         ...this.state,
-        articles: this.state.articles.map((a) => (a.id === id ? saved : a)),
+        documents: this.state.documents.map((a) => (a.id === id ? saved : a)),
         proposals: {
           ...this.state.proposals,
           [id]: this.state.proposals[id].map((p) =>

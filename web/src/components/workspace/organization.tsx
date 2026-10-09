@@ -411,7 +411,7 @@ export function OrganizationPage() {
             />
             {member.kind === "agent" && (
               <p className="rounded-lg bg-muted p-3 text-xs leading-6">
-                文章、文件和工具范围在 Agent
+                文档、文件和工具范围在 Agent
                 管理中配置。停用成员将阻止后续模拟执行。
               </p>
             )}

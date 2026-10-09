@@ -28,8 +28,9 @@ const taskInput = {
   instruction: "把协作过程写清楚。",
   agent: WRITER_ID,
   conversation: "conversation-editorial",
-  article: FIRST_ID,
+  document: FIRST_ID,
   files: [],
+  mode: "proposal" as const,
 };
 
 describe("shared organization, assets and collaboration decisions", () => {
@@ -170,22 +171,22 @@ describe("shared organization, assets and collaboration decisions", () => {
   });
   it("keeps historical references and refuses to publish private assets", async () => {
     const store = create(),
-      article = store.getSnapshot().articles[0];
+      document = store.getSnapshot().documents[0];
     const saved = await commit(
       store.save(
         FIRST_ID,
-        { ...article, body: article.body + "\n![资料](asset:asset-guide)" },
-        article.revision,
+        { ...document, body: document.body + "\n![资料](asset:asset-guide)" },
+        document.revision,
       ),
     );
     const before = store.getSnapshot();
     await refuses(store.publish(FIRST_ID, saved.revision), "私有");
     expect(store.getSnapshot()).toBe(before);
     await commit(
-      store.save(FIRST_ID, { ...saved, body: article.body }, saved.revision),
+      store.save(FIRST_ID, { ...saved, body: document.body }, saved.revision),
     );
     expect(store.references("asset-guide")).toContain(
-      `历史版本：${article.title}`,
+      `历史版本：${document.title}`,
     );
     await refuses(store.deleteAssets(["asset-guide"]), "引用");
   });
@@ -224,22 +225,22 @@ describe("shared organization, assets and collaboration decisions", () => {
   });
   it("retains the dispatched base version and leaves stale proposals pending", async () => {
     const store = create(),
-      article = store.getSnapshot().articles[0];
+      document = store.getSnapshot().documents[0];
     const id = store.createTask(taskInput);
     await commit(
       store.save(
         FIRST_ID,
-        { ...article, body: "后来的人类编辑" },
-        article.revision,
+        { ...document, body: "后来的人类编辑" },
+        document.revision,
       ),
     );
     await vi.runAllTimersAsync();
     const proposal = store.getSnapshot().proposals[FIRST_ID][0];
-    expect(store.getSnapshot().tasks.find((t) => t.id === id)?.status).toBe(
+    expect(store.getSnapshot().runs.find((t) => t.taskId === id)?.status).toBe(
       "succeeded",
     );
-    expect(proposal.base_revision).toBe(article.revision);
-    expect(proposal.body).toContain(article.body);
+    expect(proposal.base_revision).toBe(document.revision);
+    expect(proposal.body).toContain(document.body);
     expect(proposal.body).not.toContain("后来的人类编辑");
     await refuses(store.review(FIRST_ID, proposal.id, "accept"), "过期");
     expect(store.getSnapshot().proposals[FIRST_ID][0].status).toBe("pending");
@@ -257,21 +258,21 @@ describe("shared organization, assets and collaboration decisions", () => {
     await commit(store.updateMember({ ...agent, status: "suspended" }));
     await vi.runAllTimersAsync();
     expect(
-      store.getSnapshot().tasks.find((t) => t.id === cancelled)?.status,
+      store.getSnapshot().runs.find((t) => t.taskId === cancelled)?.status,
     ).toBe("cancelled");
     expect(
-      store.getSnapshot().tasks.find((t) => t.id === stopped)?.status,
-    ).toBe("failed");
+      store.getSnapshot().runs.find((t) => t.taskId === stopped)?.status,
+    ).toBe("blocked");
     expect(store.getSnapshot().proposals[FIRST_ID]).toHaveLength(before);
     expect(() => store.createTask(taskInput)).toThrow("停用");
   });
   it("creates unpublished agent drafts and protects completed tasks from retry", async () => {
     const store = create(),
-      id = store.createTask({ ...taskInput, article: "" });
+      id = store.createTask({ ...taskInput, document: "" });
     await vi.runAllTimersAsync();
-    const task = store.getSnapshot().tasks.find((t) => t.id === id)!;
+    const task = store.getSnapshot().runs.find((t) => t.taskId === id)!;
     expect(
-      store.getSnapshot().articles.find((a) => a.id === task.result),
+      store.getSnapshot().documents.find((a) => a.id === task.result),
     ).toMatchObject({ owner_id: WRITER_ID, published_revision: 0 });
     expect(store.getSnapshot().published[task.result!]).toBeUndefined();
     expect(() => store.retryTask(id)).toThrow("不能重试");
@@ -280,16 +281,16 @@ describe("shared organization, assets and collaboration decisions", () => {
     const store = create();
     const id = store.createTask(taskInput);
     const agent = store.getSnapshot().agents.find((a) => a.id === WRITER_ID)!;
-    await commit(store.saveAgent({ ...agent, articles: [] }, "写作助手"));
+    await commit(store.saveAgent({ ...agent, documents: [] }, "写作助手"));
     await vi.runAllTimersAsync();
-    expect(store.getSnapshot().tasks.find((t) => t.id === id)?.status).toBe(
-      "failed",
+    expect(store.getSnapshot().runs.find((t) => t.taskId === id)?.status).toBe(
+      "blocked",
     );
     await commit(store.saveAgent(agent, "写作助手"));
     store.cancelTask(id, true);
     const retry = store.retryTask(id);
     expect(
-      store.getSnapshot().tasks.find((t) => t.id === retry)?.takenOver,
+      store.getSnapshot().runs.find((t) => t.taskId === retry)?.takenOver,
     ).toBeUndefined();
     store.cancelTask(retry);
     await commit(
@@ -302,7 +303,7 @@ describe("shared organization, assets and collaboration decisions", () => {
     for (let i = 0; i < 20; i++)
       store.createTask({ ...taskInput, title: `任务 ${i}` });
     expect(
-      store.getSnapshot().tasks.filter((t) => t.status === "running"),
+      store.getSnapshot().runs.filter((t) => t.status === "running"),
     ).toHaveLength(2);
     expect(() => store.createTask(taskInput)).toThrow("队列已满");
     store.dispose();
@@ -323,6 +324,7 @@ describe("shared organization, assets and collaboration decisions", () => {
         title: "团队知识库",
         color: "#FACC15",
         logo: "asset-logo",
+        logoRevision: 1,
       }),
     );
     expect(store.getSnapshot().site.title).toBe("团队知识库");

@@ -1,9 +1,9 @@
-import { ArticleEditor } from "@/components/article-editor";
+import { DocumentEditor } from "@/components/document-editor";
 export default async function Page({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  return <ArticleEditor key={id} id={id} />;
+  return <DocumentEditor key={id} id={id} />;
 }

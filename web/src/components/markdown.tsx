@@ -6,6 +6,7 @@ import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useDemo } from "./providers";
 import Image from "next/image";
+import { assetVersion } from "@/lib/demo/assets";
 
 function textOf(node: ReactNode): string {
   return Children.toArray(node)
@@ -88,7 +89,9 @@ export function Markdown({
         remarkPlugins={[remarkGfm]}
         skipHtml
         urlTransform={(url) =>
-          /^asset:[\w-]+$/.test(url) ? url : defaultUrlTransform(url)
+          /^asset:[\w-]+(?:@[1-9]\d*)?$/.test(url)
+            ? url
+            : defaultUrlTransform(url)
         }
         components={{
           img: ({ src, alt }) => {
@@ -145,19 +148,22 @@ function DemoAsset({
   publicOnly: boolean;
 }) {
   const { state, store } = useDemo();
-  const id = /^asset:([\w-]+)$/.exec(url)?.[1];
+  const reference = /^asset:([\w-]+)(?:@([1-9]\d*))?$/.exec(url),
+    id = reference?.[1];
   const file = state.assets.find(
     (a) =>
       a.id === id &&
-      a.status === "ready" &&
       (publicOnly ? a.visibility === "public" : store.canReadAsset(a)),
   );
+  const version =
+    file &&
+    assetVersion(file, reference?.[2] ? Number(reference[2]) : undefined);
   if (image)
-    return file?.kind === "image" && file.preview ? (
+    return version?.kind === "image" && version.preview ? (
       <Image
         unoptimized
-        src={file.preview}
-        alt={alt || file.name}
+        src={version.preview}
+        alt={alt || version.name}
         width={800}
         height={500}
       />
@@ -168,7 +174,9 @@ function DemoAsset({
     );
   return (
     <span className="inline-flex rounded border bg-muted px-3 py-1 text-sm">
-      附件：{file ? file.name : "不可用或无权查看"} · 本地演示
+      附件：
+      {version ? `${version.name} · v${version.revision}` : "不可用或无权查看"}{" "}
+      · 本地演示
     </span>
   );
 }

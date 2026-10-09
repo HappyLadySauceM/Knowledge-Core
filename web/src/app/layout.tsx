@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     default: "Knowledge Lab · 设计预览",
     template: "%s · Knowledge Lab",
   },
-  description: "Knowledge-Core 博客与协作工作台的可交互设计预览。",
+  description: "Knowledge-Core 知识库与协作工作台的可交互设计预览。",
   robots: { index: false, follow: false },
 };
 export default function RootLayout({

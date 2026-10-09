@@ -24,7 +24,7 @@ import {
   DialogDescription,
 } from "./ui/dialog";
 import { Markdown } from "./markdown";
-import type { Article, Proposal } from "@/lib/demo/types";
+import type { Document, Proposal } from "@/lib/demo/types";
 
 const Diff = dynamic(() => import("./merge-view"), {
   ssr: false,
@@ -38,11 +38,11 @@ const statusText = {
   rejected: "已驳回",
 };
 export function ReviewPanel({
-  article,
+  document,
   pending,
   onReview,
 }: {
-  article: Article;
+  document: Document;
   pending: boolean;
   onReview: (
     proposal: Proposal,
@@ -51,14 +51,14 @@ export function ReviewPanel({
   ) => Promise<boolean>;
 }) {
   const { state } = useDemo();
-  const proposals = state.proposals[article.id] ?? [];
+  const proposals = state.proposals[document.id] ?? [];
   const [selected, setSelected] = useState<Proposal | null>(null),
     [reason, setReason] = useState(""),
     [reasonError, setReasonError] = useState(""),
     [page, setPage] = useState(1);
   const base =
     selected &&
-    state.revisions[article.id]?.find(
+    state.revisions[document.id]?.find(
       (r) => r.revision === selected.base_revision,
     );
   async function act(action: "accept" | "reject") {
@@ -124,7 +124,7 @@ export function ReviewPanel({
                   {p.title}
                 </p>
                 {p.status === "pending" &&
-                p.base_revision !== article.revision ? (
+                p.base_revision !== document.revision ? (
                   <p className="mt-2 text-[10px] text-destructive">
                     基础版本已过期
                   </p>
@@ -182,7 +182,7 @@ export function ReviewPanel({
             <DialogTitle>提案差异与审核</DialogTitle>
             <DialogDescription>
               基础版本 v{selected?.base_revision} → 提案内容 · 当前草稿 v
-              {article.revision}
+              {document.revision}
             </DialogDescription>
           </DialogHeader>
           {selected && (
@@ -191,7 +191,7 @@ export function ReviewPanel({
                 <p className="text-sm font-medium">{selected.title}</p>
                 <Badge variant="secondary">{statusText[selected.status]}</Badge>
               </div>
-              {selected.base_revision !== article.revision &&
+              {selected.base_revision !== document.revision &&
                 selected.status === "pending" && (
                   <p
                     role="note"
@@ -277,11 +277,11 @@ export function ReviewPanel({
   );
 }
 
-export function HistoryPanel({ article }: { article: Article }) {
+export function HistoryPanel({ document }: { document: Document }) {
   const { state } = useDemo();
-  const revisions = state.revisions[article.id] ?? [];
+  const revisions = state.revisions[document.id] ?? [];
   const [page, setPage] = useState(1),
-    [selected, setSelected] = useState<Article | null>(null);
+    [selected, setSelected] = useState<Document | null>(null);
   return (
     <>
       <h2 className="mb-4 flex items-center gap-2 text-xs font-semibold">
@@ -299,9 +299,9 @@ export function HistoryPanel({ article }: { article: Article }) {
             <span className="text-xs font-medium">
               v{r.revision}
               <span className="ml-2 font-normal text-muted-foreground">
-                {r.revision === article.revision
+                {r.revision === document.revision
                   ? "当前草稿"
-                  : r.revision === article.published_revision
+                  : r.revision === document.published_revision
                     ? "已发布版本"
                     : "历史版本"}
               </span>

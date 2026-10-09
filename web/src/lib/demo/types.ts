@@ -1,6 +1,6 @@
 export type Scenario =
   "normal" | "empty" | "loading" | "forbidden" | "conflict" | "failure";
-export type Article = {
+export type Document = {
   id: string;
   organization_id: string;
   owner_id: string;
@@ -13,10 +13,13 @@ export type Article = {
   revision: number;
   published_revision: number;
   version: number;
+  edited_by?: string;
+  edit_source?: "human" | "agent" | "proposal";
+  source_run?: string;
 };
 export type Proposal = {
   id: string;
-  article_id: string;
+  document_id: string;
   author_id: string;
   title: string;
   body: string;
@@ -27,14 +30,14 @@ export type Proposal = {
   rejection_reason?: string;
 };
 export type DemoState = {
-  articles: Article[];
-  published: Record<string, Article>;
-  revisions: Record<string, Article[]>;
+  documents: Document[];
+  published: Record<string, Document>;
+  revisions: Record<string, Document[]>;
   proposals: Record<string, Proposal[]>;
   scenario: Scenario;
 } & WorkspaceState;
 export type Draft = Pick<
-  Article,
+  Document,
   "title" | "slug" | "body" | "category" | "tags" | "visibility"
 >;
 
@@ -61,8 +64,10 @@ export type Agent = {
   prompt: string;
   model: string;
   tools: string[];
-  articles: string[];
+  documents: string[];
   files: string[];
+  skills: string[];
+  sandbox: "unavailable" | "demo";
 };
 export type AssetKind = "image" | "document" | "archive" | "other";
 export type Asset = {
@@ -77,6 +82,16 @@ export type Asset = {
   status: "uploading" | "ready" | "failed" | "cancelled";
   progress: number;
   preview?: string;
+  revision: number;
+  versions: AssetVersion[];
+};
+export type AssetVersion = {
+  revision: number;
+  name: string;
+  kind: AssetKind;
+  size: number;
+  mime: string;
+  preview?: string;
 };
 export type Folder = { id: string; name: string; parent: string };
 export type Message = {
@@ -90,7 +105,7 @@ export type Conversation = {
   id: string;
   name: string;
   members: string[];
-  article: string;
+  document: string;
   files: string[];
   messages: Message[];
 };
@@ -101,23 +116,84 @@ export type Task = {
   agent: string;
   actor: string;
   conversation: string;
-  article: string;
+  document: string;
   files: string[];
+  mode: "edit" | "proposal";
+  skill: string;
+  requiresCommand: boolean;
+  source: "manual" | "schedule";
+  scheduleId?: string;
+};
+export type TaskInput = Pick<
+  Task,
+  "title" | "instruction" | "agent" | "conversation" | "document" | "files"
+> &
+  Partial<Pick<Task, "mode" | "skill" | "requiresCommand">>;
+export type RunStatus =
+  | "queued"
+  | "running"
+  | "succeeded"
+  | "failed"
+  | "cancelled"
+  | "conflicted"
+  | "blocked";
+export type TaskRun = {
+  id: string;
+  taskId: string;
+  attempt: number;
   base: number;
-  status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+  status: RunStatus;
   logs: string[];
+  startedAt: string;
+  endedAt?: string;
   result?: string;
   takenOver?: boolean;
+  workspace: {
+    document?: Document;
+    files: { id: string; revision: number; name: string }[];
+  };
+  output?: {
+    title: string;
+    body: string;
+    attachments: {
+      name: string;
+      mime: string;
+      text: string;
+      imported?: string;
+    }[];
+  };
+  proposal?: string;
+};
+export type Schedule = {
+  id: string;
+  actor: string;
+  name: string;
+  enabled: boolean;
+  kind: "once" | "daily" | "weekly";
+  date: string;
+  time: string;
+  weekday: number;
+  nextAt: string;
+  timezone: "Asia/Shanghai";
+  input: TaskInput;
+  history: {
+    at: string;
+    status: "created" | "skipped";
+    reason: string;
+    taskId?: string;
+  }[];
 };
 export type SiteSettings = {
   title: string;
   description: string;
   logo: string;
+  logoRevision: number | null;
   color: string;
   theme: "system" | "light" | "dark";
   seoTitle: string;
   seoDescription: string;
   shareImage: string;
+  shareImageRevision: number | null;
 };
 export type WorkspaceState = {
   actorId: string;
@@ -129,5 +205,7 @@ export type WorkspaceState = {
   folders: Folder[];
   conversations: Conversation[];
   tasks: Task[];
+  runs: TaskRun[];
+  schedules: Schedule[];
   site: SiteSettings;
 };

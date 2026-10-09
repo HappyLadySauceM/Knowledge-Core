@@ -86,6 +86,10 @@ PostgreSQL 和 Redis 在单一启动期限内并发进行连接检查，连接�
 
 ## 独立前端设计预览
 
+产品语义在 2026-10-09 统一为文档知识库：现有文章即文档，用户和 Agent 可编辑草稿，发布保持独立快照。
+工作台与公开预览使用文档称呼；Go 的 Article、接口与 SQL 命名暂未改变。文档／附件权威来源、Eino／MCP／Skill
+职责及后台与沙箱边界见 [文档与 Agent 工作区设计](blueprint/document-agent-workspace.md)。该文明确区分设计与已实现原型。
+
 `web/` 已采用 Next.js App Router、React、严格 TypeScript、Tailwind CSS 和定制 shadcn/ui，
 统一公开博客和工作台的设计。当前设计预览有十个页面，涵盖博客、编辑审核、多 Agent 会话、
 任务、Agent、文件、组织和站点设置，不读取 Go API 或数据库，

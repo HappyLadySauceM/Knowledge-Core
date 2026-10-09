@@ -38,7 +38,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     { store } = useDemo(),
     actor = store.actor();
   const links = [
-    { href: "/workspace/articles", label: "文章工作区", icon: FileText },
+    { href: "/workspace/documents", label: "文档工作区", icon: FileText },
     { href: "/workspace/ai", label: "AI 协作", icon: Bot },
     { href: "/workspace/ai/tasks", label: "任务管理", icon: ListTodo },
     { href: "/workspace/ai/agents", label: "Agent 管理", icon: Users },
@@ -92,7 +92,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           href="/"
           className="mb-5 flex items-center justify-between rounded-lg border px-3 py-2.5 text-xs text-muted-foreground hover:bg-muted"
         >
-          查看公开博客
+          查看公开知识库
           <ArrowUpRight className="size-3.5" />
         </SafeLink>
         <button
@@ -138,7 +138,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
               >
                 <SheetTitle className="sr-only">工作台导航</SheetTitle>
                 <SheetDescription className="sr-only">
-                  文章、组织与账号入口
+                  文档、组织与账号入口
                 </SheetDescription>
                 {navigation}
               </SheetContent>

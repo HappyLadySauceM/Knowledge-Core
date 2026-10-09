@@ -1,6 +1,6 @@
 import type {
   Agent,
-  Article,
+  Document,
   Asset,
   AssetKind,
   Conversation,
@@ -9,21 +9,15 @@ import type {
   Invitation,
   Member,
   SiteSettings,
-  Task,
 } from "./types";
+import { assetReferences, assetVersion, snapshotAsset } from "./assets";
+import { skills } from "./task-policy";
 
 export const assetKinds: Record<AssetKind, string> = {
   image: "图片",
-  document: "文档",
+  document: "文档附件",
   archive: "压缩包",
   other: "其他",
-};
-export const taskStates = {
-  queued: "排队中",
-  running: "执行中",
-  succeeded: "执行成功",
-  failed: "执行失败",
-  cancelled: "已取消",
 };
 export function sizeLabel(bytes: number) {
   return bytes >= 1048576
@@ -89,6 +83,7 @@ export class WorkspaceStore {
   private writing = false;
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private localFiles = new Map<string, File>();
+  private versionFiles = new Map<string, File>();
   private uploadGenerations = new Map<string, number>();
   private runners: { key: string; run: () => void }[] = [];
   private active = new Set<string>();
@@ -118,7 +113,7 @@ export class WorkspaceStore {
       this.writing = false;
     }
   }
-  private checkScenario(scenario = this.state.scenario) {
+  protected checkScenario(scenario = this.state.scenario) {
     if (scenario === "forbidden")
       throw new Error("当前演示身份无权执行此操作。");
     if (scenario === "failure")
@@ -157,7 +152,7 @@ export class WorkspaceStore {
       actor.role !== "member"
     );
   }
-  canReadArticle(article: Article, actorId = this.state.actorId): boolean {
+  canReadDocument(document: Document, actorId = this.state.actorId): boolean {
     const actor = this.state.members.find(
       (m) => m.id === actorId && m.status === "active",
     );
@@ -166,31 +161,35 @@ export class WorkspaceStore {
       return (
         this.state.agents
           .find((a) => a.id === actorId)
-          ?.articles.includes(article.id) ?? false
+          ?.documents.includes(document.id) ?? false
       );
     return (
       actor.role !== "member" ||
-      article.owner_id === actor.id ||
-      article.visibility === "organization"
+      document.owner_id === actor.id ||
+      document.visibility === "organization"
     );
   }
-  protected requireArticle(id: string, actorId: string, publish = false) {
-    const article = this.state.articles.find((a) => a.id === id);
+  protected requireDocument(id: string, actorId: string, publish = false) {
+    const document = this.state.documents.find((a) => a.id === id);
     const actor = this.actor(actorId);
     if (
-      !article ||
-      !this.canReadArticle(article, actorId) ||
+      !document ||
+      !this.canReadDocument(document, actorId) ||
       actor.kind !== "human" ||
-      (publish && actor.role === "member" && article.owner_id !== actorId)
+      (publish && actor.role === "member" && document.owner_id !== actorId)
     )
-      throw new Error("当前身份无权操作此文章。");
-    return article;
+      throw new Error("当前身份无权操作此文档。");
+    return document;
   }
   protected assertPublicAssets(body: string) {
-    for (const id of assetIDs(body)) {
-      const asset = this.state.assets.find((a) => a.id === id);
-      if (!asset || asset.status !== "ready" || asset.visibility !== "public")
-        throw new Error("文章引用了私有或不可用素材，请先明确公开素材。");
+    for (const reference of assetReferences(body)) {
+      const asset = this.state.assets.find((a) => a.id === reference.id);
+      if (
+        !asset ||
+        !assetVersion(asset, reference.revision) ||
+        asset.visibility !== "public"
+      )
+        throw new Error("文档引用了私有或不可用素材，请先明确公开素材。");
     }
   }
   setActor(id: string) {
@@ -341,17 +340,17 @@ export class WorkspaceStore {
   references(id: string): string[] {
     const refs: string[] = [];
     const contains = (body: string) => assetIDs(body).includes(id);
-    for (const article of this.state.articles) {
-      if (contains(article.body)) refs.push(`草稿：${article.title}`);
+    for (const document of this.state.documents) {
+      if (contains(document.body)) refs.push(`草稿：${document.title}`);
       if (
-        this.state.published[article.id] &&
-        contains(this.state.published[article.id].body)
+        this.state.published[document.id] &&
+        contains(this.state.published[document.id].body)
       )
-        refs.push(`发布版本：${article.title}`);
-      if (this.state.revisions[article.id]?.some((r) => contains(r.body)))
-        refs.push(`历史版本：${article.title}`);
-      if (this.state.proposals[article.id]?.some((p) => contains(p.body)))
-        refs.push(`修改提案：${article.title}`);
+        refs.push(`发布版本：${document.title}`);
+      if (this.state.revisions[document.id]?.some((r) => contains(r.body)))
+        refs.push(`历史版本：${document.title}`);
+      if (this.state.proposals[document.id]?.some((p) => contains(p.body)))
+        refs.push(`修改提案：${document.title}`);
     }
     if (this.state.site.logo === id) refs.push("站点 Logo");
     if (this.state.site.shareImage === id) refs.push("站点分享图片");
@@ -361,7 +360,7 @@ export class WorkspaceStore {
       refs.push("任务素材");
     return refs;
   }
-  private asset(id: string, actor: string) {
+  protected asset(id: string, actor: string) {
     const asset = this.state.assets.find((a) => a.id === id);
     if (!asset || !this.canReadAsset(asset, actor))
       throw new Error("无权访问这个文件。");
@@ -433,7 +432,7 @@ export class WorkspaceStore {
           this.references(id).some((r) => /发布版本|站点/.test(r)),
         )
       )
-        throw new Error("公开文章或站点正在引用，不能改为私有。");
+        throw new Error("公开文档或站点正在引用，不能改为私有。");
       this.update({
         ...this.state,
         assets: this.state.assets.map((a) =>
@@ -474,8 +473,7 @@ export class WorkspaceStore {
     if (
       files.length > 30 ||
       files.some((f) => f.size > 20 * 1048576) ||
-      this.state.assets.reduce((sum, f) => sum + f.size, 0) +
-        files.reduce((sum, f) => sum + f.size, 0) >
+      this.storageBytes() + files.reduce((sum, f) => sum + f.size, 0) >
         100 * 1048576
     )
       throw new Error(
@@ -492,6 +490,8 @@ export class WorkspaceStore {
       visibility: "private",
       status: "uploading",
       progress: 0,
+      revision: 1,
+      versions: [],
     }));
     assets.forEach((a, i) => this.localFiles.set(a.id, files[i]));
     this.update({ ...this.state, assets: [...assets, ...this.state.assets] });
@@ -504,6 +504,44 @@ export class WorkspaceStore {
         a.id === id ? { ...a, ...patch } : a,
       ),
     });
+  }
+  private storageBytes() {
+    return this.state.assets.reduce(
+      (sum, a) =>
+        sum +
+        a.versions.reduce((bytes, v) => bytes + v.size, 0) +
+        (a.versions.some((v) => v.revision === a.revision) ? 0 : a.size),
+      0,
+    );
+  }
+  replaceFile(id: string, file: File) {
+    this.checkScenario();
+    const asset = this.editAsset(id, this.state.actorId);
+    if (asset.status === "uploading")
+      throw new Error("附件正在添加，请先完成或取消。");
+    if (
+      fileKind(file.name) !== asset.kind ||
+      file.size > 20 * 1048576 ||
+      this.storageBytes() -
+        (asset.versions.some((v) => v.revision === asset.revision)
+          ? 0
+          : asset.size) +
+        file.size >
+        100 * 1048576
+    )
+      throw new Error("替换须保持附件类型，单文件 20 MiB，总计 100 MiB。");
+    const revision = Math.max(0, ...asset.versions.map((v) => v.revision)) + 1;
+    this.localFiles.set(id, file);
+    this.patchAsset(id, {
+      revision,
+      name: file.name,
+      size: file.size,
+      mime: file.type || "application/octet-stream",
+      status: "uploading",
+      progress: 0,
+      preview: undefined,
+    });
+    this.upload(id);
   }
   private upload(id: string) {
     const generation = (this.uploadGenerations.get(id) ?? 0) + 1;
@@ -563,7 +601,19 @@ export class WorkspaceStore {
         if (preview) URL.revokeObjectURL(preview);
         return;
       }
-      this.patchAsset(id, { status: "ready", progress: 100, preview });
+      const completed = {
+        ...this.state.assets.find((a) => a.id === id)!,
+        status: "ready" as const,
+        progress: 100,
+        preview,
+      };
+      this.versionFiles.set(`${id}@${completed.revision}`, file);
+      this.patchAsset(id, {
+        status: "ready",
+        progress: 100,
+        preview,
+        versions: [...completed.versions, snapshotAsset(completed)],
+      });
     } catch {
       if (
         this.state.assets.find((a) => a.id === id)?.status === "uploading" &&
@@ -592,8 +642,16 @@ export class WorkspaceStore {
   private releaseAsset(id: string) {
     this.clearTimer(`upload-${id}`);
     const asset = this.state.assets.find((a) => a.id === id);
-    if (asset?.preview?.startsWith("blob:")) URL.revokeObjectURL(asset.preview);
+    const previews = new Set([
+      asset?.preview,
+      ...(asset?.versions.map((v) => v.preview) ?? []),
+    ]);
+    previews.forEach((preview) => {
+      if (preview?.startsWith("blob:")) URL.revokeObjectURL(preview);
+    });
     this.localFiles.delete(id);
+    for (const key of this.versionFiles.keys())
+      if (key.startsWith(`${id}@`)) this.versionFiles.delete(key);
     this.uploadGenerations.delete(id);
   }
   saveAgent(input: Agent, name: string) {
@@ -606,16 +664,20 @@ export class WorkspaceStore {
         !["演示连接 A / 通用模型", "演示连接 B / 推理模型"].includes(
           input.model,
         ) ||
-        input.tools.some((t) => !["read", "draft", "proposal"].includes(t))
+        input.tools.some(
+          (t) => !["read", "draft", "edit", "proposal", "execute"].includes(t),
+        ) ||
+        input.skills.some((id) => !skills.some((s) => s.id === id)) ||
+        !["unavailable", "demo"].includes(input.sandbox)
       )
         throw new Error("只能选择演示模型和已支持的工具。");
       const old = this.state.members.find((m) => m.id === input.id);
       if (old) this.manage(actor, old);
       if (
-        input.articles.some(
+        input.documents.some(
           (id) =>
-            !this.state.articles.some(
-              (a) => a.id === id && this.canReadArticle(a, actor),
+            !this.state.documents.some(
+              (a) => a.id === id && this.canReadDocument(a, actor),
             ),
         ) ||
         input.files.some(
@@ -661,7 +723,7 @@ export class WorkspaceStore {
       if (!input.name.trim() || !input.members.includes(actor))
         throw new Error("会话须有名称并包含当前用户。");
       input.members.forEach((id) => this.actor(id));
-      if (input.article) this.requireArticle(input.article, actor);
+      if (input.document) this.requireDocument(input.document, actor);
       input.files.forEach((id) => this.asset(id, actor));
       const old = this.state.conversations.find((c) => c.id === input.id);
       if (old && !old.members.includes(actor))
@@ -679,7 +741,7 @@ export class WorkspaceStore {
       });
     });
   }
-  private conversation(id: string, actor: string) {
+  protected conversation(id: string, actor: string) {
     this.actor(actor);
     const c = this.state.conversations.find(
       (c) => c.id === id && c.members.includes(actor),
@@ -736,7 +798,7 @@ export class WorkspaceStore {
             this.checkScenario();
             const profile = this.state.agents.find((a) => a.id === agent.id)!;
             this.patchMessage(id, message.id, {
-              body: `我会从「${profile.duty}」的角度处理这个问题。建议先明确文章目标，再通过任务提交可审核的修改。\n\n（合成演示回复，未调用模型）`,
+              body: `我会从「${profile.duty}」的角度处理这个问题。建议先明确文档目标，再通过任务提交可审核的修改。\n\n（合成演示回复，未调用模型）`,
               status: "ready",
             });
           } catch {
@@ -787,218 +849,6 @@ export class WorkspaceStore {
       throw new Error("回复不能重试。");
     this.sendMessage(id, "请重新回答上一个问题。", [m.author]);
   }
-  createTask(
-    input: Pick<
-      Task,
-      "title" | "instruction" | "agent" | "conversation" | "article" | "files"
-    >,
-  ): string {
-    this.checkScenario();
-    const actor = this.state.actorId;
-    this.actor(actor);
-    if (!input.title.trim() || !input.instruction.trim())
-      throw new Error("请填写任务标题和说明。");
-    if (
-      input.conversation &&
-      !this.conversation(input.conversation, actor).members.includes(
-        input.agent,
-      )
-    )
-      throw new Error("负责 Agent 必须是会话成员。");
-    const profile = this.state.agents.find((a) => a.id === input.agent);
-    this.actor(input.agent);
-    if (
-      !profile ||
-      !profile.tools.includes(input.article ? "proposal" : "draft") ||
-      ((input.article || input.files.length) && !profile.tools.includes("read"))
-    )
-      throw new Error("Agent 没有对应创作工具权限。");
-    const article = input.article
-      ? this.requireArticle(input.article, actor)
-      : undefined;
-    if (article && !this.canReadArticle(article, input.agent))
-      throw new Error("Agent 无权访问目标文章。");
-    input.files.forEach((id) => {
-      this.asset(id, actor);
-      this.asset(id, input.agent);
-    });
-    if (this.runners.length + this.active.size >= 20)
-      throw new Error("演示执行队列已满。");
-    const task: Task = {
-      title: input.title.trim(),
-      instruction: input.instruction.trim(),
-      agent: input.agent,
-      conversation: input.conversation,
-      article: input.article,
-      files: [...input.files],
-      id: crypto.randomUUID(),
-      actor,
-      base: article?.revision ?? 0,
-      status: "queued",
-      logs: ["任务已分派，等待执行。"],
-    };
-    this.update({ ...this.state, tasks: [task, ...this.state.tasks] });
-    this.runTask(task.id);
-    return task.id;
-  }
-  private patchTask(id: string, patch: Partial<Task>) {
-    this.update({
-      ...this.state,
-      tasks: this.state.tasks.map((t) =>
-        t.id === id ? { ...t, ...patch } : t,
-      ),
-    });
-  }
-  private runTask(id: string) {
-    this.enqueue(`task-${id}`, () => {
-      this.patchTask(id, {
-        status: "running",
-        logs: ["已认领演示任务。", "检查成员、文章与素材授权。"],
-      });
-      this.schedule(`task-${id}`, 1800, () => {
-        const task = this.state.tasks.find((t) => t.id === id);
-        if (!task || task.status !== "running") {
-          this.finish(`task-${id}`);
-          return;
-        }
-        try {
-          this.checkScenario();
-          this.actor(task.actor);
-          this.actor(task.agent);
-          const profile = this.state.agents.find((a) => a.id === task.agent);
-          if (
-            !profile?.tools.includes(task.article ? "proposal" : "draft") ||
-            ((task.article || task.files.length) &&
-              !profile.tools.includes("read"))
-          )
-            throw new Error("Agent 创作权限已撤销。");
-          task.files.forEach((id) => {
-            this.asset(id, task.actor);
-            this.asset(id, task.agent);
-          });
-          const original = task.article
-            ? this.requireArticle(task.article, task.actor)
-            : undefined;
-          if (original && !this.canReadArticle(original, task.agent))
-            throw new Error("Agent 的文章授权已撤销。");
-          const basis = original
-            ? this.state.revisions[original.id]?.find(
-                (r) => r.revision === task.base,
-              )
-            : undefined;
-          if (original && !basis) throw new Error("任务基础版本不可用。");
-          const body = `${basis?.body ?? "## 写作目标\n\n" + task.instruction}\n\n## 协作补充\n\n${task.instruction}\n\n> 由组织 Agent 生成的合成演示内容，等待人工审核。`;
-          assetIDs(body).forEach((id) => {
-            this.asset(id, task.actor);
-            this.asset(id, task.agent);
-          });
-          const result = original?.id ?? crypto.randomUUID();
-          const article: Article | undefined = original
-            ? undefined
-            : {
-                id: result,
-                organization_id:
-                  this.state.articles[0]?.organization_id ?? "demo-org",
-                owner_id: task.agent,
-                title: task.title,
-                slug: `agent-draft-${result}`,
-                body,
-                category: "协作写作",
-                tags: ["Agent"],
-                visibility: "organization",
-                revision: 1,
-                published_revision: 0,
-                version: 1,
-              };
-          this.update({
-            ...this.state,
-            articles: article
-              ? [article, ...this.state.articles]
-              : this.state.articles,
-            revisions: article
-              ? {
-                  ...this.state.revisions,
-                  [result]: [structuredClone(article)],
-                }
-              : this.state.revisions,
-            proposals: {
-              ...this.state.proposals,
-              [result]: original
-                ? [
-                    {
-                      id: crypto.randomUUID(),
-                      article_id: result,
-                      author_id: task.agent,
-                      title: basis!.title,
-                      body,
-                      base_revision: task.base,
-                      status: "pending",
-                    },
-                    ...(this.state.proposals[result] ?? []),
-                  ]
-                : [],
-            },
-            tasks: this.state.tasks.map((t) =>
-              t.id === id
-                ? {
-                    ...t,
-                    status: "succeeded",
-                    result,
-                    logs: [
-                      ...t.logs,
-                      "完成模拟生成。",
-                      original
-                        ? "已提交修改提案，等待人工审核。"
-                        : "已创建草稿，尚未发布。",
-                    ],
-                  }
-                : t,
-            ),
-          });
-        } catch (error) {
-          this.patchTask(id, {
-            status: "failed",
-            logs: [
-              ...task.logs,
-              error instanceof Error ? error.message : "执行失败。",
-            ],
-          });
-        } finally {
-          this.finish(`task-${id}`);
-        }
-      });
-    });
-  }
-  cancelTask(id: string, takeover = false) {
-    const task = this.state.tasks.find((t) => t.id === id);
-    if (!task || !["queued", "running", "failed"].includes(task.status))
-      throw new Error("任务已结束。");
-    const actor = this.actor();
-    if (actor.id !== task.actor && actor.role === "member")
-      throw new Error("无权处理这个任务。");
-    this.clearTimer(`task-${id}`);
-    this.runners = this.runners.filter((r) => r.key !== `task-${id}`);
-    this.patchTask(id, {
-      status: "cancelled",
-      takenOver: takeover,
-      logs: [
-        ...task.logs,
-        takeover
-          ? "已由人类接管，请手动继续编辑。"
-          : "任务已取消，不再产生结果。",
-      ],
-    });
-    this.finish(`task-${id}`);
-  }
-  retryTask(id: string) {
-    const task = this.state.tasks.find((t) => t.id === id);
-    if (!task || !["failed", "cancelled"].includes(task.status))
-      throw new Error("任务不能重试。");
-    const actor = this.actor();
-    if (actor.id !== task.actor && actor.role === "member")
-      throw new Error("无权重试这个任务。");
-    return this.createTask(task);
-  }
   saveSite(input: SiteSettings) {
     const actor = this.state.actorId;
     return this.write(() => {
@@ -1011,13 +861,17 @@ export class WorkspaceStore {
         !/^#[\da-f]{6}$/i.test(input.color)
       )
         throw new Error("请检查标题、介绍和六位十六进制品牌色。");
-      for (const id of [input.logo, input.shareImage].filter(Boolean)) {
+      for (const [id, revision] of [
+        [input.logo, input.logoRevision],
+        [input.shareImage, input.shareImageRevision],
+      ] as const) {
+        if (!id) continue;
         const file = this.asset(id, actor);
+        const version = revision ? assetVersion(file, revision) : undefined;
         if (
-          file.kind !== "image" ||
+          version?.kind !== "image" ||
           file.visibility !== "public" ||
-          file.status !== "ready" ||
-          !file.preview
+          !version.preview
         )
           throw new Error("品牌图片必须是已公开、可预览的图片。");
       }
@@ -1027,7 +881,7 @@ export class WorkspaceStore {
       });
     });
   }
-  private schedule(key: string, ms: number, action: () => void) {
+  protected schedule(key: string, ms: number, action: () => void) {
     this.clearTimer(key);
     this.timers.set(
       key,
@@ -1037,14 +891,23 @@ export class WorkspaceStore {
       }, ms),
     );
   }
-  private clearTimer(key: string) {
+  protected clearTimer(key: string) {
     const timer = this.timers.get(key);
     if (timer) clearTimeout(timer);
     this.timers.delete(key);
   }
-  private enqueue(key: string, run: () => void) {
+  protected enqueue(key: string, run: () => void) {
     this.runners.push({ key, run });
     this.drain();
+  }
+  protected assertQueueAvailable(count = 1) {
+    if (this.active.size + this.runners.length + count > 20)
+      throw new Error("演示执行队列已满。");
+  }
+  protected removeRunner(key: string) {
+    this.clearTimer(key);
+    this.runners = this.runners.filter((r) => r.key !== key);
+    this.finish(key);
   }
   private drain() {
     while (this.active.size < 2 && this.runners.length) {
@@ -1053,7 +916,7 @@ export class WorkspaceStore {
       next.run();
     }
   }
-  private finish(key: string) {
+  protected finish(key: string) {
     this.active.delete(key);
     this.drain();
   }

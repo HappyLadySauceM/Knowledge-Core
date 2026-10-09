@@ -2,17 +2,17 @@ import { test, expect, type Page } from "@playwright/test";
 import { FIRST_ID } from "../../src/lib/demo/fixtures";
 import AxeBuilder from "@axe-core/playwright";
 
-const editorPath = `/workspace/articles/${FIRST_ID}`;
+const editorPath = `/workspace/documents/${FIRST_ID}`;
 test("browser-back and reload preserve input when leaving is cancelled", async ({
   page,
 }) => {
-  await page.goto("/workspace/articles");
+  await page.goto("/workspace/documents");
   await page.locator(`a[href="${editorPath}"]`).click();
-  await expect(page.getByRole("textbox", { name: "文章标题" })).toHaveValue(
+  await expect(page.getByRole("textbox", { name: "文档标题" })).toHaveValue(
     "让知识流动，而不只是被存储",
   );
   await page
-    .getByRole("textbox", { name: "文章标题" })
+    .getByRole("textbox", { name: "文档标题" })
     .fill("浏览器后退也要保留");
   const firstDialog = page.waitForEvent("dialog", { timeout: 2500 });
   const back = page.goBack({ timeout: 2500 }).catch((error) => {
@@ -23,7 +23,7 @@ test("browser-back and reload preserve input when leaving is cancelled", async (
   await dialog.dismiss();
   await back;
   await expect(page).toHaveURL(new RegExp(FIRST_ID));
-  await expect(page.getByRole("textbox", { name: "文章标题" })).toHaveValue(
+  await expect(page.getByRole("textbox", { name: "文档标题" })).toHaveValue(
     "浏览器后退也要保留",
   );
   const reloadDialog = page.waitForEvent("dialog", { timeout: 2500 });
@@ -34,13 +34,13 @@ test("browser-back and reload preserve input when leaving is cancelled", async (
   expect(warning.type()).toBe("beforeunload");
   await warning.dismiss();
   await reload;
-  await expect(page.getByRole("textbox", { name: "文章标题" })).toHaveValue(
+  await expect(page.getByRole("textbox", { name: "文档标题" })).toHaveValue(
     "浏览器后退也要保留",
   );
 });
 async function openEditor(page: Page) {
   await page.goto(editorPath);
-  await expect(page.getByRole("textbox", { name: "文章标题" })).toHaveValue(
+  await expect(page.getByRole("textbox", { name: "文档标题" })).toHaveValue(
     "让知识流动，而不只是被存储",
   );
   await expect(
@@ -48,24 +48,24 @@ async function openEditor(page: Page) {
   ).toBeVisible();
 }
 
-test("a cancelled older article read cannot replace a later selection", async ({
+test("a cancelled older document read cannot replace a later selection", async ({
   page,
 }) => {
-  await page.goto("/workspace/articles");
+  await page.goto("/workspace/documents");
   await page.clock.install();
   await page.clock.pauseAt(new Date(Date.now() + 1000));
   await page.locator(`a[href="${editorPath}"]`).click();
   await expect(page).toHaveURL(new RegExp(FIRST_ID));
-  await page.getByRole("link", { name: "返回文章列表" }).click();
+  await page.getByRole("link", { name: "返回文档列表" }).click();
   const second = "30000000-0000-4000-8000-000000000002";
-  await page.locator(`a[href="/workspace/articles/${second}"]`).click();
+  await page.locator(`a[href="/workspace/documents/${second}"]`).click();
   await expect(page).toHaveURL(new RegExp(second));
   await page.clock.runFor(1000);
-  await expect(page.getByRole("textbox", { name: "文章标题" })).toHaveValue(
+  await expect(page.getByRole("textbox", { name: "文档标题" })).toHaveValue(
     "把一次技术讨论写成可复用的经验",
   );
   await page.clock.runFor(1000);
-  await expect(page.getByRole("textbox", { name: "文章标题" })).toHaveValue(
+  await expect(page.getByRole("textbox", { name: "文档标题" })).toHaveValue(
     "把一次技术讨论写成可复用的经验",
   );
 });
@@ -99,13 +99,13 @@ test("mobile drawers, single-column differences and keyboard focus remain usable
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "打开导航" }).click();
   await expect(
-    page.getByRole("dialog").getByRole("link", { name: "文章工作区" }),
+    page.getByRole("dialog").getByRole("link", { name: "文档工作区" }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.getByRole("textbox", { name: "文章标题" }).focus();
+  await page.getByRole("textbox", { name: "文档标题" }).focus();
   expect(
     await page
-      .getByRole("textbox", { name: "文章标题" })
+      .getByRole("textbox", { name: "文档标题" })
       .evaluate((el) => getComputedStyle(el).outlineStyle),
   ).not.toBe("none");
 });
@@ -114,13 +114,13 @@ test("code copying exposes an explicit success state", async ({
   context,
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto("/posts/knowledge-in-motion");
+  await page.goto("/docs/knowledge-in-motion");
   await page.getByRole("button", { name: "复制代码" }).click();
   await expect(page.getByRole("button", { name: "复制代码" })).toContainText(
     "已复制",
   );
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
-    "type Article struct",
+    "type Document struct",
   );
 });
 
@@ -136,24 +136,24 @@ test("search, category and pagination work across both indexes", async ({
     "第 2 / 2 页",
   );
   await page
-    .getByRole("textbox", { name: "搜索文章", exact: true })
+    .getByRole("textbox", { name: "搜索文档", exact: true })
     .fill("技术讨论");
   await expect(page.getByRole("navigation", { name: "分页" })).toContainText(
     "共 1 篇",
   );
   await page
-    .getByRole("textbox", { name: "搜索文章", exact: true })
+    .getByRole("textbox", { name: "搜索文档", exact: true })
     .fill("不存在的关键词");
-  await expect(page.getByText("没有找到匹配的文章")).toBeVisible();
+  await expect(page.getByText("没有找到匹配的文档")).toBeVisible();
   await page.getByRole("link", { name: /创作空间/ }).click();
   await page.getByRole("button", { name: "下一页", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "分页" })).toContainText(
     "第 2 / 3 页",
   );
   await page
-    .getByRole("textbox", { name: "搜索工作区文章" })
+    .getByRole("textbox", { name: "搜索工作区文档" })
     .fill("没有这个标题");
-  await expect(page.getByText("没有找到这篇文章")).toBeVisible();
+  await expect(page.getByText("没有找到这篇文档")).toBeVisible();
 });
 test("live preview is inert and toolbar inserts Markdown", async ({ page }) => {
   await openEditor(page);
@@ -189,7 +189,7 @@ test("saving preserves edits made while a write is pending", async ({
   await expect(body).toHaveText("typed during save");
   await page.getByRole("button", { name: "保存草稿", exact: true }).click();
   await expect(page.getByText("已保存 v25", { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "查看公开博客" }).click();
+  await page.getByRole("link", { name: "查看公开知识库" }).click();
   await page.getByRole("link", { name: /精选阅读/ }).click();
   await expect(page.getByText("已发布 v18", { exact: true })).toBeVisible();
   await expect(page.locator("article")).not.toContainText("typed during save");
@@ -198,13 +198,13 @@ test("conflicts and failures preserve input, cancelled navigation stays put", as
   page,
 }) => {
   await openEditor(page);
-  await page.getByRole("textbox", { name: "文章标题" }).fill("保留我的编辑");
+  await page.getByRole("textbox", { name: "文档标题" }).fill("保留我的编辑");
   await page.getByLabel("演示场景").selectOption("conflict");
   await page.getByRole("button", { name: "保存草稿", exact: true }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "版本" }),
   ).toContainText("版本");
-  await expect(page.getByRole("textbox", { name: "文章标题" })).toHaveValue(
+  await expect(page.getByRole("textbox", { name: "文档标题" })).toHaveValue(
     "保留我的编辑",
   );
   await page.getByLabel("演示场景").selectOption("failure");
@@ -213,9 +213,9 @@ test("conflicts and failures preserve input, cancelled navigation stays put", as
     page.getByRole("alert").filter({ hasText: "失败" }),
   ).toContainText("失败");
   page.once("dialog", (dialog) => dialog.dismiss());
-  await page.getByRole("link", { name: "返回文章列表" }).click();
+  await page.getByRole("link", { name: "返回文档列表" }).click();
   await expect(page).toHaveURL(new RegExp(FIRST_ID));
-  await expect(page.getByRole("textbox", { name: "文章标题" })).toHaveValue(
+  await expect(page.getByRole("textbox", { name: "文档标题" })).toHaveValue(
     "保留我的编辑",
   );
 });
@@ -273,7 +273,7 @@ test("history is paginated and viewing it does not replace unsaved input", async
   page,
 }) => {
   await openEditor(page);
-  await page.getByRole("textbox", { name: "文章标题" }).fill("未保存的标题");
+  await page.getByRole("textbox", { name: "文档标题" }).fill("未保存的标题");
   await page.getByRole("tab", { name: "历史", exact: true }).click();
   for (let i = 0; i < 4; i++)
     await page.getByRole("button", { name: "历史下一页" }).click();
@@ -285,49 +285,49 @@ test("history is paginated and viewing it does not replace unsaved input", async
     .getByRole("dialog")
     .getByRole("button", { name: "关闭", exact: true })
     .click();
-  await expect(page.getByRole("textbox", { name: "文章标题" })).toHaveValue(
+  await expect(page.getByRole("textbox", { name: "文档标题" })).toHaveValue(
     "未保存的标题",
   );
 });
-test("new articles are shared in memory, publish and withdraw affect the blog", async ({
+test("new documents are shared in memory, publish and withdraw affect the blog", async ({
   page,
 }) => {
-  await page.goto("/workspace/articles/new");
+  await page.goto("/workspace/documents/new");
   await page
-    .getByRole("textbox", { name: "文章标题" })
-    .fill("浏览器创建的文章");
+    .getByRole("textbox", { name: "文档标题" })
+    .fill("浏览器创建的文档");
   await page.getByRole("textbox", { name: "链接名称" }).fill("browser-created");
   await page
     .getByRole("textbox", { name: "Markdown 正文" })
-    .fill("new public article");
+    .fill("new public document");
   await page.getByRole("button", { name: "保存草稿", exact: true }).click();
   await expect(page.getByText("已保存 v1", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "发布", exact: true }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "已发布当前" }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "查看公开博客" }).click();
+  await page.getByRole("link", { name: "查看公开知识库" }).click();
   await page
-    .getByRole("textbox", { name: "搜索文章", exact: true })
+    .getByRole("textbox", { name: "搜索文档", exact: true })
     .fill("浏览器创建");
-  await page.getByRole("link", { name: /浏览器创建的文章/ }).click();
+  await page.getByRole("link", { name: /浏览器创建的文档/ }).click();
   await expect(
-    page.getByText("new public article", { exact: true }),
+    page.getByText("new public document", { exact: true }),
   ).toBeVisible();
   await page.getByRole("link", { name: /创作空间/ }).click();
-  await page.getByRole("link", { name: /浏览器创建的文章/ }).click();
-  await expect(page.getByRole("textbox", { name: "文章标题" })).toHaveValue(
-    "浏览器创建的文章",
+  await page.getByRole("link", { name: /浏览器创建的文档/ }).click();
+  await expect(page.getByRole("textbox", { name: "文档标题" })).toHaveValue(
+    "浏览器创建的文档",
   );
   await page.getByRole("button", { name: "撤回公开发布" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "已撤回" }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "查看公开博客" }).click();
+  await page.getByRole("link", { name: "查看公开知识库" }).click();
   await page
-    .getByRole("textbox", { name: "搜索文章", exact: true })
+    .getByRole("textbox", { name: "搜索文档", exact: true })
     .fill("浏览器创建");
-  await expect(page.getByText("没有找到匹配的文章")).toBeVisible();
+  await expect(page.getByText("没有找到匹配的文档")).toBeVisible();
   await page.reload();
   await expect(page.getByRole("navigation", { name: "分页" })).toContainText(
     "共 16 篇",
@@ -343,7 +343,7 @@ test("theme persists and empty, loading and forbidden cases are reviewable", asy
   await page.reload();
   await expect(page.locator("html")).toHaveClass(/dark/);
   await page.getByLabel("演示场景").selectOption("empty");
-  await expect(page.getByText("这里等待第一篇文章")).toBeVisible();
+  await expect(page.getByText("这里等待第一篇文档")).toBeVisible();
   await page.getByLabel("演示场景").selectOption("loading");
   await expect(page.getByRole("status", { name: "正在加载" })).toBeVisible();
   await page.getByLabel("演示场景").selectOption("forbidden");

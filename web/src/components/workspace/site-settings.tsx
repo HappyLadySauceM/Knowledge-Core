@@ -43,7 +43,7 @@ export function SiteSettingsPage() {
     if (
       await action.run(
         () => store.saveSite(captured),
-        "站点设置已保存，公开博客已同步展示。",
+        "站点设置已保存，公开知识库已同步展示。",
       )
     ) {
       setBase(captured);
@@ -54,7 +54,7 @@ export function SiteSettingsPage() {
   return (
     <ModulePage
       title="站点设置"
-      description="一个组织，一处共同的知识空间。调整基础信息、品牌和分享展示，保存后查看博客效果。"
+      description="一个组织，一处共同的知识空间。调整基础信息、品牌和分享展示，保存后查看知识库效果。"
       message={action.message}
       actions={
         <>
@@ -63,7 +63,7 @@ export function SiteSettingsPage() {
             新访客预览
           </Button>
           <Button asChild size="sm" variant="outline">
-            <SafeLink href="/">查看博客</SafeLink>
+            <SafeLink href="/">查看知识库</SafeLink>
           </Button>
           <Button
             size="sm"
@@ -89,7 +89,7 @@ export function SiteSettingsPage() {
           <Panel title="基础信息">
             <div className="mb-4 flex items-center gap-2 text-xs text-muted-foreground">
               <Globe className="size-4 text-primary" />
-              博客标题与首页介绍
+              知识库标题与首页介绍
             </div>
             <div className="space-y-4">
               <Field label="站点标题">
@@ -122,6 +122,7 @@ export function SiteSettingsPage() {
                     <div className="mb-3 max-w-40">
                       <AssetPreview
                         asset={state.assets.find((a) => a.id === values.logo)!}
+                        revision={values.logoRevision ?? undefined}
                       />
                     </div>
                   )}
@@ -242,7 +243,7 @@ export function SiteSettingsPage() {
                   color: primaryForeground(values.color),
                 }}
               >
-                浏览文章
+                浏览文档
               </span>
             </div>
           </Panel>
@@ -261,6 +262,7 @@ export function SiteSettingsPage() {
             {state.assets.find((a) => a.id === values.shareImage) && (
               <AssetPreview
                 asset={state.assets.find((a) => a.id === values.shareImage)!}
+                revision={values.shareImageRevision ?? undefined}
               />
             )}
             <p className="mt-3 text-sm font-semibold">
@@ -271,7 +273,7 @@ export function SiteSettingsPage() {
             </p>
           </Panel>
           <p role="status" className="text-xs text-muted-foreground">
-            {dirty ? "有未保存的设置；博客仍显示已保存内容。" : "设置已保存。"}
+            {dirty ? "有未保存的设置；知识库仍显示已保存内容。" : "设置已保存。"}
           </p>
         </div>
       </fieldset>
@@ -281,7 +283,13 @@ export function SiteSettingsPage() {
         imageOnly
         publicOnly
         onSelect={(a) => {
-          if (picker) patch(picker, a.id);
+          if (picker)
+            setValues({
+              ...values,
+              [picker]: a.id,
+              [picker === "logo" ? "logoRevision" : "shareImageRevision"]:
+                a.revision,
+            });
         }}
       />
       <Modal

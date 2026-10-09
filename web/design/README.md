@@ -1,7 +1,7 @@
 # 界面设计稿与设计规范
 
-2026-10-08 交付：Next.js / React 可交互设计稿，十个关键页面，蓝色＋中性灰，浅深色同时实现。
-工作台采用协作工具的明确分区，公开博客突出阅读；新增模块明确标注演示，未接入模型、服务端文件或业务 API。
+2026-10-09 交付：Next.js / React 可交互设计稿，十个关键页面，蓝色＋中性灰，浅深色同时实现。
+工作台采用协作工具的明确分区，公开知识库突出阅读；新增模块明确标注演示，未接入模型、服务端文件或业务 API。
 
 ## 设计令牌
 
@@ -20,9 +20,9 @@
 
 ## 页面行为
 
-- 博客：64px 导航、站点介绍、精选阅读、分类、关键词检索和每页八篇的文章索引。
+- 知识库：64px 导航、站点介绍、精选阅读、分类、关键词检索和每页八篇的文档索引。
 - 阅读：公开快照、分类标签、正文与代码复制；宽屏右侧目录，内容与编辑预览共用安全渲染。
-- 文章索引：224px 侧栏、56px 顶栏、状态筛选、搜索、分类及分页；版本和状态来自演示数据。
+- 文档索引：224px 侧栏、56px 顶栏、状态筛选、搜索、分类及分页；版本和状态来自演示数据。
 - 编辑：标题和独立保存/发布操作；正文编辑、预览、桌面分屏；属性/提案/历史放入右侧 288px 面板。
 - 平板：辅助面板使用抽屉；手机：导航抽屉、编辑/预览切换和单列版本差异。
 - 提案：基础版本到提案的真实文本差异、审核记录、必填驳回理由；过期提案不被静默接受。
@@ -31,13 +31,14 @@
 
 - AI 协作：多人、多 Agent 会话，选择提及对象分别生成模拟回复；每个任务显式指定一个 Agent。
   桌面为会话列表／消息／上下文三列，平板两列，手机通过按钮展开会话及上下文，消息区可用键盘滚动。
-- 任务：按状态浏览，查看执行记录、取消、手动重试及人工接管；执行成功与提案审核分开。
+- 任务：列表、状态看板、定时计划三个页签；执行记录放在详情，可查看工作副本与修改差异。重试保持任务身份，新增执行记录；执行成功与审核分开。
+  一次性／每天／每周计划明确显示 Asia/Shanghai，下次时间与触发历史；暂停、启用、编辑、删除及显式模拟触发可评审。
   创建时固定基础版本，取消或停用后不产生后续结果，不自动发布，也不自动唤醒其他 Agent。
-- Agent：配置职责、提示词、演示模型和工具／文章／文件范围，创建后同步成为组织成员；组织停用状态同步。
-- 文件：图片网格，文档／压缩包默认列表；文件夹独立于类型，详情显示私有／公开状态及引用。
+- Agent：配置职责、内置 Skill、提示词、演示模型、工具／文档／附件范围及合成沙箱，创建后同步成为组织成员；组织停用状态同步。
+- 文件：图片网格，文档附件／压缩包默认列表；文件夹独立于类型，详情显示私有／公开状态、附件版本及引用。替换新增版本，已发布引用保持原版本。
   本地添加模拟进度，可取消或重试；支持移动、批量操作、素材插入，引用阻止删除。文档不解析，压缩包不解压。
 - 组织：成员、部门与邀请页签，筛选、权限、主部门和邀请状态可交互；所有者受保护，管理员限制明确。
-- 站点：基础、品牌、SEO 分组和预览卡片，保存后博客同步；品牌素材来自公开图片库，手动主题优先。
+- 站点：基础、品牌、SEO 分组和预览卡片，保存后知识库同步；品牌素材来自公开图片库，手动主题优先。
 - 演示工具：身份与场景切换位于底部；所有状态仅供设计评审，刷新重置，账号安全仍作为后续入口。
 
 资源边界、演示限额与数据流详见 [前端说明](../README.md)。新增品牌和 SEO 字段属于设计稿类型，未改变 Go DTO。
@@ -45,16 +46,18 @@
 ## 截图
 
 以下为生产构建在 Chromium 中实际渲染的视口截图。每个页面均导出桌面、平板、手机浅深色，
-共 60 张，文件名格式 `页面-尺寸-主题.png`。
+共 72 张，文件名格式 `页面-尺寸-主题.png`。
 
 | 页面 | 桌面浅色 | 桌面深色 | 手机浅色 | 手机深色 |
 | --- | --- | --- | --- | --- |
-| 博客首页 | [查看](screenshots/blog-desktop-light.png) | [查看](screenshots/blog-desktop-dark.png) | [查看](screenshots/blog-mobile-light.png) | [查看](screenshots/blog-mobile-dark.png) |
+| 知识库首页 | [查看](screenshots/blog-desktop-light.png) | [查看](screenshots/blog-desktop-dark.png) | [查看](screenshots/blog-mobile-light.png) | [查看](screenshots/blog-mobile-dark.png) |
 | 阅读 | [查看](screenshots/reading-desktop-light.png) | [查看](screenshots/reading-desktop-dark.png) | [查看](screenshots/reading-mobile-light.png) | [查看](screenshots/reading-mobile-dark.png) |
-| 文章列表 | [查看](screenshots/articles-desktop-light.png) | [查看](screenshots/articles-desktop-dark.png) | [查看](screenshots/articles-mobile-light.png) | [查看](screenshots/articles-mobile-dark.png) |
+| 文档列表 | [查看](screenshots/documents-desktop-light.png) | [查看](screenshots/documents-desktop-dark.png) | [查看](screenshots/documents-mobile-light.png) | [查看](screenshots/documents-mobile-dark.png) |
 | 编辑审核 | [查看](screenshots/editor-desktop-light.png) | [查看](screenshots/editor-desktop-dark.png) | [查看](screenshots/editor-mobile-light.png) | [查看](screenshots/editor-mobile-dark.png) |
 | AI 协作 | [查看](screenshots/ai-desktop-light.png) | [查看](screenshots/ai-desktop-dark.png) | [查看](screenshots/ai-mobile-light.png) | [查看](screenshots/ai-mobile-dark.png) |
 | 任务管理 | [查看](screenshots/tasks-desktop-light.png) | [查看](screenshots/tasks-desktop-dark.png) | [查看](screenshots/tasks-mobile-light.png) | [查看](screenshots/tasks-mobile-dark.png) |
+| 状态看板 | [查看](screenshots/task-board-desktop-light.png) | [查看](screenshots/task-board-desktop-dark.png) | [查看](screenshots/task-board-mobile-light.png) | [查看](screenshots/task-board-mobile-dark.png) |
+| 定时计划 | [查看](screenshots/task-schedules-desktop-light.png) | [查看](screenshots/task-schedules-desktop-dark.png) | [查看](screenshots/task-schedules-mobile-light.png) | [查看](screenshots/task-schedules-mobile-dark.png) |
 | Agent 管理 | [查看](screenshots/agents-desktop-light.png) | [查看](screenshots/agents-desktop-dark.png) | [查看](screenshots/agents-mobile-light.png) | [查看](screenshots/agents-mobile-dark.png) |
 | 文件管理 | [查看](screenshots/files-desktop-light.png) | [查看](screenshots/files-desktop-dark.png) | [查看](screenshots/files-mobile-light.png) | [查看](screenshots/files-mobile-dark.png) |
 | 组织管理 | [查看](screenshots/organization-desktop-light.png) | [查看](screenshots/organization-desktop-dark.png) | [查看](screenshots/organization-mobile-light.png) | [查看](screenshots/organization-mobile-dark.png) |
@@ -63,15 +66,15 @@
 平板截图位于同一目录，文件名尺寸部分为 `tablet`。Playwright 默认把最新截图写入忽略的
 `test-results`；只有人工检查后导出的设计截图进入此目录，不提交测试日志、trace 或构建文件。
 
-![博客首页](screenshots/blog-desktop-light.png)
+![知识库首页](screenshots/blog-desktop-light.png)
 ![编辑工作台](screenshots/editor-desktop-dark.png)
 ![AI 协作](screenshots/ai-desktop-light.png)
 ![文件管理](screenshots/files-desktop-light.png)
 
 ## 验收记录
 
-类型检查、ESLint、生产构建及依赖审计通过；27 个单元／组件用例，85 个浏览器用例，无跳过。
-浏览器覆盖十页的 60 个尺寸／主题组合及 25 个交互场景，正常页面 WCAG AA 扫描无违规，无横向溢出。
-保留此前文章保存、审核、发布及请求竞态覆盖，新增组织权限、文件引用、Agent 状态、任务取消和站点联动覆盖。
+类型检查、ESLint、生产构建及依赖审计通过；38 个单元／组件用例，106 个浏览器用例，无跳过。
+浏览器覆盖十页及任务页三个视图的 72 个尺寸／主题组合及 34 个交互场景，正常页面 WCAG AA 扫描无违规，无横向溢出。
+保留此前文档保存、审核、发布及请求竞态覆盖，新增组织权限、文件引用、Agent 状态、任务取消和站点联动覆盖。
 根目录按顺序执行 `make api`、`make verify`；没有修改业务 API 或数据库结构。
 PostgreSQL／Redis 条件集成测试未配置，本轮不将其报告为已执行；这些新增页面仍为前端原型。

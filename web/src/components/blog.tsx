@@ -17,25 +17,28 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Badge } from "./ui/badge";
 import Image from "next/image";
-import type { Article } from "@/lib/demo/types";
+import { assetVersion } from "@/lib/demo/assets";
+import type { Document } from "@/lib/demo/types";
 
 function BlogHeader() {
   const { state } = useDemo(),
     logo = state.assets.find(
-      (a) =>
-        a.id === state.site.logo &&
-        a.visibility === "public" &&
-        a.status === "ready",
+      (a) => a.id === state.site.logo && a.visibility === "public",
     );
   return (
     <header className="sticky top-0 z-30 h-16 border-b bg-card/95 backdrop-blur-sm">
       <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-3 px-5 sm:px-8">
-        <SafeLink href="/" aria-label="Knowledge Core 博客首页">
+        <SafeLink href="/" aria-label="Knowledge Core 知识库首页">
           <span className="flex items-center gap-2">
-            {logo?.preview ? (
+            {logo &&
+            assetVersion(logo, state.site.logoRevision ?? undefined)
+              ?.preview ? (
               <Image
                 unoptimized
-                src={logo.preview}
+                src={
+                  assetVersion(logo, state.site.logoRevision ?? undefined)!
+                    .preview!
+                }
                 alt="站点 Logo"
                 width={32}
                 height={32}
@@ -45,16 +48,19 @@ function BlogHeader() {
             <span className="font-semibold">{state.site.title}</span>
           </span>
         </SafeLink>
-        <nav aria-label="博客导航" className="flex items-center gap-1 sm:gap-4">
+        <nav
+          aria-label="知识库导航"
+          className="flex items-center gap-1 sm:gap-4"
+        >
           <SafeLink
             href="/"
             className="hidden text-sm text-muted-foreground hover:text-foreground sm:block"
           >
-            文章
+            文档
           </SafeLink>
           <ThemeToggle />
           <Button asChild variant="outline" size="sm">
-            <SafeLink href="/workspace/articles">
+            <SafeLink href="/workspace/documents">
               创作空间
               <ArrowUpRight className="size-3.5" />
             </SafeLink>
@@ -75,9 +81,9 @@ function BlogFooter() {
     </footer>
   );
 }
-function excerpt(article: Article) {
+function excerpt(document: Document) {
   return (
-    article.body
+    document.body
       .split("\n")
       .find((line) => line.trim() && !line.startsWith("#")) ?? ""
   );
@@ -114,22 +120,22 @@ export function BlogHome() {
                 ? "把值得留下的想法，"
                 : site.title}
               <br />
-              <span className="text-muted-foreground">写成下一篇好文章。</span>
+              <span className="text-muted-foreground">写成下一篇好文档。</span>
             </h1>
             <p className="mt-6 max-w-md text-base leading-8 text-muted-foreground">
               {site.description}
             </p>
             <a
-              href="#articles"
+              href="#documents"
               className="mt-7 inline-flex items-center gap-2 text-sm font-medium"
             >
-              浏览所有文章
+              浏览所有文档
               <ArrowDown className="size-4" />
             </a>
           </div>
           {featured && (
             <SafeLink
-              href={`/posts/${featured.slug}`}
+              href={`/docs/${featured.slug}`}
               className="group relative overflow-hidden rounded-2xl border bg-card p-7 shadow-sm transition-shadow hover:shadow-md sm:p-9"
             >
               <div className="mb-9 flex items-center justify-between">
@@ -167,7 +173,7 @@ export function BlogHome() {
             </SafeLink>
           )}
         </section>
-        <section id="articles" className="scroll-mt-24 border-t pt-8">
+        <section id="documents" className="scroll-mt-24 border-t pt-8">
           <div className="mb-7 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
             <div>
               <h2 className="text-xl font-semibold tracking-tight">持续记录</h2>
@@ -178,8 +184,8 @@ export function BlogHome() {
             <div className="relative w-full sm:w-72">
               <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" />
               <Input
-                aria-label="搜索文章"
-                placeholder="搜索文章、分类或标签"
+                aria-label="搜索文档"
+                placeholder="搜索文档、分类或标签"
                 value={query}
                 onChange={(event) => {
                   setQuery(event.target.value);
@@ -212,7 +218,7 @@ export function BlogHome() {
             />
           ) : state.scenario === "empty" || !filtered.length ? (
             <EmptyState
-              title={query ? "没有找到匹配的文章" : "这里等待第一篇文章"}
+              title={query ? "没有找到匹配的文档" : "这里等待第一篇文档"}
               description={
                 query
                   ? "试试其他关键词，或切换分类。"
@@ -224,7 +230,7 @@ export function BlogHome() {
               <div className="grid gap-4 md:grid-cols-2">
                 {filtered.slice((page - 1) * 8, page * 8).map((a) => (
                   <SafeLink
-                    href={`/posts/${a.slug}`}
+                    href={`/docs/${a.slug}`}
                     key={a.id}
                     className="group flex min-w-0 flex-col rounded-xl border bg-card p-6 transition-colors hover:border-primary/45"
                   >
@@ -269,8 +275,8 @@ export function BlogHome() {
 
 export function BlogPost({ slug }: { slug: string }) {
   const { state, store } = useDemo();
-  const article = Object.values(state.published).find((a) => a.slug === slug);
-  const toc = useMemo(() => headings(article?.body ?? ""), [article?.body]);
+  const document = Object.values(state.published).find((a) => a.slug === slug);
+  const toc = useMemo(() => headings(document?.body ?? ""), [document?.body]);
   return (
     <div className="public-site">
       <BlogHeader />
@@ -280,29 +286,29 @@ export function BlogPost({ slug }: { slug: string }) {
           className="mb-9 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="size-4" />
-          所有文章
+          所有文档
         </SafeLink>
         {["loading", "forbidden", "failure"].includes(state.scenario) ? (
           <ScenarioState
             scenario={state.scenario}
             onReset={() => store.setScenario("normal")}
           />
-        ) : !article ? (
+        ) : !document ? (
           <EmptyState
-            title="这篇文章尚未发布"
-            description="草稿和已撤回的文章不会向读者公开。"
+            title="这篇文档尚未发布"
+            description="草稿和已撤回的文档不会向读者公开。"
           />
         ) : (
           <div className="grid gap-12 xl:grid-cols-[minmax(0,720px)_220px] xl:justify-center">
             <article className="mx-auto w-full max-w-[720px]">
               <p className="mb-4 text-sm font-medium text-primary">
-                {article.category}
+                {document.category}
               </p>
               <h1 className="text-[clamp(1.9rem,4vw,2.5rem)] font-semibold leading-[1.35] tracking-tight">
-                {article.title}
+                {document.title}
               </h1>
               <div className="mb-9 mt-6 flex flex-wrap gap-3 border-b pb-7">
-                {article.tags.map((tag) => (
+                {document.tags.map((tag) => (
                   <span
                     className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
                     key={tag}
@@ -313,23 +319,23 @@ export function BlogPost({ slug }: { slug: string }) {
                 ))}
                 <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                   <BookOpen className="size-3" />
-                  已发布 v{article.revision}
+                  已发布 v{document.revision}
                 </span>
               </div>
-              <Markdown source={article.body} publicOnly />
+              <Markdown source={document.body} publicOnly />
               <div className="mt-14 border-t pt-6">
                 <SafeLink
                   href="/"
                   className="inline-flex items-center gap-2 text-sm text-primary"
                 >
-                  继续阅读其他文章
+                  继续阅读其他文档
                   <ArrowRight className="size-4" />
                 </SafeLink>
               </div>
             </article>
             <aside className="hidden xl:block">
               <nav
-                aria-label="文章目录"
+                aria-label="文档目录"
                 className="sticky top-28 border-l pl-5"
               >
                 <p className="mb-5 text-xs font-semibold tracking-wider">

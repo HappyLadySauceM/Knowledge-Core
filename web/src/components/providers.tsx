@@ -187,7 +187,7 @@ function SiteAppearance() {
   const { theme, setTheme } = useTheme();
   const path = usePathname();
   useEffect(() => {
-    if (path !== "/" && !path.startsWith("/posts/")) return;
+    if (path !== "/" && !path.startsWith("/docs/")) return;
     // Apply the organization's default only when there is no saved visitor choice; keep defaults out of preference storage.
     // 没有已保存的访客选择时才应用组织默认值；默认值不写入偏好存储。
     try {

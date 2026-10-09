@@ -1,26 +1,18 @@
 "use client";
 import { useState } from "react";
-import {
-  Bot,
-  CheckCircle2,
-  ListTodo,
-  MessageSquare,
-  Plus,
-  Send,
-  ShieldCheck,
-} from "lucide-react";
+import { Bot, MessageSquare, Plus, Send, ShieldCheck } from "lucide-react";
 import { SafeLink, useDemo } from "../providers";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import { Badge } from "../ui/badge";
-import { taskStates } from "@/lib/demo/workspace-store";
+import { skills, runStates, taskStatus } from "@/lib/demo/task-policy";
+import { TaskLauncher } from "./tasks";
 import type { Agent, Conversation } from "@/lib/demo/types";
 import {
   Avatar,
   Checks,
   Field,
-  ListPager,
   Modal,
   ModuleEmpty,
   ModulePage,
@@ -28,150 +20,6 @@ import {
   Selection,
   useAction,
 } from "./common";
-
-export function TaskLauncher({
-  articleId = "",
-  conversationId = "",
-  agentId = "",
-  disabled = false,
-}: {
-  articleId?: string;
-  conversationId?: string;
-  agentId?: string;
-  disabled?: boolean;
-}) {
-  const { state, store } = useDemo(),
-    action = useAction();
-  const [open, setOpen] = useState(false),
-    [title, setTitle] = useState(""),
-    [instruction, setInstruction] = useState(""),
-    [agent, setAgent] = useState(agentId),
-    [article, setArticle] = useState(articleId),
-    [files, setFiles] = useState<string[]>([]),
-    [result, setResult] = useState("");
-  const conversation = state.conversations.find((c) => c.id === conversationId);
-  const agents = state.members.filter(
-    (m) =>
-      m.kind === "agent" &&
-      m.status === "active" &&
-      (!conversation || conversation.members.includes(m.id)),
-  );
-  return (
-    <>
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={disabled}
-        onClick={() => {
-          setAgent(agentId || agents[0]?.id || "");
-          setArticle(articleId || conversation?.article || "");
-          setFiles(
-            conversation?.files.filter((id) =>
-              state.assets.some((a) => a.id === id && store.canReadAsset(a)),
-            ) || [],
-          );
-          action.setMessage("");
-          setOpen(true);
-        }}
-      >
-        <ListTodo className="size-4" />
-        分派任务
-      </Button>
-      <Modal
-        title="明确分派一个任务"
-        description="每个任务指定一个负责 Agent；同一会话可以分别给多个 Agent 分派任务。结果不会自动发布。"
-        open={open}
-        onClose={() => setOpen(false)}
-      >
-        <div className="space-y-4">
-          <Field label="任务标题">
-            <Input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="例如：补充协作案例"
-            />
-          </Field>
-          <Field label="任务说明">
-            <Textarea
-              value={instruction}
-              onChange={(e) => setInstruction(e.target.value)}
-              placeholder="说明写作目标、约束和预期结果"
-            />
-          </Field>
-          <Selection
-            label="负责 Agent"
-            value={agent}
-            onChange={setAgent}
-            options={[
-              { value: "", label: "选择一个 Agent" },
-              ...agents.map((a) => ({ value: a.id, label: a.name })),
-            ]}
-          />
-          <Selection
-            label="目标文章"
-            value={article}
-            onChange={setArticle}
-            options={[
-              { value: "", label: "生成一篇新草稿" },
-              ...state.articles
-                .filter((a) => store.canReadArticle(a))
-                .map((a) => ({
-                  value: a.id,
-                  label: `${a.title} · v${a.revision}`,
-                })),
-            ]}
-          />
-          <Checks
-            label="任务素材"
-            values={files}
-            onChange={setFiles}
-            options={state.assets
-              .filter((a) => a.status === "ready" && store.canReadAsset(a))
-              .map((a) => ({ id: a.id, name: a.name }))}
-          />
-          <p className="rounded-lg bg-muted p-3 text-xs leading-6">
-            现有文章产出修改提案，新文章产出草稿。Agent
-            的文章、素材和工具范围将在执行时再次检查。
-          </p>
-          {action.message && (
-            <p role="status" className="text-sm">
-              {action.message}
-            </p>
-          )}
-          {result && (
-            <p className="text-xs">
-              <SafeLink
-                href="/workspace/ai/tasks"
-                className="text-primary underline"
-                onNavigate={() => setOpen(false)}
-              >
-                查看已分派任务
-              </SafeLink>
-            </p>
-          )}
-          <Button
-            disabled={action.busy || !agent}
-            onClick={async () => {
-              await action.run(() => {
-                const id = store.createTask({
-                  title,
-                  instruction,
-                  agent,
-                  article,
-                  files,
-                  conversation: conversationId,
-                });
-                setResult(id);
-              }, "任务已分派，可以继续讨论或到任务页查看结果。");
-            }}
-          >
-            确认分派
-          </Button>
-        </div>
-      </Modal>
-    </>
-  );
-}
 
 export function AIPage() {
   const { state, store } = useDemo(),
@@ -193,8 +41,8 @@ export function AIPage() {
         );
   const current =
     conversations.find((c) => c.id === selected) ?? conversations[0];
-  const contextArticle = state.articles.find(
-    (a) => a.id === current?.article && store.canReadArticle(a),
+  const contextDocument = state.documents.find(
+    (a) => a.id === current?.document && store.canReadDocument(a),
   );
   const currentMentions = current ? (mentions[current.id] ?? []) : [];
   function editConversation(c: Conversation) {
@@ -202,7 +50,7 @@ export function AIPage() {
       id: c.id,
       name: c.name,
       members: [...c.members],
-      article: c.article,
+      document: c.document,
       files: [...c.files],
     });
   }
@@ -264,7 +112,7 @@ export function AIPage() {
                 id: crypto.randomUUID(),
                 name: "",
                 members: [state.actorId],
-                article: "",
+                document: "",
                 files: [],
               })
             }
@@ -487,17 +335,17 @@ export function AIPage() {
                   ))}
               </div>
             </Panel>
-            <Panel title="文章与素材">
-              {contextArticle ? (
+            <Panel title="文档与素材">
+              {contextDocument ? (
                 <SafeLink
-                  href={`/workspace/articles/${contextArticle.id}`}
+                  href={`/workspace/documents/${contextDocument.id}`}
                   className="text-xs font-medium text-primary underline"
                 >
-                  {contextArticle.title} · v{contextArticle.revision}
+                  {contextDocument.title} · v{contextDocument.revision}
                 </SafeLink>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  未关联可访问文章
+                  未关联可访问文档
                 </p>
               )}
               <ul className="mt-3 space-y-2 text-xs text-muted-foreground">
@@ -529,7 +377,7 @@ export function AIPage() {
                     >
                       <span className="font-medium">{t.title}</span>
                       <span className="mt-1 block text-muted-foreground">
-                        {taskStates[t.status]}
+                        {runStates[taskStatus(state, t)]}
                       </span>
                     </SafeLink>
                   ))}
@@ -571,13 +419,13 @@ export function AIPage() {
               options={state.members.filter((m) => m.status === "active")}
             />
             <Selection
-              label="关联文章"
-              value={editing.article}
-              onChange={(v) => setEditing({ ...editing, article: v })}
+              label="关联文档"
+              value={editing.document}
+              onChange={(v) => setEditing({ ...editing, document: v })}
               options={[
-                { value: "", label: "不关联文章" },
-                ...state.articles
-                  .filter((a) => store.canReadArticle(a))
+                { value: "", label: "不关联文档" },
+                ...state.documents
+                  .filter((a) => store.canReadDocument(a))
                   .map((a) => ({ value: a.id, label: a.title })),
               ]}
             />
@@ -605,160 +453,6 @@ export function AIPage() {
             >
               保存会话
             </Button>
-          </div>
-        )}
-      </Modal>
-    </ModulePage>
-  );
-}
-
-export function TasksPage() {
-  const { store, state } = useDemo(),
-    action = useAction();
-  const [filter, setFilter] = useState("all"),
-    [selected, setSelected] = useState(""),
-    [page, setPage] = useState(1);
-  const visible = state.tasks.filter(
-    (t) => t.actor === state.actorId || store.canManage(),
-  );
-  const tasks =
-    state.scenario === "empty"
-      ? []
-      : visible.filter((t) => filter === "all" || t.status === filter);
-  const task = visible.find((t) => t.id === selected);
-  return (
-    <ModulePage
-      title="任务管理"
-      description="把讨论变成明确分工。执行成功意味着结果已提交，文章审核与发布仍是独立操作。"
-      message={action.message}
-      actions={<TaskLauncher />}
-    >
-      <div className="flex flex-wrap gap-2">
-        {[["all", "全部任务"], ...Object.entries(taskStates)].map(
-          ([value, label]) => (
-            <Button
-              key={value}
-              size="sm"
-              variant={filter === value ? "default" : "outline"}
-              onClick={() => {
-                setFilter(value);
-                setPage(1);
-              }}
-            >
-              {label}
-            </Button>
-          ),
-        )}
-      </div>
-      {!tasks.length ? (
-        <ModuleEmpty title="还没有任务" />
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {tasks.slice((page - 1) * 8, page * 8).map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setSelected(t.id)}
-              className="rounded-xl border bg-card p-5 text-left hover:border-primary/40"
-            >
-              <div className="mb-4 flex items-center justify-between gap-2">
-                <ListTodo className="size-5 text-primary" />
-                <Badge variant="secondary">{taskStates[t.status]}</Badge>
-              </div>
-              <h2 className="text-sm font-semibold">{t.title}</h2>
-              <p className="mt-2 line-clamp-2 text-xs leading-6 text-muted-foreground">
-                {t.instruction}
-              </p>
-              <p className="mt-4 border-t pt-3 text-xs text-muted-foreground">
-                {state.members.find((m) => m.id === t.agent)?.name} ·{" "}
-                {t.article ? `基于 v${t.base} 提交提案` : "新建草稿"}
-              </p>
-            </button>
-          ))}
-        </div>
-      )}
-      <ListPager total={tasks.length} page={page} onChange={setPage} />
-      <Modal
-        title="任务详情与执行记录"
-        open={Boolean(task)}
-        onClose={() => setSelected("")}
-      >
-        {task && (
-          <div className="space-y-4">
-            <div>
-              <h3 className="font-semibold">{task.title}</h3>
-              <p className="mt-2 whitespace-pre-wrap text-sm leading-7">
-                {task.instruction}
-              </p>
-            </div>
-            <Badge variant="secondary">
-              {taskStates[task.status]}
-              {task.takenOver ? " · 人工接管" : ""}
-            </Badge>
-            <ol className="space-y-3 rounded-lg bg-muted p-4">
-              {task.logs.map((log, i) => (
-                <li key={i} className="flex gap-2 text-xs leading-6">
-                  <CheckCircle2 className="mt-1 size-3 shrink-0 text-primary" />
-                  {log}
-                </li>
-              ))}
-            </ol>
-            <p className="text-xs text-muted-foreground">
-              负责 Agent：{state.members.find((m) => m.id === task.agent)?.name}
-              。每次重试创建新的执行，已成功任务不可重试。
-            </p>
-            {action.message && (
-              <p role="status" className="text-sm">
-                {action.message}
-              </p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              {["queued", "running"].includes(task.status) && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    action.run(() => store.cancelTask(task.id), "已取消任务。")
-                  }
-                >
-                  取消任务
-                </Button>
-              )}
-              {["queued", "running", "failed"].includes(task.status) && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    action.run(
-                      () => store.cancelTask(task.id, true),
-                      "已交由人类接管，任务说明和编辑内容均保留。",
-                    )
-                  }
-                >
-                  人工接管
-                </Button>
-              )}
-              {["failed", "cancelled"].includes(task.status) && (
-                <Button
-                  size="sm"
-                  onClick={() =>
-                    action.run(() => {
-                      setSelected(store.retryTask(task.id));
-                    }, "已创建新的任务执行。")
-                  }
-                >
-                  重试任务
-                </Button>
-              )}
-              {(task.result || (task.takenOver && task.article)) && (
-                <Button asChild size="sm">
-                  <SafeLink
-                    href={`/workspace/articles/${task.result || task.article}`}
-                  >
-                    {task.result ? "查看草稿／提案" : "继续人工编辑"}
-                  </SafeLink>
-                </Button>
-              )}
-            </div>
           </div>
         )}
       </Modal>
@@ -796,8 +490,10 @@ export function AgentsPage() {
               duty: "",
               prompt: "",
               model: "演示连接 A / 通用模型",
-              tools: ["read", "proposal"],
-              articles: [],
+              tools: ["read", "edit", "proposal"],
+              skills: [],
+              sandbox: "unavailable",
+              documents: [],
               files: [],
             });
           }}
@@ -839,6 +535,8 @@ export function AgentsPage() {
                         {
                           read: "读取上下文",
                           draft: "创建草稿",
+                          edit: "直接编辑草稿",
+                          execute: "命令工具",
                           proposal: "提交提案",
                         }[t]
                       }
@@ -847,7 +545,7 @@ export function AgentsPage() {
                 </div>
                 <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
                   <ShieldCheck className="size-3.5" />
-                  {a.articles.length} 篇文章 · {a.files.length} 份素材 ·
+                  {a.documents.length} 篇文档 · {a.files.length} 份素材 ·
                   人工审核发布
                 </p>
                 <div className="mt-5 flex gap-2 border-t pt-4">
@@ -932,15 +630,55 @@ export function AgentsPage() {
               options={[
                 { id: "read", name: "读取授权上下文" },
                 { id: "draft", name: "创建草稿" },
+                { id: "edit", name: "直接编辑文档草稿" },
                 { id: "proposal", name: "提交修改提案" },
+                ...(editing.sandbox === "demo"
+                  ? [{ id: "execute", name: "命令工具（演示沙箱）" }]
+                  : []),
               ]}
             />
             <Checks
-              label="文章访问范围"
-              values={editing.articles}
-              onChange={(v) => setEditing({ ...editing, articles: v })}
-              options={state.articles
-                .filter((a) => store.canReadArticle(a))
+              label="内置 Skill"
+              values={editing.skills}
+              onChange={(v) => setEditing({ ...editing, skills: v })}
+              options={skills}
+            />
+            <details className="rounded-lg border p-3 text-xs leading-6">
+              <summary className="font-medium">查看 Skill 操作指南</summary>
+              {skills.map((s) => (
+                <p className="mt-3" key={s.id}>
+                  <strong>{s.name}：</strong>
+                  {s.instruction}
+                </p>
+              ))}
+              <p className="mt-3 text-muted-foreground">
+                Skill 只提供工作流程，不扩大工具或资源授权。
+              </p>
+            </details>
+            <Selection
+              label="命令沙箱"
+              value={editing.sandbox}
+              onChange={(v) =>
+                setEditing({
+                  ...editing,
+                  sandbox: v as Agent["sandbox"],
+                  tools:
+                    v === "unavailable"
+                      ? editing.tools.filter((t) => t !== "execute")
+                      : editing.tools,
+                })
+              }
+              options={[
+                { value: "unavailable", label: "未配置（仅受控业务工具）" },
+                { value: "demo", label: "演示沙箱（不执行真实命令）" },
+              ]}
+            />
+            <Checks
+              label="文档访问范围"
+              values={editing.documents}
+              onChange={(v) => setEditing({ ...editing, documents: v })}
+              options={state.documents
+                .filter((a) => store.canReadDocument(a))
                 .map((a) => ({ id: a.id, name: a.title }))}
             />
             <Checks

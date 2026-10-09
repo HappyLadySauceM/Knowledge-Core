@@ -38,10 +38,10 @@ import {
   toDraft,
   type EditorValues,
 } from "@/lib/editor-schema";
-import type { Article, Proposal } from "@/lib/demo/types";
+import type { Document, Proposal } from "@/lib/demo/types";
 import type { EditorHandle } from "./markdown-editor";
 import { AssetPicker } from "./workspace/files";
-import { TaskLauncher } from "./workspace/ai";
+import { TaskLauncher } from "./workspace/tasks";
 
 const Editor = dynamic(() => import("./markdown-editor"), {
   ssr: false,
@@ -62,11 +62,11 @@ function subscribePanel(listener: () => void) {
 }
 const widePanel = () => window.matchMedia("(min-width: 1280px)").matches;
 
-export function ArticleEditor({ id }: { id: string }) {
+export function DocumentEditor({ id }: { id: string }) {
   const { state } = useDemo();
-  return <ArticleEditorSession id={id} key={`${id}-${state.actorId}`} />;
+  return <DocumentEditorSession id={id} key={`${id}-${state.actorId}`} />;
 }
-function ArticleEditorSession({ id }: { id: string }) {
+function DocumentEditorSession({ id }: { id: string }) {
   const { store, state } = useDemo(),
     guard = useGuard();
   const form = useForm<EditorValues>({
@@ -74,7 +74,7 @@ function ArticleEditorSession({ id }: { id: string }) {
     defaultValues: editorValues(),
   });
   const values = useWatch({ control: form.control }) as EditorValues;
-  const [base, setBase] = useState<Article>(),
+  const [base, setBase] = useState<Document>(),
     [loading, setLoading] = useState(id !== "new"),
     [loadError, setLoadError] = useState("");
   const [mobilePanel, setMobilePanel] = useState(false);
@@ -98,6 +98,7 @@ function ArticleEditorSession({ id }: { id: string }) {
   const serialized = JSON.stringify(values),
     savedValues = JSON.stringify(editorValues(base));
   const dirty = serialized !== savedValues;
+  const latest = state.documents.find((d) => d.id === base?.id);
   const canPublish = Boolean(
     base &&
     (store.actor().role !== "member" || base.owner_id === state.actorId),
@@ -112,14 +113,14 @@ function ArticleEditorSession({ id }: { id: string }) {
     const original = JSON.stringify(form.getValues());
     if (id !== "new")
       store
-        .loadArticle(id, controller.signal)
-        .then((article) => {
+        .loadDocument(id, controller.signal)
+        .then((document) => {
           if (!mounted.current || original !== JSON.stringify(form.getValues()))
             return;
-          if (article) {
-            setBase(article);
-            form.reset(editorValues(article));
-          } else setLoadError("这篇演示文章不存在，刷新会重置新增文章。");
+          if (document) {
+            setBase(document);
+            form.reset(editorValues(document));
+          } else setLoadError("这篇演示文档不存在，刷新会重置新增文档。");
           setLoading(false);
         })
         .catch((error) => {
@@ -139,7 +140,7 @@ function ArticleEditorSession({ id }: { id: string }) {
   }
   // Commit the saved base without replacing edits made after the request began; the buffer remains the form's responsibility.
   // 提交已保存的基础版本，不替换请求发出后新增的编辑；缓冲始终由表单负责。
-  function receive(saved: Article, captured: string) {
+  function receive(saved: Document, captured: string) {
     if (!mounted.current) return;
     setBase(saved);
     if (JSON.stringify(form.getValues()) === captured)
@@ -184,7 +185,7 @@ function ArticleEditorSession({ id }: { id: string }) {
         });
       },
       () => {
-        show("请检查标题、链接名称和文章属性。", true);
+        show("请检查标题、链接名称和文档属性。", true);
         if (wide) setPanel(true);
         else setMobilePanel(true);
       },
@@ -248,9 +249,9 @@ function ArticleEditorSession({ id }: { id: string }) {
       </TabsList>
       <TabsContent value="properties" className="space-y-5 p-5 pt-2">
         <div>
-          <p className="text-xs font-semibold">文章属性</p>
+          <p className="text-xs font-semibold">文档属性</p>
           <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
-            属性与正文一起保存。草稿可见性不会自动发布文章。
+            属性与正文一起保存。草稿可见性不会自动发布文档。
           </p>
         </div>
         <label className="block space-y-2 text-xs font-medium">
@@ -306,6 +307,19 @@ function ArticleEditorSession({ id }: { id: string }) {
                 : "尚未发布"}
               <br />
               并发版本 {base.version}
+              <br />
+              最近修改：
+              {state.members.find(
+                (m) => m.id === (base.edited_by ?? base.owner_id),
+              )?.name ?? "历史成员"}{" "}
+              ·{" "}
+              {
+                {
+                  human: "用户编辑",
+                  agent: "Agent 直接编辑",
+                  proposal: "提案接受",
+                }[base.edit_source ?? "human"]
+              }
             </>
           ) : (
             "保存后生成第一个版本。"
@@ -356,16 +370,16 @@ function ArticleEditorSession({ id }: { id: string }) {
       </TabsContent>
       <TabsContent value="proposals" className="p-5 pt-2">
         {base ? (
-          <ReviewPanel article={base} pending={pending} onReview={review} />
+          <ReviewPanel document={base} pending={pending} onReview={review} />
         ) : (
           <p className="text-xs text-muted-foreground">
-            先保存文章，再提交修改提案。
+            先保存文档，再提交修改提案。
           </p>
         )}
       </TabsContent>
       <TabsContent value="history" className="p-5 pt-2">
         {base ? (
-          <HistoryPanel article={base} />
+          <HistoryPanel document={base} />
         ) : (
           <p className="text-xs text-muted-foreground">
             保存后会在这里留下版本记录。
@@ -381,13 +395,13 @@ function ArticleEditorSession({ id }: { id: string }) {
         <div className="flex min-h-20 flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-4 sm:px-7">
           <div className="flex min-w-0 items-center gap-3">
             <Button asChild size="icon-sm" variant="ghost">
-              <SafeLink href="/workspace/articles" aria-label="返回文章列表">
+              <SafeLink href="/workspace/documents" aria-label="返回文档列表">
                 <ArrowLeft className="size-4" />
               </SafeLink>
             </Button>
             <div>
               <h1 className="text-sm font-semibold">
-                {id === "new" && !base ? "新建文章" : "编辑文章"}
+                {id === "new" && !base ? "新建文档" : "编辑文档"}
               </h1>
               <p
                 aria-live="polite"
@@ -430,7 +444,7 @@ function ArticleEditorSession({ id }: { id: string }) {
               onClick={publish}
               title={
                 !canPublish
-                  ? "仅文章作者或管理员可发布"
+                  ? "仅文档作者或管理员可发布"
                   : dirty
                     ? "请先保存修改"
                     : "发布当前已保存版本"
@@ -457,6 +471,39 @@ function ArticleEditorSession({ id }: { id: string }) {
             </Button>
           </div>
         </div>
+        {base && latest && latest.revision !== base.revision && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 border-b bg-accent px-5 py-3 text-xs text-accent-foreground"
+          >
+            <span>
+              文档已更新至 v{latest.revision}，当前编辑基于 v{base.revision}
+              。编辑缓冲保持不变。
+            </span>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={pending}
+              onClick={() => {
+                if (guard.canLeave())
+                  void run(async () => {
+                    const captured = JSON.stringify(form.getValues()),
+                      fresh = await store.loadDocument(base.id);
+                    if (!mounted.current || !fresh) return;
+                    if (captured !== JSON.stringify(form.getValues())) {
+                      show("新增输入已保留，未替换编辑缓冲。");
+                      return;
+                    }
+                    setBase(fresh);
+                    form.reset(editorValues(fresh));
+                    show("已读取最新文档版本。");
+                  });
+              }}
+            >
+              读取最新版本
+            </Button>
+          </div>
+        )}
         {notice && (
           <div
             role={notice.error ? "alert" : "status"}
@@ -486,7 +533,7 @@ function ArticleEditorSession({ id }: { id: string }) {
           <div role="alert" className="p-8">
             <p className="mb-4 text-sm text-destructive">{loadError}</p>
             <Button asChild variant="outline">
-              <SafeLink href="/workspace/articles">返回文章列表</SafeLink>
+              <SafeLink href="/workspace/documents">返回文档列表</SafeLink>
             </Button>
           </div>
         ) : (
@@ -497,8 +544,8 @@ function ArticleEditorSession({ id }: { id: string }) {
               <div className="border-b bg-card px-5 pt-6 sm:px-8">
                 <input
                   {...form.register("title")}
-                  aria-label="文章标题"
-                  placeholder="给这篇文章一个标题…"
+                  aria-label="文档标题"
+                  placeholder="给这篇文档一个标题…"
                   className="mb-4 w-full min-w-0 border-0 bg-transparent text-xl font-semibold leading-8 tracking-tight sm:text-2xl"
                 />
                 {form.formState.errors.title && (
@@ -517,7 +564,7 @@ function ArticleEditorSession({ id }: { id: string }) {
                     </Button>
                     {base && (
                       <TaskLauncher
-                        articleId={base.id}
+                        documentId={base.id}
                         disabled={dirty || pending}
                       />
                     )}
@@ -641,7 +688,7 @@ function ArticleEditorSession({ id }: { id: string }) {
               side="right"
             >
               <SheetTitle className="px-5 pt-5 text-sm">
-                文章辅助面板
+                文档辅助面板
               </SheetTitle>
               <SheetDescription className="px-5 text-xs">
                 属性、修改提案与只读版本历史
@@ -656,7 +703,7 @@ function ArticleEditorSession({ id }: { id: string }) {
         onClose={() => setAssetPicker(false)}
         onSelect={(a) => {
           const label = a.name.replace(/[[\]\\\n]/g, "");
-          const insertion = `\n${a.kind === "image" ? "!" : ""}[${label}](asset:${a.id})\n`;
+          const insertion = `\n${a.kind === "image" ? "!" : ""}[${label}](asset:${a.id}@${a.revision})\n`;
           if (editor.current && effectiveMode !== "preview")
             editor.current.insert(insertion, "");
           else

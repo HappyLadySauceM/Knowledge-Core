@@ -1,4 +1,12 @@
-import type { WorkspaceState } from "./types";
+import type { WorkspaceState, Asset, Document } from "./types";
+import { snapshotAsset } from "./assets";
+
+function seedAssets(values: Omit<Asset, "revision" | "versions">[]): Asset[] {
+  return values.map((value) => {
+    const asset: Asset = { ...value, revision: 1, versions: [] };
+    return { ...asset, versions: [snapshotAsset(asset)] };
+  });
+}
 
 export const ADMIN_ID = "human-admin";
 export const MEMBER_ID = "human-editor";
@@ -7,7 +15,8 @@ export const REVIEWER_ID = "agent-reviewer";
 
 export function workspaceFixtures(
   owner: string,
-  article: string,
+  document: string,
+  basis: Document,
 ): WorkspaceState {
   return {
     actorId: owner,
@@ -89,18 +98,22 @@ export function workspaceFixtures(
         prompt:
           "你是组织写作助手。依据获准访问的上下文提出修改，保留证据与不确定性。",
         model: "演示连接 A / 通用模型",
-        tools: ["read", "draft", "proposal"],
-        articles: [article],
+        tools: ["read", "draft", "edit", "proposal"],
+        documents: [document],
         files: ["asset-cover", "asset-guide"],
+        skills: ["writing", "assets"],
+        sandbox: "unavailable",
       },
       {
         id: REVIEWER_ID,
         duty: "检查表达、结构与论证",
-        prompt: "你是组织校对助手。说明问题与建议，不直接发布文章。",
+        prompt: "你是组织校对助手。说明问题与建议，不直接发布文档。",
         model: "演示连接 B / 推理模型",
         tools: ["read", "proposal"],
-        articles: [article],
+        documents: [document],
         files: ["asset-guide"],
+        skills: ["proofreading"],
+        sandbox: "unavailable",
       },
     ],
     folders: [
@@ -108,7 +121,7 @@ export function workspaceFixtures(
       { id: "writing", name: "写作资料", parent: "" },
       { id: "archive", name: "归档", parent: "writing" },
     ],
-    assets: [
+    assets: seedAssets([
       {
         id: "asset-cover",
         name: "知识流动.png",
@@ -183,19 +196,19 @@ export function workspaceFixtures(
         status: "ready",
         progress: 100,
       },
-    ],
+    ]),
     conversations: [
       {
         id: "conversation-editorial",
-        name: "下一篇文章 · 编辑讨论",
+        name: "下一篇文档 · 编辑讨论",
         members: [owner, ADMIN_ID, MEMBER_ID, WRITER_ID, REVIEWER_ID],
-        article,
+        document,
         files: ["asset-guide"],
         messages: [
           {
             id: "message-1",
             author: MEMBER_ID,
-            body: "这篇文章的结构已经很清晰了。我们可以补一个多人协作的例子，让读者更容易理解。",
+            body: "这篇文档的结构已经很清晰了。我们可以补一个多人协作的例子，让读者更容易理解。",
             status: "ready",
             mentions: [],
           },
@@ -209,7 +222,7 @@ export function workspaceFixtures(
           {
             id: "message-3",
             author: ADMIN_ID,
-            body: "先在这里讨论，再分别分派写作和校对任务。所有修改通过提案审核。",
+            body: "先在这里讨论，再分别分派写作和校对任务。授权 Agent 可直接编辑草稿，发布仍由人类决定。",
             status: "ready",
             mentions: [],
           },
@@ -219,17 +232,17 @@ export function workspaceFixtures(
     tasks: [
       {
         id: "task-example",
-        title: "整理文章协作案例",
+        title: "整理文档协作案例",
         instruction: "说明讨论、提案与人工审核之间的关系。",
         agent: WRITER_ID,
         actor: owner,
         conversation: "conversation-editorial",
-        article,
+        document,
         files: [],
-        base: 23,
-        status: "succeeded",
-        result: article,
-        logs: ["历史演示执行。", "已提交演示提案，文章仍需人工审核。"],
+        mode: "proposal",
+        skill: "writing",
+        requiresCommand: false,
+        source: "manual",
       },
       {
         id: "task-failed",
@@ -238,11 +251,63 @@ export function workspaceFixtures(
         agent: REVIEWER_ID,
         actor: owner,
         conversation: "conversation-editorial",
-        article,
+        document,
         files: [],
+        mode: "proposal",
+        skill: "proofreading",
+        requiresCommand: false,
+        source: "manual",
+      },
+    ],
+    runs: [
+      {
+        id: "run-example",
+        taskId: "task-example",
+        attempt: 1,
+        base: 23,
+        status: "succeeded",
+        result: document,
+        startedAt: "2026-10-08T02:00:00Z",
+        endedAt: "2026-10-08T02:01:00Z",
+        logs: ["历史演示执行。", "已提交演示提案，发布仍需人类操作。"],
+        workspace: { document: structuredClone(basis), files: [] },
+      },
+      {
+        id: "run-failed",
+        taskId: "task-failed",
+        attempt: 1,
         base: 23,
         status: "failed",
+        startedAt: "2026-10-08T02:30:00Z",
+        endedAt: "2026-10-08T02:31:00Z",
         logs: ["历史演示执行。", "模拟模型连接失败，可手动重试或接管。"],
+        workspace: { document: structuredClone(basis), files: [] },
+      },
+    ],
+    schedules: [
+      {
+        id: "schedule-daily",
+        actor: owner,
+        name: "每日知识整理",
+        enabled: true,
+        kind: "daily",
+        date: "2026-10-09",
+        time: "09:00",
+        weekday: 1,
+        nextAt: "2026-10-09T01:00:00Z",
+        timezone: "Asia/Shanghai",
+        input: {
+          title: "每日整理知识文档",
+          instruction: "整理一条协作经验，保留证据与不确定性。",
+          agent: WRITER_ID,
+          conversation: "",
+          document,
+          files: [],
+          mode: "edit",
+          skill: "writing",
+          requiresCommand: false,
+        },
+        history: [],
       },
     ],
     site: {
@@ -250,11 +315,13 @@ export function workspaceFixtures(
       description:
         "关于产品、技术与协作的持续记录。让想法有处落笔，让知识在团队中流动。",
       logo: "",
+      logoRevision: null,
       color: "#2563EB",
       theme: "system",
       seoTitle: "Knowledge Lab · 持续记录",
       seoDescription: "组织中的共同创作与知识分享。",
       shareImage: "asset-cover",
+      shareImageRevision: 1,
     },
   };
 }

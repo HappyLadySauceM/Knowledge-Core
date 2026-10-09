@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { editorSchema, editorValues, toDraft } from "./editor-schema";
 
 describe("draft input boundaries", () => {
-  const valid = { ...editorValues(), title: "文章", slug: "note" };
+  const valid = { ...editorValues(), title: "文档", slug: "note" };
   it("counts Unicode characters and UTF-8 body bytes independently", () => {
     expect(
       editorSchema.safeParse({ ...valid, title: "😀".repeat(200) }).success,

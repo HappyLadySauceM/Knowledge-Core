@@ -15,9 +15,9 @@ import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
 import { Input } from "./ui/input";
 
-export function ArticleList() {
+export function DocumentList() {
   const { state, store } = useDemo();
-  const readable = state.articles.filter((a) => store.canReadArticle(a));
+  const readable = state.documents.filter((a) => store.canReadDocument(a));
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState("all"),
     [category, setCategory] = useState("全部分类"),
@@ -38,26 +38,26 @@ export function ArticleList() {
         <div className="mb-8 flex items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">
-              文章工作区
+              文档工作区
             </h1>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
               把想法写成草稿，与团队一起审阅和发布。
             </p>
           </div>
           <Button asChild className="shrink-0">
-            <SafeLink href="/workspace/articles/new">
+            <SafeLink href="/workspace/documents/new">
               <Plus className="size-4" />
-              <span className="hidden sm:inline">新建文章</span>
+              <span className="hidden sm:inline">新建文档</span>
               <span className="sm:hidden">新建</span>
             </SafeLink>
           </Button>
         </div>
         <div
           className="mb-5 flex flex-wrap items-center gap-1 border-b"
-          aria-label="文章状态筛选"
+          aria-label="文档状态筛选"
         >
           {[
-            ["all", "全部文章", readable.length],
+            ["all", "全部文档", readable.length],
             [
               "draft",
               "未发布",
@@ -89,7 +89,7 @@ export function ArticleList() {
             <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
             <Input
               className="h-9 bg-card pl-9"
-              aria-label="搜索工作区文章"
+              aria-label="搜索工作区文档"
               placeholder="搜索标题或标签…"
               value={query}
               onChange={(event) => {
@@ -101,7 +101,7 @@ export function ArticleList() {
           <label className="flex shrink-0 items-center gap-2 rounded-md border bg-card px-2.5 text-xs text-muted-foreground">
             <SlidersHorizontal className="size-3.5" />
             <select
-              aria-label="文章分类"
+              aria-label="文档分类"
               className="h-9 max-w-28 bg-transparent text-foreground"
               value={category}
               onChange={(event) => {
@@ -123,13 +123,13 @@ export function ArticleList() {
           />
         ) : state.scenario === "empty" || !rows.length ? (
           <EmptyState
-            title={query ? "没有找到这篇文章" : "开始你的第一篇文章"}
+            title={query ? "没有找到这篇文档" : "开始你的第一篇文档"}
             description="草稿无需完美，从一个明确的问题开始。"
           >
             <Button asChild>
-              <SafeLink href="/workspace/articles/new">
+              <SafeLink href="/workspace/documents/new">
                 <Plus className="size-4" />
-                新建文章
+                新建文档
               </SafeLink>
             </Button>
           </EmptyState>
@@ -137,7 +137,7 @@ export function ArticleList() {
           <>
             <div className="overflow-hidden rounded-xl border bg-card">
               <div className="hidden grid-cols-[minmax(0,1fr)_110px_130px_100px_32px] gap-4 border-b bg-muted/35 px-5 py-3 text-[11px] font-medium text-muted-foreground lg:grid">
-                <span>文章</span>
+                <span>文档</span>
                 <span>分类</span>
                 <span>发布状态</span>
                 <span>草稿版本</span>
@@ -146,7 +146,7 @@ export function ArticleList() {
               {rows.slice((page - 1) * 8, page * 8).map((a) => (
                 <SafeLink
                   key={a.id}
-                  href={`/workspace/articles/${a.id}`}
+                  href={`/workspace/documents/${a.id}`}
                   className="group grid items-center gap-3 border-b px-4 py-4 last:border-0 hover:bg-muted/40 sm:px-5 lg:grid-cols-[minmax(0,1fr)_110px_130px_100px_32px] lg:gap-4"
                 >
                   <div className="flex min-w-0 items-start gap-3">
@@ -210,7 +210,7 @@ export function ArticleList() {
           </>
         )}
         <p className="mt-3 text-xs leading-6 text-muted-foreground">
-          保存草稿不会改变线上文章。发布始终指向一个已保存的版本。
+          保存草稿不会改变线上文档。发布始终指向一个已保存的版本。
         </p>
       </main>
     </WorkspaceShell>

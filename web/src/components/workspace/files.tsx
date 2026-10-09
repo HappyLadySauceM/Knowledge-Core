@@ -19,6 +19,7 @@ import { Input } from "../ui/input";
 import { Badge } from "../ui/badge";
 import { assetKinds, sizeLabel } from "@/lib/demo/workspace-store";
 import type { Asset, AssetKind, Folder } from "@/lib/demo/types";
+import { assetVersion } from "@/lib/demo/assets";
 import {
   Field,
   ListPager,
@@ -32,21 +33,24 @@ import {
 export function AssetPreview({
   asset,
   compact = false,
+  revision,
 }: {
   asset: Asset;
   compact?: boolean;
+  revision?: number;
 }) {
+  const version = assetVersion(asset, revision);
   const Icon = {
     image: ImageIcon,
     document: FileText,
     archive: Archive,
     other: File,
   }[asset.kind];
-  return asset.kind === "image" && asset.status === "ready" && asset.preview ? (
+  return version?.kind === "image" && version.preview ? (
     <Image
       unoptimized
-      src={asset.preview}
-      alt={asset.name}
+      src={version.preview}
+      alt={version.name}
       width={800}
       height={500}
       className={`${compact ? "size-10 rounded-md" : "h-40 w-full rounded-lg"} object-cover`}
@@ -136,6 +140,8 @@ export function FilesPage() {
     [moving, setMoving] = useState(false),
     [editingFolder, setEditingFolder] = useState<Folder | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const replacement = useRef<HTMLInputElement>(null);
+  const [previewRevision, setPreviewRevision] = useState<number>();
   const assets =
     state.scenario === "empty"
       ? []
@@ -411,6 +417,7 @@ export function FilesPage() {
                     className={`min-w-0 text-left ${layout === "grid" ? "w-full" : "flex flex-1 items-center gap-3"}`}
                     onClick={() => {
                       setDetail(a.id);
+                      setPreviewRevision(undefined);
                       setName(a.name);
                       setTarget(a.folder);
                     }}
@@ -466,7 +473,21 @@ export function FilesPage() {
       >
         {file && (
           <div className="space-y-4">
-            <AssetPreview asset={file} />
+            <AssetPreview asset={file} revision={previewRevision} />
+            <Selection
+              label="附件版本"
+              value={String(previewRevision ?? file.revision)}
+              onChange={(v) => setPreviewRevision(Number(v))}
+              options={[...file.versions]
+                .reverse()
+                .map((v) => ({
+                  value: String(v.revision),
+                  label: `v${v.revision} · ${v.name} · ${sizeLabel(v.size)}`,
+                }))}
+            />
+            <p className="text-xs leading-6 text-muted-foreground">
+              替换创建新版本。文档、发布快照和历史引用已固定版本，被引用内容不会被覆盖。
+            </p>
             <Field label="文件名称">
               <Input value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
@@ -483,6 +504,7 @@ export function FilesPage() {
                 可见性：{file.visibility === "public" ? "公开" : "私有"}
               </span>
               <span>状态：{file.status}</span>
+              <span>当前版本：v{file.revision}</span>
             </div>
             <div>
               <h3 className="text-xs font-semibold">引用位置</h3>
@@ -510,6 +532,29 @@ export function FilesPage() {
               >
                 保存文件信息
               </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={file.status === "uploading"}
+                onClick={() => replacement.current?.click()}
+              >
+                添加新版本
+              </Button>
+              <input
+                type="file"
+                ref={replacement}
+                className="hidden"
+                aria-label="替换附件文件"
+                onChange={(e) => {
+                  const incoming = e.target.files?.[0];
+                  if (incoming)
+                    void action.run(
+                      () => store.replaceFile(file.id, incoming),
+                      "新附件版本已加入演示队列，旧版本保留。",
+                    );
+                  e.target.value = "";
+                }}
+              />
               <Button
                 size="sm"
                 variant="outline"

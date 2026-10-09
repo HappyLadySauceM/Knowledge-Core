@@ -8,17 +8,17 @@ describe("in-memory editorial decisions", () => {
   it("keeps the published snapshot detached from later drafts", async () => {
     const store = new DemoStore();
     const original = store.getSnapshot().published[FIRST_ID].body;
-    const a = store.getSnapshot().articles[0];
+    const a = store.getSnapshot().documents[0];
     const result = store.save(a.id, { ...a, body: "new draft" }, a.revision);
     await vi.runAllTimersAsync();
     await result;
     expect(store.getSnapshot().published[FIRST_ID].body).toBe(original);
-    expect(store.getSnapshot().articles[0].revision).toBe(24);
+    expect(store.getSnapshot().documents[0].revision).toBe(24);
   });
   it("does not partially commit failed or stale writes", async () => {
     const store = new DemoStore();
     const before = store.getSnapshot();
-    const a = before.articles[0];
+    const a = before.documents[0];
     const write = store.save(a.id, a, 1);
     const rejected = expect(write).rejects.toThrow("版本");
     await vi.runAllTimersAsync();
@@ -29,11 +29,11 @@ describe("in-memory editorial decisions", () => {
     const failure = expect(failed).rejects.toThrow("失败");
     await vi.runAllTimersAsync();
     await failure;
-    expect(store.getSnapshot().articles[0]).toEqual(a);
+    expect(store.getSnapshot().documents[0]).toEqual(a);
   });
-  it("rejects a proposal once without changing any article", async () => {
+  it("rejects a proposal once without changing any document", async () => {
     const store = new DemoStore();
-    const before = store.getSnapshot().articles[0];
+    const before = store.getSnapshot().documents[0];
     const review = store.review(
       FIRST_ID,
       store.getSnapshot().proposals[FIRST_ID][0].id,
@@ -42,7 +42,7 @@ describe("in-memory editorial decisions", () => {
     );
     await vi.runAllTimersAsync();
     await review;
-    expect(store.getSnapshot().articles[0]).toEqual(before);
+    expect(store.getSnapshot().documents[0]).toEqual(before);
     expect(store.getSnapshot().proposals[FIRST_ID][0].rejection_reason).toBe(
       "缺少证据",
     );
@@ -71,7 +71,7 @@ describe("in-memory editorial decisions", () => {
   it("can cancel reads and gives every store independent data", async () => {
     const store = new DemoStore(),
       controller = new AbortController();
-    const read = store.loadArticle(FIRST_ID, controller.signal);
+    const read = store.loadDocument(FIRST_ID, controller.signal);
     const cancelled = expect(read).rejects.toThrow();
     controller.abort();
     await cancelled;

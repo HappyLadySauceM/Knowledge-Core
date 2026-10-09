@@ -12,7 +12,7 @@ export async function generateMetadata({
     (a) => a.slug === slug,
   );
   return {
-    title: post?.title ?? "文章阅读",
+    title: post?.title ?? "文档阅读",
     robots: { index: false, follow: false },
   };
 }

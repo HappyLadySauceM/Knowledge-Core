@@ -1,4 +1,4 @@
-import type { Article, DemoState, Proposal } from "./types";
+import type { Document, DemoState, Proposal } from "./types";
 import { workspaceFixtures } from "./workspace-fixtures";
 
 export const OWNER_ID = "10000000-0000-4000-8000-000000000001";
@@ -9,7 +9,7 @@ export const site = {
   description:
     "关于产品、技术与协作的持续记录。让想法有处落笔，让知识在团队中流动。",
 };
-export const articleBody = `每一篇好文章，往往都始于一个还不够完整的想法。它可能来自一次讨论、一段代码，或者一个迟迟没有得到回答的问题。
+export const documentBody = `每一篇好文档，往往都始于一个还不够完整的想法。它可能来自一次讨论、一段代码，或者一个迟迟没有得到回答的问题。
 
 我们相信，写作的价值不只是留下答案，也在于让思考的过程变得可见。
 
@@ -25,7 +25,7 @@ export const articleBody = `每一篇好文章，往往都始于一个还不够�
 
 写作时，我们通常会问三个问题：
 
-1. 这篇文章想回答什么？
+1. 这篇文档想回答什么？
 2. 哪些事实支撑这个结论？
 3. 读者可以带走什么？
 
@@ -36,7 +36,7 @@ export const articleBody = `每一篇好文章，往往都始于一个还不够�
 Markdown 让内容保持简单、可读，也让修改容易被追踪。一个例子：
 
 \`\`\`go
-type Article struct {
+type Document struct {
     Title    string
     Body     string
     Revision int64
@@ -51,7 +51,7 @@ type Article struct {
 | --- | --- |
 | 保存草稿 | 留下一个可继续编辑的版本 |
 | 提交提案 | 提出修改，等待明确的审核决定 |
-| 发布文章 | 将已保存的版本交给读者 |
+| 发布文档 | 将已保存的版本交给读者 |
 
 ## 把知识交给下一位读者
 
@@ -65,13 +65,13 @@ const titles = [
   "好的工作台，应该把注意力还给内容",
   "从一个人的草稿，到团队的共识",
   "版本历史里的那些小决定",
-  "为长期阅读设计一篇文章",
+  "为长期阅读设计一篇文档",
   "轻量系统的边界与取舍",
   "如何让修改提案更容易被理解",
   "用 Markdown 建立清晰的写作习惯",
   "发布之前，我们会检查什么",
   "小团队也需要明确的协作边界",
-  "将问题留在笔记里，把答案写成文章",
+  "将问题留在笔记里，把答案写成文档",
   "把复杂的事，拆成可以讨论的步骤",
   "一次代码评审带来的写作启发",
   "在信息很多的时候，保持表达简单",
@@ -81,7 +81,7 @@ const titles = [
   "草稿：组织权限的设计笔记",
   "草稿：结构化写作练习",
   "草稿：默认配置与使用体验",
-  "草稿：一篇文章的修订过程",
+  "草稿：一篇文档的修订过程",
   "草稿：更清晰的错误提示",
   "草稿：值得继续讨论的问题",
 ];
@@ -90,7 +90,7 @@ const categories = ["产品思考", "工程实践", "设计笔记", "团队协�
 // Each provider gets fresh fixtures: demo writes never leak across server requests or browser reloads.
 // 每个 Provider 获得独立数据；演示写入不会跨服务端请求或浏览器刷新泄漏。
 export function createFixtures(): DemoState {
-  const articles: Article[] = titles.map((title, index) => ({
+  const documents: Document[] = titles.map((title, index) => ({
     id: `30000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
     organization_id: ORG_ID,
     owner_id: OWNER_ID,
@@ -98,8 +98,8 @@ export function createFixtures(): DemoState {
     slug: index === 0 ? "knowledge-in-motion" : `notes-${index + 1}`,
     body:
       index === 0
-        ? articleBody + "\n\n这是当前草稿中新补充的一段，尚未发布。"
-        : `关于「${title.replace("草稿：", "")}」的一次记录。\n\n${articleBody}`,
+        ? documentBody + "\n\n这是当前草稿中新补充的一段，尚未发布。"
+        : `关于「${title.replace("草稿：", "")}」的一次记录。\n\n${documentBody}`,
     category: categories[index % 4],
     tags: [index % 2 === 0 ? "知识管理" : "写作", categories[index % 4]],
     visibility: index >= 20 ? "private" : "organization",
@@ -108,19 +108,19 @@ export function createFixtures(): DemoState {
     version: index === 0 ? 26 : 1,
   }));
   const published = Object.fromEntries(
-    articles
+    documents
       .filter((a) => a.published_revision)
       .map((a) => [
         a.id,
         {
           ...a,
-          body: a.id === FIRST_ID ? articleBody : a.body,
+          body: a.id === FIRST_ID ? documentBody : a.body,
           revision: a.published_revision,
         },
       ]),
   );
   const revisions = Object.fromEntries(
-    articles.map((a) => [
+    documents.map((a) => [
       a.id,
       Array.from({ length: a.revision }, (_, i) => ({
         ...a,
@@ -130,7 +130,7 @@ export function createFixtures(): DemoState {
             ? a.body
             : a.revision - i === a.published_revision
               ? published[a.id].body
-              : `${articleBody}\n\n版本 ${a.revision - i} 的演示记录。`,
+              : `${documentBody}\n\n版本 ${a.revision - i} 的演示记录。`,
         tags: [...a.tags],
       })),
     ]),
@@ -141,10 +141,10 @@ export function createFixtures(): DemoState {
     base: number,
   ): Proposal => ({
     id: `40000000-0000-4000-8000-${id.padStart(12, "0")}`,
-    article_id: FIRST_ID,
+    document_id: FIRST_ID,
     author_id: OWNER_ID,
-    title: articles[0].title,
-    body: articleBody.replace(
+    title: documents[0].title,
+    body: documentBody.replace(
       "先记录观察，再补上证据",
       "先写下问题与观察，再补上可验证的证据",
     ),
@@ -158,7 +158,7 @@ export function createFixtures(): DemoState {
       : {}),
   });
   const proposals = Object.fromEntries(
-    articles.map((a) => [
+    documents.map((a) => [
       a.id,
       a.id === FIRST_ID
         ? [
@@ -171,8 +171,8 @@ export function createFixtures(): DemoState {
     ]),
   );
   return {
-    ...workspaceFixtures(OWNER_ID, FIRST_ID),
-    articles,
+    ...workspaceFixtures(OWNER_ID, FIRST_ID, documents[0]),
+    documents,
     published,
     revisions,
     proposals,

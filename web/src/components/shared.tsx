@@ -11,8 +11,8 @@ import { Button } from "@/components/ui/button";
 import type { Scenario } from "@/lib/demo/types";
 
 export function EmptyState({
-  title = "这里还没有文章",
-  description = "从一个想法开始，写下第一篇值得留下的文章。",
+  title = "这里还没有文档",
+  description = "从一个想法开始，写下第一篇值得留下的文档。",
   children,
 }: {
   title?: string;
