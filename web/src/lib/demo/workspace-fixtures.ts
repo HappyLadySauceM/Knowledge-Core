@@ -1,3 +1,4 @@
+import { knowledgeFixtures } from "./knowledge-fixtures";
 import { defaultFolders } from "./directories";
 import type { WorkspaceState, Asset, Document } from "./types";
 import { snapshotAsset } from "./assets";
@@ -30,6 +31,7 @@ export function workspaceFixtures(
   basis: Document,
 ): WorkspaceState {
   return {
+    ...knowledgeFixtures(owner),
     actorId: owner,
     members: [
       {
@@ -238,6 +240,10 @@ export function workspaceFixtures(
     conversations: [
       {
         id: "conversation-editorial",
+        owner,
+        avatar: "📝",
+        announcement: "围绕文档讨论，保留依据与未解决问题。",
+        readBy: {},
         name: "下一篇文档 · 编辑讨论",
         members: [owner, ADMIN_ID, MEMBER_ID, WRITER_ID, REVIEWER_ID],
         document,

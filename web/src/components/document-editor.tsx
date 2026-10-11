@@ -318,6 +318,7 @@ function DocumentEditorSession({ id }: { id: string }) {
                   human: "用户编辑",
                   agent: "Agent 直接编辑",
                   proposal: "提案接受",
+                  knowledge: "知识提炼与确认",
                 }[base.edit_source ?? "human"]
               }
             </>

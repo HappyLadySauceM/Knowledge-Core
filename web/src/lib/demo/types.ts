@@ -14,8 +14,9 @@ export type Document = {
   published_revision: number;
   version: number;
   edited_by?: string;
-  edit_source?: "human" | "agent" | "proposal";
+  edit_source?: "human" | "agent" | "proposal" | "knowledge";
   source_run?: string;
+  memorySources?: KnowledgeSource[];
 };
 export type Proposal = {
   id: string;
@@ -110,6 +111,10 @@ export type Message = {
   body: string;
   status: "ready" | "replying" | "failed" | "cancelled";
   mentions: string[];
+  createdAt?: string;
+  replyTo?: string;
+  references?: ResourceReference[];
+  citations?: { kind: "knowledge" | "skill"; id: string; version: number }[];
 };
 export type Conversation = {
   id: string;
@@ -118,6 +123,10 @@ export type Conversation = {
   document: string;
   files: string[];
   messages: Message[];
+  owner?: string;
+  avatar?: string;
+  announcement?: string;
+  readBy?: Record<string, number>;
 };
 export type Task = {
   id: string;
@@ -134,12 +143,18 @@ export type Task = {
   source: "manual" | "schedule";
   scheduleId?: string;
   retention?: "inherit" | "cleanup" | "retain";
+  sourceMessage?: string;
 };
 export type TaskInput = Pick<
   Task,
   "title" | "instruction" | "agent" | "conversation" | "document" | "files"
 > &
-  Partial<Pick<Task, "mode" | "skill" | "requiresCommand" | "retention">>;
+  Partial<
+    Pick<
+      Task,
+      "mode" | "skill" | "requiresCommand" | "retention" | "sourceMessage"
+    >
+  >;
 export type RunStatus =
   | "queued"
   | "running"
@@ -174,6 +189,12 @@ export type TaskRun = {
     }[];
   };
   proposal?: string;
+  skillSnapshot?: {
+    id: string;
+    version: number;
+    instruction: string;
+    knowledge: { id: string; version: number }[];
+  };
   directory?: {
     id: string;
     path: string;
@@ -226,4 +247,103 @@ export type WorkspaceState = {
   runs: TaskRun[];
   schedules: Schedule[];
   site: SiteSettings;
+  domains: KnowledgeDomain[];
+  knowledge: KnowledgeEntry[];
+  skills: Skill[];
+  candidates: KnowledgeCandidate[];
+  extractions: Extraction[];
+  directoryUI?: { open: string[]; closed: string[] };
+};
+export type ResourceReference = {
+  kind: "document" | "file";
+  id: string;
+  version: number;
+};
+export type KnowledgeSource = {
+  groupId: string;
+  messageIds: string[];
+  references: ResourceReference[];
+};
+export type KnowledgeDomain = {
+  id: string;
+  name: string;
+  aliases: string[];
+  description: string;
+  maintainers: string[];
+  policy: "review" | "knowledge" | "automatic";
+  archived: boolean;
+  version: number;
+};
+export type KnowledgeVersion = {
+  version: number;
+  conclusion: string;
+  evidence: string;
+  scope: string;
+  example: string;
+  questions: string[];
+  sources: KnowledgeSource[];
+  fragments?: {
+    id: string;
+    title: string;
+    text: string;
+    sources: KnowledgeSource[];
+  }[];
+};
+export type KnowledgeEntry = {
+  id: string;
+  domainId: string;
+  documentId: string;
+  title: string;
+  versions: KnowledgeVersion[];
+  status: "active" | "disabled";
+  helpful: number;
+};
+export type SkillVersion = {
+  version: number;
+  instruction: string;
+  knowledge: { id: string; version: number }[];
+};
+export type Skill = {
+  id: string;
+  name: string;
+  description: string;
+  domainId?: string;
+  builtin: boolean;
+  status: "active" | "disabled";
+  version: number;
+  instruction: string;
+  versions: SkillVersion[];
+};
+export type KnowledgeCandidate = {
+  id: string;
+  domainId: string;
+  actor: string;
+  groupId: string;
+  conclusion: string;
+  evidence: string;
+  scope: string;
+  example: string;
+  questions: string[];
+  sources: KnowledgeSource[];
+  change:
+    "new" | "supplement" | "correction" | "duplicate" | "conflict" | "unknown";
+  reason: string;
+  base: number;
+  documentBase: number;
+  skillBase: number;
+  status: "pending" | "accepted" | "rejected" | "merged";
+  knowledgeApplied?: boolean;
+  reviewReason?: string;
+  format?: "document" | "fragment";
+  applied?: { from: number; to: number; knowledge: number; skill: number };
+};
+export type Extraction = {
+  id: string;
+  groupId: string;
+  actor: string;
+  messageIds: string[];
+  trigger: "manual" | "quiet";
+  status: "queued" | "running" | "succeeded" | "failed";
+  candidate?: string;
+  reason?: string;
 };

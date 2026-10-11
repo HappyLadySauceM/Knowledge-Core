@@ -195,6 +195,7 @@ test("abnormal sandboxes stay available for inspection and narrow layouts remain
         .analyze()
     ).violations,
   ).toEqual([]);
+  await page.getByRole("button", { name: "打开目录", exact: true }).click();
   await page.getByLabel("浏览位置", { exact: true }).selectOption("documents");
   await page.getByRole("button", { name: "新建文件", exact: true }).click();
   await expect(

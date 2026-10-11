@@ -12,6 +12,11 @@ const pages: { name: string; path: string; view?: string }[] = [
   { name: "task-board", path: "/workspace/ai/tasks", view: "状态看板" },
   { name: "task-schedules", path: "/workspace/ai/tasks", view: "定时计划" },
   { name: "agents", path: "/workspace/ai/agents" },
+  { name: "memory", path: "/workspace/knowledge" },
+  {
+    name: "memory-knowledge",
+    path: "/workspace/knowledge?knowledge=knowledge-publishing",
+  },
   { name: "files", path: "/workspace/files" },
   { name: "sandbox", path: "/workspace/files?folder=directory-run-failed" },
   { name: "organization", path: "/workspace/organization" },

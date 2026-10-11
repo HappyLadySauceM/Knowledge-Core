@@ -39,9 +39,10 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     actor = store.actor();
   const links = [
     { href: "/workspace/documents", label: "文档工作区", icon: FileText },
-    { href: "/workspace/ai", label: "AI 协作", icon: Bot },
+    { href: "/workspace/ai", label: "组织群聊", icon: Bot },
     { href: "/workspace/ai/tasks", label: "任务管理", icon: ListTodo },
     { href: "/workspace/ai/agents", label: "Agent 管理", icon: Users },
+    { href:"/workspace/knowledge",label:"知识记忆",icon:FileText },
     { href: "/workspace/files", label: "文件管理", icon: FolderOpen },
     { href: "/workspace/organization", label: "组织管理", icon: Users },
     { href: "/workspace/settings/site", label: "站点设置", icon: Settings },

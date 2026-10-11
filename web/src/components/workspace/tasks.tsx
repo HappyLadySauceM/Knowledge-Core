@@ -36,7 +36,6 @@ import {
   chinaTime,
   latestRun,
   runStates,
-  skills,
   taskStatus,
 } from "@/lib/demo/task-policy";
 import type { Schedule, TaskInput } from "@/lib/demo/types";
@@ -163,12 +162,12 @@ export function TaskFields({
           ]}
         />
         <Selection
-          label="内置 Skill"
+          label="Skill"
           value={value.skill ?? ""}
           onChange={(skill) => onChange({ ...value, skill })}
           options={[
             { value: "", label: "不使用 Skill" },
-            ...skills
+            ...state.skills
               .filter((s) => profile?.skills.includes(s.id))
               .map((s) => ({ value: s.id, label: s.name })),
           ]}
@@ -226,10 +225,16 @@ export function TaskLauncher({
   documentId = "",
   conversationId = "",
   disabled = false,
+  sourceMessage,
+  initialInstruction = "",
+  label = "分派任务",
 }: {
   documentId?: string;
   conversationId?: string;
   disabled?: boolean;
+  sourceMessage?: string;
+  initialInstruction?: string;
+  label?: string;
 }) {
   const { state, store } = useDemo(),
     action = useAction();
@@ -249,6 +254,8 @@ export function TaskLauncher({
       agent: agent?.id ?? "",
       document: documentId || c?.document || "",
       conversation: conversationId,
+      sourceMessage,
+      instruction: initialInstruction,
       files:
         c?.files.filter(
           (id) =>
@@ -264,7 +271,7 @@ export function TaskLauncher({
     <>
       <Button size="sm" variant="outline" disabled={disabled} onClick={launch}>
         <ListTodo className="size-4" />
-        分派任务
+        {label}
       </Button>
       <Modal
         title="分派文档任务"
@@ -846,8 +853,45 @@ export function TasksPage() {
                 </p>
                 <p>
                   Skill：
-                  {skills.find((s) => s.id === task.skill)?.name ?? "未使用"}
+                  {state.skills.find((s) => s.id === task.skill)?.name ??
+                    "未使用"}
+                  {run.skillSnapshot && (
+                    <span> · 执行固定 v{run.skillSnapshot.version}</span>
+                  )}
                 </p>
+                {run.skillSnapshot &&
+                  store.canViewSkill(
+                    run.skillSnapshot.id,
+                    undefined,
+                    run.skillSnapshot.version,
+                  ) && (
+                    <details>
+                      <summary className="cursor-pointer">
+                        执行固定的 Skill 与知识引用
+                      </summary>
+                      <pre className="whitespace-pre-wrap break-words">
+                        {run.skillSnapshot.instruction}
+                      </pre>
+                      {run.skillSnapshot.knowledge.map((k) =>
+                        store.canViewKnowledge(k.id, undefined, k.version) ? (
+                          <SafeLink
+                            key={k.id}
+                            href={`/workspace/knowledge?knowledge=${k.id}&version=${k.version}`}
+                            className="block text-primary underline"
+                          >
+                            知识{" "}
+                            {state.knowledge.find((v) => v.id === k.id)?.title}{" "}
+                            · v{k.version}
+                          </SafeLink>
+                        ) : (
+                          <p key={k.id}>知识来源不可访问。</p>
+                        ),
+                      )}
+                    </details>
+                  )}
+                {task.sourceMessage && (
+                  <p className="break-all">来源群消息：{task.sourceMessage}</p>
+                )}
               </div>
             )}
             {detailTab === "result" &&

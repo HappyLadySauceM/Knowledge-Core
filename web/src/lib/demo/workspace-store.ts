@@ -9,9 +9,10 @@ import type {
   Invitation,
   Member,
   SiteSettings,
+  KnowledgeSource,
+  ResourceReference,
 } from "./types";
 import { assetReferences, assetVersion, snapshotAsset } from "./assets";
-import { skills } from "./task-policy";
 import {
   assertNamespace,
   folderPath,
@@ -91,6 +92,7 @@ export class WorkspaceStore {
   private localFiles = new Map<string, File>();
   private versionFiles = new Map<string, File>();
   private uploadGenerations = new Map<string, number>();
+  private mediaPreviews = new Map<string, string>();
   private runners: { key: string; run: () => void }[] = [];
   private active = new Set<string>();
   constructor(initial: DemoState) {
@@ -158,22 +160,192 @@ export class WorkspaceStore {
       actor.role !== "member"
     );
   }
-  canReadDocument(document: Document, actorId = this.state.actorId): boolean {
+  canReadDocument(
+    document: Document,
+    actorId = this.state.actorId,
+    seen = new Set<string>(),
+  ): boolean {
     const actor = this.state.members.find(
       (m) => m.id === actorId && m.status === "active",
     );
     if (!actor) return false;
-    if (actor.kind === "agent")
-      return (
-        this.state.agents
-          .find((a) => a.id === actorId)
-          ?.documents.includes(document.id) ?? false
-      );
+    const allowed =
+      actor.kind === "agent"
+        ? Boolean(
+            this.state.agents
+              .find((a) => a.id === actorId)
+              ?.documents.includes(document.id),
+          )
+        : actor.role !== "member" ||
+          document.owner_id === actor.id ||
+          document.visibility === "organization";
+    if (!allowed) return false;
+    if (seen.has(document.id)) return true;
+    const visited = new Set(seen);
+    visited.add(document.id);
     return (
-      actor.role !== "member" ||
-      document.owner_id === actor.id ||
-      document.visibility === "organization"
+      !document.memorySources ||
+      this.canReadSources(document.memorySources, actorId, visited)
     );
+  }
+  canReadSources(
+    sources: KnowledgeSource[],
+    actor = this.state.actorId,
+    seen = new Set<string>(),
+  ): boolean {
+    if (
+      !this.state.members.some((m) => m.id === actor && m.status === "active")
+    )
+      return false;
+    return sources.every(
+      (source) =>
+        this.state.conversations.some(
+          (c) =>
+            c.id === source.groupId &&
+            c.members.includes(actor) &&
+            source.messageIds.every((id) =>
+              c.messages.some((m) => m.id === id),
+            ),
+        ) &&
+        source.references.every((r) => this.canReadReference(r, actor, seen)),
+    );
+  }
+  canReadReference(
+    ref: ResourceReference,
+    actor = this.state.actorId,
+    seen = new Set<string>(),
+  ): boolean {
+    if (ref.kind === "file") {
+      const a = this.state.assets.find((a) => a.id === ref.id);
+      return Boolean(
+        a && this.canReadAsset(a, actor) && assetVersion(a, ref.version),
+      );
+    }
+    const d = this.state.documents.find((d) => d.id === ref.id);
+    return Boolean(
+      d &&
+      this.canReadDocument(d, actor, seen) &&
+      this.state.revisions[d.id]?.some((v) => v.revision === ref.version),
+    );
+  }
+  canReadKnowledge(
+    id: string,
+    actor = this.state.actorId,
+    version?: number,
+  ): boolean {
+    const entry = this.state.knowledge.find((k) => k.id === id),
+      v = entry?.versions.find(
+        (v) => v.version === (version ?? entry.versions.at(-1)?.version),
+      ),
+      doc =
+        entry && this.state.documents.find((d) => d.id === entry.documentId);
+    return Boolean(
+      entry?.status === "active" &&
+      !this.state.domains.find((d) => d.id === entry.domainId)?.archived &&
+      v &&
+      doc &&
+      this.canReadDocument(doc, actor) &&
+      this.canReadSources(v.sources, actor),
+    );
+  }
+  canViewKnowledge(
+    id: string,
+    actor = this.state.actorId,
+    version?: number,
+  ): boolean {
+    const k = this.state.knowledge.find((k) => k.id === id),
+      v = k?.versions.find(
+        (v) => v.version === (version ?? k.versions.at(-1)?.version),
+      ),
+      d = k && this.state.documents.find((d) => d.id === k.documentId);
+    return Boolean(
+      k &&
+      v &&
+      d &&
+      this.canReadDocument(d, actor) &&
+      this.canReadSources(v.sources, actor),
+    );
+  }
+  canViewSkill(
+    id: string,
+    actor = this.state.actorId,
+    version?: number,
+  ): boolean {
+    const s = this.state.skills.find((s) => s.id === id),
+      v = s?.versions.find((v) => v.version === (version ?? s.version));
+    return Boolean(
+      v &&
+      this.state.members.some((m) => m.id === actor && m.status === "active") &&
+      v.knowledge.every((k) => this.canViewKnowledge(k.id, actor, k.version)),
+    );
+  }
+  canUseSkill(
+    id: string,
+    actor = this.state.actorId,
+    version?: number,
+  ): boolean {
+    if (
+      !this.state.members.some((m) => m.id === actor && m.status === "active")
+    )
+      return false;
+    const skill = this.state.skills.find((s) => s.id === id),
+      v = skill?.versions.find((v) => v.version === (version ?? skill.version));
+    return Boolean(
+      skill?.status === "active" &&
+      (!skill.domainId ||
+        !this.state.domains.find((d) => d.id === skill.domainId)?.archived) &&
+      v &&
+      v.knowledge.every((k) => this.canReadKnowledge(k.id, actor, k.version)),
+    );
+  }
+  memoryCitations(
+    actor: string,
+  ): NonNullable<import("./types").Message["citations"]> {
+    const agent = this.state.agents.find((a) => a.id === actor);
+    return [
+      ...this.state.knowledge
+        .filter((k) => this.canReadKnowledge(k.id, actor))
+        .slice(0, 3)
+        .map((k) => ({
+          kind: "knowledge" as const,
+          id: k.id,
+          version: k.versions.at(-1)!.version,
+        })),
+      ...this.state.skills
+        .filter(
+          (s) => agent?.skills.includes(s.id) && this.canUseSkill(s.id, actor),
+        )
+        .slice(0, 3)
+        .map((s) => ({ kind: "skill" as const, id: s.id, version: s.version })),
+    ];
+  }
+  canManageGroup(c: Conversation, actor = this.state.actorId) {
+    const m = this.state.members.find(
+      (m) => m.id === actor && m.status === "active",
+    );
+    return Boolean(
+      m?.kind === "human" &&
+      (m.role !== "member" || (c.owner ?? c.members[0]) === actor),
+    );
+  }
+  markGroupRead(id: string) {
+    const c = this.conversation(id, this.state.actorId);
+    const count = c.messages.filter((m) => m.status === "ready").length;
+    if (c.readBy?.[this.state.actorId] === count) return;
+    this.update({
+      ...this.state,
+      conversations: this.state.conversations.map((v) =>
+        v.id === id
+          ? {
+              ...v,
+              readBy: { ...v.readBy, [this.state.actorId]: count },
+            }
+          : v,
+      ),
+    });
+  }
+  setDirectoryExpansion(open: string[], closed: string[]) {
+    this.update({ ...this.state, directoryUI: { open, closed } });
   }
   protected requireDocument(id: string, actorId: string, publish = false) {
     const document = this.state.documents.find((a) => a.id === id);
@@ -362,6 +534,32 @@ export class WorkspaceStore {
     if (this.state.site.shareImage === id) refs.push("站点分享图片");
     if (this.state.conversations.some((c) => c.files.includes(id)))
       refs.push("协作会话素材");
+    if (
+      this.state.conversations.some((c) =>
+        c.messages.some((m) =>
+          m.references?.some((r) => r.kind === "file" && r.id === id),
+        ),
+      )
+    )
+      refs.push("群聊消息引用");
+    if (
+      this.state.knowledge.some((k) =>
+        k.versions.some((v) =>
+          v.sources.some((s) =>
+            s.references.some((r) => r.kind === "file" && r.id === id),
+          ),
+        ),
+      )
+    )
+      refs.push("知识来源引用");
+    if (
+      this.state.candidates.some((c) =>
+        c.sources.some((s) =>
+          s.references.some((r) => r.kind === "file" && r.id === id),
+        ),
+      )
+    )
+      refs.push("提炼来源引用");
     if (this.state.tasks.some((t) => t.files.includes(id)))
       refs.push("任务素材");
     return refs;
@@ -547,31 +745,39 @@ export class WorkspaceStore {
       });
     });
   }
+  validateMove(
+    ids: string[],
+    folderIds: string[],
+    target: string,
+    actor = this.state.actorId,
+  ) {
+    this.actor(actor);
+    this.writableFolder(target);
+    ids.forEach((id) => this.editAsset(id, actor));
+    for (const id of folderIds) {
+      const f = this.state.folders.find((f) => f.id === id);
+      if (!f || f.kind || !this.canViewFolder(id))
+        throw new Error("系统目录不能移动。");
+      let cursor = target;
+      while (cursor) {
+        if (cursor === id) throw new Error("不能移入自身或子文件夹。");
+        cursor = this.state.folders.find((f) => f.id === cursor)?.parent ?? "";
+      }
+    }
+    const folders = this.state.folders.map((f) =>
+      folderIds.includes(f.id) ? { ...f, parent: target } : f,
+    );
+    const assets = this.state.assets.map((a) =>
+      ids.includes(a.id) ? { ...a, folder: target } : a,
+    );
+    assertNamespace({ folders, assets });
+    return { folders, assets };
+  }
   moveEntries(ids: string[], folderIds: string[], target: string) {
     const actor = this.state.actorId;
     return this.write(() => {
-      this.actor(actor);
-      this.writableFolder(target);
-      ids.forEach((id) => this.editAsset(id, actor));
-      for (const id of folderIds) {
-        const f = this.state.folders.find((f) => f.id === id);
-        if (!f || f.kind || !this.canViewFolder(id))
-          throw new Error("系统目录不能移动。");
-        let cursor = target;
-        while (cursor) {
-          if (cursor === id) throw new Error("不能移入自身或子文件夹。");
-          cursor =
-            this.state.folders.find((f) => f.id === cursor)?.parent ?? "";
-        }
-      }
-      const folders = this.state.folders.map((f) =>
-        folderIds.includes(f.id) ? { ...f, parent: target } : f,
-      );
-      const assets = this.state.assets.map((a) =>
-        ids.includes(a.id) ? { ...a, folder: target } : a,
-      );
-      assertNamespace({ folders, assets });
-      this.update({ ...this.state, folders, assets });
+      const next = this.validateMove(ids, folderIds, target, actor);
+      this.update({ ...this.state, ...next });
     });
   }
   createTextFile(name: string, folder: string, text: string): Promise<string> {
@@ -842,6 +1048,8 @@ export class WorkspaceStore {
     this.upload(id);
   }
   private releaseAsset(id: string) {
+    for (const [url, assetId] of this.mediaPreviews)
+      if (assetId === id) this.releaseMediaPreview(url);
     this.clearTimer(`upload-${id}`);
     const asset = this.state.assets.find((a) => a.id === id);
     const previews = new Set([
@@ -856,6 +1064,42 @@ export class WorkspaceStore {
       if (key.startsWith(`${id}@`)) this.versionFiles.delete(key);
     this.uploadGenerations.delete(id);
   }
+  // Media URLs are per-view leases and released on unmount, deletion or provider disposal; active content never receives an embed URL.
+  // 媒体 URL 按视图租用，在卸载、删除或 Provider 销毁时释放；活动内容不会获得嵌入 URL。
+  async mediaPreview(id: string, revision: number) {
+    const actor = this.state.actorId,
+      a = this.asset(id, actor),
+      v = assetVersion(a, revision),
+      file = this.versionFiles.get(`${id}@${revision}`);
+    if (!v || !file)
+      throw new Error("合成附件没有可播放正文，请上传媒体文件。");
+    const b = new Uint8Array(await file.slice(0, 16).arrayBuffer()),
+      letters = (from: number, to: number) =>
+        String.fromCharCode(...b.slice(from, to));
+    let mime = "";
+    if (letters(4, 8) === "ftyp") mime = "video/mp4";
+    else if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3)
+      mime = "video/webm";
+    else if (letters(0, 3) === "ID3" || (b[0] === 255 && (b[1] & 224) === 224))
+      mime = "audio/mpeg";
+    else if (letters(0, 4) === "RIFF" && letters(8, 12) === "WAVE")
+      mime = "audio/wav";
+    else if (letters(0, 4) === "OggS") mime = "audio/ogg";
+    if (!mime)
+      throw new Error("只预览可确认的 MP4、WebM、MP3、WAV、Ogg 媒体。");
+    if (
+      actor !== this.state.actorId ||
+      this.versionFiles.get(`${id}@${revision}`) !== file ||
+      !this.canReadReference({ kind: "file", id, version: revision }, actor)
+    )
+      throw new Error("媒体权限已变化。");
+    const url = URL.createObjectURL(new Blob([file], { type: mime }));
+    this.mediaPreviews.set(url, id);
+    return { url, mime };
+  }
+  releaseMediaPreview(url: string) {
+    if (this.mediaPreviews.delete(url)) URL.revokeObjectURL(url);
+  }
   saveAgent(input: Agent, name: string) {
     const actor = this.state.actorId;
     return this.write(() => {
@@ -869,7 +1113,7 @@ export class WorkspaceStore {
         input.tools.some(
           (t) => !["read", "draft", "edit", "proposal", "execute"].includes(t),
         ) ||
-        input.skills.some((id) => !skills.some((s) => s.id === id)) ||
+        input.skills.some((id) => !this.canUseSkill(id, actor)) ||
         !["unavailable", "demo"].includes(input.sandbox)
       )
         throw new Error("只能选择演示模型和已支持的工具。");
@@ -948,14 +1192,23 @@ export class WorkspaceStore {
     const actor = this.state.actorId;
     return this.write(() => {
       this.actor(actor);
+      const old = this.state.conversations.find((c) => c.id === input.id);
+      if (old && !this.canManageGroup(old, actor))
+        throw new Error("只有群主或组织管理员可修改群资料。");
+      if (
+        (input.announcement?.length ?? 0) > 2000 ||
+        (input.avatar?.length ?? 0) > 16
+      )
+        throw new Error("群公告或头像过长。");
+      const owner = old?.owner ?? old?.members[0] ?? actor;
+      if (!input.members.includes(owner)) throw new Error("不能移除群主。");
       if (!input.name.trim() || !input.members.includes(actor))
         throw new Error("会话须有名称并包含当前用户。");
       input.members.forEach((id) => this.actor(id));
       if (input.document) this.requireDocument(input.document, actor);
       input.files.forEach((id) => this.asset(id, actor));
-      const old = this.state.conversations.find((c) => c.id === input.id);
-      if (old && !old.members.includes(actor))
-        throw new Error("无权修改这个会话。");
+      if (this.actor(actor).kind !== "human")
+        throw new Error("Agent 不能创建群或担任群主。");
       this.update({
         ...this.state,
         conversations: [
@@ -963,6 +1216,10 @@ export class WorkspaceStore {
           {
             ...structuredClone(input),
             name: input.name.trim(),
+            owner,
+            avatar: input.avatar ?? old?.avatar ?? "💬",
+            announcement: input.announcement ?? old?.announcement ?? "",
+            readBy: old?.readBy ?? {},
             messages: old?.messages ?? [],
           },
         ],
@@ -977,12 +1234,25 @@ export class WorkspaceStore {
     if (!c) throw new Error("不属于这个会话。");
     return c;
   }
-  sendMessage(id: string, body: string, mentions: string[]) {
+  sendMessage(
+    id: string,
+    body: string,
+    mentions: string[],
+    references: ResourceReference[] = [],
+    replyTo?: string,
+  ) {
     const actor = this.state.actorId;
     this.checkScenario();
     const c = this.conversation(id, actor);
-    if (!body.trim() || body.length > 8000)
+    if ((!body.trim() && !references.length) || body.length > 8000)
       throw new Error("请填写不超过 8000 字的消息。");
+    if (
+      references.length > 10 ||
+      references.some((r) => !this.canReadReference(r, actor))
+    )
+      throw new Error("引用资源不可访问或版本无效。");
+    if (replyTo && !c.messages.some((m) => m.id === replyTo))
+      throw new Error("回复消息不存在。");
     const selected = [...new Set(mentions)];
     selected.forEach((m) => {
       if (!c.members.includes(m)) throw new Error("只能提及会话成员。");
@@ -1000,6 +1270,9 @@ export class WorkspaceStore {
         body: body.trim(),
         status: "ready" as const,
         mentions: selected,
+        references: structuredClone(references),
+        replyTo,
+        createdAt: new Date().toISOString(),
       },
       ...replies.map((agent) => ({
         id: crypto.randomUUID(),
@@ -1022,12 +1295,14 @@ export class WorkspaceStore {
         this.schedule(`reply-${message.id}`, 1400, () => {
           try {
             this.conversation(id, actor);
+            this.conversation(id, message.author);
             const agent = this.actor(message.author);
             this.checkScenario();
             const profile = this.state.agents.find((a) => a.id === agent.id)!;
             this.patchMessage(id, message.id, {
-              body: `我会从「${profile.duty}」的角度处理这个问题。建议先明确文档目标，再通过任务提交可审核的修改。\n\n（合成演示回复，未调用模型）`,
+              body: `我会从「${profile.duty}」的角度处理这个问题。建议先明确文档目标，再通过任务提交可审核的修改。\n\n（合成演示回复，未调用模型）\n\n${this.memoryCitations(agent.id).some((c) => c.kind === "knowledge") ? "本次读取了获授权知识；引用卡片按成员权限展示。" : "本次未找到适用的领域知识，不编造知识来源。"}`,
               status: "ready",
+              citations: this.memoryCitations(agent.id),
             });
           } catch {
             this.patchMessage(id, message.id, {

@@ -1,11 +1,11 @@
 import type { Document, Schedule, Task, TaskInput, TaskRun } from "./types";
-import { WorkspaceStore } from "./workspace-store";
+import { KnowledgeStore } from "./knowledge-store";
 import { assetReferences, assetVersion, pinAssets } from "./assets";
 import { latestRun, nextOccurrence } from "./task-policy";
 
 // ExecutionStore keeps tasks, individual attempts and schedules separate. All executions are synthetic and browser-owned.
 // ExecutionStore 分离任务、每次尝试和计划。所有执行均为合成演示，由浏览器持有。
-export class ExecutionStore extends WorkspaceStore {
+export class ExecutionStore extends KnowledgeStore {
   canViewTask(task: Task) {
     const actor = this.state.members.find(
       (m) => m.id === this.state.actorId && m.status === "active",
@@ -47,6 +47,21 @@ export class ExecutionStore extends WorkspaceStore {
       )
     )
       throw new Error("负责 Agent 必须是会话成员。");
+    if (input.sourceMessage) {
+      const c = input.conversation
+          ? this.conversation(input.conversation, actor)
+          : undefined,
+        m = c?.messages.find((m) => m.id === input.sourceMessage);
+      if (
+        !m ||
+        m.references?.some(
+          (r) =>
+            !this.canReadReference(r, actor) ||
+            !this.canReadReference(r, input.agent),
+        )
+      )
+        throw new Error("任务来源消息或引用权限不可用。");
+    }
     const tool = input.document
       ? input.mode === "proposal"
         ? "proposal"
@@ -60,6 +75,8 @@ export class ExecutionStore extends WorkspaceStore {
       throw new Error("Agent 没有对应创作工具权限。");
     if (input.skill && !profile.skills.includes(input.skill))
       throw new Error("Agent 未启用这个 Skill；Skill 不能扩大授权。");
+    if (input.skill && !this.canUseSkill(input.skill, input.agent))
+      throw new Error("Skill 已停用或知识来源权限不可用。");
     const document = input.document
       ? this.requireDocument(input.document, actor)
       : undefined;
@@ -95,6 +112,7 @@ export class ExecutionStore extends WorkspaceStore {
       source,
       scheduleId,
       retention: input.retention ?? "inherit",
+      sourceMessage: input.sourceMessage,
     };
     const run = this.newRun(task);
     this.update({
@@ -109,8 +127,17 @@ export class ExecutionStore extends WorkspaceStore {
     const document = this.validateTask(task, task.actor);
     const id = crypto.randomUUID();
     const profile = this.state.agents.find((a) => a.id === task.agent)!;
+    const skill = this.state.skills.find((s) => s.id === task.skill);
     return {
       id,
+      skillSnapshot: skill
+        ? {
+            id: skill.id,
+            version: skill.version,
+            instruction: skill.instruction,
+            knowledge: structuredClone(skill.versions.at(-1)!.knowledge),
+          }
+        : undefined,
       directory: {
         id: `directory-${id}`,
         path: `/sandbox/agent-${profile.workspaceNumber}/run-${id}/`,
@@ -171,6 +198,15 @@ export class ExecutionStore extends WorkspaceStore {
         let failure: "failed" | "blocked" = "blocked";
         try {
           this.validateTask(task, task.actor);
+          if (
+            run.skillSnapshot &&
+            !this.canUseSkill(
+              run.skillSnapshot.id,
+              task.agent,
+              run.skillSnapshot.version,
+            )
+          )
+            throw new Error("执行所用 Skill 已停用或来源权限已撤销。");
           const profile = this.state.agents.find((a) => a.id === task.agent)!;
           if (
             task.requiresCommand &&

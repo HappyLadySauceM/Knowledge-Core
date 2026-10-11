@@ -1,4 +1,6 @@
 import { defineConfig } from "@playwright/test";
+const testPort = process.env.KNOWLEDGE_CORE_WEB_TEST_PORT ?? "45468";
+const testUrl = `http://127.0.0.1:${testPort}`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -8,16 +10,16 @@ export default defineConfig({
   expect: { timeout: 10000 },
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:45468",
+    baseURL: testUrl,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
   webServer: {
     command: "pnpm start",
-    url: "http://127.0.0.1:45468",
+    url: testUrl,
     reuseExistingServer: false,
     timeout: 60000,
-    env: { PORT: "45468", HOSTNAME: "127.0.0.1" },
+    env: { PORT: testPort, HOSTNAME: "127.0.0.1" },
   },
   projects: [
     ...[
@@ -42,6 +44,7 @@ export default defineConfig({
         "workspace.spec.ts",
         "knowledge.spec.ts",
         "directories.spec.ts",
+        "memory.spec.ts",
       ],
       use: {
         browserName: "chromium",

@@ -1,3 +1,8 @@
+import {
+  memoryDocumentId,
+  initialKnowledge,
+  knowledgeBody,
+} from "./knowledge-fixtures";
 import type { Document, DemoState, Proposal } from "./types";
 import { workspaceFixtures } from "./workspace-fixtures";
 
@@ -170,6 +175,23 @@ export function createFixtures(): DemoState {
         : [],
     ]),
   );
+  const memoryDocument = {
+    ...documents[0],
+    id: memoryDocumentId,
+    title: "文档发布规范",
+    slug: "publishing-knowledge",
+    body: knowledgeBody(initialKnowledge),
+    category: "组织知识",
+    tags: ["发布", "规范"],
+    visibility: "private" as const,
+    revision: 1,
+    version: 1,
+    published_revision: 0,
+    memorySources: initialKnowledge.sources,
+  };
+  documents.push(memoryDocument);
+  revisions[memoryDocument.id] = [structuredClone(memoryDocument)];
+  proposals[memoryDocument.id] = [];
   return {
     ...workspaceFixtures(OWNER_ID, FIRST_ID, documents[0]),
     documents,

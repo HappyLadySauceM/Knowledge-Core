@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   FileText,
@@ -13,6 +13,12 @@ import { SafeLink, useDemo, useGuard } from "../providers";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Badge } from "../ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "../ui/dropdown-menu";
 import { AssetPreview } from "./files";
 import { TextAttachmentEditor } from "./text-attachment-editor";
 import {
@@ -24,11 +30,41 @@ import {
   Selection,
   useAction,
 } from "./common";
+import { DirectoryTree, entryDragType } from "./directory-tree";
+import type { CSSProperties, DragEvent } from "react";
 import { managedDirectory } from "@/lib/demo/directories";
 import { runStates } from "@/lib/demo/task-policy";
 import { assetKinds, sizeLabel } from "@/lib/demo/workspace-store";
 import type { AssetKind, Folder } from "@/lib/demo/types";
 
+const widthKey = "kc-directory-width";
+function readWidth() {
+  try {
+    return Math.min(
+      360,
+      Math.max(160, Number(localStorage.getItem(widthKey)) || 224),
+    );
+  } catch {
+    return 224;
+  }
+}
+function subscribeWidth(fn: () => void) {
+  window.addEventListener("kc-directory-width", fn);
+  window.addEventListener("storage", fn);
+  return () => {
+    window.removeEventListener("kc-directory-width", fn);
+    window.removeEventListener("storage", fn);
+  };
+}
+function saveWidth(width: number) {
+  try {
+    localStorage.setItem(widthKey, String(Math.min(360, Math.max(160, width))));
+  } catch {
+    // Storage may be disabled; resizing remains available for this page interaction.
+    // 存储可能被禁用；本次页面交互仍可调整宽度。
+  }
+  window.dispatchEvent(new Event("kc-directory-width"));
+}
 export function DirectoryBrowser() {
   const { store, state } = useDemo(),
     guard = useGuard(),
@@ -37,6 +73,21 @@ export function DirectoryBrowser() {
   const [localFolder, setLocalFolder] = useState<string | null>(null);
   const desired = localFolder ?? params.get("folder") ?? "";
   const folder = store.canViewFolder(desired) ? desired : "";
+  const persistedWidth = useSyncExternalStore(
+    subscribeWidth,
+    readWidth,
+    () => 224,
+  );
+  const [temporaryWidth, setTemporaryWidth] = useState<number | null>(null);
+  const width = temporaryWidth ?? persistedWidth;
+  function resizeWidth(value: number) {
+    setTemporaryWidth(Math.min(360, Math.max(160, value)));
+    saveWidth(value);
+  }
+  const [collapsed, setCollapsed] = useState(false),
+    [drawer, setDrawer] = useState(false),
+    [dragged, setDragged] = useState<string[]>([]);
+  const resizing = useRef<{ x: number; width: number } | null>(null);
   const current = state.folders.find((f) => f.id === folder);
   const system = managedDirectory(state.folders, folder);
   const [query, setQuery] = useState(""),
@@ -96,8 +147,10 @@ export function DirectoryBrowser() {
       .filter((f) => !managedDirectory(state.folders, f.id))
       .map((f) => ({ value: f.id, label: store.directoryPath(f.id) })),
   ];
+  const shownRevision =
+    revision ?? (Number(params.get("version")) || undefined);
   const file = state.assets.find(
-    (a) => a.id === detail && store.canReadAsset(a),
+    (a) => a.id === (detail || params.get("file")) && store.canReadAsset(a),
   );
   const run = current?.run
     ? state.runs.find((r) => r.id === current.run)
@@ -139,6 +192,49 @@ export function DirectoryBrowser() {
       () => store.addFiles(files, folder),
       "已加入内存演示队列。根目录上传按类型归入默认目录。",
     );
+  }
+  function startDrag(id: string, e: DragEvent) {
+    const ids = selected.includes(id) ? selected : [id];
+    setDragged(ids);
+    e.dataTransfer.setData(entryDragType, JSON.stringify(ids));
+    e.dataTransfer.effectAllowed = "move";
+  }
+  function canDrop(id: string) {
+    try {
+      if (!dragged.length) return !managedDirectory(state.folders, id);
+      const ids = split(dragged);
+      store.validateMove(ids.assets, ids.folders, id);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function drop(id: string, e: DragEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    const payload = e.dataTransfer.getData(entryDragType);
+    setDragged([]);
+    if (payload) {
+      try {
+        const ids: unknown = JSON.parse(payload);
+        if (
+          !Array.isArray(ids) ||
+          ids.length > 50 ||
+          !ids.every((id) => typeof id === "string")
+        )
+          throw new Error("无效拖拽数据。");
+        const targets = split(ids);
+        void action.run(
+          () => store.moveEntries(targets.assets, targets.folders, id),
+          "已移动到目标目录。",
+        );
+      } catch {
+        action.setMessage("无效拖拽数据。");
+      }
+    } else
+      void action.run(() =>
+        store.addFiles(Array.from(e.dataTransfer.files), id),
+      );
   }
   return (
     <ModulePage
@@ -192,93 +288,129 @@ export function DirectoryBrowser() {
         </>
       }
     >
-      <div className="grid gap-4 lg:grid-cols-[210px_minmax(0,1fr)]">
-        <aside className="min-w-0 space-y-4">
-          <div className="rounded-xl border bg-card p-3">
-            <p className="mb-3 flex items-center gap-2 text-xs font-semibold">
-              <FolderOpen className="size-4 text-primary" />
-              文件目录
-            </p>
-            <nav
-              aria-label="文件目录树"
-              className="hidden lg:block max-h-[55vh] overflow-auto space-y-1"
-            >
-              <Button
-                size="sm"
-                variant={!folder ? "secondary" : "ghost"}
-                className="w-full justify-start"
-                onClick={() => browse("")}
-              >
-                根目录 /
-              </Button>
-              {[...directories]
-                .sort((a, b) =>
-                  store
-                    .directoryPath(a.id)
-                    .localeCompare(store.directoryPath(b.id)),
-                )
-                .map((f) => (
-                  <div
-                    key={f.id}
-                    style={{
-                      paddingLeft:
-                        Math.min(
-                          4,
-                          store.directoryPath(f.id).split("/").length - 3,
-                        ) * 12,
-                    }}
-                  >
-                    <Button
-                      size="sm"
-                      variant={folder === f.id ? "secondary" : "ghost"}
-                      className="w-full justify-start min-w-0"
-                      title={store.directoryPath(f.id)}
-                      onClick={() => browse(f.id)}
-                    >
-                      <FolderOpen className="size-4" />
-                      <span className="truncate">{f.name}</span>
-                    </Button>
-                  </div>
-                ))}
-            </nav>
-            <div className="lg:hidden">
-              <Selection
-                label="浏览位置"
-                value={folder}
-                onChange={browse}
-                options={[
-                  { value: "", label: "根目录 /" },
-                  ...directories.map((f) => ({
-                    value: f.id,
-                    label: store.directoryPath(f.id),
-                  })),
-                ]}
-              />
+      <div
+        className="relative grid gap-4 lg:grid-cols-[var(--file-columns)]"
+        style={
+          {
+            "--file-columns":
+              (collapsed ? "44px" : Math.min(width, 360) + "px") +
+              " minmax(0,1fr)",
+          } as CSSProperties
+        }
+      >
+        <aside className="relative min-w-0 space-y-4">
+          <Button
+            size="sm"
+            variant="outline"
+            className="hidden lg:inline-flex"
+            aria-label={collapsed ? "展开目录侧栏" : "收起目录侧栏"}
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            {collapsed ? "›" : "收起目录"}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="lg:hidden"
+            aria-expanded={drawer}
+            onClick={() => setDrawer(!drawer)}
+          >
+            {drawer ? "收起目录" : "打开目录"}
+          </Button>
+          <div className={collapsed ? "hidden" : ""}>
+            <div className="rounded-xl border bg-card p-3">
+              <p className="mb-3 flex items-center gap-2 text-xs font-semibold">
+                <FolderOpen className="size-4 text-primary" />
+                文件目录
+              </p>
+              <div className="hidden lg:block">
+                <DirectoryTree
+                  folders={directories}
+                  current={folder}
+                  onNavigate={browse}
+                  onDrag={startDrag}
+                  onDrop={drop}
+                  canDrop={canDrop}
+                />
+              </div>
+              <div className={drawer ? "lg:hidden" : "hidden"}>
+                <Selection
+                  label="浏览位置"
+                  value={folder}
+                  onChange={browse}
+                  options={[
+                    { value: "", label: "根目录 /" },
+                    ...directories.map((f) => ({
+                      value: f.id,
+                      label: store.directoryPath(f.id),
+                    })),
+                  ]}
+                />
+              </div>
+              {current && !current.kind && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="mt-2"
+                  onClick={() => setEditing({ ...current })}
+                >
+                  管理文件夹
+                </Button>
+              )}
             </div>
-            {current && !current.kind && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="mt-2"
-                onClick={() => setEditing({ ...current })}
-              >
-                管理文件夹
-              </Button>
-            )}
+            <div className="hidden lg:block rounded-xl border border-dashed p-4 text-xs leading-6 text-muted-foreground">
+              <p className="font-semibold text-foreground">浏览器内存演示</p>
+              <p>刷新重置。单文件 20 MiB，总计 100 MiB；文本编辑最多 1 MiB。</p>
+              <p>PDF / Office 不解析，压缩包不解压。沙箱不执行真实命令。</p>
+            </div>
           </div>
-          <div className="hidden lg:block rounded-xl border border-dashed p-4 text-xs leading-6 text-muted-foreground">
-            <p className="font-semibold text-foreground">浏览器内存演示</p>
-            <p>刷新重置。单文件 20 MiB，总计 100 MiB；文本编辑最多 1 MiB。</p>
-            <p>PDF / Office 不解析，压缩包不解压。沙箱不执行真实命令。</p>
-          </div>
+          {!collapsed && (
+            <div
+              role="separator"
+              aria-label="调整目录侧栏宽度"
+              aria-orientation="vertical"
+              aria-valuemin={160}
+              aria-valuemax={360}
+              aria-valuenow={width}
+              tabIndex={0}
+              className="absolute -right-3 top-10 bottom-0 hidden lg:block w-2 cursor-col-resize touch-none rounded focus-visible:ring-2 focus-visible:ring-primary hover:bg-primary/20"
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                resizing.current = { x: e.clientX, width };
+              }}
+              onPointerMove={(e) => {
+                if (resizing.current)
+                  resizeWidth(
+                    resizing.current.width + e.clientX - resizing.current.x,
+                  );
+              }}
+              onPointerUp={() => {
+                resizing.current = null;
+              }}
+              onPointerCancel={() => {
+                resizing.current = null;
+              }}
+              onKeyDown={(e) => {
+                if (
+                  ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)
+                ) {
+                  e.preventDefault();
+                  resizeWidth(
+                    e.key === "Home"
+                      ? 160
+                      : e.key === "End"
+                        ? 360
+                        : width + (e.key === "ArrowRight" ? 16 : -16),
+                  );
+                }
+              }}
+            />
+          )}
         </aside>
         <section
           className="min-w-0 space-y-4"
           onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            void add(Array.from(e.dataTransfer.files));
-          }}
+          onDrop={(e) => drop(folder, e)}
         >
           {desired && desired !== folder && (
             <p role="status" className="rounded-lg border p-3 text-sm">
@@ -462,6 +594,17 @@ export function DirectoryBrowser() {
                   return (
                     <div
                       key={f.id}
+                      draggable={!f.kind}
+                      onDragStart={(e) => startDrag(f.id, e)}
+                      onDragEnd={() => setDragged([])}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        e.dataTransfer.dropEffect = canDrop(f.id)
+                          ? "move"
+                          : "none";
+                      }}
+                      onDrop={(e) => drop(f.id, e)}
                       className="flex min-w-0 items-center gap-3 rounded-xl border bg-card p-3"
                     >
                       {!f.kind && (
@@ -471,6 +614,34 @@ export function DirectoryBrowser() {
                           checked={selected.includes(f.id)}
                           onChange={() => toggle(f.id)}
                         />
+                      )}
+                      {!f.kind && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              aria-label="目录操作菜单"
+                              title={f.name}
+                            >
+                              ⋯
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent>
+                            <DropdownMenuItem
+                              onSelect={() => setEditing({ ...f })}
+                            >
+                              重命名或移动目录
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() =>
+                                setDeleting({ assets: [], folders: [f.id] })
+                              }
+                            >
+                              删除目录
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       )}
                       <button
                         className="flex min-w-0 flex-1 items-center gap-3 text-left"
@@ -497,6 +668,9 @@ export function DirectoryBrowser() {
                 return (
                   <div
                     key={a.id}
+                    draggable
+                    onDragStart={(e) => startDrag(a.id, e)}
+                    onDragEnd={() => setDragged([])}
                     className={`rounded-xl border bg-card p-3 min-w-0 ${layout === "grid" ? "" : "flex flex-wrap items-center gap-3"}`}
                   >
                     <div
@@ -532,6 +706,37 @@ export function DirectoryBrowser() {
                         </span>
                       </span>
                     </button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label="文件操作菜单"
+                          title={a.name}
+                        >
+                          ⋯
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent>
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            setDetail(a.id);
+                            setName(a.name);
+                            setTarget(a.folder);
+                            setRevision(undefined);
+                          }}
+                        >
+                          重命名或移动文件
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() =>
+                            setDeleting({ assets: [a.id], folders: [] })
+                          }
+                        >
+                          删除文件
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                     {a.status !== "ready" && (
                       <div className="w-full text-xs">
                         <p role="status">
@@ -605,14 +810,14 @@ export function DirectoryBrowser() {
       <Modal
         open={Boolean(file)}
         title="文件详情"
-        onClose={() => setDetail("")}
+        onClose={() => setDetail("closed")}
       >
         {file && (
           <div className="space-y-4">
-            <AssetPreview asset={file} revision={revision} />
+            <AssetPreview asset={file} revision={shownRevision} />
             <Selection
               label="附件版本"
-              value={String(revision ?? file.revision)}
+              value={String(shownRevision ?? file.revision)}
               onChange={(v) => setRevision(Number(v))}
               options={[...file.versions].reverse().map((v) => ({
                 value: String(v.revision),

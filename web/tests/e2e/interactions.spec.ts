@@ -148,7 +148,7 @@ test("search, category and pagination work across both indexes", async ({
   await page.getByRole("link", { name: /创作空间/ }).click();
   await page.getByRole("button", { name: "下一页", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "分页" })).toContainText(
-    "第 2 / 3 页",
+    "第 2 / 4 页",
   );
   await page
     .getByRole("textbox", { name: "搜索工作区文档" })
@@ -199,7 +199,7 @@ test("conflicts and failures preserve input, cancelled navigation stays put", as
 }) => {
   await openEditor(page);
   await page.getByRole("textbox", { name: "文档标题" }).fill("保留我的编辑");
-  await page.getByLabel("演示场景").selectOption("conflict");
+  await page.getByLabel("演示场景", {exact:true}).selectOption("conflict");
   await page.getByRole("button", { name: "保存草稿", exact: true }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "版本" }),
@@ -207,7 +207,7 @@ test("conflicts and failures preserve input, cancelled navigation stays put", as
   await expect(page.getByRole("textbox", { name: "文档标题" })).toHaveValue(
     "保留我的编辑",
   );
-  await page.getByLabel("演示场景").selectOption("failure");
+  await page.getByLabel("演示场景", {exact:true}).selectOption("failure");
   await page.getByRole("button", { name: "保存草稿", exact: true }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "失败" }),
@@ -342,11 +342,11 @@ test("theme persists and empty, loading and forbidden cases are reviewable", asy
   await expect(page.locator("html")).toHaveClass(/dark/);
   await page.reload();
   await expect(page.locator("html")).toHaveClass(/dark/);
-  await page.getByLabel("演示场景").selectOption("empty");
+  await page.getByLabel("演示场景", {exact:true}).selectOption("empty");
   await expect(page.getByText("这里等待第一篇文档")).toBeVisible();
-  await page.getByLabel("演示场景").selectOption("loading");
+  await page.getByLabel("演示场景", {exact:true}).selectOption("loading");
   await expect(page.getByRole("status", { name: "正在加载" })).toBeVisible();
-  await page.getByLabel("演示场景").selectOption("forbidden");
+  await page.getByLabel("演示场景", {exact:true}).selectOption("forbidden");
   await expect(page.getByText("你暂时没有访问权限")).toBeVisible();
   await page.getByRole("button", { name: "返回正常场景" }).click();
   await expect(page.getByRole("navigation", { name: "分页" })).toBeVisible();

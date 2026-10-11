@@ -9,29 +9,31 @@ test("multiple agents reply only when mentioned and conversation drafts stay sep
   await page.getByRole("button", { name: "@写作助手", exact: true }).click();
   await page.getByRole("button", { name: "@校对助手", exact: true }).click();
   await page
-    .getByRole("textbox", { name: "协作消息" })
+    .getByRole("textbox", { name: "群消息", exact: true })
     .fill("分别给出结构和表达建议");
   await page.getByRole("button", { name: "发送消息", exact: true }).click();
   await expect(page.getByRole("log")).toContainText("分别给出结构和表达建议");
   await expect(
     page.getByRole("log").getByText(/合成演示回复，未调用模型/),
   ).toHaveCount(2);
-  await page.getByRole("button", { name: "新建会话" }).click();
-  await page.getByRole("textbox", { name: "会话名称" }).fill("单独的研究讨论");
+  await page.getByRole("button", { name: "新建群" }).click();
+  await page.getByRole("textbox", { name: "群聊名称" }).fill("单独的研究讨论");
   await page.getByRole("checkbox", { name: "校对助手", exact: true }).check();
-  await page.getByRole("button", { name: "保存会话" }).click();
+  await page.getByRole("button", { name: "保存群聊" }).click();
   await page
-    .getByRole("textbox", { name: "协作消息" })
+    .getByRole("textbox", { name: "群消息", exact: true })
     .fill("另一个会话中的未发送内容");
   await page.getByRole("button", { name: /下一篇文档 · 编辑讨论/ }).click();
-  await expect(page.getByRole("textbox", { name: "协作消息" })).toHaveValue("");
+  await expect(
+    page.getByRole("textbox", { name: "群消息", exact: true }),
+  ).toHaveValue("");
   await expect(
     page.getByRole("log").getByText(/合成演示回复，未调用模型/),
   ).toHaveCount(2);
   await page.getByRole("button", { name: /单独的研究讨论/ }).click();
-  await expect(page.getByRole("textbox", { name: "协作消息" })).toHaveValue(
-    "另一个会话中的未发送内容",
-  );
+  await expect(
+    page.getByRole("textbox", { name: "群消息", exact: true }),
+  ).toHaveValue("另一个会话中的未发送内容");
   await expect(page.getByRole("log")).not.toContainText(
     "分别给出结构和表达建议",
   );
@@ -211,7 +213,7 @@ test("suspending an Agent in organization management disables its collaboration 
   await page.getByLabel("状态", { exact: true }).selectOption("suspended");
   await page.getByRole("button", { name: "保存成员", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("link", { name: "AI 协作", exact: true }).click();
+  await page.getByRole("link", { name: "组织群聊", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "@写作助手", exact: true }),
   ).toHaveCount(0);
@@ -229,7 +231,7 @@ test("site settings preserve failed input and saved branding reaches the public 
   await page
     .getByRole("textbox", { name: "站点介绍", exact: true })
     .fill("一起写作，把经验留给团队。");
-  await page.getByLabel("演示场景").selectOption("conflict");
+  await page.getByLabel("演示场景", { exact: true }).selectOption("conflict");
   await page.getByRole("button", { name: "保存设置", exact: true }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "记录已经变化" }),
@@ -237,7 +239,7 @@ test("site settings preserve failed input and saved branding reaches the public 
   await expect(
     page.getByRole("textbox", { name: "站点标题", exact: true }),
   ).toHaveValue("组织里的知识花园");
-  await page.getByLabel("演示场景").selectOption("normal");
+  await page.getByLabel("演示场景", { exact: true }).selectOption("normal");
   await page.getByRole("button", { name: "保存设置", exact: true }).click();
   await expect(page.getByText("设置已保存。", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "查看知识库", exact: true }).click();
@@ -296,15 +298,17 @@ test("all new modules expose reviewable loading, empty and forbidden states", as
     "/workspace/settings/site",
   ]) {
     await page.goto(path);
-    await page.getByLabel("演示场景").selectOption("loading");
+    await page.getByLabel("演示场景", { exact: true }).selectOption("loading");
     await expect(page.getByRole("status", { name: "正在加载" })).toBeVisible();
-    await page.getByLabel("演示场景").selectOption("forbidden");
+    await page
+      .getByLabel("演示场景", { exact: true })
+      .selectOption("forbidden");
     await expect(page.getByText("你暂时没有访问权限")).toBeVisible();
-    await page.getByLabel("演示场景").selectOption("failure");
+    await page.getByLabel("演示场景", { exact: true }).selectOption("failure");
     await expect(page.getByText("内容暂时无法加载")).toBeVisible();
     await page.getByRole("button", { name: "返回正常场景" }).click();
     if (!path.includes("settings")) {
-      await page.getByLabel("演示场景").selectOption("empty");
+      await page.getByLabel("演示场景", { exact: true }).selectOption("empty");
       await expect(
         page.getByRole("heading", { name: /没有|这里还没有/ }).first(),
       ).toBeVisible();
