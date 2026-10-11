@@ -46,13 +46,24 @@ describe("source-aware groups and continuously upgraded knowledge", () => {
     stores.splice(0).forEach((s) => s.dispose());
     vi.useRealTimers();
   });
-  it("includes private prior knowledge as provenance and never reads it into a member's own extraction",async()=>{
-    const s=create(),ownerCandidate=await extract(s);
-    expect(ownerCandidate.sources[0].references.some(r=>r.id===memoryDocumentId)).toBe(true);
-    s.setActor(MEMBER_ID);expect(s.canViewCandidate(ownerCandidate)).toBe(false);
-    s.sendMessage("conversation-editorial","发布必须记录版本。",[]);const own=await extract(s);
-    expect(own.questions).toEqual([]);expect(own.sources[0].references.some(r=>r.id===memoryDocumentId)).toBe(false);expect(s.canViewCandidate(own)).toBe(true);
-    expect(()=>s.applyCandidate(own.id,values(own))).toThrow("维护权限");
+  it("includes private prior knowledge as provenance and never reads it into a member's own extraction", async () => {
+    const s = create(),
+      ownerCandidate = await extract(s);
+    expect(
+      ownerCandidate.sources[0].references.some(
+        (r) => r.id === memoryDocumentId,
+      ),
+    ).toBe(true);
+    s.setActor(MEMBER_ID);
+    expect(s.canViewCandidate(ownerCandidate)).toBe(false);
+    s.sendMessage("conversation-editorial", "发布必须记录版本。", []);
+    const own = await extract(s);
+    expect(own.questions).toEqual([]);
+    expect(
+      own.sources[0].references.some((r) => r.id === memoryDocumentId),
+    ).toBe(false);
+    expect(s.canViewCandidate(own)).toBe(true);
+    expect(() => s.applyCandidate(own.id, values(own))).toThrow("维护权限");
   });
   it("protects group owners, permits administrators and forbids a regular member editing another group", async () => {
     const s = create(),
@@ -324,5 +335,58 @@ describe("source-aware groups and continuously upgraded knowledge", () => {
       "冲突",
     );
     expect(() => s.setSkillStatus("writing", "disabled")).toThrow("内置");
+  });
+  it("pins site URL versions, separates external information and hides inaccessible links", () => {
+    const store = create(),
+      origin = "http://127.0.0.1:3000";
+    const found = store.messageLinks(
+      origin + "/docs/knowledge-in-motion https://example.com/research",
+      origin,
+    );
+    expect(found.references[0]).toMatchObject({
+      kind: "document",
+      id: FIRST_ID,
+      version: 18,
+    });
+    expect(found.links).toEqual([
+      { url: "https://example.com/research", internal: false },
+    ]);
+    expect(
+      store.messageLinks(origin + "/docs/%E0%A4", origin).references,
+    ).toHaveLength(0);
+    store.getSnapshot().documents.find((d) => d.id === FIRST_ID)!.visibility =
+      "private";
+    store.setActor(MEMBER_ID);
+    expect(
+      store.messageLinks(origin + "/workspace/documents/" + FIRST_ID, origin)
+        .references,
+    ).toHaveLength(0);
+    expect(
+      store.messageLinks(origin + "/workspace/documents/" + FIRST_ID, origin)
+        .links[0].internal,
+    ).toBe(true);
+  });
+  it("stores uploads under stable group directories and restores failed reservations", () => {
+    const store = create(),
+      group = "conversation-editorial";
+    const first = store.addGroupFiles(group, [
+      new File(["notes"], "discussion.txt", { type: "text/plain" }),
+    ]);
+    const asset = store.getSnapshot().assets.find((a) => a.id === first[0].id)!;
+    expect(store.directoryPath(asset.folder)).toBe(
+      "/attachment/群聊媒体/conversation-editorial/",
+    );
+    const folders = store.getSnapshot().folders;
+    expect(() =>
+      store.addGroupFiles(
+        group,
+        Array.from({ length: 31 }, (_, i) => new File(["x"], i + ".txt")),
+      ),
+    ).toThrow("容量");
+    expect(store.getSnapshot().folders).toEqual(folders);
+    const second = store.addGroupFiles(group, [new File(["more"], "next.txt")]);
+    expect(
+      store.getSnapshot().assets.find((a) => a.id === second[0].id)!.folder,
+    ).toBe(asset.folder);
   });
 });

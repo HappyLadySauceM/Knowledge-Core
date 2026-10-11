@@ -1,5 +1,6 @@
 import type {
   Agent,
+  Folder,
   Document,
   Asset,
   AssetKind,
@@ -148,6 +149,17 @@ export class WorkspaceStore {
       (m) => m.id === actorId && m.status === "active",
     );
     if (!actor) return false;
+    let folder = this.state.folders.find((f) => f.id === asset.folder);
+    while (folder) {
+      if (
+        folder.conversation &&
+        !this.state.conversations.some(
+          (c) => c.id === folder!.conversation && c.members.includes(actorId),
+        )
+      )
+        return false;
+      folder = this.state.folders.find((f) => f.id === folder!.parent);
+    }
     if (actor.kind === "agent")
       return (
         this.state.agents
@@ -647,6 +659,17 @@ export class WorkspaceStore {
       const actor = this.actor(),
         folder = this.state.folders.find((f) => f.id === id);
       if (!folder) return !id;
+      let scope: Folder | undefined = folder;
+      while (scope) {
+        if (
+          scope.conversation &&
+          !this.state.conversations.some(
+            (c) => c.id === scope!.conversation && c.members.includes(actor.id),
+          )
+        )
+          return false;
+        scope = this.state.folders.find((f) => f.id === scope!.parent);
+      }
       if (
         folder.agent &&
         actor.role === "member" &&
@@ -1234,16 +1257,126 @@ export class WorkspaceStore {
     if (!c) throw new Error("不属于这个会话。");
     return c;
   }
+  // Resolve links locally and pin readable resource versions; external cards never fetch remote pages.
+  // 本地识别链接并固定可读资源版本；外链卡片不抓取远端网页。
+  messageLinks(body: string, origin: string) {
+    const references: ResourceReference[] = [],
+      links: { url: string; internal: boolean }[] = [];
+    const urls = [
+      ...new Set(
+        body.match(
+          /https?:\/\/[^\s<>"，。]+|\/(?:docs|workspace\/documents|workspace\/files)[^\s<>"，。]*/g,
+        ) ?? [],
+      ),
+    ].slice(0, 10);
+    for (const raw of urls) {
+      let url: URL;
+      try {
+        url = new URL(raw.replace(/[),;.!?]+$/, ""), origin);
+      } catch {
+        continue;
+      }
+      if (
+        !["http:", "https:"].includes(url.protocol) ||
+        url.username ||
+        url.password
+      )
+        continue;
+      const internal = url.origin === new URL(origin).origin;
+      let ref: ResourceReference | undefined;
+      if (internal) {
+        const parts = url.pathname.split("/");
+        let slug = "";
+        try {
+          slug = decodeURIComponent(parts[2] ?? "");
+        } catch {
+          links.push({ url: url.href, internal: true });
+          continue;
+        }
+        const doc =
+          parts[1] === "docs"
+            ? this.state.documents.find((d) => d.slug === slug)
+            : parts[1] === "workspace" && parts[2] === "documents"
+              ? this.state.documents.find((d) => d.id === parts[3])
+              : undefined;
+        if (doc)
+          ref = {
+            kind: "document",
+            id: doc.id,
+            version:
+              Number(url.searchParams.get("version")) ||
+              (parts[1] === "docs" ? doc.published_revision : doc.revision),
+          };
+        const asset =
+          url.pathname === "/workspace/files"
+            ? this.state.assets.find(
+                (a) => a.id === url.searchParams.get("file"),
+              )
+            : undefined;
+        if (asset)
+          ref = {
+            kind: "file",
+            id: asset.id,
+            version: Number(url.searchParams.get("version")) || asset.revision,
+          };
+      }
+      if (ref && this.canReadReference(ref)) {
+        if (
+          !references.some(
+            (r) =>
+              r.kind === ref!.kind &&
+              r.id === ref!.id &&
+              r.version === ref!.version,
+          )
+        )
+          references.push(ref);
+      } else links.push({ url: url.href, internal });
+    }
+    return { references, links };
+  }
+  // Group uploads belong to a stable group directory and keep existing upload validation and cancellation.
+  // 群上传归属稳定群目录，复用既有上传校验和取消机制。
+  addGroupFiles(id: string, files: File[]) {
+    this.conversation(id, this.state.actorId);
+    if (!files.length) return [];
+    const old = this.state,
+      parent = "group-media",
+      folder = "group-media-" + id;
+    const folders = [...old.folders];
+    if (!folders.some((f) => f.id === parent))
+      folders.push({ id: parent, name: "群聊媒体", parent: "attachment" });
+    if (!folders.some((f) => f.id === folder))
+      folders.push({ id: folder, name: id, parent, conversation: id });
+    assertNamespace({ ...old, folders });
+    this.update({ ...old, folders });
+    try {
+      this.addFiles(files, folder);
+      return this.state.assets
+        .filter((a) => !old.assets.some((previous) => previous.id === a.id))
+        .map((a) => ({ kind: "file" as const, id: a.id, version: a.revision }));
+    } catch (error) {
+      this.update(old);
+      throw error;
+    }
+  }
   sendMessage(
     id: string,
     body: string,
     mentions: string[],
     references: ResourceReference[] = [],
     replyTo?: string,
+    origin = "http://localhost:3000",
   ) {
     const actor = this.state.actorId;
     this.checkScenario();
     const c = this.conversation(id, actor);
+    const detected = this.messageLinks(body, origin);
+    references = [...references, ...detected.references].filter(
+      (r, i, values) =>
+        values.findIndex(
+          (v) => v.kind === r.kind && v.id === r.id && v.version === r.version,
+        ) === i,
+    );
     if ((!body.trim() && !references.length) || body.length > 8000)
       throw new Error("请填写不超过 8000 字的消息。");
     if (
@@ -1271,6 +1404,7 @@ export class WorkspaceStore {
         status: "ready" as const,
         mentions: selected,
         references: structuredClone(references),
+        links: detected.links,
         replyTo,
         createdAt: new Date().toISOString(),
       },

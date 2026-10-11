@@ -59,9 +59,11 @@ function Media({ reference }: { reference: ResourceReference }) {
 export function MessageResources({
   references = [],
   citations = [],
+  links = [],
 }: {
   references?: ResourceReference[];
   citations?: Message["citations"];
+  links?: Message["links"];
 }) {
   const { store, state } = useDemo(),
     [selected, setSelected] = useState<ResourceReference | null>(null);
@@ -78,6 +80,27 @@ export function MessageResources({
     asset && chosen ? assetVersion(asset, chosen.version) : undefined;
   return (
     <div className="space-y-2">
+      {links.map((link) =>
+        link.internal ? (
+          <p key={link.url} className="rounded-lg border p-3 text-xs">
+            站点资源不存在或不可访问，未授予额外权限。
+          </p>
+        ) : (
+          <a
+            key={link.url}
+            href={link.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="block rounded-lg border bg-muted/30 p-3 text-sm break-all"
+          >
+            <strong>{new URL(link.url).hostname}</strong>
+            <p className="mt-1 text-xs text-muted-foreground">{link.url}</p>
+            <p className="mt-1 text-[10px] text-muted-foreground">
+              外部网站 · 链接信息预览，未抓取网页标题
+            </p>
+          </a>
+        ),
+      )}
       {references.map((r, i) => {
         if (r.kind === "file" && !store.canReadReference(r)) {
           const uploading = state.assets.find(

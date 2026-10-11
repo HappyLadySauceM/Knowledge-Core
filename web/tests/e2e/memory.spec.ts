@@ -34,6 +34,7 @@ test("tree folding and persisted resizing keep navigation and keyboard controls 
   await expect(
     tree.getByRole("button", { name: "品牌素材", exact: true }),
   ).toHaveCount(0);
+  await page.getByRole("button", { name: "文件详细内容", exact: true }).click();
   const separator = page.getByRole("separator", { name: "调整目录侧栏宽度" });
   await separator.focus();
   await page.keyboard.press("End");
@@ -60,10 +61,11 @@ test("internal dragging moves a file through the same guarded operation as the m
   await close(page, "编辑文本附件");
   const tree = page.getByRole("navigation", { name: "文件目录树" });
   await page
-    .getByRole("button", { name: /可拖拽.md/ })
+    .getByRole("link", { name: "目录文件 可拖拽.md", exact: true })
     .dragTo(tree.getByRole("button", { name: "attachment", exact: true }));
   await expect(page.getByRole("status")).toContainText("已移动");
   await tree.getByRole("button", { name: "attachment", exact: true }).click();
+  await page.getByRole("button", { name: "文件详细内容", exact: true }).click();
   await expect(page.getByRole("button", { name: /可拖拽.md/ })).toBeVisible();
   await page
     .getByRole("button", { name: /可拖拽.md/ })
@@ -78,12 +80,7 @@ test("group references are pinned, reply targets persist and image previews enla
   page,
 }) => {
   await group(page);
-  await page.getByRole("button", { name: "引用站点文档", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "选择文档引用" })
-    .getByRole("button", { name: /让知识流动/ })
-    .click();
-  await send(page, "这是带版本的文档引用。 ");
+  await send(page, `${new URL(page.url()).origin}/docs/knowledge-in-motion`);
   await expect(page.getByRole("log", { name: "群聊消息" })).toContainText(
     "文档版本引用",
   );
@@ -94,14 +91,10 @@ test("group references are pinned, reply targets persist and image previews enla
     .click();
   await send(page, "回复原来的讨论。 ");
   await expect(page.getByRole("log")).toContainText("回复：");
-  await page
-    .getByRole("button", { name: "引用文件或媒体", exact: true })
-    .click();
-  await page
-    .getByRole("dialog", { name: "选择素材" })
-    .getByRole("button", { name: /知识流动.png/ })
-    .click();
-  await send(page, "图片引用演示。 ");
+  await send(
+    page,
+    `${new URL(page.url()).origin}/workspace/files?file=asset-cover&version=1`,
+  );
   await page
     .getByRole("log")
     .getByRole("button", { name: "放大 知识流动.png", exact: true })
@@ -130,11 +123,21 @@ test("group uploads support media controls and hide private references after ide
   wav.writeUInt16LE(16, 34);
   wav.write("data", 36);
   wav.writeUInt32LE(20, 40);
-  await page.getByLabel("群媒体选择").setInputFiles({
-    name: "私有录音.wav",
-    mimeType: "audio/wav",
-    buffer: wav,
-  });
+  const transfer = await page.evaluateHandle(
+    (bytes) => {
+      const data = new DataTransfer();
+      data.items.add(
+        new File([Uint8Array.from(bytes)], "私有录音.wav", {
+          type: "audio/wav",
+        }),
+      );
+      return data;
+    },
+    [...wav],
+  );
+  await page
+    .getByRole("textbox", { name: "群消息", exact: true })
+    .dispatchEvent("drop", { dataTransfer: transfer });
   await expect(
     page.getByRole("button", { name: "发送消息", exact: true }),
   ).toBeEnabled();
@@ -252,4 +255,41 @@ test("memory forms preserve failed edits, sources remain inspectable and narrow-
         .analyze()
     ).violations,
   ).toEqual([]);
+});
+
+test("pane focus transfers space and pasted external links create information cards without picker buttons", async ({
+  page,
+}) => {
+  await page.goto("/workspace/files");
+  const detail = page.getByRole("button", {
+    name: "文件详细内容",
+    exact: true,
+  });
+  await page
+    .getByRole("navigation", { name: "文件目录树" })
+    .getByRole("button", { name: "documents", exact: true })
+    .click();
+  await expect(detail).toHaveAttribute("aria-expanded", "false");
+  await detail.click();
+  await expect(detail).toHaveAttribute("aria-expanded", "true");
+  await page
+    .getByRole("navigation", { name: "文件目录树" })
+    .getByRole("button", { name: "展开 写作资料", exact: true })
+    .click();
+  const treeFile = page
+    .getByRole("navigation", { name: "文件目录树" })
+    .getByRole("link", { name: "目录文件 编辑协作指南.pdf", exact: true });
+  await expect(treeFile).toHaveAttribute("draggable", "true");
+  await page.goto("/workspace/ai");
+  await expect(
+    page.getByRole("button", { name: "引用站点文档", exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("textbox", { name: "群消息", exact: true })
+    .fill("https://example.com/research");
+  await expect(page.getByLabel("链接识别预览")).toContainText("example.com");
+  await page.getByRole("button", { name: "发送消息", exact: true }).click();
+  await expect(
+    page.getByRole("log").getByRole("link", { name: /example.com/ }),
+  ).toHaveAttribute("href", "https://example.com/research");
 });

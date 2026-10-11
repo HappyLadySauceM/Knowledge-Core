@@ -84,6 +84,7 @@ export function DirectoryBrowser() {
     setTemporaryWidth(Math.min(360, Math.max(160, value)));
     saveWidth(value);
   }
+  const [pane, setPane] = useState<"directory" | "detail">("detail");
   const [collapsed, setCollapsed] = useState(false),
     [drawer, setDrawer] = useState(false),
     [dragged, setDragged] = useState<string[]>([]);
@@ -289,22 +290,34 @@ export function DirectoryBrowser() {
       }
     >
       <div
-        className="relative grid gap-4 lg:grid-cols-[var(--file-columns)]"
+        className="relative grid min-h-[calc(100dvh-230px)] gap-4 transition-[grid-template-columns] duration-300 motion-reduce:transition-none lg:grid-cols-[var(--file-columns)]"
         style={
           {
             "--file-columns":
-              (collapsed ? "44px" : Math.min(width, 360) + "px") +
-              " minmax(0,1fr)",
+              pane === "directory"
+                ? "minmax(0,1fr) 44px"
+                : (collapsed ? "44px" : Math.min(width, 360) + "px") +
+                  " minmax(0,1fr)",
           } as CSSProperties
         }
       >
-        <aside className="relative min-w-0 space-y-4">
+        <aside
+          className="relative min-w-0 space-y-4"
+          onClickCapture={(e) => {
+            if (!(e.target as HTMLElement).closest('[role="separator"]'))
+              setPane("directory");
+          }}
+        >
           <Button
             size="sm"
             variant="outline"
             className="hidden lg:inline-flex"
             aria-label={collapsed ? "展开目录侧栏" : "收起目录侧栏"}
-            onClick={() => setCollapsed(!collapsed)}
+            onClick={(e) => {
+              e.stopPropagation();
+              setCollapsed(!collapsed);
+              setPane("detail");
+            }}
           >
             {collapsed ? "›" : "收起目录"}
           </Button>
@@ -319,13 +332,24 @@ export function DirectoryBrowser() {
           </Button>
           <div className={collapsed ? "hidden" : ""}>
             <div className="rounded-xl border bg-card p-3">
-              <p className="mb-3 flex items-center gap-2 text-xs font-semibold">
+              <button
+                onClick={() => setPane("directory")}
+                className="mb-3 flex items-center gap-2 text-xs font-semibold"
+              >
                 <FolderOpen className="size-4 text-primary" />
                 文件目录
-              </p>
+              </button>
               <div className="hidden lg:block">
                 <DirectoryTree
                   folders={directories}
+                  assets={state.assets.filter((a) => store.canReadAsset(a))}
+                  selected={selected}
+                  onSelect={toggle}
+                  onFile={(id) => {
+                    setPane("detail");
+                    setDetail(id);
+                  }}
+                  onDragEnd={() => setDragged([])}
                   current={folder}
                   onNavigate={browse}
                   onDrag={startDrag}
@@ -364,7 +388,7 @@ export function DirectoryBrowser() {
               <p>PDF / Office 不解析，压缩包不解压。沙箱不执行真实命令。</p>
             </div>
           </div>
-          {!collapsed && (
+          {!collapsed && pane === "detail" && (
             <div
               role="separator"
               aria-label="调整目录侧栏宽度"
@@ -407,404 +431,408 @@ export function DirectoryBrowser() {
             />
           )}
         </aside>
-        <section
-          className="min-w-0 space-y-4"
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => drop(folder, e)}
-        >
-          {desired && desired !== folder && (
-            <p role="status" className="rounded-lg border p-3 text-sm">
-              目录已清理、不存在或无权访问，已返回根目录。
-            </p>
-          )}
-          <nav
-            aria-label="目录面包屑"
-            className="flex flex-wrap gap-1 items-center rounded-lg border bg-card p-2"
+        <section className="min-w-0" onClickCapture={() => setPane("detail")}>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-expanded={pane === "detail"}
+            aria-label="文件详细内容"
+            className={
+              pane === "directory"
+                ? "hidden lg:flex h-48 w-full [writing-mode:vertical-rl]"
+                : "mb-4"
+            }
+            onClick={() => setPane("detail")}
           >
-            <Button size="sm" variant="ghost" onClick={() => browse("")}>
-              根目录
-            </Button>
-            {parts.map((f) => (
-              <span key={f.id} className="flex min-w-0 items-center text-xs">
-                /
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="max-w-44 truncate"
-                  title={f.name}
-                  onClick={() => browse(f.id)}
-                >
-                  {f.name}
-                </Button>
-              </span>
-            ))}
-          </nav>
-          {system && (
-            <div className="rounded-lg border bg-card p-4 text-xs space-y-3">
-              <p>系统管理的工作目录 · 只读浏览</p>
-              {run && task && canSeeRun && (
-                <>
-                  <code className="block break-all">{run.directory?.path}</code>
-                  <p>
-                    执行状态：{runStates[run.status]} · {run.logs.at(-1)}
-                  </p>
-                  <p>
-                    {run.directory?.retain ? "保留目录" : "执行后清理"} ·{" "}
-                    {
-                      {
-                        active: "运行中",
-                        retained: "已保留",
-                        exception: "异常暂留",
-                        cleaned: "已清理",
-                      }[run.directory?.status ?? "active"]
-                    }
-                  </p>
-                  <SafeLink
-                    href={`/workspace/ai/tasks?task=${task.id}`}
-                    className="text-primary underline"
-                  >
-                    查看任务详情
-                  </SafeLink>
-                  {!["queued", "running"].includes(run.status) && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            "清理工作目录？源文件和执行结果仍保留。",
-                          )
-                        )
-                          void action.run(() =>
-                            store.cleanRunDirectory(run.id),
-                          );
-                      }}
-                    >
-                      清理工作目录
-                    </Button>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-          <div className="flex flex-wrap gap-2">
-            {[["all", "全部文件"], ...Object.entries(assetKinds)].map(
-              ([value, label]) => (
-                <Button
-                  key={value}
-                  size="sm"
-                  variant={type === value ? "secondary" : "outline"}
-                  aria-pressed={type === value}
-                  onClick={() => {
-                    setType(value as typeof type);
-                    setLayout(value === "image" ? "grid" : "list");
-                    setPage(1);
-                    setSelected([]);
-                  }}
-                >
-                  {label}
-                </Button>
-              ),
+            文件详细内容
+          </Button>
+          <div
+            className={`${pane === "directory" ? "lg:hidden" : ""} space-y-4`}
+          >
+            {desired && desired !== folder && (
+              <p role="status" className="rounded-lg border p-3 text-sm">
+                目录已清理、不存在或无权访问，已返回根目录。
+              </p>
             )}
-          </div>
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="min-w-0 flex-1">
-              <Field label="搜索文件">
-                <Input
-                  placeholder="搜索当前目录名称"
-                  value={query}
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    setPage(1);
-                  }}
-                />
-              </Field>
-            </div>
-            <div className="w-32">
-              <Selection
-                label="排序"
-                value={sort}
-                onChange={(v) => {
-                  setSort(v);
-                  setPage(1);
-                }}
-                options={[
-                  { value: "name", label: "按名称" },
-                  { value: "size", label: "按大小" },
-                ]}
-              />
-            </div>
-            <Button
-              size="icon"
-              variant="outline"
-              aria-label="网格视图"
-              aria-pressed={layout === "grid"}
-              onClick={() => setLayout("grid")}
+            <nav
+              aria-label="目录面包屑"
+              className="flex flex-wrap gap-1 items-center rounded-lg border bg-card p-2"
             >
-              <LayoutGrid className="size-4" />
-            </Button>
-            <Button
-              size="icon"
-              variant="outline"
-              aria-label="列表视图"
-              aria-pressed={layout === "list"}
-              onClick={() => setLayout("list")}
-            >
-              <List className="size-4" />
-            </Button>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="mr-auto text-muted-foreground">
-              {system ? "执行目录不可直接修改" : "可拖放文件到当前目录"} ·
-              已选择 {selected.length} 项
-            </span>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!selected.length || system}
-              onClick={() => {
-                setTarget("");
-                setMoving(true);
-              }}
-            >
-              批量移动
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!selected.length || system}
-              onClick={() => setDeleting(split(selected))}
-            >
-              批量删除
-            </Button>
-          </div>
-          {!entries.length && !run ? (
-            <ModuleEmpty title="没有匹配的文件" />
-          ) : (
-            <div
-              className={
-                layout === "grid"
-                  ? "grid grid-cols-2 xl:grid-cols-3 gap-3"
-                  : "space-y-2"
-              }
-            >
-              {entries.slice((page - 1) * 8, page * 8).map((entry) => {
-                if (entry.folder) {
-                  const f = entry.folder;
-                  return (
-                    <div
-                      key={f.id}
-                      draggable={!f.kind}
-                      onDragStart={(e) => startDrag(f.id, e)}
-                      onDragEnd={() => setDragged([])}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        e.dataTransfer.dropEffect = canDrop(f.id)
-                          ? "move"
-                          : "none";
-                      }}
-                      onDrop={(e) => drop(f.id, e)}
-                      className="flex min-w-0 items-center gap-3 rounded-xl border bg-card p-3"
-                    >
-                      {!f.kind && (
-                        <input
-                          type="checkbox"
-                          aria-label={`选择 ${f.name}`}
-                          checked={selected.includes(f.id)}
-                          onChange={() => toggle(f.id)}
-                        />
-                      )}
-                      {!f.kind && (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              aria-label="目录操作菜单"
-                              title={f.name}
-                            >
-                              ⋯
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent>
-                            <DropdownMenuItem
-                              onSelect={() => setEditing({ ...f })}
-                            >
-                              重命名或移动目录
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onSelect={() =>
-                                setDeleting({ assets: [], folders: [f.id] })
-                              }
-                            >
-                              删除目录
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      )}
-                      <button
-                        className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                        onClick={() => browse(f.id)}
-                      >
-                        <FolderOpen className="size-8 shrink-0 text-primary" />
-                        <span className="truncate text-sm font-medium">
-                          {f.name}
-                        </span>
-                      </button>
-                      {!f.kind && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => setEditing({ ...f })}
-                        >
-                          设置
-                        </Button>
-                      )}
-                    </div>
-                  );
-                }
-                const a = entry.asset!;
-                return (
-                  <div
-                    key={a.id}
-                    draggable
-                    onDragStart={(e) => startDrag(a.id, e)}
-                    onDragEnd={() => setDragged([])}
-                    className={`rounded-xl border bg-card p-3 min-w-0 ${layout === "grid" ? "" : "flex flex-wrap items-center gap-3"}`}
+              <Button size="sm" variant="ghost" onClick={() => browse("")}>
+                根目录
+              </Button>
+              {parts.map((f) => (
+                <span key={f.id} className="flex min-w-0 items-center text-xs">
+                  /
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="max-w-44 truncate"
+                    title={f.name}
+                    onClick={() => browse(f.id)}
                   >
-                    <div
-                      className={`flex items-center gap-2 ${layout === "grid" ? "mb-3" : ""}`}
-                    >
-                      <input
-                        type="checkbox"
-                        aria-label={`选择 ${a.name}`}
-                        checked={selected.includes(a.id)}
-                        onChange={() => toggle(a.id)}
-                      />
-                      <Badge variant="secondary" className="text-[10px]">
-                        {assetKinds[a.kind]}
-                      </Badge>
-                    </div>
-                    <button
-                      className={`min-w-0 text-left ${layout === "grid" ? "w-full" : "flex flex-1 items-center gap-3"}`}
-                      onClick={() => {
-                        setDetail(a.id);
-                        setRevision(undefined);
-                        setName(a.name);
-                        setTarget(a.folder);
-                      }}
-                    >
-                      <AssetPreview asset={a} compact={layout === "list"} />
-                      <span className="block min-w-0">
-                        <span className="mt-2 block truncate text-xs font-semibold">
-                          {a.name}
-                        </span>
-                        <span className="mt-1 block text-[10px] text-muted-foreground">
-                          {sizeLabel(a.size)} · v{a.revision} ·{" "}
-                          {a.visibility === "public" ? "公开" : "私有"}
-                        </span>
-                      </span>
-                    </button>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          aria-label="文件操作菜单"
-                          title={a.name}
-                        >
-                          ⋯
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent>
-                        <DropdownMenuItem
-                          onSelect={() => {
-                            setDetail(a.id);
-                            setName(a.name);
-                            setTarget(a.folder);
-                            setRevision(undefined);
-                          }}
-                        >
-                          重命名或移动文件
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onSelect={() =>
-                            setDeleting({ assets: [a.id], folders: [] })
-                          }
-                        >
-                          删除文件
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                    {a.status !== "ready" && (
-                      <div className="w-full text-xs">
-                        <p role="status">
-                          {a.status === "uploading"
-                            ? `模拟添加中 ${a.progress}%`
-                            : a.status === "failed"
-                              ? "添加失败"
-                              : "已取消"}
-                        </p>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            action.run(() =>
-                              a.status === "uploading"
-                                ? store.cancelUpload(a.id)
-                                : store.retryUpload(a.id),
-                            )
-                          }
-                        >
-                          {a.status === "uploading" ? "取消添加" : "重试添加"}
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-              {run && task && canSeeRun && (
-                <div className="col-span-full space-y-3 rounded-lg border bg-card p-4 text-xs">
-                  <p className="font-semibold">受控工作副本（只读）</p>
-                  {run.workspace.document && (
-                    <details>
-                      <summary className="cursor-pointer break-all">
-                        documents/{run.workspace.document.id}.md · v{run.base}
-                      </summary>
-                      <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words">
-                        {run.workspace.document.body}
-                      </pre>
-                    </details>
-                  )}
-                  {run.workspace.files.map((f) => (
-                    <p key={f.id} className="break-all">
-                      attachments/{f.id}/v{f.revision}/{f.name}
+                    {f.name}
+                  </Button>
+                </span>
+              ))}
+            </nav>
+            {system && (
+              <div className="rounded-lg border bg-card p-4 text-xs space-y-3">
+                <p>系统管理的工作目录 · 只读浏览</p>
+                {run && task && canSeeRun && (
+                  <>
+                    <code className="block break-all">
+                      {run.directory?.path}
+                    </code>
+                    <p>
+                      执行状态：{runStates[run.status]} · {run.logs.at(-1)}
                     </p>
-                  ))}
-                  {run.output?.attachments.map((a, i) => (
-                    <div key={i} className="rounded-lg border p-3">
-                      <p>{a.name} · 生成结果</p>
-                      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words">
-                        {a.text}
-                      </pre>
+                    <p>
+                      {run.directory?.retain ? "保留目录" : "执行后清理"} ·{" "}
+                      {
+                        {
+                          active: "运行中",
+                          retained: "已保留",
+                          exception: "异常暂留",
+                          cleaned: "已清理",
+                        }[run.directory?.status ?? "active"]
+                      }
+                    </p>
+                    <SafeLink
+                      href={`/workspace/ai/tasks?task=${task.id}`}
+                      className="text-primary underline"
+                    >
+                      查看任务详情
+                    </SafeLink>
+                    {!["queued", "running"].includes(run.status) && (
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={Boolean(a.imported)}
-                        onClick={() =>
-                          action.run(() => store.importRunAttachment(run.id, i))
-                        }
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              "清理工作目录？源文件和执行结果仍保留。",
+                            )
+                          )
+                            void action.run(() =>
+                              store.cleanRunDirectory(run.id),
+                            );
+                        }}
                       >
-                        {a.imported ? "已导入" : "导入附件"}
+                        清理工作目录
                       </Button>
-                    </div>
-                  ))}
-                </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {[["all", "全部文件"], ...Object.entries(assetKinds)].map(
+                ([value, label]) => (
+                  <Button
+                    key={value}
+                    size="sm"
+                    variant={type === value ? "secondary" : "outline"}
+                    aria-pressed={type === value}
+                    onClick={() => {
+                      setType(value as typeof type);
+                      setLayout(value === "image" ? "grid" : "list");
+                      setPage(1);
+                      setSelected([]);
+                    }}
+                  >
+                    {label}
+                  </Button>
+                ),
               )}
             </div>
-          )}
-          <ListPager total={entries.length} page={page} onChange={setPage} />
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="min-w-0 flex-1">
+                <Field label="搜索文件">
+                  <Input
+                    placeholder="搜索当前目录名称"
+                    value={query}
+                    onChange={(e) => {
+                      setQuery(e.target.value);
+                      setPage(1);
+                    }}
+                  />
+                </Field>
+              </div>
+              <div className="w-32">
+                <Selection
+                  label="排序"
+                  value={sort}
+                  onChange={(v) => {
+                    setSort(v);
+                    setPage(1);
+                  }}
+                  options={[
+                    { value: "name", label: "按名称" },
+                    { value: "size", label: "按大小" },
+                  ]}
+                />
+              </div>
+              <Button
+                size="icon"
+                variant="outline"
+                aria-label="网格视图"
+                aria-pressed={layout === "grid"}
+                onClick={() => setLayout("grid")}
+              >
+                <LayoutGrid className="size-4" />
+              </Button>
+              <Button
+                size="icon"
+                variant="outline"
+                aria-label="列表视图"
+                aria-pressed={layout === "list"}
+                onClick={() => setLayout("list")}
+              >
+                <List className="size-4" />
+              </Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="mr-auto text-muted-foreground">
+                {system ? "执行目录不可直接修改" : "拖拽操作位于左侧目录树"} ·
+                已选择 {selected.length} 项
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!selected.length || system}
+                onClick={() => {
+                  setTarget("");
+                  setMoving(true);
+                }}
+              >
+                批量移动
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!selected.length || system}
+                onClick={() => setDeleting(split(selected))}
+              >
+                批量删除
+              </Button>
+            </div>
+            {!entries.length && !run ? (
+              <ModuleEmpty title="没有匹配的文件" />
+            ) : (
+              <div
+                className={
+                  layout === "grid"
+                    ? "grid grid-cols-2 xl:grid-cols-3 gap-3"
+                    : "space-y-2"
+                }
+              >
+                {entries.slice((page - 1) * 8, page * 8).map((entry) => {
+                  if (entry.folder) {
+                    const f = entry.folder;
+                    return (
+                      <div
+                        key={f.id}
+                        className="flex min-w-0 items-center gap-3 rounded-xl border bg-card p-3"
+                      >
+                        {!f.kind && (
+                          <input
+                            type="checkbox"
+                            aria-label={`选择 ${f.name}`}
+                            checked={selected.includes(f.id)}
+                            onChange={() => toggle(f.id)}
+                          />
+                        )}
+                        {!f.kind && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon-xs"
+                                aria-label="目录操作菜单"
+                                title={f.name}
+                              >
+                                ⋯
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent>
+                              <DropdownMenuItem
+                                onSelect={() => setEditing({ ...f })}
+                              >
+                                重命名或移动目录
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onSelect={() =>
+                                  setDeleting({ assets: [], folders: [f.id] })
+                                }
+                              >
+                                删除目录
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )}
+                        <button
+                          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                          onClick={() => browse(f.id)}
+                        >
+                          <FolderOpen className="size-8 shrink-0 text-primary" />
+                          <span className="truncate text-sm font-medium">
+                            {f.name}
+                          </span>
+                        </button>
+                        {!f.kind && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setEditing({ ...f })}
+                          >
+                            设置
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  }
+                  const a = entry.asset!;
+                  return (
+                    <div
+                      key={a.id}
+                      className={`rounded-xl border bg-card p-3 min-w-0 ${layout === "grid" ? "" : "flex flex-wrap items-center gap-3"}`}
+                    >
+                      <div
+                        className={`flex items-center gap-2 ${layout === "grid" ? "mb-3" : ""}`}
+                      >
+                        <input
+                          type="checkbox"
+                          aria-label={`选择 ${a.name}`}
+                          checked={selected.includes(a.id)}
+                          onChange={() => toggle(a.id)}
+                        />
+                        <Badge variant="secondary" className="text-[10px]">
+                          {assetKinds[a.kind]}
+                        </Badge>
+                      </div>
+                      <button
+                        className={`min-w-0 text-left ${layout === "grid" ? "w-full" : "flex flex-1 items-center gap-3"}`}
+                        onClick={() => {
+                          setDetail(a.id);
+                          setRevision(undefined);
+                          setName(a.name);
+                          setTarget(a.folder);
+                        }}
+                      >
+                        <AssetPreview asset={a} compact={layout === "list"} />
+                        <span className="block min-w-0">
+                          <span className="mt-2 block truncate text-xs font-semibold">
+                            {a.name}
+                          </span>
+                          <span className="mt-1 block text-[10px] text-muted-foreground">
+                            {sizeLabel(a.size)} · v{a.revision} ·{" "}
+                            {a.visibility === "public" ? "公开" : "私有"}
+                          </span>
+                        </span>
+                      </button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label="文件操作菜单"
+                            title={a.name}
+                          >
+                            ⋯
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent>
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              setDetail(a.id);
+                              setName(a.name);
+                              setTarget(a.folder);
+                              setRevision(undefined);
+                            }}
+                          >
+                            重命名或移动文件
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              setDeleting({ assets: [a.id], folders: [] })
+                            }
+                          >
+                            删除文件
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                      {a.status !== "ready" && (
+                        <div className="w-full text-xs">
+                          <p role="status">
+                            {a.status === "uploading"
+                              ? `模拟添加中 ${a.progress}%`
+                              : a.status === "failed"
+                                ? "添加失败"
+                                : "已取消"}
+                          </p>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              action.run(() =>
+                                a.status === "uploading"
+                                  ? store.cancelUpload(a.id)
+                                  : store.retryUpload(a.id),
+                              )
+                            }
+                          >
+                            {a.status === "uploading" ? "取消添加" : "重试添加"}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                {run && task && canSeeRun && (
+                  <div className="col-span-full space-y-3 rounded-lg border bg-card p-4 text-xs">
+                    <p className="font-semibold">受控工作副本（只读）</p>
+                    {run.workspace.document && (
+                      <details>
+                        <summary className="cursor-pointer break-all">
+                          documents/{run.workspace.document.id}.md · v{run.base}
+                        </summary>
+                        <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words">
+                          {run.workspace.document.body}
+                        </pre>
+                      </details>
+                    )}
+                    {run.workspace.files.map((f) => (
+                      <p key={f.id} className="break-all">
+                        attachments/{f.id}/v{f.revision}/{f.name}
+                      </p>
+                    ))}
+                    {run.output?.attachments.map((a, i) => (
+                      <div key={i} className="rounded-lg border p-3">
+                        <p>{a.name} · 生成结果</p>
+                        <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words">
+                          {a.text}
+                        </pre>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={Boolean(a.imported)}
+                          onClick={() =>
+                            action.run(() =>
+                              store.importRunAttachment(run.id, i),
+                            )
+                          }
+                        >
+                          {a.imported ? "已导入" : "导入附件"}
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            <ListPager total={entries.length} page={page} onChange={setPage} />
+          </div>
         </section>
       </div>
       <Modal
@@ -827,6 +855,12 @@ export function DirectoryBrowser() {
             <p className="text-xs text-muted-foreground">
               替换创建新版本，发布与历史引用保持固定。当前版本：v{file.revision}
             </p>
+            <Field label="站点引用链接">
+              <Input
+                readOnly
+                value={`${typeof window === "undefined" ? "" : window.location.origin}/workspace/files?file=${encodeURIComponent(file.id)}&version=${shownRevision ?? file.revision}&folder=${encodeURIComponent(file.folder)}`}
+              />
+            </Field>
             <Field label="文件名称">
               <Input value={name} onChange={(e) => setName(e.target.value)} />
             </Field>

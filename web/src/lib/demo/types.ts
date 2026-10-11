@@ -102,6 +102,7 @@ export type Folder = {
   name: string;
   parent: string;
   kind?: "system" | "agent" | "run";
+  conversation?: string;
   agent?: string;
   run?: string;
 };
@@ -114,6 +115,7 @@ export type Message = {
   createdAt?: string;
   replyTo?: string;
   references?: ResourceReference[];
+  links?: { url: string; internal: boolean }[];
   citations?: { kind: "knowledge" | "skill"; id: string; version: number }[];
 };
 export type Conversation = {

@@ -6,6 +6,7 @@ async function browse(page: Page, name: string) {
     .getByRole("navigation", { name: "文件目录树" })
     .getByRole("button", { name, exact: true })
     .click();
+  await page.getByRole("button", { name: "文件详细内容", exact: true }).click();
 }
 async function close(page: Page, name: string) {
   await page

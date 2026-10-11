@@ -260,6 +260,7 @@ test("attachment replacements retain the exact version referenced by a published
     .getByRole("navigation", { name: "文件目录树" })
     .getByRole("button", { name: "品牌素材", exact: true })
     .click();
+  await page.getByRole("button", { name: "文件详细内容", exact: true }).click();
   await page.getByRole("button", { name: /知识流动.png/ }).click();
   await page.getByLabel("替换附件文件").setInputFiles({
     name: "新版封面.png",

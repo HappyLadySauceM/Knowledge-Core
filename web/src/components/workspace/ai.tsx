@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { Bot, MessageSquare, Plus, Send, ShieldCheck } from "lucide-react";
 import { SafeLink, useDemo } from "../providers";
@@ -9,7 +9,6 @@ import { Textarea } from "../ui/textarea";
 import { Badge } from "../ui/badge";
 import { runStates, taskStatus } from "@/lib/demo/task-policy";
 import { MessageResources } from "./message-resources";
-import { AssetPicker } from "./files";
 import { GroupMemory } from "./group-memory";
 import { TaskLauncher } from "./tasks";
 import type { Agent, Conversation, ResourceReference } from "@/lib/demo/types";
@@ -38,10 +37,7 @@ export function AIPage() {
     );
   const [refs, setRefs] = useState<Record<string, ResourceReference[]>>({}),
     [reply, setReply] = useState<Record<string, string>>({}),
-    [messageQuery, setMessageQuery] = useState(""),
-    [assetPicker, setAssetPicker] = useState(false),
-    [docPicker, setDocPicker] = useState(false);
-  const upload = useRef<HTMLInputElement>(null);
+    [messageQuery, setMessageQuery] = useState("");
   const [showConversations, setShowConversations] = useState(false),
     [showContext, setShowContext] = useState(false);
   const [contextHidden, setContextHidden] = useState(false);
@@ -68,6 +64,12 @@ export function AIPage() {
   const contextDocument = state.documents.find(
     (a) => a.id === current?.document && store.canReadDocument(a),
   );
+  const detected = store.messageLinks(
+    current ? (drafts[current.id] ?? "") : "",
+    typeof window === "undefined"
+      ? "http://localhost:3000"
+      : window.location.origin,
+  );
   const currentMentions = current ? (mentions[current.id] ?? []) : [];
   const groupId = current?.id,
     readyCount =
@@ -75,13 +77,6 @@ export function AIPage() {
   useEffect(() => {
     if (groupId) store.markGroupRead(groupId);
   }, [store, groupId, readyCount, state.actorId]);
-  function addReference(ref: ResourceReference) {
-    if (!current) return;
-    setRefs((old) => ({
-      ...old,
-      [current.id]: [...(old[current.id] ?? []), ref].slice(0, 10),
-    }));
-  }
   async function uploadFiles(files: File[]) {
     if (!current || !files.length) return;
     const id = current.id;
@@ -90,12 +85,7 @@ export function AIPage() {
       return;
     }
     await action.run(() => {
-      const before = new Set(store.getSnapshot().assets.map((a) => a.id));
-      store.addFiles(files, "");
-      const added = store
-        .getSnapshot()
-        .assets.filter((a) => !before.has(a.id))
-        .map((a) => ({ kind: "file" as const, id: a.id, version: a.revision }));
+      const added = store.addGroupFiles(id, files);
       setRefs((old) => ({ ...old, [id]: [...(old[id] ?? []), ...added] }));
     }, "媒体保存在浏览器内存，就绪后可发送。");
   }
@@ -124,6 +114,7 @@ export function AIPage() {
             mentions[id] ?? [],
             refs[id] ?? [],
             reply[id],
+            window.location.origin,
           ),
         "消息已发送；仅被提及的 Agent 生成模拟回复。",
       )
@@ -195,9 +186,11 @@ export function AIPage() {
       }
     >
       <div
-        className={`grid min-w-0 gap-4 lg:grid-cols-[210px_minmax(0,1fr)] ${contextHidden ? "xl:grid-cols-[210px_minmax(0,1fr)]" : "xl:grid-cols-[210px_minmax(0,1fr)_250px]"}`}
+        className={`grid min-w-0 items-start gap-4 lg:grid-cols-[210px_minmax(0,1fr)] ${contextHidden ? "xl:grid-cols-[210px_minmax(0,1fr)]" : "xl:grid-cols-[210px_minmax(0,1fr)_250px]"}`}
       >
-        <div className={showConversations ? "block" : "hidden lg:block"}>
+        <div
+          className={`${showConversations ? "block" : "hidden lg:block"} lg:h-[max(640px,calc(100dvh-240px))] [&>section]:h-full`}
+        >
           <Panel title="组织群聊">
             <Field label="搜索群聊">
               <Input
@@ -238,7 +231,19 @@ export function AIPage() {
         {!current ? (
           <ModuleEmpty title="还没有协作群聊" />
         ) : (
-          <section className="min-w-0 overflow-hidden rounded-xl border bg-card">
+          <section
+            className="min-w-0 h-[max(640px,calc(100dvh-240px))] flex flex-col overflow-hidden rounded-xl border bg-card"
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+            }}
+            onDrop={(e) => {
+              if (e.dataTransfer.files.length) {
+                e.preventDefault();
+                e.stopPropagation();
+                void uploadFiles(Array.from(e.dataTransfer.files));
+              }
+            }}
+          >
             <header className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
               <div>
                 <h2 className="text-sm font-semibold">
@@ -278,7 +283,7 @@ export function AIPage() {
               aria-label="群聊消息"
               aria-live="polite"
               tabIndex={0}
-              className="h-[420px] space-y-5 overflow-y-auto p-4 sm:p-5"
+              className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5"
             >
               {current.messages
                 .filter((m) => m.body.includes(messageQuery))
@@ -325,6 +330,7 @@ export function AIPage() {
                           {message.body}
                         </p>
                         <MessageResources
+                          links={message.links}
                           references={message.references}
                           citations={message.citations}
                         />
@@ -384,11 +390,12 @@ export function AIPage() {
                 })}
             </div>
             <div
-              className="space-y-3 border-t p-4"
+              className="max-h-[55%] shrink-0 space-y-3 overflow-y-auto border-t p-4"
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 if (e.dataTransfer.files.length) {
                   e.preventDefault();
+                  e.stopPropagation();
                   void uploadFiles(Array.from(e.dataTransfer.files));
                 }
               }}
@@ -462,40 +469,9 @@ export function AIPage() {
                     ))}
                 </div>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setAssetPicker(true)}
-                >
-                  引用文件或媒体
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setDocPicker(true)}
-                >
-                  引用站点文档
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => upload.current?.click()}
-                >
-                  上传群媒体
-                </Button>
-                <input
-                  ref={upload}
-                  type="file"
-                  multiple
-                  className="hidden"
-                  aria-label="群媒体选择"
-                  onChange={(e) => {
-                    void uploadFiles(Array.from(e.target.files ?? []));
-                    e.target.value = "";
-                  }}
-                />
-              </div>
+              <p className="text-xs text-muted-foreground">
+                粘贴站点文档或文件链接自动生成引用；拖入媒体保存到群目录。
+              </p>
               <Field label="群消息">
                 <Textarea
                   rows={3}
@@ -503,9 +479,25 @@ export function AIPage() {
                   onChange={(e) =>
                     setDrafts({ ...drafts, [current.id]: e.target.value })
                   }
-                  placeholder="写下问题，选择需要参与的 Agent…"
+                  placeholder="写下消息或粘贴链接；媒体可直接拖入…"
+                  onPaste={(e) => {
+                    const files = Array.from(e.clipboardData.files);
+                    if (files.length) {
+                      e.preventDefault();
+                      void uploadFiles(files);
+                    }
+                  }}
                 />
               </Field>
+              {(detected.references.length > 0 ||
+                detected.links.length > 0) && (
+                <div aria-label="链接识别预览">
+                  <MessageResources
+                    references={detected.references}
+                    links={detected.links}
+                  />
+                </div>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <TaskLauncher conversationId={current.id} />
                 <Button
@@ -529,7 +521,7 @@ export function AIPage() {
         )}
         {current && (
           <div
-            className={`space-y-4 lg:col-span-2 xl:col-span-1 ${showContext ? "block" : "hidden"} ${contextHidden ? "xl:hidden" : "xl:block"}`}
+            className={`space-y-4 xl:max-h-[max(640px,calc(100dvh-240px))] xl:overflow-y-auto lg:col-span-2 xl:col-span-1 ${showContext ? "block" : "hidden"} ${contextHidden ? "xl:hidden" : "xl:block"}`}
           >
             <GroupMemory key={current.id} groupId={current.id} />
             <Panel title="群聊成员">
@@ -611,42 +603,6 @@ export function AIPage() {
           </div>
         )}
       </div>
-      {current && (
-        <>
-          <AssetPicker
-            open={assetPicker}
-            onClose={() => setAssetPicker(false)}
-            onSelect={(a) =>
-              addReference({ kind: "file", id: a.id, version: a.revision })
-            }
-          />
-          <Modal
-            title="选择文档引用"
-            open={docPicker}
-            onClose={() => setDocPicker(false)}
-          >
-            {state.documents
-              .filter((d) => store.canReadDocument(d))
-              .map((d) => (
-                <Button
-                  key={d.id}
-                  variant="ghost"
-                  className="block w-full text-left"
-                  onClick={() => {
-                    addReference({
-                      kind: "document",
-                      id: d.id,
-                      version: d.revision,
-                    });
-                    setDocPicker(false);
-                  }}
-                >
-                  {d.title} · v{d.revision}
-                </Button>
-              ))}
-          </Modal>
-        </>
-      )}
       <Modal
         title="群聊成员与上下文"
         open={Boolean(editing)}
