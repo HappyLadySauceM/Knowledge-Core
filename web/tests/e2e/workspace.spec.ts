@@ -92,7 +92,7 @@ test("local raster files are previewed privately and archive view stays metadata
   page,
 }) => {
   await page.goto("/workspace/files");
-  await page.getByLabel("本地文件选择").setInputFiles({
+  await page.getByLabel("添加本地文件").setInputFiles({
     name: "本地图片.png",
     mimeType: "image/png",
     buffer: readFileSync("public/demo-logo.png"),
@@ -101,7 +101,6 @@ test("local raster files are previewed privately and archive view stays metadata
     .getByRole("navigation", { name: "文件目录树" })
     .getByRole("button", { name: "images", exact: true })
     .click();
-  await page.getByRole("button", { name: "文件详细内容", exact: true }).click();
   await expect(
     page.getByRole("button", { name: /本地图片.png/ }),
   ).toBeVisible();
@@ -118,7 +117,6 @@ test("local raster files are previewed privately and archive view stays metadata
     .getByRole("navigation", { name: "文件目录树" })
     .getByRole("button", { name: "归档", exact: true })
     .click();
-  await page.getByRole("button", { name: "文件详细内容", exact: true }).click();
   await page.getByRole("button", { name: "压缩包", exact: true }).click();
   await page.getByRole("button", { name: /项目资料.zip/ }).click();
   await expect(page.getByRole("dialog")).toContainText("类型：压缩包");
@@ -134,8 +132,12 @@ test("referenced assets resist deletion and material insertion reaches Markdown 
     .getByRole("navigation", { name: "文件目录树" })
     .getByRole("button", { name: "品牌素材", exact: true })
     .click();
-  await page.getByRole("button", { name: "文件详细内容", exact: true }).click();
-  await page.getByRole("button", { name: /知识流动.png/ }).click();
+  await page
+    .getByRole("button", { name: /知识流动.png/ })
+    .locator("..")
+    .getByRole("button", { name: "文件操作菜单", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "重命名或移动文件" }).click();
   await page.getByRole("button", { name: "删除文件", exact: true }).click();
   await page
     .getByRole("button", { name: "确认删除全部目标", exact: true })

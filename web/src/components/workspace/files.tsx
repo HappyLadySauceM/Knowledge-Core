@@ -6,19 +6,16 @@ import { useDemo } from "../providers";
 import { Input } from "../ui/input";
 import { assetKinds } from "@/lib/demo/workspace-store";
 import type { Asset } from "@/lib/demo/types";
-import { assetVersion } from "@/lib/demo/assets";
 import { Field, Modal, ModuleEmpty, Selection } from "./common";
 
 export function AssetPreview({
   asset,
   compact = false,
-  revision,
 }: {
   asset: Asset;
   compact?: boolean;
-  revision?: number;
 }) {
-  const version = assetVersion(asset, revision);
+  const version = asset.status === "ready" ? asset : undefined;
   const Icon = {
     image: ImageIcon,
     document: FileText,

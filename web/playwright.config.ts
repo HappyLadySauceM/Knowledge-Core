@@ -45,6 +45,7 @@ export default defineConfig({
         "knowledge.spec.ts",
         "directories.spec.ts",
         "memory.spec.ts",
+        "previews.spec.ts",
       ],
       use: {
         browserName: "chromium",

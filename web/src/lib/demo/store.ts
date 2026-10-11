@@ -1,7 +1,7 @@
 import { createFixtures, ORG_ID } from "./fixtures";
 import type { Document, Draft, Proposal, Scenario } from "./types";
 import { ExecutionStore } from "./execution-store";
-import { assetReferences, pinAssets } from "./assets";
+import { assetReferences, validateAssets } from "./assets";
 
 function wait(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -59,7 +59,7 @@ export class DemoStore extends ExecutionStore {
         : undefined;
       if (old) this.requireDocument(old.id, actor);
       assetReferences(draft.body).forEach((r) => this.asset(r.id, actor));
-      const body = pinAssets(draft.body, this.state.assets);
+      const body = validateAssets(draft.body, this.state.assets);
       if (id && !old) throw new Error("文档不存在。");
       if (old && old.revision !== expected)
         throw new Error("草稿版本已变化，请核对最新记录。");
@@ -170,7 +170,7 @@ export class DemoStore extends ExecutionStore {
         document_id: id,
         author_id: actor,
         title,
-        body: pinAssets(body, this.state.assets),
+        body: validateAssets(body, this.state.assets),
         base_revision: base,
         status: "pending",
       };

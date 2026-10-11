@@ -18,7 +18,7 @@ async function send(page: Page, text: string) {
   await expect(page.getByRole("log", { name: "群聊消息" })).toContainText(text);
 }
 
-test("tree folding and persisted resizing keep navigation and keyboard controls usable", async ({
+test("tree folding keeps fixed navigation and keyboard controls usable", async ({
   page,
 }) => {
   await page.goto("/workspace/files");
@@ -34,19 +34,10 @@ test("tree folding and persisted resizing keep navigation and keyboard controls 
   await expect(
     tree.getByRole("button", { name: "品牌素材", exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "文件详细内容", exact: true }).click();
-  const separator = page.getByRole("separator", { name: "调整目录侧栏宽度" });
-  await separator.focus();
-  await page.keyboard.press("End");
-  await expect(separator).toHaveAttribute("aria-valuenow", "360");
-  await page.reload();
   await expect(
     page.getByRole("separator", { name: "调整目录侧栏宽度" }),
-  ).toHaveAttribute("aria-valuenow", "360");
-  await page.getByRole("button", { name: "收起目录侧栏", exact: true }).click();
-  await expect(tree).not.toBeVisible();
-  await page.getByRole("button", { name: "展开目录侧栏", exact: true }).click();
-  await expect(tree).toBeVisible();
+  ).toHaveCount(0);
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
 });
 
 test("internal dragging moves a file through the same guarded operation as the menu", async ({
@@ -57,7 +48,7 @@ test("internal dragging moves a file through the same guarded operation as the m
   await page.getByRole("textbox", { name: "文本文件名称" }).fill("可拖拽.md");
   await page.getByRole("textbox", { name: "Markdown 正文" }).fill("# 拖拽");
   await page.getByRole("button", { name: "创建文本文件", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("已保存 v1");
+  await expect(page.getByRole("dialog")).toContainText("已保存");
   await close(page, "编辑文本附件");
   const tree = page.getByRole("navigation", { name: "文件目录树" });
   await page
@@ -65,7 +56,6 @@ test("internal dragging moves a file through the same guarded operation as the m
     .dragTo(tree.getByRole("button", { name: "attachment", exact: true }));
   await expect(page.getByRole("status")).toContainText("已移动");
   await tree.getByRole("button", { name: "attachment", exact: true }).click();
-  await page.getByRole("button", { name: "文件详细内容", exact: true }).click();
   await expect(page.getByRole("button", { name: /可拖拽.md/ })).toBeVisible();
   await page
     .getByRole("button", { name: /可拖拽.md/ })
@@ -73,7 +63,7 @@ test("internal dragging moves a file through the same guarded operation as the m
     .getByRole("button", { name: "文件操作菜单", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "重命名或移动文件" }).click();
-  await expect(page.getByRole("dialog", { name: "文件详情" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "管理文件" })).toBeVisible();
 });
 
 test("group references are pinned, reply targets persist and image previews enlarge", async ({
@@ -93,7 +83,7 @@ test("group references are pinned, reply targets persist and image previews enla
   await expect(page.getByRole("log")).toContainText("回复：");
   await send(
     page,
-    `${new URL(page.url()).origin}/workspace/files?file=asset-cover&version=1`,
+    `${new URL(page.url()).origin}/workspace/files?file=asset-cover`,
   );
   await page
     .getByRole("log")
@@ -257,21 +247,15 @@ test("memory forms preserve failed edits, sources remain inspectable and narrow-
   ).toEqual([]);
 });
 
-test("pane focus transfers space and pasted external links create information cards without picker buttons", async ({
+test("fixed directory navigation and pasted external links remain usable without picker buttons", async ({
   page,
 }) => {
   await page.goto("/workspace/files");
-  const detail = page.getByRole("button", {
-    name: "文件详细内容",
-    exact: true,
-  });
   await page
     .getByRole("navigation", { name: "文件目录树" })
     .getByRole("button", { name: "documents", exact: true })
     .click();
-  await expect(detail).toHaveAttribute("aria-expanded", "false");
-  await detail.click();
-  await expect(detail).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
   await page
     .getByRole("navigation", { name: "文件目录树" })
     .getByRole("button", { name: "展开 写作资料", exact: true })

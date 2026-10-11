@@ -179,7 +179,7 @@ export function TaskFields({
         onChange={(files) => onChange({ ...value, files })}
         options={files.map((f) => ({
           id: f.id,
-          name: `${f.name} · v${f.revision}`,
+          name: f.name,
         }))}
       />
       <Selection
@@ -275,7 +275,7 @@ export function TaskLauncher({
       </Button>
       <Modal
         title="分派文档任务"
-        description="一个任务指定一个 Agent。每次执行固定基础版本和附件版本，真实后台尚未接入。"
+        description="一个任务指定一个 Agent。每次执行固定文档基础版本和工作副本，真实后台尚未接入。"
         open={open}
         onClose={() => setOpen(false)}
       >
@@ -842,7 +842,7 @@ export function TasksPage() {
                 )}
                 {run.workspace.files.map((f) => (
                   <p key={f.id} className="break-all">
-                    attachments/{f.id}/v{f.revision}/{f.name}
+                    attachments/{f.id}/{f.name}
                   </p>
                 ))}
                 <p>

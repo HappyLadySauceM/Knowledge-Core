@@ -324,7 +324,6 @@ describe("shared organization, assets and collaboration decisions", () => {
         title: "团队知识库",
         color: "#FACC15",
         logo: "asset-logo",
-        logoRevision: 1,
       }),
     );
     expect(store.getSnapshot().site.title).toBe("团队知识库");

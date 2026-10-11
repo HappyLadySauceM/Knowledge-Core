@@ -33,7 +33,13 @@ import {
   DialogHeader,
 } from "./ui/dialog";
 
-export function WorkspaceShell({ children }: { children: React.ReactNode }) {
+export function WorkspaceShell({
+  children,
+  viewport = false,
+}: {
+  children: React.ReactNode;
+  viewport?: boolean;
+}) {
   const pathname = usePathname(),
     { store } = useDemo(),
     actor = store.actor();
@@ -42,7 +48,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     { href: "/workspace/ai", label: "组织群聊", icon: Bot },
     { href: "/workspace/ai/tasks", label: "任务管理", icon: ListTodo },
     { href: "/workspace/ai/agents", label: "Agent 管理", icon: Users },
-    { href:"/workspace/knowledge",label:"知识记忆",icon:FileText },
+    { href: "/workspace/knowledge", label: "知识记忆", icon: FileText },
     { href: "/workspace/files", label: "文件管理", icon: FolderOpen },
     { href: "/workspace/organization", label: "组织管理", icon: Users },
     { href: "/workspace/settings/site", label: "站点设置", icon: Settings },
@@ -115,12 +121,20 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     </>
   );
   return (
-    <div className="min-h-[calc(100vh-44px)] md:grid md:grid-cols-[224px_minmax(0,1fr)]">
+    <div
+      className={`${viewport ? "h-[calc(100dvh-44px)] overflow-hidden" : "min-h-[calc(100vh-44px)]"} md:grid md:grid-cols-[224px_minmax(0,1fr)]`}
+    >
       <aside className="sticky top-0 hidden h-[calc(100vh-44px)] flex-col border-r bg-[var(--sidebar)] md:flex">
         {navigation}
       </aside>
-      <div className="min-w-0">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b bg-card/95 px-4 backdrop-blur-sm sm:px-7">
+      <div
+        className={
+          viewport
+            ? "min-w-0 min-h-0 h-full flex flex-col overflow-hidden"
+            : "min-w-0"
+        }
+      >
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between border-b bg-card/95 px-4 backdrop-blur-sm sm:px-7">
           <div className="flex min-w-0 items-center gap-3">
             <Sheet open={mobile} onOpenChange={setMobile}>
               <SheetTrigger asChild>

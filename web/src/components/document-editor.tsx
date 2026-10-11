@@ -704,7 +704,7 @@ function DocumentEditorSession({ id }: { id: string }) {
         onClose={() => setAssetPicker(false)}
         onSelect={(a) => {
           const label = a.name.replace(/[[\]\\\n]/g, "");
-          const insertion = `\n${a.kind === "image" ? "!" : ""}[${label}](asset:${a.id}@${a.revision})\n`;
+          const insertion = `\n${a.kind === "image" ? "!" : ""}[${label}](asset:${a.id})\n`;
           if (editor.current && effectiveMode !== "preview")
             editor.current.insert(insertion, "");
           else

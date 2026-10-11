@@ -16,7 +16,7 @@ export function TextAttachmentEditor({
   onClose,
   onCreated,
 }: {
-  entry: { id?: string; name: string; folder: string; revision: number };
+  entry: { id?: string; name: string; folder: string; token: number };
   onClose: () => void;
   onCreated: (id: string, folder: string) => void;
 }) {
@@ -26,7 +26,7 @@ export function TextAttachmentEditor({
   const [name, setName] = useState(entry.name),
     [text, setText] = useState("");
   const [saved, setSaved] = useState(""),
-    [base, setBase] = useState(entry.revision),
+    [base, setBase] = useState(entry.token),
     [loading, setLoading] = useState(Boolean(entry.id)),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -44,7 +44,7 @@ export function TextAttachmentEditor({
     mounted.current = true;
     if (entry.id)
       void store
-        .readTextFile(entry.id, entry.revision)
+        .readTextFile(entry.id)
         .then((value) => {
           if (mounted.current) {
             setText(value);
@@ -60,7 +60,7 @@ export function TextAttachmentEditor({
     return () => {
       mounted.current = false;
     };
-  }, [store, entry.id, entry.revision]);
+  }, [store, entry.id, entry.token]);
   async function save() {
     if (pending.current || loading || !readable) return;
     pending.current = true;
@@ -78,7 +78,7 @@ export function TextAttachmentEditor({
         const id = await store.createTextFile(name, entry.folder, submitted);
         if (mounted.current) {
           setId(id);
-          setBase(1);
+          setBase(store.editToken(id));
           setSaved(submitted);
           onCreated(id, entry.folder || "documents");
         }
@@ -98,7 +98,7 @@ export function TextAttachmentEditor({
       onClose={() => {
         if (guard.canLeave()) onClose();
       }}
-      description="仅 UTF-8 .txt / .md，最多 1 MiB；保存创建附件版本，不创建知识库文档。"
+      description="仅 UTF-8 .txt / .md，最多 1 MiB；保存覆盖附件内容，不创建知识库文档。"
     >
       <div className="space-y-4">
         <Field label="文本文件名称">
@@ -112,7 +112,7 @@ export function TextAttachmentEditor({
           {store.directoryPath(
             entry.id ? entry.folder : entry.folder || "documents",
           )}
-          {name} · {id ? `基础版本 v${base}` : "新文件"}
+          {name} · {id ? "编辑当前内容" : "新文件"}
         </p>
         {!readable ? (
           <p role="alert">附件权限已撤销，编辑内容已隐藏。</p>
@@ -134,13 +134,13 @@ export function TextAttachmentEditor({
           </p>
         )}
         <p className="text-xs text-muted-foreground">
-          {dirty ? "有未保存修改" : id ? `已保存 v${base}` : "尚未创建"}
+          {dirty ? "有未保存修改" : id ? "已保存" : "尚未创建"}
         </p>
         <Button
           disabled={busy || loading || !readable}
           onClick={() => void save()}
         >
-          {busy ? "正在保存…" : id ? "保存文本版本" : "创建文本文件"}
+          {busy ? "正在保存…" : id ? "保存文本内容" : "创建文本文件"}
         </Button>
       </div>
     </Modal>

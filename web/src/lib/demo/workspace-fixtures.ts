@@ -1,23 +1,13 @@
 import { knowledgeFixtures } from "./knowledge-fixtures";
 import { defaultFolders } from "./directories";
 import type { WorkspaceState, Asset, Document } from "./types";
-import { snapshotAsset } from "./assets";
-
-function seedAssets(values: Omit<Asset, "revision" | "versions">[]): Asset[] {
-  return values.map((value) => {
-    const asset: Asset = { ...value, revision: 1, versions: [] };
-    return {
-      ...asset,
-      versions: [
-        {
-          ...snapshotAsset(asset),
-          ...(asset.id === "asset-notes"
-            ? { text: "# 研究笔记\n\n这是一份合成文本附件。" }
-            : {}),
-        },
-      ],
-    };
-  });
+function seedAssets(values: Asset[]): Asset[] {
+  return values.map((asset) => ({
+    ...asset,
+    ...(asset.id === "asset-notes"
+      ? { text: "# 研究笔记\n\n这是一份合成文本附件。" }
+      : {}),
+  }));
 }
 
 export const ADMIN_ID = "human-admin";
@@ -372,13 +362,11 @@ export function workspaceFixtures(
       description:
         "关于产品、技术与协作的持续记录。让想法有处落笔，让知识在团队中流动。",
       logo: "",
-      logoRevision: null,
       color: "#2563EB",
       theme: "system",
       seoTitle: "Knowledge Lab · 持续记录",
       seoDescription: "组织中的共同创作与知识分享。",
       shareImage: "asset-cover",
-      shareImageRevision: 1,
     },
   };
 }

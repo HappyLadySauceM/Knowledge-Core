@@ -237,7 +237,7 @@ test("command requests are visibly blocked until a synthetic sandbox and tool pe
   ).toBeDisabled();
 });
 
-test("attachment replacements retain the exact version referenced by a published document", async ({
+test("attachment replacements update the content shown by a published document", async ({
   page,
 }) => {
   await page.goto(`/workspace/documents/${FIRST_ID}`);
@@ -260,17 +260,19 @@ test("attachment replacements retain the exact version referenced by a published
     .getByRole("navigation", { name: "文件目录树" })
     .getByRole("button", { name: "品牌素材", exact: true })
     .click();
-  await page.getByRole("button", { name: "文件详细内容", exact: true }).click();
-  await page.getByRole("button", { name: /知识流动.png/ }).click();
+  await page
+    .getByRole("button", { name: /知识流动.png/ })
+    .locator("..")
+    .getByRole("button", { name: "文件操作菜单", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "覆盖文件或调整可见性" }).click();
   await page.getByLabel("替换附件文件").setInputFiles({
     name: "新版封面.png",
     mimeType: "image/png",
     buffer: readFileSync("public/demo-logo.png"),
   });
-  await expect(
-    page.getByLabel("附件版本", { exact: true }).locator("option"),
-  ).toHaveCount(2);
-  await expect(page.getByRole("dialog")).toContainText("当前版本：v2");
+  await expect(page.getByRole("dialog")).toContainText("文件已覆盖");
+  await expect(page.getByLabel("附件版本")).toHaveCount(0);
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "关闭", exact: true })
@@ -285,7 +287,7 @@ test("attachment replacements retain the exact version referenced by a published
     .click();
   await expect(
     page.getByRole("img", { name: "知识流动.png", exact: true }),
-  ).toHaveAttribute("src", "/demo-cover.png");
+  ).toHaveAttribute("src", /^blob:/);
 });
 
 test("task board, schedules and task forms fit narrow screens and have accessible controls", async ({

@@ -142,6 +142,7 @@ export function AIPage() {
   }
   return (
     <ModulePage
+      viewport
       title="组织群聊"
       description="让讨论有共同的上下文，让每个 Agent 的职责和产出清楚可见。普通机器人消息不会唤醒其他机器人。"
       message={action.message}
@@ -186,10 +187,10 @@ export function AIPage() {
       }
     >
       <div
-        className={`grid min-w-0 items-start gap-4 lg:grid-cols-[210px_minmax(0,1fr)] ${contextHidden ? "xl:grid-cols-[210px_minmax(0,1fr)]" : "xl:grid-cols-[210px_minmax(0,1fr)_250px]"}`}
+        className={`grid min-w-0 min-h-0 flex-1 items-stretch gap-4 overflow-hidden lg:grid-cols-[210px_minmax(0,1fr)] ${contextHidden ? "xl:grid-cols-[210px_minmax(0,1fr)]" : "xl:grid-cols-[210px_minmax(0,1fr)_250px]"}`}
       >
         <div
-          className={`${showConversations ? "block" : "hidden lg:block"} lg:h-[max(640px,calc(100dvh-240px))] [&>section]:h-full`}
+          className={`${showConversations ? "block" : "hidden lg:block"} min-h-0 overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>section]:min-h-full`}
         >
           <Panel title="组织群聊">
             <Field label="搜索群聊">
@@ -232,7 +233,7 @@ export function AIPage() {
           <ModuleEmpty title="还没有协作群聊" />
         ) : (
           <section
-            className="min-w-0 h-[max(640px,calc(100dvh-240px))] flex flex-col overflow-hidden rounded-xl border bg-card"
+            className="min-h-0 min-w-0 flex flex-col overflow-hidden rounded-xl border bg-card"
             onDragOver={(e) => {
               if (e.dataTransfer.types.includes("Files")) e.preventDefault();
             }}
@@ -283,7 +284,7 @@ export function AIPage() {
               aria-label="群聊消息"
               aria-live="polite"
               tabIndex={0}
-              className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5"
+              className="min-h-0 flex-1 space-y-5 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden p-4 sm:p-5"
             >
               {current.messages
                 .filter((m) => m.body.includes(messageQuery))
@@ -390,7 +391,7 @@ export function AIPage() {
                 })}
             </div>
             <div
-              className="max-h-[55%] shrink-0 space-y-3 overflow-y-auto border-t p-4"
+              className="max-h-[55%] shrink-0 space-y-3 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-t p-4"
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 if (e.dataTransfer.files.length) {
@@ -521,7 +522,7 @@ export function AIPage() {
         )}
         {current && (
           <div
-            className={`space-y-4 xl:max-h-[max(640px,calc(100dvh-240px))] xl:overflow-y-auto lg:col-span-2 xl:col-span-1 ${showContext ? "block" : "hidden"} ${contextHidden ? "xl:hidden" : "xl:block"}`}
+            className={`space-y-4 min-h-0 overflow-y-auto lg:col-span-2 xl:col-span-1 ${showContext ? "block" : "hidden"} ${contextHidden ? "xl:hidden" : "xl:block"}`}
           >
             <GroupMemory key={current.id} groupId={current.id} />
             <Panel title="群聊成员">

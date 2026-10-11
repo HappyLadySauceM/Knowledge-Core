@@ -6,7 +6,11 @@ import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Markdown } from "../markdown";
 import { Modal } from "./common";
-import { assetVersion } from "@/lib/demo/assets";
+import dynamic from "next/dynamic";
+const FileViewer = dynamic(
+  () => import("./file-viewer").then((m) => m.FileViewer),
+  { ssr: false },
+);
 import type { Message, ResourceReference } from "@/lib/demo/types";
 
 function Media({ reference }: { reference: ResourceReference }) {
@@ -15,11 +19,12 @@ function Media({ reference }: { reference: ResourceReference }) {
       null,
     ),
     [error, setError] = useState("");
+  const token = store.editToken(reference.id);
   useEffect(() => {
     let live = true,
       url = "";
     void store
-      .mediaPreview(reference.id, reference.version)
+      .mediaPreview(reference.id)
       .then((value) => {
         url = value.url;
         if (live) setPreview(value);
@@ -32,7 +37,7 @@ function Media({ reference }: { reference: ResourceReference }) {
       live = false;
       if (url) store.releaseMediaPreview(url);
     };
-  }, [store, reference.id, reference.version, state.actorId]);
+  }, [store, reference.id, token, state.actorId]);
   if (error) return <p className="text-xs text-muted-foreground">{error}</p>;
   if (!preview)
     return (
@@ -72,12 +77,7 @@ export function MessageResources({
     chosen?.kind === "document"
       ? state.revisions[chosen.id]?.find((d) => d.revision === chosen.version)
       : undefined;
-  const asset =
-    chosen?.kind === "file"
-      ? state.assets.find((a) => a.id === chosen.id)
-      : undefined;
-  const version =
-    asset && chosen ? assetVersion(asset, chosen.version) : undefined;
+
   return (
     <div className="space-y-2">
       {links.map((link) =>
@@ -106,7 +106,7 @@ export function MessageResources({
           const uploading = state.assets.find(
             (a) => a.id === r.id && store.canReadAsset(a),
           );
-          if (uploading && !assetVersion(uploading, r.version))
+          if (uploading && uploading.status !== "ready")
             return (
               <p
                 key={i}
@@ -130,7 +130,7 @@ export function MessageResources({
             r.kind === "file"
               ? state.assets.find((a) => a.id === r.id)
               : undefined,
-          v = a ? assetVersion(a, r.version) : undefined,
+          v = a?.status === "ready" ? a : undefined,
           d =
             r.kind === "document"
               ? state.revisions[r.id]?.find((d) => d.revision === r.version)
@@ -146,7 +146,8 @@ export function MessageResources({
               className="h-auto w-full justify-start whitespace-normal break-all text-left"
               onClick={() => setSelected(r)}
             >
-              {d?.title ?? v?.name} · v{r.version}
+              {d?.title ?? v?.name}
+              {r.kind === "document" ? " · v" + r.version : ""}
             </Button>
             {v?.kind === "image" && v.preview && (
               <button
@@ -166,16 +167,16 @@ export function MessageResources({
             )}
             {v && /^(audio|video)\//.test(v.mime) && (
               <Media
-                key={state.actorId + ":" + r.id + ":" + r.version}
+                key={state.actorId + ":" + r.id + ":" + store.editToken(r.id)}
                 reference={r}
               />
             )}
             {a && (
               <SafeLink
-                href={`/workspace/files?folder=${a.folder}&file=${a.id}&version=${r.version}`}
+                href={`/workspace/files?folder=${a.folder}&file=${a.id}`}
                 className="text-xs text-primary underline"
               >
-                打开文件版本
+                打开文件
               </SafeLink>
             )}
             {d && (
@@ -214,8 +215,8 @@ export function MessageResources({
         );
       })}
       <Modal
-        open={Boolean(chosen)}
-        title={document?.title ?? version?.name ?? "引用版本"}
+        open={Boolean(document)}
+        title={document?.title ?? "引用版本"}
         onClose={() => setSelected(null)}
         description="固定版本的只读引用；权限根据当前身份重新检查。"
       >
@@ -230,23 +231,10 @@ export function MessageResources({
             </SafeLink>
           </>
         )}
-        {version?.preview && (
-          <Image
-            unoptimized
-            src={version.preview}
-            width={1000}
-            height={700}
-            alt={version.name}
-            className="max-h-[65vh] w-full object-contain"
-          />
-        )}
-        {version && !version.preview && (
-          <p className="text-sm">
-            {version.name} · {version.mime} · v{version.revision}；PDF、Office
-            和压缩包只展示元数据。
-          </p>
-        )}
       </Modal>
+      {chosen?.kind === "file" && (
+        <FileViewer id={chosen.id} onClose={() => setSelected(null)} />
+      )}
     </div>
   );
 }

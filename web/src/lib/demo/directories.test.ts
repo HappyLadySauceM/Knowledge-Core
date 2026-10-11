@@ -149,25 +149,22 @@ describe("directory commands and run workspace lifecycle", () => {
     await refuses(store.moveEntries(ids, [], "images"), "同名");
     expect(store.getSnapshot()).toBe(snapshot);
   });
-  it("saves immutable text versions and keeps conflicting or failed buffers outside store state", async () => {
+  it("overwrites text content and keeps conflicting or failed buffers outside store state", async () => {
     const store = create(),
       id = await commit(store.createTextFile("notes.md", "", "# first"));
     expect(store.getSnapshot().assets[0].folder).toBe("documents");
-    await commit(store.saveTextFile(id, "# second", 1));
-    expect(await store.readTextFile(id, 1)).toBe("# first");
+    await commit(store.saveTextFile(id, "# second", 0));
     expect(await store.readTextFile(id)).toBe("# second");
     const before = store.getSnapshot();
-    await refuses(store.saveTextFile(id, "# stale", 1), "版本");
+    await refuses(store.saveTextFile(id, "# stale", 0), "变化");
     expect(store.getSnapshot()).toBe(before);
     store.setScenario("failure");
-    await refuses(store.saveTextFile(id, "# failed", 2), "失败");
-    expect(store.getSnapshot().assets.find((a) => a.id === id)?.revision).toBe(
-      2,
-    );
+    await refuses(store.saveTextFile(id, "# failed", 1), "失败");
+    expect(store.editToken(id)).toBe(1);
     store.setScenario("normal");
-    await refuses(store.saveTextFile(id, "a".repeat(1048577), 2), "1 MiB");
+    await refuses(store.saveTextFile(id, "a".repeat(1048577), 1), "1 MiB");
     store.setActor(MEMBER_ID);
-    await refuses(store.saveTextFile(id, "# denied", 2), "无权");
+    await refuses(store.saveTextFile(id, "# denied", 1), "无权");
   });
   it("isolates concurrent runs and clears successful disposable directories while keeping results", async () => {
     const store = create(),

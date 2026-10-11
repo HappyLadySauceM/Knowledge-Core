@@ -17,7 +17,6 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Badge } from "./ui/badge";
 import Image from "next/image";
-import { assetVersion } from "@/lib/demo/assets";
 import type { Document } from "@/lib/demo/types";
 
 function BlogHeader() {
@@ -30,15 +29,10 @@ function BlogHeader() {
       <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-3 px-5 sm:px-8">
         <SafeLink href="/" aria-label="Knowledge Core 知识库首页">
           <span className="flex items-center gap-2">
-            {logo &&
-            assetVersion(logo, state.site.logoRevision ?? undefined)
-              ?.preview ? (
+            {logo && logo?.preview ? (
               <Image
                 unoptimized
-                src={
-                  assetVersion(logo, state.site.logoRevision ?? undefined)!
-                    .preview!
-                }
+                src={logo!.preview!}
                 alt="站点 Logo"
                 width={32}
                 height={32}

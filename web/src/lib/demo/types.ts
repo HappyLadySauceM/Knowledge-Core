@@ -85,16 +85,6 @@ export type Asset = {
   status: "uploading" | "ready" | "failed" | "cancelled";
   progress: number;
   preview?: string;
-  revision: number;
-  versions: AssetVersion[];
-};
-export type AssetVersion = {
-  revision: number;
-  name: string;
-  kind: AssetKind;
-  size: number;
-  mime: string;
-  preview?: string;
   text?: string;
 };
 export type Folder = {
@@ -178,7 +168,7 @@ export type TaskRun = {
   takenOver?: boolean;
   workspace: {
     document?: Document;
-    files: { id: string; revision: number; name: string }[];
+    files: { id: string; name: string }[];
   };
   output?: {
     title: string;
@@ -228,13 +218,11 @@ export type SiteSettings = {
   title: string;
   description: string;
   logo: string;
-  logoRevision: number | null;
   color: string;
   theme: "system" | "light" | "dark";
   seoTitle: string;
   seoDescription: string;
   shareImage: string;
-  shareImageRevision: number | null;
 };
 export type WorkspaceState = {
   actorId: string;
@@ -256,11 +244,9 @@ export type WorkspaceState = {
   extractions: Extraction[];
   directoryUI?: { open: string[]; closed: string[] };
 };
-export type ResourceReference = {
-  kind: "document" | "file";
-  id: string;
-  version: number;
-};
+export type ResourceReference =
+  | { kind: "document"; id: string; version: number }
+  | { kind: "file"; id: string };
 export type KnowledgeSource = {
   groupId: string;
   messageIds: string[];

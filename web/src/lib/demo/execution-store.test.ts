@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DemoStore } from "./store";
 import { FIRST_ID, OWNER_ID } from "./fixtures";
 import { MEMBER_ID, WRITER_ID } from "./workspace-fixtures";
-import { assetVersion } from "./assets";
 import { boardColumn, latestRun, nextOccurrence } from "./task-policy";
 import type { TaskInput } from "./types";
 
@@ -156,7 +155,6 @@ describe("versioned documents, execution attempts and explicit schedules", () =>
       kind: "document",
       visibility: "private",
       status: "ready",
-      revision: 1,
     });
     expect(() => store.importRunAttachment(run.id, 0)).toThrow("不可导入");
   });
@@ -176,7 +174,7 @@ describe("versioned documents, execution attempts and explicit schedules", () =>
       store.createTask({ ...input, mode: "proposal", skill: "proofreading" }),
     ).toThrow("Skill");
   });
-  it("replaces an attachment with a new immutable version while old public references remain usable", async () => {
+  it("overwrites an attachment while public references keep the stable ID", async () => {
     const store = create(),
       original = store.getSnapshot().documents[0];
     await commit(store.updateAssets(["asset-guide"], { visibility: "public" }));
@@ -189,7 +187,7 @@ describe("versioned documents, execution attempts and explicit schedules", () =>
     );
     await commit(store.publish(FIRST_ID, saved.revision));
     const published = structuredClone(store.getSnapshot().published[FIRST_ID]);
-    store.replaceFile(
+    const replacement = store.replaceFile(
       "asset-guide",
       new File(["new content"], "新版指南.pdf", { type: "application/pdf" }),
     );
@@ -197,29 +195,31 @@ describe("versioned documents, execution attempts and explicit schedules", () =>
     const asset = store
       .getSnapshot()
       .assets.find((a) => a.id === "asset-guide")!;
-    expect(asset.revision).toBe(2);
-    expect(assetVersion(asset, 1)?.name).toBe("编辑协作指南.pdf");
-    expect(assetVersion(asset, 2)?.name).toBe("新版指南.pdf");
+    await replacement;
+    expect(asset.name).toBe("新版指南.pdf");
     expect(store.getSnapshot().published[FIRST_ID]).toEqual(published);
-    expect(published.body).toBe("[指南](asset:asset-guide@1)");
+    expect(published.body).toBe("[指南](asset:asset-guide)");
     const rejected = expect(store.deleteAssets([asset.id])).rejects.toThrow(
       "引用",
     );
     await vi.advanceTimersByTimeAsync(600);
     await rejected;
   });
-  it("keeps a pinned image version after a corrupt replacement fails", async () => {
+  it("keeps the original image after a corrupt replacement fails", async () => {
     const store = create();
-    store.replaceFile(
-      "asset-cover",
-      new File(["not png"], "损坏.png", { type: "image/png" }),
-    );
+    const replacement = expect(
+      store.replaceFile(
+        "asset-cover",
+        new File(["not png"], "损坏.png", { type: "image/png" }),
+      ),
+    ).rejects.toThrow("图片类型");
     await vi.runAllTimersAsync();
     const asset = store
       .getSnapshot()
       .assets.find((a) => a.id === "asset-cover")!;
-    expect(asset.status).toBe("failed");
-    expect(assetVersion(asset, 1)?.preview).toBe("/demo-cover.png");
+    await replacement;
+    expect(asset.status).toBe("ready");
+    expect(asset.preview).toBe("/demo-cover.png");
   });
   it("records overlap skips and pauses only future triggers, preserving running executions", async () => {
     const store = create(),
@@ -300,5 +300,32 @@ describe("versioned documents, execution attempts and explicit schedules", () =>
         after,
       ),
     ).toThrow("未来");
+  });
+  it("preserves original files when replacement is cancelled or identity changes", async () => {
+    const store = create(),
+      before = store.getSnapshot().assets.find((a) => a.id === "asset-guide")!;
+    const cancelled = expect(
+      store.replaceFile(
+        before.id,
+        new File(["new"], "new.pdf", { type: "application/pdf" }),
+      ),
+    ).rejects.toThrow("取消");
+    store.cancelReplacement(before.id);
+    await cancelled;
+    expect(store.getSnapshot().assets.find((a) => a.id === before.id)).toBe(
+      before,
+    );
+    const revoked = expect(
+      store.replaceFile(
+        before.id,
+        new File(["new"], "new.pdf", { type: "application/pdf" }),
+      ),
+    ).rejects.toThrow("变化");
+    store.setActor(MEMBER_ID);
+    await vi.runAllTimersAsync();
+    await revoked;
+    expect(store.getSnapshot().assets.find((a) => a.id === before.id)).toBe(
+      before,
+    );
   });
 });

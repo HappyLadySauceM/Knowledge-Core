@@ -701,7 +701,8 @@ export class KnowledgeStore extends WorkspaceStore {
                 (old) =>
                   old.kind === r.kind &&
                   old.id === r.id &&
-                  old.version === r.version,
+                  (old.kind === "file" ||
+                    (r.kind === "document" && old.version === r.version)),
               ),
           ),
         ];

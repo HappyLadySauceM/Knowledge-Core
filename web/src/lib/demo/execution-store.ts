@@ -1,6 +1,6 @@
 import type { Document, Schedule, Task, TaskInput, TaskRun } from "./types";
 import { KnowledgeStore } from "./knowledge-store";
-import { assetReferences, assetVersion, pinAssets } from "./assets";
+import { assetReferences, validateAssets } from "./assets";
 import { latestRun, nextOccurrence } from "./task-policy";
 
 // ExecutionStore keeps tasks, individual attempts and schedules separate. All executions are synthetic and browser-owned.
@@ -85,7 +85,7 @@ export class ExecutionStore extends KnowledgeStore {
     input.files.forEach((id) => {
       const asset = this.asset(id, actor);
       this.asset(id, input.agent);
-      if (!assetVersion(asset)) throw new Error("附件版本尚未就绪。");
+      if (asset.status !== "ready") throw new Error("附件尚未就绪。");
     });
     return document;
   }
@@ -150,13 +150,13 @@ export class ExecutionStore extends KnowledgeStore {
       attempt: this.state.runs.filter((r) => r.taskId === task.id).length + 1,
       base: document?.revision ?? 0,
       status: "queued",
-      logs: ["已创建演示执行，固定基础版本与附件版本。"],
+      logs: ["已创建演示执行，固定文档基础版本与工作副本。"],
       startedAt: new Date().toISOString(),
       workspace: {
         document: document ? structuredClone(document) : undefined,
         files: task.files.map((id) => {
           const a = this.asset(id, task.actor);
-          return { id, revision: a.revision, name: a.name };
+          return { id, name: a.name };
         }),
       },
     };
@@ -216,13 +216,13 @@ export class ExecutionStore extends KnowledgeStore {
           run.workspace.files.forEach((f) => {
             const asset = this.asset(f.id, task.actor);
             this.asset(f.id, task.agent);
-            if (!assetVersion(asset, f.revision))
-              throw new Error("基础附件版本不可用。");
+            if (asset.status !== "ready")
+              throw new Error("工作副本源附件不可用。");
           });
           failure = "failed";
           this.checkScenario();
           const basis = run.workspace.document;
-          const body = pinAssets(
+          const body = validateAssets(
             `${basis?.body ?? "## 写作目标\n\n" + task.instruction}\n\n## 协作补充\n\n${task.instruction}\n\n> 由组织 Agent 生成的合成演示内容，尚未发布。`,
             this.state.assets,
           );

@@ -89,10 +89,10 @@ describe("source-aware groups and continuously upgraded knowledge", () => {
       "conversation-editorial",
       "",
       [],
-      [{ kind: "file", id: "asset-logo", version: 1 }],
+      [{ kind: "file", id: "asset-logo" }],
     );
     const m = s.getSnapshot().conversations[0].messages.at(-1)!;
-    expect(m.references?.[0].version).toBe(1);
+    expect(m.references?.[0]).toEqual({ kind: "file", id: "asset-logo" });
     await commit(s.updateAssets(["asset-logo"], { visibility: "private" }));
     s.setActor(MEMBER_ID);
     expect(s.canReadReference(m.references![0])).toBe(false);

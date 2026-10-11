@@ -13,7 +13,7 @@ import type {
   KnowledgeSource,
   ResourceReference,
 } from "./types";
-import { assetReferences, assetVersion, snapshotAsset } from "./assets";
+import { assetReferences } from "./assets";
 import {
   assertNamespace,
   folderPath,
@@ -91,7 +91,8 @@ export class WorkspaceStore {
   private writing = false;
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private localFiles = new Map<string, File>();
-  private versionFiles = new Map<string, File>();
+  private disposed = false;
+  private replacementJobs = new Map<string, AbortController>();
   private uploadGenerations = new Map<string, number>();
   private mediaPreviews = new Map<string, string>();
   private runners: { key: string; run: () => void }[] = [];
@@ -229,9 +230,7 @@ export class WorkspaceStore {
   ): boolean {
     if (ref.kind === "file") {
       const a = this.state.assets.find((a) => a.id === ref.id);
-      return Boolean(
-        a && this.canReadAsset(a, actor) && assetVersion(a, ref.version),
-      );
+      return Boolean(a && this.canReadAsset(a, actor) && a.status === "ready");
     }
     const d = this.state.documents.find((d) => d.id === ref.id);
     return Boolean(
@@ -374,11 +373,7 @@ export class WorkspaceStore {
   protected assertPublicAssets(body: string) {
     for (const reference of assetReferences(body)) {
       const asset = this.state.assets.find((a) => a.id === reference.id);
-      if (
-        !asset ||
-        !assetVersion(asset, reference.revision) ||
-        asset.visibility !== "public"
-      )
+      if (!asset || asset.status !== "ready" || asset.visibility !== "public")
         throw new Error("文档引用了私有或不可用素材，请先明确公开素材。");
     }
   }
@@ -531,16 +526,19 @@ export class WorkspaceStore {
     const refs: string[] = [];
     const contains = (body: string) => assetIDs(body).includes(id);
     for (const document of this.state.documents) {
-      if (contains(document.body)) refs.push(`草稿：${document.title}`);
+      const label = this.canReadDocument(document)
+        ? document.title
+        : "不可访问文档";
+      if (contains(document.body)) refs.push(`草稿：${label}`);
       if (
         this.state.published[document.id] &&
         contains(this.state.published[document.id].body)
       )
-        refs.push(`发布版本：${document.title}`);
+        refs.push(`发布版本：${label}`);
       if (this.state.revisions[document.id]?.some((r) => contains(r.body)))
-        refs.push(`历史版本：${document.title}`);
+        refs.push(`历史版本：${label}`);
       if (this.state.proposals[document.id]?.some((p) => contains(p.body)))
-        refs.push(`修改提案：${document.title}`);
+        refs.push(`修改提案：${label}`);
     }
     if (this.state.site.logo === id) refs.push("站点 Logo");
     if (this.state.site.shareImage === id) refs.push("站点分享图片");
@@ -825,54 +823,70 @@ export class WorkspaceStore {
         visibility: "private",
         status: "ready",
         progress: 100,
-        revision: 1,
-        versions: [],
+        text,
       };
-      asset.versions = [{ ...snapshotAsset(asset), text }];
       const assets = [asset, ...this.state.assets];
       assertNamespace({ ...this.state, assets });
       this.update({ ...this.state, assets });
       return asset.id;
     });
   }
-  async readTextFile(id: string, revision?: number) {
-    const a = this.asset(id, this.state.actorId),
-      v = assetVersion(a, revision);
-    if (!v || !/\.(txt|md)$/i.test(v.name) || v.size > 1048576)
+  editToken(id: string) {
+    return this.uploadGenerations.get(id) ?? 0;
+  }
+  fileBody(id: string): Blob {
+    const asset = this.asset(id, this.state.actorId);
+    if (asset.status !== "ready") throw new Error("附件尚未就绪。");
+    const file = this.localFiles.get(id);
+    if (file) return file;
+    if (asset.text !== undefined)
+      return new Blob([asset.text], { type: asset.mime });
+    throw new Error("合成附件没有正文，请上传真实文件后预览。");
+  }
+  async readTextFile(id: string) {
+    const asset = this.asset(id, this.state.actorId),
+      actor = this.state.actorId,
+      token = this.editToken(id);
+    if (!/\.(txt|md)$/i.test(asset.name) || asset.size > 1048576)
       throw new Error("只支持编辑 1 MiB 以内的 UTF-8 文本附件。");
-    if (v.text !== undefined) return v.text;
-    const file = this.versionFiles.get(`${id}@${v.revision}`);
-    if (!file)
-      throw new Error("该合成附件没有可编辑正文，请上传或新建文本文件。");
-    const actor = this.state.actorId,
-      text = new TextDecoder("utf-8", { fatal: true }).decode(
-        await file.arrayBuffer(),
-      );
-    if (actor !== this.state.actorId)
-      throw new Error("身份已切换，请重新打开附件。");
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(
+      await this.fileBody(id).arrayBuffer(),
+    );
+    if (actor !== this.state.actorId || token !== this.editToken(id))
+      throw new Error("附件或身份已变化，请重新读取；输入仍保留。");
     this.asset(id, actor);
     return text;
   }
-  // Commit a new immutable attachment version with compare-and-swap; the caller keeps its independent editing buffer.
-  // 通过基础版本检查提交新的不可变附件版本；调用方独立保留编辑缓冲。
+  // The write token protects concurrent editors without keeping file history.
+  // 写入代次保护并发编辑，不保存文件历史。
   saveTextFile(id: string, text: string, expected: number): Promise<number> {
     const actor = this.state.actorId;
     return this.write(() => {
-      const a = this.editAsset(id, actor);
-      if (a.status !== "ready" || a.revision !== expected)
-        throw new Error("附件版本已变化，请保留输入并核对最新版本。");
-      if (!/\.(txt|md)$/i.test(a.name))
+      const asset = this.editAsset(id, actor);
+      if (
+        asset.status !== "ready" ||
+        this.editToken(id) !== expected ||
+        this.replacementJobs.has(id)
+      )
+        throw new Error("附件内容已变化，请保留输入并重新核对。");
+      if (!/\.(txt|md)$/i.test(asset.name))
         throw new Error("只支持 .txt 和 .md 文本附件。");
       const size = new TextEncoder().encode(text).length;
-      if (size > 1048576 || this.storageBytes() + size > 100 * 1048576)
+      if (
+        size > 1048576 ||
+        this.storageBytes() - asset.size + size > 100 * 1048576
+      )
         throw new Error("文本编辑最多 1 MiB，总计 100 MiB。");
-      const next = { ...a, size, revision: a.revision + 1 };
-      next.versions = [...a.versions, { ...snapshotAsset(next), text }];
+      this.releasePreview(id);
+      this.localFiles.delete(id);
+      this.uploadGenerations.set(id, expected + 1);
       this.update({
         ...this.state,
-        assets: this.state.assets.map((v) => (v.id === id ? next : v)),
+        assets: this.state.assets.map((a) =>
+          a.id === id ? { ...a, text, size, preview: undefined } : a,
+        ),
       });
-      return next.revision;
+      return expected + 1;
     });
   }
   // Reserve the entire batch before starting previews. Only recognized raster signatures receive object URLs.
@@ -910,8 +924,6 @@ export class WorkspaceStore {
       visibility: "private",
       status: "uploading",
       progress: 0,
-      revision: 1,
-      versions: [],
     }));
     assertNamespace({
       ...this.state,
@@ -930,49 +942,107 @@ export class WorkspaceStore {
     });
   }
   private storageBytes() {
-    return this.state.assets.reduce(
-      (sum, a) =>
-        sum +
-        a.versions.reduce((bytes, v) => bytes + v.size, 0) +
-        (a.versions.some((v) => v.revision === a.revision) ? 0 : a.size),
-      0,
-    );
+    return this.state.assets.reduce((sum, a) => sum + a.size, 0);
   }
-  replaceFile(id: string, file: File) {
+  // Validate the replacement off-state, then commit only if identity, token and namespace still match.
+  // 在状态之外校验替换内容，身份、写入代次和名称空间仍有效时才提交。
+  async replaceFile(id: string, file: File) {
     this.checkScenario();
-    const asset = this.editAsset(id, this.state.actorId);
-    if (asset.status === "uploading")
-      throw new Error("附件正在添加，请先完成或取消。");
+    const actor = this.state.actorId,
+      original = this.editAsset(id, actor),
+      token = this.editToken(id);
+    if (original.status !== "ready" || this.replacementJobs.has(id))
+      throw new Error("附件正在处理，请先完成或取消。");
     if (
-      fileKind(file.name) !== asset.kind ||
+      fileKind(file.name) !== original.kind ||
       file.size > 20 * 1048576 ||
-      this.storageBytes() -
-        (asset.versions.some((v) => v.revision === asset.revision)
-          ? 0
-          : asset.size) +
-        file.size >
-        100 * 1048576
+      this.storageBytes() - original.size + file.size > 100 * 1048576
     )
       throw new Error("替换须保持附件类型，单文件 20 MiB，总计 100 MiB。");
     validEntryName(file.name);
-    assertNamespace({
-      ...this.state,
-      assets: this.state.assets.map((a) =>
-        a.id === id ? { ...a, name: file.name } : a,
-      ),
-    });
-    const revision = Math.max(0, ...asset.versions.map((v) => v.revision)) + 1;
-    this.localFiles.set(id, file);
-    this.patchAsset(id, {
-      revision,
-      name: file.name,
-      size: file.size,
-      mime: file.type || "application/octet-stream",
-      status: "uploading",
-      progress: 0,
-      preview: undefined,
-    });
-    this.upload(id);
+    const controller = new AbortController();
+    this.replacementJobs.set(id, controller);
+    let preview: string | undefined;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(done, 850);
+        function done() {
+          controller.signal.removeEventListener("abort", abort);
+          resolve();
+        }
+        function abort() {
+          clearTimeout(timer);
+          reject(new Error("覆盖已取消，原文件保留。"));
+        }
+        controller.signal.addEventListener("abort", abort, { once: true });
+      });
+      preview = await this.rasterPreview(
+        file,
+        original.kind,
+        () =>
+          !controller.signal.aborted &&
+          !this.disposed &&
+          this.editToken(id) === token,
+      );
+      const current = this.editAsset(id, actor);
+      if (
+        controller.signal.aborted ||
+        this.disposed ||
+        actor !== this.state.actorId ||
+        this.editToken(id) !== token
+      )
+        throw new Error("附件或权限已变化，原文件保留。");
+      this.checkScenario();
+      if (this.storageBytes() - current.size + file.size > 100 * 1048576)
+        throw new Error("文件容量已变化，原文件保留。");
+      const next = {
+        ...current,
+        name: file.name,
+        size: file.size,
+        mime: file.type || "application/octet-stream",
+        preview,
+        text: undefined,
+      };
+      assertNamespace({
+        ...this.state,
+        assets: this.state.assets.map((a) => (a.id === id ? next : a)),
+      });
+      this.releasePreview(id);
+      this.localFiles.set(id, file);
+      this.uploadGenerations.set(id, token + 1);
+      this.patchAsset(id, next);
+      preview = undefined;
+    } finally {
+      if (preview?.startsWith("blob:")) URL.revokeObjectURL(preview);
+      this.replacementJobs.delete(id);
+    }
+  }
+  cancelReplacement(id: string) {
+    this.editAsset(id, this.state.actorId);
+    this.replacementJobs.get(id)?.abort();
+  }
+  private async rasterPreview(file: File, kind: AssetKind, valid = () => true) {
+    if (kind !== "image") return undefined;
+    const b = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    const png = b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71;
+    const jpg = b[0] === 255 && b[1] === 216 && b[2] === 255;
+    const gif = /^GIF8[79]a$/.test(String.fromCharCode(...b.slice(0, 6)));
+    const webp =
+      String.fromCharCode(...b.slice(0, 4)) === "RIFF" &&
+      String.fromCharCode(...b.slice(8, 12)) === "WEBP";
+    if (!png && !jpg && !gif && !webp) throw new Error("图片类型无法确认。");
+    if (!valid()) return undefined;
+    return URL.createObjectURL(
+      new Blob([file], {
+        type: png
+          ? "image/png"
+          : jpg
+            ? "image/jpeg"
+            : gif
+              ? "image/gif"
+              : "image/webp",
+      }),
+    );
   }
   private upload(id: string) {
     const generation = (this.uploadGenerations.get(id) ?? 0) + 1;
@@ -990,68 +1060,38 @@ export class WorkspaceStore {
     const file = this.localFiles.get(id),
       current = this.state.assets.find((a) => a.id === id);
     if (!file || current?.status !== "uploading") return;
+    let preview: string | undefined;
     try {
       this.actor(current.owner);
       this.checkScenario();
-      let preview: string | undefined;
-      if (current.kind === "image") {
-        const b = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-        const png = b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71;
-        const jpg = b[0] === 255 && b[1] === 216 && b[2] === 255;
-        const gif = String.fromCharCode(...b.slice(0, 6)).match(/^GIF8[79]a$/);
-        const webp =
-          String.fromCharCode(...b.slice(0, 4)) === "RIFF" &&
-          String.fromCharCode(...b.slice(8, 12)) === "WEBP";
-        if (!png && !jpg && !gif && !webp)
-          throw new Error("图片类型无法确认。");
-        if (
-          this.state.assets.find((a) => a.id === id)?.status !== "uploading" ||
-          this.uploadGenerations.get(id) !== generation ||
-          this.localFiles.get(id) !== file
-        )
-          return;
-        this.actor(current.owner);
-        this.checkScenario();
-        preview = URL.createObjectURL(
-          new Blob([file], {
-            type: png
-              ? "image/png"
-              : jpg
-                ? "image/jpeg"
-                : gif
-                  ? "image/gif"
-                  : "image/webp",
-          }),
-        );
-      }
+      preview = await this.rasterPreview(
+        file,
+        current.kind,
+        () =>
+          !this.disposed &&
+          this.editToken(id) === generation &&
+          this.localFiles.get(id) === file &&
+          this.state.assets.find((a) => a.id === id)?.status === "uploading",
+      );
       if (
+        this.disposed ||
         this.state.assets.find((a) => a.id === id)?.status !== "uploading" ||
-        this.uploadGenerations.get(id) !== generation ||
+        this.editToken(id) !== generation ||
         this.localFiles.get(id) !== file
-      ) {
-        if (preview) URL.revokeObjectURL(preview);
+      )
         return;
-      }
-      const completed = {
-        ...this.state.assets.find((a) => a.id === id)!,
-        status: "ready" as const,
-        progress: 100,
-        preview,
-      };
-      this.versionFiles.set(`${id}@${completed.revision}`, file);
-      this.patchAsset(id, {
-        status: "ready",
-        progress: 100,
-        preview,
-        versions: [...completed.versions, snapshotAsset(completed)],
-      });
+      this.actor(current.owner);
+      this.checkScenario();
+      this.patchAsset(id, { status: "ready", progress: 100, preview });
+      preview = undefined;
     } catch {
       if (
         this.state.assets.find((a) => a.id === id)?.status === "uploading" &&
-        this.uploadGenerations.get(id) === generation &&
-        this.localFiles.get(id) === file
+        this.editToken(id) === generation
       )
         this.patchAsset(id, { status: "failed" });
+    } finally {
+      if (preview) URL.revokeObjectURL(preview);
     }
   }
   cancelUpload(id: string) {
@@ -1074,28 +1114,24 @@ export class WorkspaceStore {
     for (const [url, assetId] of this.mediaPreviews)
       if (assetId === id) this.releaseMediaPreview(url);
     this.clearTimer(`upload-${id}`);
-    const asset = this.state.assets.find((a) => a.id === id);
-    const previews = new Set([
-      asset?.preview,
-      ...(asset?.versions.map((v) => v.preview) ?? []),
-    ]);
-    previews.forEach((preview) => {
-      if (preview?.startsWith("blob:")) URL.revokeObjectURL(preview);
-    });
+    this.releasePreview(id);
     this.localFiles.delete(id);
-    for (const key of this.versionFiles.keys())
-      if (key.startsWith(`${id}@`)) this.versionFiles.delete(key);
+    this.replacementJobs.get(id)?.abort();
     this.uploadGenerations.delete(id);
+  }
+  private releasePreview(id: string) {
+    for (const [url, assetId] of this.mediaPreviews)
+      if (assetId === id) this.releaseMediaPreview(url);
+    const preview = this.state.assets.find((a) => a.id === id)?.preview;
+    if (preview?.startsWith("blob:")) URL.revokeObjectURL(preview);
   }
   // Media URLs are per-view leases and released on unmount, deletion or provider disposal; active content never receives an embed URL.
   // 媒体 URL 按视图租用，在卸载、删除或 Provider 销毁时释放；活动内容不会获得嵌入 URL。
-  async mediaPreview(id: string, revision: number) {
+  async mediaPreview(id: string) {
     const actor = this.state.actorId,
-      a = this.asset(id, actor),
-      v = assetVersion(a, revision),
-      file = this.versionFiles.get(`${id}@${revision}`);
-    if (!v || !file)
-      throw new Error("合成附件没有可播放正文，请上传媒体文件。");
+      file = this.localFiles.get(id);
+    this.asset(id, actor);
+    if (!file) throw new Error("合成附件没有可播放正文，请上传媒体文件。");
     const b = new Uint8Array(await file.slice(0, 16).arrayBuffer()),
       letters = (from: number, to: number) =>
         String.fromCharCode(...b.slice(from, to));
@@ -1112,8 +1148,8 @@ export class WorkspaceStore {
       throw new Error("只预览可确认的 MP4、WebM、MP3、WAV、Ogg 媒体。");
     if (
       actor !== this.state.actorId ||
-      this.versionFiles.get(`${id}@${revision}`) !== file ||
-      !this.canReadReference({ kind: "file", id, version: revision }, actor)
+      this.localFiles.get(id) !== file ||
+      !this.canReadReference({ kind: "file", id }, actor)
     )
       throw new Error("媒体权限已变化。");
     const url = URL.createObjectURL(new Blob([file], { type: mime }));
@@ -1317,7 +1353,6 @@ export class WorkspaceStore {
           ref = {
             kind: "file",
             id: asset.id,
-            version: Number(url.searchParams.get("version")) || asset.revision,
           };
       }
       if (ref && this.canReadReference(ref)) {
@@ -1326,7 +1361,8 @@ export class WorkspaceStore {
             (r) =>
               r.kind === ref!.kind &&
               r.id === ref!.id &&
-              r.version === ref!.version,
+              (r.kind === "file" ||
+                (ref!.kind === "document" && r.version === ref!.version)),
           )
         )
           references.push(ref);
@@ -1353,7 +1389,7 @@ export class WorkspaceStore {
       this.addFiles(files, folder);
       return this.state.assets
         .filter((a) => !old.assets.some((previous) => previous.id === a.id))
-        .map((a) => ({ kind: "file" as const, id: a.id, version: a.revision }));
+        .map((a) => ({ kind: "file" as const, id: a.id }));
     } catch (error) {
       this.update(old);
       throw error;
@@ -1374,7 +1410,11 @@ export class WorkspaceStore {
     references = [...references, ...detected.references].filter(
       (r, i, values) =>
         values.findIndex(
-          (v) => v.kind === r.kind && v.id === r.id && v.version === r.version,
+          (v) =>
+            v.kind === r.kind &&
+            v.id === r.id &&
+            (v.kind === "file" ||
+              (r.kind === "document" && v.version === r.version)),
         ) === i,
     );
     if ((!body.trim() && !references.length) || body.length > 8000)
@@ -1498,13 +1538,10 @@ export class WorkspaceStore {
         !/^#[\da-f]{6}$/i.test(input.color)
       )
         throw new Error("请检查标题、介绍和六位十六进制品牌色。");
-      for (const [id, revision] of [
-        [input.logo, input.logoRevision],
-        [input.shareImage, input.shareImageRevision],
-      ] as const) {
+      for (const id of [input.logo, input.shareImage]) {
         if (!id) continue;
         const file = this.asset(id, actor);
-        const version = revision ? assetVersion(file, revision) : undefined;
+        const version = file.status === "ready" ? file : undefined;
         if (
           version?.kind !== "image" ||
           file.visibility !== "public" ||
@@ -1560,6 +1597,8 @@ export class WorkspaceStore {
   // dispose releases local files and cancels scheduled work when the browser-owned provider is destroyed.
   // dispose 在浏览器拥有的 Provider 销毁时释放本地文件并取消计划执行。
   dispose() {
+    this.disposed = true;
+    this.replacementJobs.forEach((job) => job.abort());
     this.timers.forEach(clearTimeout);
     this.timers.clear();
     this.runners = [];

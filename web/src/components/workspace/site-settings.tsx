@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Eye, Globe, Palette, Save, Search } from "lucide-react";
 import { SafeLink, useDemo, useGuard } from "../providers";
 import { Button } from "../ui/button";
@@ -17,7 +17,14 @@ import {
 } from "./common";
 import type { SiteSettings } from "@/lib/demo/types";
 
+const subscribeHydration = () => () => {};
+
 export function SiteSettingsPage() {
+  const ready = useSyncExternalStore(
+    subscribeHydration,
+    () => true,
+    () => false,
+  );
   const { state, store } = useDemo(),
     guard = useGuard(),
     action = useAction();
@@ -67,7 +74,7 @@ export function SiteSettingsPage() {
           </Button>
           <Button
             size="sm"
-            disabled={!owner || !dirty || action.busy}
+            disabled={!ready || !owner || !dirty || action.busy}
             onClick={save}
           >
             <Save className="size-4" />
@@ -82,7 +89,7 @@ export function SiteSettingsPage() {
         </p>
       )}
       <fieldset
-        disabled={!owner}
+        disabled={!ready || !owner}
         className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_320px]"
       >
         <div className="min-w-0 space-y-5">
@@ -122,7 +129,6 @@ export function SiteSettingsPage() {
                     <div className="mb-3 max-w-40">
                       <AssetPreview
                         asset={state.assets.find((a) => a.id === values.logo)!}
-                        revision={values.logoRevision ?? undefined}
                       />
                     </div>
                   )}
@@ -262,7 +268,6 @@ export function SiteSettingsPage() {
             {state.assets.find((a) => a.id === values.shareImage) && (
               <AssetPreview
                 asset={state.assets.find((a) => a.id === values.shareImage)!}
-                revision={values.shareImageRevision ?? undefined}
               />
             )}
             <p className="mt-3 text-sm font-semibold">
@@ -273,7 +278,9 @@ export function SiteSettingsPage() {
             </p>
           </Panel>
           <p role="status" className="text-xs text-muted-foreground">
-            {dirty ? "有未保存的设置；知识库仍显示已保存内容。" : "设置已保存。"}
+            {dirty
+              ? "有未保存的设置；知识库仍显示已保存内容。"
+              : "设置已保存。"}
           </p>
         </div>
       </fieldset>
@@ -287,8 +294,6 @@ export function SiteSettingsPage() {
             setValues({
               ...values,
               [picker]: a.id,
-              [picker === "logo" ? "logoRevision" : "shareImageRevision"]:
-                a.revision,
             });
         }}
       />

@@ -57,6 +57,7 @@ export function ModulePage({
   children,
   message,
   keepFailure = false,
+  viewport = false,
 }: {
   title: string;
   description: string;
@@ -64,12 +65,15 @@ export function ModulePage({
   children: ReactNode;
   message?: string;
   keepFailure?: boolean;
+  viewport?: boolean;
 }) {
   const { state, store } = useDemo();
   return (
-    <WorkspaceShell>
-      <main className="workspace-page mx-auto w-full max-w-[1500px] space-y-6 p-4 sm:p-7">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+    <WorkspaceShell viewport={viewport}>
+      <main
+        className={`workspace-page mx-auto w-full max-w-[1500px] p-4 sm:p-7 ${viewport ? "min-h-0 flex-1 flex flex-col gap-4 overflow-hidden" : "space-y-6"}`}
+      >
+        <div className="flex shrink-0 flex-wrap items-start justify-between gap-4">
           <div>
             <p className="mb-2 text-[10px] font-semibold tracking-[.16em] text-primary">
               KNOWLEDGE LAB / WORKSPACE
@@ -108,12 +112,14 @@ export function Modal({
   open,
   onClose,
   children,
+  wide = false,
 }: {
   title: string;
   description?: string;
   open: boolean;
   onClose: () => void;
   children: ReactNode;
+  wide?: boolean;
 }) {
   return (
     <Dialog
@@ -122,7 +128,9 @@ export function Modal({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
+      <DialogContent
+        className={`max-h-[85dvh] overflow-y-auto ${wide ? "sm:max-w-5xl" : "sm:max-w-xl"}`}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

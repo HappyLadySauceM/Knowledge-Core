@@ -6,7 +6,11 @@ import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useDemo } from "./providers";
 import Image from "next/image";
-import { assetVersion } from "@/lib/demo/assets";
+import dynamic from "next/dynamic";
+const FileViewer = dynamic(
+  () => import("./workspace/file-viewer").then((m) => m.FileViewer),
+  { ssr: false },
+);
 
 function textOf(node: ReactNode): string {
   return Children.toArray(node)
@@ -89,7 +93,7 @@ export function Markdown({
         remarkPlugins={[remarkGfm]}
         skipHtml
         urlTransform={(url) =>
-          /^asset:[\w-]+(?:@[1-9]\d*)?$/.test(url)
+          /^asset:[\w-]+$/.test(url)
             ? url
             : defaultUrlTransform(url)
         }
@@ -148,35 +152,50 @@ function DemoAsset({
   publicOnly: boolean;
 }) {
   const { state, store } = useDemo();
-  const reference = /^asset:([\w-]+)(?:@([1-9]\d*))?$/.exec(url),
+  const [open, setOpen] = useState(false);
+  const reference = /^asset:([\w-]+)$/.exec(url),
     id = reference?.[1];
   const file = state.assets.find(
     (a) =>
       a.id === id &&
       (publicOnly ? a.visibility === "public" : store.canReadAsset(a)),
   );
-  const version =
-    file &&
-    assetVersion(file, reference?.[2] ? Number(reference[2]) : undefined);
+  const version = file?.status === "ready" ? file : undefined;
   if (image)
     return version?.kind === "image" && version.preview ? (
-      <Image
-        unoptimized
-        src={version.preview}
-        alt={alt || version.name}
-        width={800}
-        height={500}
-      />
+      <>
+        <button
+          onClick={() => setOpen(true)}
+          aria-label={"查看 " + version.name}
+        >
+          <Image
+            unoptimized
+            src={version.preview}
+            alt={alt || version.name}
+            width={800}
+            height={500}
+          />
+        </button>
+        {open && <FileViewer id={version.id} onClose={() => setOpen(false)} />}
+      </>
     ) : (
       <span className="text-sm text-muted-foreground">
         素材不可用或无权查看
       </span>
     );
   return (
-    <span className="inline-flex rounded border bg-muted px-3 py-1 text-sm">
-      附件：
-      {version ? `${version.name} · v${version.revision}` : "不可用或无权查看"}{" "}
-      · 本地演示
-    </span>
+    <>
+      <button
+        disabled={!version}
+        onClick={() => setOpen(true)}
+        className="inline-flex rounded border bg-muted px-3 py-1 text-sm"
+      >
+        附件：
+        {version ? version.name : "不可用或无权查看"} · 本地演示
+      </button>
+      {open && version && (
+        <FileViewer id={version.id} onClose={() => setOpen(false)} />
+      )}
+    </>
   );
 }
