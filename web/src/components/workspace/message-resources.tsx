@@ -116,7 +116,7 @@ export function MessageResources({
                 {uploading.name} ·{" "}
                 {uploading.status === "uploading"
                   ? `添加中 ${uploading.progress}%`
-                  : "尚未就绪，请在文件管理中重试"}
+                  : "尚未就绪，请在附件库中重试"}
               </p>
             );
         }
@@ -173,7 +173,7 @@ export function MessageResources({
             )}
             {a && (
               <SafeLink
-                href={`/workspace/files?folder=${a.folder}&file=${a.id}`}
+                href={`/workspace/files?file=${a.id}`}
                 className="text-xs text-primary underline"
               >
                 打开文件

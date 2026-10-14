@@ -18,52 +18,30 @@ async function send(page: Page, text: string) {
   await expect(page.getByRole("log", { name: "群聊消息" })).toContainText(text);
 }
 
-test("tree folding keeps fixed navigation and keyboard controls usable", async ({
+test("flat attachments support keyboard search, type and visibility filtering", async ({
   page,
 }) => {
   await page.goto("/workspace/files");
-  const tree = page.getByRole("navigation", { name: "文件目录树" });
   await expect(
-    tree.getByRole("button", { name: "agent-0", exact: true }),
+    page.getByRole("navigation", { name: "文件目录树" }),
   ).toHaveCount(0);
-  await tree.getByRole("button", { name: "展开 sandbox", exact: true }).click();
+  await page.getByLabel("搜索附件", { exact: true }).fill("知识流动");
+  await page.getByLabel("附件类型", { exact: true }).selectOption("image");
+  await page.getByLabel("可见性", { exact: true }).selectOption("public");
   await expect(
-    tree.getByRole("button", { name: "agent-0", exact: true }),
+    page.getByRole("button", { name: "预览 知识流动.png", exact: true }),
   ).toBeVisible();
-  await tree.getByRole("button", { name: "折叠 images", exact: true }).click();
   await expect(
-    tree.getByRole("button", { name: "品牌素材", exact: true }),
+    page.getByRole("button", { name: "预览 编辑协作指南.pdf", exact: true }),
   ).toHaveCount(0);
+  await page.getByRole("button", { name: "网格视图", exact: true }).click();
+  await page
+    .getByRole("button", { name: "预览 知识流动.png", exact: true })
+    .focus();
+  await page.keyboard.press("Enter");
   await expect(
-    page.getByRole("separator", { name: "调整目录侧栏宽度" }),
-  ).toHaveCount(0);
-  await expect(page.getByRole("checkbox")).toHaveCount(0);
-});
-
-test("internal dragging moves a file through the same guarded operation as the menu", async ({
-  page,
-}) => {
-  await page.goto("/workspace/files");
-  await page.getByRole("button", { name: "新建文件", exact: true }).click();
-  await page.getByRole("textbox", { name: "文本文件名称" }).fill("可拖拽.md");
-  await page.getByRole("textbox", { name: "Markdown 正文" }).fill("# 拖拽");
-  await page.getByRole("button", { name: "创建文本文件", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("已保存");
-  await close(page, "编辑文本附件");
-  const tree = page.getByRole("navigation", { name: "文件目录树" });
-  await page
-    .getByRole("link", { name: "目录文件 可拖拽.md", exact: true })
-    .dragTo(tree.getByRole("button", { name: "attachment", exact: true }));
-  await expect(page.getByRole("status")).toContainText("已移动");
-  await tree.getByRole("button", { name: "attachment", exact: true }).click();
-  await expect(page.getByRole("button", { name: /可拖拽.md/ })).toBeVisible();
-  await page
-    .getByRole("button", { name: /可拖拽.md/ })
-    .locator("..")
-    .getByRole("button", { name: "文件操作菜单", exact: true })
-    .click();
-  await page.getByRole("menuitem", { name: "重命名或移动文件" }).click();
-  await expect(page.getByRole("dialog", { name: "管理文件" })).toBeVisible();
+    page.getByRole("dialog", { name: "知识流动.png" }),
+  ).toBeVisible();
 });
 
 test("group references are pinned, reply targets persist and image previews enlarge", async ({
@@ -247,23 +225,9 @@ test("memory forms preserve failed edits, sources remain inspectable and narrow-
   ).toEqual([]);
 });
 
-test("fixed directory navigation and pasted external links remain usable without picker buttons", async ({
+test("pasted external links remain usable without picker buttons", async ({
   page,
 }) => {
-  await page.goto("/workspace/files");
-  await page
-    .getByRole("navigation", { name: "文件目录树" })
-    .getByRole("button", { name: "documents", exact: true })
-    .click();
-  await expect(page.getByRole("checkbox")).toHaveCount(0);
-  await page
-    .getByRole("navigation", { name: "文件目录树" })
-    .getByRole("button", { name: "展开 写作资料", exact: true })
-    .click();
-  const treeFile = page
-    .getByRole("navigation", { name: "文件目录树" })
-    .getByRole("link", { name: "目录文件 编辑协作指南.pdf", exact: true });
-  await expect(treeFile).toHaveAttribute("draggable", "true");
   await page.goto("/workspace/ai");
   await expect(
     page.getByRole("button", { name: "引用站点文档", exact: true }),

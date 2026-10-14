@@ -261,7 +261,6 @@ describe("source-aware groups and continuously upgraded knowledge", () => {
         {
           ...profile,
           skills: [...profile.skills, "publishing-check"],
-          documents: [...profile.documents, memoryDocumentId],
         },
         "写作助手",
       ),
@@ -366,27 +365,26 @@ describe("source-aware groups and continuously upgraded knowledge", () => {
         .links[0].internal,
     ).toBe(true);
   });
-  it("stores uploads under stable group directories and restores failed reservations", () => {
+  it("preserves group provenance and rejects oversized reservations without partial changes", () => {
     const store = create(),
       group = "conversation-editorial";
     const first = store.addGroupFiles(group, [
       new File(["notes"], "discussion.txt", { type: "text/plain" }),
     ]);
     const asset = store.getSnapshot().assets.find((a) => a.id === first[0].id)!;
-    expect(store.directoryPath(asset.folder)).toBe(
-      "/attachment/群聊媒体/conversation-editorial/",
-    );
-    const folders = store.getSnapshot().folders;
+    expect(asset.sourceConversation).toBe(group);
+    const assets = store.getSnapshot().assets;
     expect(() =>
       store.addGroupFiles(
         group,
         Array.from({ length: 31 }, (_, i) => new File(["x"], i + ".txt")),
       ),
     ).toThrow("容量");
-    expect(store.getSnapshot().folders).toEqual(folders);
+    expect(store.getSnapshot().assets).toEqual(assets);
     const second = store.addGroupFiles(group, [new File(["more"], "next.txt")]);
     expect(
-      store.getSnapshot().assets.find((a) => a.id === second[0].id)!.folder,
-    ).toBe(asset.folder);
+      store.getSnapshot().assets.find((a) => a.id === second[0].id)!
+        .sourceConversation,
+    ).toBe(asset.sourceConversation);
   });
 });

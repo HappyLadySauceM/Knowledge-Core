@@ -55,7 +55,13 @@ const blankInput = (): TaskInput => ({
   files: [],
   mode: "edit",
   skill: "",
-  requiresCommand: false,
+  kind: "document",
+  documentAction: "edit",
+  asset: "",
+  assetAction: "generate",
+  newName: "",
+  replacement: "",
+  allowPublicReplacement: false,
 });
 type ScheduleDraft = Omit<
   Schedule,
@@ -80,17 +86,14 @@ export function TaskFields({
       (!conversation || conversation.members.includes(m.id)),
   );
   const profile = state.agents.find((a) => a.id === value.agent);
-  const documents = state.documents.filter(
-    (d) =>
-      store.canReadDocument(d) &&
-      (!value.agent || store.canReadDocument(d, value.agent)),
-  );
+  const documents = state.documents.filter((d) => store.canReadDocument(d));
   const files = state.assets.filter(
-    (a) =>
-      a.status === "ready" &&
-      store.canReadAsset(a) &&
-      (!value.agent || store.canReadAsset(a, value.agent)),
+    (a) => a.status === "ready" && store.canReadAsset(a),
   );
+  const attachment = (value.kind ?? "document") === "attachment",
+    assetAction = value.assetAction ?? "generate";
+  const target = files.find((a) => a.id === value.asset);
+  const document = documents.find((d) => d.id === value.document);
   return (
     <div className="space-y-4">
       <Field label="任务标题">
@@ -98,7 +101,7 @@ export function TaskFields({
           value={value.title}
           maxLength={200}
           onChange={(e) => onChange({ ...value, title: e.target.value })}
-          placeholder="例如：补充协作案例"
+          placeholder="例如：整理协作案例"
         />
       </Field>
       <Field label="任务说明">
@@ -107,115 +110,266 @@ export function TaskFields({
           maxLength={8000}
           rows={3}
           onChange={(e) => onChange({ ...value, instruction: e.target.value })}
-          placeholder="明确目标、证据和预期产出"
+          placeholder="描述目标、依据和预期结果"
         />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Selection
           label="负责 Agent"
           value={value.agent}
-          onChange={(id) => {
-            const next = state.agents.find((a) => a.id === id);
-            onChange({
-              ...value,
-              agent: id,
-              skill: "",
-              mode: next?.tools.includes("edit") ? "edit" : "proposal",
-              files: value.files.filter((f) => next?.files.includes(f)),
-              document: next?.documents.includes(value.document)
-                ? value.document
-                : "",
-            });
-          }}
+          onChange={(agent) => onChange({ ...value, agent, skill: "" })}
           options={[
             { value: "", label: "选择一个 Agent" },
             ...agents.map((a) => ({ value: a.id, label: a.name })),
           ]}
         />
         <Selection
-          label="目标文档"
-          value={value.document}
-          onChange={(id) => onChange({ ...value, document: id })}
+          label="任务类型"
+          value={value.kind ?? "document"}
+          onChange={(kind) =>
+            onChange({
+              ...value,
+              kind: kind as TaskInput["kind"],
+              document: "",
+              asset: "",
+              replacement: "",
+              files: [],
+              mode: "edit",
+              documentAction: "edit",
+              assetAction: "generate",
+              allowPublicReplacement: false,
+            })
+          }
           options={[
-            { value: "", label: "生成新文档草稿" },
-            ...documents.map((d) => ({
-              value: d.id,
-              label: `${d.title} · v${d.revision}`,
-            })),
+            { value: "document", label: "文档任务" },
+            { value: "attachment", label: "附件任务" },
           ]}
         />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Selection
-          label="结果提交方式"
-          value={value.mode ?? "edit"}
-          onChange={(mode) =>
-            onChange({ ...value, mode: mode as "edit" | "proposal" })
-          }
-          options={[
-            ...(profile?.tools.includes("edit") || !value.document
-              ? [{ value: "edit", label: "直接编辑草稿" }]
-              : []),
-            ...(profile?.tools.includes("proposal")
-              ? [{ value: "proposal", label: "提交修改提案" }]
-              : []),
-          ]}
-        />
-        <Selection
-          label="Skill"
-          value={value.skill ?? ""}
-          onChange={(skill) => onChange({ ...value, skill })}
-          options={[
-            { value: "", label: "不使用 Skill" },
-            ...state.skills
-              .filter((s) => profile?.skills.includes(s.id))
-              .map((s) => ({ value: s.id, label: s.name })),
-          ]}
-        />
-      </div>
-      <Checks
-        label="任务附件（固定版本）"
-        values={value.files}
-        onChange={(files) => onChange({ ...value, files })}
-        options={files.map((f) => ({
-          id: f.id,
-          name: f.name,
-        }))}
-      />
-      <Selection
-        label="工作目录保留策略"
-        value={value.retention ?? "inherit"}
-        onChange={(retention) =>
-          onChange({ ...value, retention: retention as TaskInput["retention"] })
-        }
-        options={[
-          {
-            value: "inherit",
-            label: `沿用 Agent（${profile?.retainWorkspace ? "保留目录" : "执行后清理"}）`,
-          },
-          { value: "cleanup", label: "执行后清理（失败或冲突暂留）" },
-          { value: "retain", label: "保留目录（仅当前浏览器演示）" },
-        ]}
-      />
-      <label className="flex items-center gap-2 text-xs">
-        <input
-          type="checkbox"
-          checked={value.requiresCommand ?? false}
-          onChange={(e) =>
-            onChange({ ...value, requiresCommand: e.target.checked })
-          }
-        />
-        需要命令沙箱（合成演示）
-      </label>
+      {!attachment ? (
+        <>
+          <Selection
+            label="目标文档"
+            value={value.document}
+            onChange={(document) => {
+              const d = documents.find((v) => v.id === document);
+              onChange({
+                ...value,
+                document,
+                category: d?.category ?? "",
+                tags: d?.tags ?? [],
+                mode: document ? value.mode : "edit",
+                documentAction: document ? value.documentAction : "edit",
+              });
+            }}
+            options={[
+              { value: "", label: "生成新文档草稿" },
+              ...documents.map((d) => ({
+                value: d.id,
+                label: `${d.title} · v${d.revision}`,
+              })),
+            ]}
+          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Selection
+              label="文档操作"
+              value={value.documentAction ?? "edit"}
+              onChange={(documentAction) =>
+                onChange({
+                  ...value,
+                  documentAction: documentAction as TaskInput["documentAction"],
+                  category: document?.category ?? "",
+                  tags: document?.tags ?? [],
+                })
+              }
+              options={[
+                { value: "edit", label: "编辑正文" },
+                ...(value.document
+                  ? [{ value: "metadata", label: "整理分类与标签" }]
+                  : []),
+              ]}
+            />
+            <Selection
+              label="结果提交方式"
+              value={value.mode ?? "edit"}
+              onChange={(mode) =>
+                onChange({ ...value, mode: mode as TaskInput["mode"] })
+              }
+              options={[
+                { value: "edit", label: "保存草稿" },
+                ...(value.document
+                  ? [{ value: "proposal", label: "提交修改提案" }]
+                  : []),
+                { value: "publish", label: "保存并发布" },
+              ]}
+            />
+          </div>
+          {value.documentAction === "metadata" && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="分类">
+                <Input
+                  value={value.category ?? ""}
+                  maxLength={80}
+                  onChange={(e) =>
+                    onChange({ ...value, category: e.target.value })
+                  }
+                />
+              </Field>
+              <Field label="标签（逗号分隔）">
+                <Input
+                  value={(value.tags ?? []).join(",")}
+                  onChange={(e) =>
+                    onChange({
+                      ...value,
+                      tags: e.target.value.split(/[,，]/).map((t) => t.trim()),
+                    })
+                  }
+                />
+              </Field>
+            </div>
+          )}
+          {value.mode === "publish" && (
+            <p className="rounded-lg border border-primary/30 bg-accent p-3 text-xs leading-6">
+              已明确选择发布：成功后公开本轮版本。私有引用、受限来源或版本冲突会阻止发布并保留结果。
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+          <Selection
+            label="附件操作"
+            value={assetAction}
+            onChange={(assetAction) =>
+              onChange({
+                ...value,
+                assetAction: assetAction as TaskInput["assetAction"],
+                asset: "",
+                replacement: "",
+                allowPublicReplacement: false,
+              })
+            }
+            options={[
+              { value: "generate", label: "生成新附件" },
+              { value: "rename", label: "改名" },
+              { value: "replace", label: "替换正文" },
+              { value: "public", label: "明确公开" },
+              { value: "private", label: "设为私有" },
+              { value: "delete", label: "删除附件" },
+            ]}
+          />
+          {assetAction !== "generate" && (
+            <Selection
+              label="目标附件"
+              value={value.asset ?? ""}
+              onChange={(asset) =>
+                onChange({
+                  ...value,
+                  asset,
+                  newName: files.find((a) => a.id === asset)?.name ?? "",
+                  replacement: "",
+                  allowPublicReplacement: false,
+                })
+              }
+              options={[
+                { value: "", label: "选择附件" },
+                ...files.map((a) => ({ value: a.id, label: a.name })),
+              ]}
+            />
+          )}
+          {["generate", "rename"].includes(assetAction) && (
+            <Field
+              label={assetAction === "generate" ? "生成附件名称" : "新名称"}
+            >
+              <Input
+                value={value.newName ?? ""}
+                onChange={(e) =>
+                  onChange({ ...value, newName: e.target.value })
+                }
+                placeholder={
+                  assetAction === "generate" ? "整理结果.md" : "填写新名称"
+                }
+              />
+            </Field>
+          )}
+          {assetAction === "replace" && (
+            <>
+              <Selection
+                label="替换素材"
+                value={value.replacement ?? ""}
+                onChange={(replacement) => onChange({ ...value, replacement })}
+                options={[
+                  { value: "", label: "选择已上传的替换素材" },
+                  ...files
+                    .filter(
+                      (a) => a.id !== target?.id && a.kind === target?.kind,
+                    )
+                    .map((a) => ({ value: a.id, label: a.name })),
+                ]}
+              />
+              <p className="text-xs text-muted-foreground">
+                把替换素材正文写入目标，目标
+                ID、名称和引用保持有效。合成附件没有正文时请先上传真实素材。
+              </p>
+              {target?.visibility === "public" && (
+                <label className="flex items-start gap-2 text-xs leading-6">
+                  <input
+                    type="checkbox"
+                    checked={value.allowPublicReplacement ?? false}
+                    onChange={(e) =>
+                      onChange({
+                        ...value,
+                        allowPublicReplacement: e.target.checked,
+                      })
+                    }
+                    className="mt-1"
+                  />
+                  允许更新此公开附件及使用它的公开页面
+                </label>
+              )}
+            </>
+          )}
+          {assetAction === "generate" && (
+            <p className="text-xs text-muted-foreground">
+              生成 .txt / .md 合成结果；完成后明确导入附件库。
+            </p>
+          )}
+          {assetAction === "delete" && (
+            <p className="text-xs text-muted-foreground">
+              仅删除指定附件；存在有效引用时保留原附件并说明原因。
+            </p>
+          )}
+        </>
+      )}
+      <details className="rounded-lg border p-3 text-xs leading-6">
+        <summary className="cursor-pointer font-medium">
+          参考附件与 Skill（可选）
+        </summary>
+        <div className="mt-3 space-y-3">
+          <Checks
+            label="参考附件"
+            values={value.files}
+            onChange={(files) => onChange({ ...value, files })}
+            options={files.map((f) => ({ id: f.id, name: f.name }))}
+          />
+          <Selection
+            label="Skill"
+            value={value.skill ?? ""}
+            onChange={(skill) => onChange({ ...value, skill })}
+            options={[
+              { value: "", label: "不使用 Skill" },
+              ...state.skills
+                .filter(
+                  (s) =>
+                    profile?.skills.includes(s.id) && store.canUseSkill(s.id),
+                )
+                .map((s) => ({ value: s.id, label: s.name })),
+            ]}
+          />
+        </div>
+      </details>
       <p className="rounded-lg bg-muted p-3 text-xs leading-6">
-        默认直接保存新草稿版本，发布快照不变。冲突会保留结果；Skill 不扩大权限。
-        {value.requiresCommand && (
-          <span className="block">
-            {profile?.sandbox === "demo" && profile.tools.includes("execute")
-              ? "已选择演示沙箱，不执行真实命令。"
-              : "命令沙箱未配置或未获授权，执行将明确受阻。"}
-          </span>
-        )}
+        自动检索你可见的资料，只修改上面指定的目标。参考资料和 Skill
+        不扩大本轮操作范围。任务是浏览器内存演示，刷新重置。
       </p>
     </div>
   );
@@ -246,8 +400,7 @@ export function TaskLauncher({
     const agent = state.agents.find(
       (a) =>
         state.members.some((m) => m.id === a.id && m.status === "active") &&
-        (!c || c.members.includes(a.id)) &&
-        a.tools.includes(documentId || c?.document ? "edit" : "draft"),
+        (!c || c.members.includes(a.id)),
     );
     setInput({
       ...blankInput(),
@@ -257,10 +410,8 @@ export function TaskLauncher({
       sourceMessage,
       instruction: initialInstruction,
       files:
-        c?.files.filter(
-          (id) =>
-            agent?.files.includes(id) &&
-            state.assets.some((a) => a.id === id && store.canReadAsset(a)),
+        c?.files.filter((id) =>
+          state.assets.some((a) => a.id === id && store.canReadAsset(a)),
         ) ?? [],
     });
     setResult("");
@@ -274,8 +425,8 @@ export function TaskLauncher({
         {label}
       </Button>
       <Modal
-        title="分派文档任务"
-        description="一个任务指定一个 Agent。每次执行固定文档基础版本和工作副本，真实后台尚未接入。"
+        title="分派任务"
+        description="一个任务指定一个 Agent，记录目标、使用资料和变更。真实后台尚未接入。"
         open={open}
         onClose={() => setOpen(false)}
       >
@@ -392,7 +543,7 @@ export function TasksPage() {
   return (
     <ModulePage
       title="任务管理"
-      description="任务记录目标，每次执行记录尝试。列表、状态看板和定时计划共享同一份事实，发布仍由人类决定。"
+      description="任务记录目标，每次执行记录尝试。明确选择发布即可自动公开本轮版本，异常和冲突保留结果。"
       message={action.message}
       actions={
         <>
@@ -525,14 +676,35 @@ export function TasksPage() {
                             {t.title}
                           </span>
                           <span className="mt-1 block truncate text-xs text-muted-foreground">
-                            {t.document
-                              ? (state.documents.find(
-                                  (d) =>
-                                    d.id === t.document &&
-                                    store.canReadDocument(d),
-                                )?.title ?? "文档不可访问")
-                              : "新文档草稿"}{" "}
-                            · {t.mode === "edit" ? "直接编辑" : "修改提案"}
+                            {t.kind === "attachment"
+                              ? t.asset
+                                ? (state.assets.find(
+                                    (a) =>
+                                      a.id === t.asset && store.canReadAsset(a),
+                                  )?.name ?? "附件不可访问")
+                                : "新附件"
+                              : t.document
+                                ? (state.documents.find(
+                                    (d) =>
+                                      d.id === t.document &&
+                                      store.canReadDocument(d),
+                                  )?.title ?? "文档不可访问")
+                                : "新文档草稿"}{" "}
+                            ·{" "}
+                            {t.kind === "attachment"
+                              ? {
+                                  generate: "生成",
+                                  rename: "改名",
+                                  replace: "替换正文",
+                                  public: "明确公开",
+                                  private: "设为私有",
+                                  delete: "删除",
+                                }[t.assetAction]
+                              : {
+                                  edit: "保存草稿",
+                                  proposal: "修改提案",
+                                  publish: "保存并发布",
+                                }[t.mode]}
                           </span>
                         </span>
                         <span className="flex items-center gap-2 text-xs">
@@ -718,15 +890,14 @@ export function TasksPage() {
         </>
       )}
       <p className="text-xs leading-6 text-muted-foreground">
-        合成后台演示 ·
-        路由切换保持，关闭浏览器或刷新重置。真实服务端调度、Eino、MCP
-        与操作系统沙箱尚未接入。
+        合成后台演示 · 路由切换保持，关闭浏览器或刷新重置。真实后台调度和 Eino
+        尚未接入。
       </p>
       <Modal
         title="任务详情与执行记录"
         open={Boolean(task)}
         onClose={() => setSelected("closed")}
-        description="任务身份保持不变，重试创建新的执行记录。工作副本与差异仅向当前有权访问的身份展示。"
+        description="任务身份保持不变，重试创建新的执行记录。资料快照与差异仅向当前有权访问的身份展示。"
       >
         {task && run && (
           <div className="space-y-4">
@@ -748,7 +919,11 @@ export function TasksPage() {
                 {runStates[run.status]}
                 {run.takenOver ? " · 人工接管" : ""}
               </Badge>
-              <Badge variant="secondary">基础版本 v{run.base}</Badge>
+              <Badge variant="secondary">
+                {task.kind === "document"
+                  ? `基础版本 v${run.base}`
+                  : "附件任务"}
+              </Badge>
               <Badge variant="secondary">
                 {task.source === "schedule" ? "定时计划" : "手动分派"}
               </Badge>
@@ -756,7 +931,7 @@ export function TasksPage() {
             <div className="flex flex-wrap gap-2">
               {[
                 ["execution", "执行记录"],
-                ["workspace", "工作副本"],
+                ["workspace", "使用资料"],
                 ["result", "修改结果"],
               ].map(([value, label]) => (
                 <Button
@@ -781,76 +956,37 @@ export function TasksPage() {
             )}
             {detailTab !== "execution" && !canSeeResult && (
               <p role="status" className="rounded-lg border p-4 text-sm">
-                当前文档或附件权限不可用，工作副本与结果已隐藏。
+                当前文档或附件权限不可用，资料快照与结果已隐藏。
               </p>
             )}
             {detailTab === "workspace" && canSeeResult && (
               <div className="space-y-3 rounded-lg bg-muted p-4 text-xs leading-6">
-                {run.directory && (
-                  <div className="rounded-lg border p-3 space-y-2">
-                    <code className="block break-all">
-                      {run.directory.path}
-                    </code>
-                    <p>
-                      {run.directory.retain ? "保留目录" : "执行后清理"} ·{" "}
-                      {
-                        {
-                          active: "运行中",
-                          retained: "已保留",
-                          exception: "异常暂留",
-                          cleaned: "已清理",
-                        }[run.directory.status]
-                      }
-                    </p>
-                    {run.directory.status !== "cleaned" && (
-                      <SafeLink
-                        href={`/workspace/files?folder=${run.directory.id}`}
-                        className="text-primary underline"
-                      >
-                        在文件管理中打开
-                      </SafeLink>
-                    )}
-                    {!["queued", "running"].includes(run.status) &&
-                      run.directory.status !== "cleaned" && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                "清理工作目录？执行结果和源文件仍保留。",
-                              )
-                            )
-                              void action.run(() =>
-                                store.cleanRunDirectory(run.id),
-                              );
-                          }}
-                        >
-                          清理工作目录
-                        </Button>
-                      )}
-                    <p className="text-muted-foreground">
-                      下面为独立执行快照，清理目录后仍可查看；浏览器刷新重置全部演示状态。
-                    </p>
-                  </div>
-                )}
-                <p className="font-semibold">演示工作区 · 受控副本</p>
+                <p className="font-semibold">本轮目标与资料快照</p>
+                <p>仅修改任务指定目标；检索结果是参考资料。</p>
                 {run.workspace.document && (
-                  <p className="break-all">
-                    documents/{run.workspace.document.id}.md · v{run.base}
+                  <p>
+                    {run.workspace.document.title} · 基础版本 v{run.base}
                   </p>
                 )}
-                {run.workspace.files.map((f) => (
-                  <p key={f.id} className="break-all">
-                    attachments/{f.id}/{f.name}
+                {run.workspace.asset && (
+                  <p>目标附件：{run.workspace.asset.name}</p>
+                )}
+                {run.workspace.replacement && (
+                  <p>替换素材：{run.workspace.replacement.name}</p>
+                )}
+                {run.workspace.documents?.map((d) => (
+                  <p key={d.id}>
+                    检索参考：{d.title} · v{d.revision}
                   </p>
                 ))}
-                <p>
-                  无宿主机路径、数据库或模型密钥。
-                  {task.requiresCommand
-                    ? "命令在合成沙箱中模拟，未实际执行。"
-                    : "仅受控业务工具；路径范围不是操作系统沙箱。"}
-                </p>
+                {run.workspace.files.map((f) => (
+                  <p key={f.id}>参考附件：{f.name}</p>
+                ))}
+                {!run.workspace.document && !run.workspace.asset && (
+                  <p>
+                    目标：生成新{task.kind === "attachment" ? "附件" : "文档"}
+                  </p>
+                )}
                 <p>
                   Skill：
                   {state.skills.find((s) => s.id === task.skill)?.name ??
@@ -898,14 +1034,30 @@ export function TasksPage() {
               canSeeResult &&
               (run.output ? (
                 <div className="space-y-4">
-                  <Diff
-                    before={
-                      run.workspace.document
-                        ? `${run.workspace.document.title}\n\n${run.workspace.document.body}`
-                        : ""
-                    }
-                    after={`${run.output.title}\n\n${run.output.body}`}
-                  />
+                  <div className="rounded-lg border p-3 text-sm space-y-2">
+                    {run.output.changes?.map((change, i) => (
+                      <p key={i}>{change}</p>
+                    ))}
+                    {task.kind === "document" && (
+                      <p className="text-xs text-muted-foreground">
+                        {run.publication?.status === "published"
+                          ? `已发布 v${run.publication.revision}`
+                          : run.publication?.status === "blocked"
+                            ? `发布受阻：${run.publication.reason}`
+                            : "本次未发布"}
+                      </p>
+                    )}
+                  </div>
+                  {task.kind === "document" && (
+                    <Diff
+                      before={
+                        run.workspace.document
+                          ? `${run.workspace.document.title}\n\n${run.workspace.document.body}`
+                          : ""
+                      }
+                      after={`${run.output.title}\n\n${run.output.body}`}
+                    />
+                  )}
                   {run.output.attachments.map((a, i) => (
                     <div key={i} className="rounded-lg border p-3 text-xs">
                       <p className="flex items-center gap-2">
@@ -914,8 +1066,8 @@ export function TasksPage() {
                       </p>
                       <p className="mt-2 text-muted-foreground">
                         {a.imported
-                          ? "已进入文件添加流程，旧版本不变。"
-                          : "待明确导入到文件库。"}
+                          ? "已加入附件库，源素材保持不变。"
+                          : "待明确导入到附件库。"}
                       </p>
                       <Button
                         size="sm"
@@ -925,7 +1077,7 @@ export function TasksPage() {
                         onClick={() =>
                           action.run(
                             () => store.importRunAttachment(run.id, i),
-                            "已导入演示附件，可在文件管理查看。",
+                            "已导入演示附件，可在附件库查看。",
                           )
                         }
                       >
@@ -997,7 +1149,8 @@ export function TasksPage() {
                     重试任务
                   </Button>
                 )}
-              {run.status === "conflicted" &&
+              {task.kind === "document" &&
+                run.status === "conflicted" &&
                 run.output &&
                 !run.proposal &&
                 canSeeResult && (
@@ -1015,12 +1168,21 @@ export function TasksPage() {
                   </Button>
                 )}
               {canSeeResult &&
-                (run.result || (run.takenOver && task.document)) && (
+                ((run.result && task.assetAction !== "delete") ||
+                  (run.takenOver && task.document)) && (
                   <Button asChild size="sm">
                     <SafeLink
-                      href={`/workspace/documents/${run.result || task.document}`}
+                      href={
+                        task.kind === "attachment"
+                          ? `/workspace/files?file=${run.result}`
+                          : `/workspace/documents/${run.result || task.document}`
+                      }
                     >
-                      {run.result ? "查看文档／提案" : "继续人工编辑"}
+                      {run.result
+                        ? task.kind === "attachment"
+                          ? "查看附件"
+                          : "查看文档／提案"
+                        : "继续人工编辑"}
                     </SafeLink>
                   </Button>
                 )}

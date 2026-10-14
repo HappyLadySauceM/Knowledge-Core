@@ -21,9 +21,9 @@ test("an Agent edits the draft while the public document stays on its published 
   await page.getByRole("link", { name: "查看已分派任务" }).click();
   await page.getByRole("button", { name: /直接编辑知识文档/ }).click();
   await expect(page.getByRole("dialog")).toContainText("已保存文档草稿新版本");
-  await page.getByRole("button", { name: "工作副本", exact: true }).click();
+  await page.getByRole("button", { name: "使用资料", exact: true }).click();
   await expect(page.getByRole("dialog")).toContainText(
-    `documents/${FIRST_ID}.md`,
+    "让知识流动，而不只是被存储",
   );
   await page.getByRole("link", { name: "查看文档／提案" }).click();
   await expect(page.getByText("已保存 v24", { exact: true })).toBeVisible();
@@ -190,47 +190,28 @@ test("weekly and one-time plans are editable and one-time triggers disable the p
   await expect(card.getByRole("button", { name: "模拟触发" })).toBeDisabled();
 });
 
-test("command requests are visibly blocked until a synthetic sandbox and tool permission are configured", async ({
+test("attachment tasks generate reviewable results and explicitly import them without sandbox settings", async ({
   page,
 }) => {
   await page.goto("/workspace/ai/tasks");
   await page.getByRole("button", { name: "分派任务", exact: true }).click();
-  await page.getByRole("textbox", { name: "任务标题" }).fill("沙箱配置检查");
+  await page.getByLabel("任务标题", { exact: true }).fill("整理附件资料");
+  await page.getByLabel("任务说明", { exact: true }).fill("生成整理结果附件");
   await page
-    .getByRole("textbox", { name: "任务说明" })
-    .fill("生成一份整理结果附件");
-  await page.getByLabel("目标文档", { exact: true }).selectOption(FIRST_ID);
-  await page.getByRole("checkbox", { name: /需要命令沙箱/ }).check();
-  await page.getByRole("button", { name: "确认分派" }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "关闭", exact: true })
-    .click();
-  await page.getByRole("button", { name: /沙箱配置检查/ }).click();
-  await expect(page.getByRole("dialog")).toContainText("命令沙箱未配置");
+    .getByLabel("负责 Agent", { exact: true })
+    .selectOption("agent-writer");
+  await page.getByLabel("任务类型", { exact: true }).selectOption("attachment");
+  await page.getByLabel("生成附件名称", { exact: true }).fill("整理结果.md");
+  await expect(page.getByLabel("命令沙箱", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "确认分派", exact: true }).click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "关闭", exact: true })
     .click();
-  await page.getByRole("link", { name: "Agent 管理", exact: true }).click();
-  await page
-    .locator("section")
-    .filter({
-      has: page.getByRole("heading", { name: "写作助手", exact: true }),
-    })
-    .getByRole("button", { name: "查看配置" })
-    .click();
-  await page.getByLabel("命令沙箱", { exact: true }).selectOption("demo");
-  await page
-    .getByRole("checkbox", { name: "命令工具（演示沙箱）", exact: true })
-    .check();
-  await page.getByRole("button", { name: "保存 Agent", exact: true }).click();
-  await page.getByRole("link", { name: "任务管理", exact: true }).click();
-  await page.getByRole("button", { name: /沙箱配置检查/ }).click();
-  await page.getByRole("button", { name: "重试任务", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("完成合成沙箱演示");
+  await page.getByRole("button", { name: /整理附件资料/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("已生成附件");
   await page.getByRole("button", { name: "修改结果", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("整理结果.txt");
+  await expect(page.getByRole("dialog")).toContainText("整理结果.md");
   await page.getByRole("button", { name: "导入附件", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "导入附件", exact: true }),
@@ -255,18 +236,12 @@ test("attachment replacements update the content shown by a published document",
   await expect(
     page.getByRole("status").filter({ hasText: "已发布当前" }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "文件管理", exact: true }).click();
+  await page.getByRole("link", { name: "附件库", exact: true }).click();
   await page
-    .getByRole("navigation", { name: "文件目录树" })
-    .getByRole("button", { name: "品牌素材", exact: true })
+    .locator('article[data-asset-id="asset-cover"]')
+    .getByRole("button", { name: "管理附件", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: /知识流动.png/ })
-    .locator("..")
-    .getByRole("button", { name: "文件操作菜单", exact: true })
-    .click();
-  await page.getByRole("menuitem", { name: "覆盖文件或调整可见性" }).click();
-  await page.getByLabel("替换附件文件").setInputFiles({
+  await page.getByLabel("选择覆盖文件").setInputFiles({
     name: "新版封面.png",
     mimeType: "image/png",
     buffer: readFileSync("public/demo-logo.png"),
@@ -326,4 +301,50 @@ test("obsolete article and post preview routes are removed", async ({
   expect((await page.goto("/workspace/articles"))?.status()).toBe(404);
   expect((await page.goto("/posts/knowledge-in-motion"))?.status()).toBe(404);
   expect((await page.goto("/docs/knowledge-in-motion"))?.status()).toBe(200);
+});
+
+test("explicit task publication updates the public snapshot and metadata", async ({
+  page,
+}) => {
+  await page.goto("/workspace/ai/tasks");
+  await page.getByRole("button", { name: "分派任务", exact: true }).click();
+  await page.getByLabel("任务标题", { exact: true }).fill("发布分类整理");
+  await page.getByLabel("任务说明", { exact: true }).fill("整理分类与标签");
+  await page
+    .getByLabel("负责 Agent", { exact: true })
+    .selectOption("agent-writer");
+  await page.getByLabel("目标文档", { exact: true }).selectOption(FIRST_ID);
+  await page.getByLabel("文档操作", { exact: true }).selectOption("metadata");
+  await page.getByLabel("分类", { exact: true }).fill("知识协作");
+  await page
+    .getByLabel("标签（逗号分隔）", { exact: true })
+    .fill("Agent,知识库");
+  await page
+    .getByLabel("结果提交方式", { exact: true })
+    .selectOption("publish");
+  await page.getByRole("button", { name: "确认分派", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "关闭", exact: true })
+    .click();
+  await page.getByRole("button", { name: /发布分类整理/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("保存并发布");
+  await page.getByRole("button", { name: "修改结果", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("已发布 v24");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "关闭", exact: true })
+    .click();
+  await page.getByRole("link", { name: "查看公开知识库", exact: true }).click();
+  await page
+    .getByRole("textbox", { name: "搜索文档", exact: true })
+    .fill("让知识流动");
+  await page
+    .getByRole("link", { name: /让知识流动，而不只是被存储/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/docs\/knowledge-in-motion$/);
+  await expect(
+    page.getByRole("main").getByText("知识协作", { exact: true }).first(),
+  ).toBeVisible();
 });

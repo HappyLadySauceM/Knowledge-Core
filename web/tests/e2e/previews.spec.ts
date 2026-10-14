@@ -6,16 +6,12 @@ test("real document readers open safe content and readonly previews exclude mana
 }, testInfo) => {
   await page.goto("/workspace/files");
   await page
-    .getByLabel("添加本地文件")
+    .getByLabel("上传附件文件")
     .setInputFiles(
       ["sample.pdf", "sample.docx", "sample.xlsx"].map((name) =>
         path.resolve("tests/fixtures/preview", name),
       ),
     );
-  await page
-    .getByRole("navigation", { name: "文件目录树" })
-    .getByRole("button", { name: "documents", exact: true })
-    .click();
   for (const name of ["sample.pdf", "sample.docx", "sample.xlsx"]) {
     await page
       .getByRole("button", { name: new RegExp(name.replace(".", "\\.")) })
@@ -51,7 +47,7 @@ test("real document readers open safe content and readonly previews exclude mana
   }
 });
 
-test("fixed file panes have no selection or resize controls and the group page has no outer scrolling", async ({
+test("flat attachment lists have no directory or resize controls and the group page has no outer scrolling", async ({
   page,
 }) => {
   await page.goto("/workspace/files");
@@ -62,17 +58,13 @@ test("fixed file panes have no selection or resize controls and the group page h
   await expect(page.getByText("浏览器内存演示", { exact: true })).toHaveCount(
     0,
   );
-  const width = await page
-    .getByRole("navigation", { name: "文件目录树" })
-    .boundingBox();
-  await page
-    .getByRole("navigation", { name: "文件目录树" })
-    .getByRole("button", { name: "images", exact: true })
-    .click();
-  expect(
-    (await page.getByRole("navigation", { name: "文件目录树" }).boundingBox())
-      ?.width,
-  ).toBe(width?.width);
+  await expect(
+    page.getByRole("navigation", { name: "文件目录树" }),
+  ).toHaveCount(0);
+  await page.getByLabel("附件类型", { exact: true }).selectOption("image");
+  await expect(
+    page.getByRole("button", { name: "预览 知识流动.png", exact: true }),
+  ).toBeVisible();
   await page.goto("/workspace/ai");
   expect(
     await page.evaluate(
@@ -88,7 +80,7 @@ test("corrupt Office files fail safely while archive files only offer metadata a
   page,
 }) => {
   await page.goto("/workspace/files");
-  await page.getByLabel("添加本地文件").setInputFiles([
+  await page.getByLabel("上传附件文件").setInputFiles([
     {
       name: "broken.docx",
       mimeType:
@@ -101,10 +93,6 @@ test("corrupt Office files fail safely while archive files only offer metadata a
       buffer: Buffer.from("not unpacked"),
     },
   ]);
-  await page
-    .getByRole("navigation", { name: "文件目录树" })
-    .getByRole("button", { name: "documents", exact: true })
-    .click();
   await page.getByRole("button", { name: /broken.docx/ }).click();
   await expect(page.getByRole("dialog")).toContainText("不是有效");
   await expect(
@@ -113,10 +101,6 @@ test("corrupt Office files fail safely while archive files only offer metadata a
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "关闭", exact: true })
-    .click();
-  await page
-    .getByRole("navigation", { name: "文件目录树" })
-    .getByRole("button", { name: "attachment", exact: true })
     .click();
   await page.getByRole("button", { name: /archive.zip/ }).click();
   await expect(page.getByRole("dialog")).toContainText("此格式不提供内容预览");

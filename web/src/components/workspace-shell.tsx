@@ -49,7 +49,7 @@ export function WorkspaceShell({
     { href: "/workspace/ai/tasks", label: "任务管理", icon: ListTodo },
     { href: "/workspace/ai/agents", label: "Agent 管理", icon: Users },
     { href: "/workspace/knowledge", label: "知识记忆", icon: FileText },
-    { href: "/workspace/files", label: "文件管理", icon: FolderOpen },
+    { href: "/workspace/files", label: "附件库", icon: FolderOpen },
     { href: "/workspace/organization", label: "组织管理", icon: Users },
     { href: "/workspace/settings/site", label: "站点设置", icon: Settings },
   ];

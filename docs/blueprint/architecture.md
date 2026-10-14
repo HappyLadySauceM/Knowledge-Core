@@ -4,6 +4,8 @@
 演进方向。产品意图见 [产品蓝图](product.md)，Agent 与媒体细节见
 [Agent 协作蓝图](agent-collaboration.md) 与 [内容与媒体蓝图](content-media.md)。
 
+内置 Eino 的任务委托、附件存储与前端目标行为以 [文档与任务架构](document-agent-workspace.md) 为准。SQL 保存文档与附件元数据，本地或对象存储保存附件正文，Agent 不直接读写底层存储。外部 MCP 为后续扩展。
+
 ## 目标上下文
 
 沿用 Go 模块化单体与 domain / application / contracts / infrastructure 分层。默认单进程运行，

@@ -11,7 +11,12 @@ import { runStates, taskStatus } from "@/lib/demo/task-policy";
 import { MessageResources } from "./message-resources";
 import { GroupMemory } from "./group-memory";
 import { TaskLauncher } from "./tasks";
-import type { Agent, Conversation, ResourceReference } from "@/lib/demo/types";
+import type {
+  Agent,
+  AIConnection,
+  Conversation,
+  ResourceReference,
+} from "@/lib/demo/types";
 import {
   Avatar,
   Checks,
@@ -471,7 +476,7 @@ export function AIPage() {
                 </div>
               </div>
               <p className="text-xs text-muted-foreground">
-                粘贴站点文档或文件链接自动生成引用；拖入媒体保存到群目录。
+                粘贴站点文档或文件链接自动生成引用；拖入媒体加入附件库，保留群来源访问范围。
               </p>
               <Field label="群消息">
                 <Textarea
@@ -693,6 +698,7 @@ export function AIPage() {
 export function AgentsPage() {
   const { store, state } = useDemo(),
     action = useAction();
+  const [tab, setTab] = useState("agents");
   const [editing, setEditing] = useState<Agent | null>(null),
     [name, setName] = useState(""),
     [query, setQuery] = useState("");
@@ -707,112 +713,134 @@ export function AgentsPage() {
   return (
     <ModulePage
       title="Agent 管理"
-      description="为组织增加有明确职责的协作者。提示词描述工作方式，工具和资源授权限定实际能力。"
+      description="为组织增加有明确职责的协作者。任务自动使用发起者可见资料，只修改指定目标。"
       message={action.message}
       actions={
-        <Button
-          size="sm"
-          disabled={!store.canManage()}
-          onClick={() => {
-            setName("");
-            setEditing({
-              id: crypto.randomUUID(),
-              duty: "",
-              prompt: "",
-              model: "演示连接 A / 通用模型",
-              tools: ["read", "edit", "proposal"],
-              skills: [],
-              sandbox: "unavailable",
-              documents: [],
-              files: [],
-            });
-          }}
-        >
-          <Plus className="size-4" />
-          创建 Agent
-        </Button>
+        tab === "agents" && (
+          <Button
+            size="sm"
+            disabled={!store.canManage() || !state.aiConnections.length}
+            onClick={() => {
+              setName("");
+              setEditing({
+                id: crypto.randomUUID(),
+                duty: "",
+                prompt: "",
+                connection: state.aiConnections[0]?.id ?? "",
+                model: state.aiConnections[0]?.models[0] ?? "",
+                skills: [],
+              });
+            }}
+          >
+            <Plus className="size-4" />
+            创建 Agent
+          </Button>
+        )
       }
     >
-      <div className="max-w-sm">
-        <Field label="搜索 Agent">
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="按名称搜索"
-          />
-        </Field>
+      <div
+        role="tablist"
+        aria-label="AI 管理模块"
+        className="flex gap-2 border-b pb-3"
+      >
+        <Button
+          role="tab"
+          aria-selected={tab === "agents"}
+          variant={tab === "agents" ? "default" : "ghost"}
+          onClick={() => setTab("agents")}
+        >
+          Agent 管理
+        </Button>
+        <Button
+          role="tab"
+          aria-selected={tab === "keys"}
+          variant={tab === "keys" ? "default" : "ghost"}
+          onClick={() => setTab("keys")}
+        >
+          AI API Key 管理
+        </Button>
       </div>
-      {!agents.length ? (
-        <ModuleEmpty title="没有匹配的 Agent" />
+      {tab === "keys" ? (
+        <AIConnections />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {agents.map((a) => {
-            const member = state.members.find((m) => m.id === a.id)!;
-            return (
-              <Panel key={a.id} title={member.name}>
-                <div className="mb-4 flex items-start justify-between">
-                  <Avatar member={member} />
-                  <Badge variant="secondary">
-                    {member.status === "active" ? "已启用" : "已停用"}
-                  </Badge>
-                </div>
-                <p className="text-sm leading-7">{a.duty}</p>
-                <p className="mt-3 text-xs text-muted-foreground">{a.model}</p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {a.tools.map((t) => (
-                    <Badge variant="secondary" key={t}>
+        <>
+          <div className="max-w-sm">
+            <Field label="搜索 Agent">
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="按名称搜索"
+              />
+            </Field>
+          </div>
+          {!agents.length ? (
+            <ModuleEmpty title="没有匹配的 Agent" />
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-2">
+              {agents.map((a) => {
+                const member = state.members.find((m) => m.id === a.id)!;
+                return (
+                  <Panel key={a.id} title={member.name}>
+                    <div className="mb-4 flex items-start justify-between">
+                      <Avatar member={member} />
+                      <Badge variant="secondary">
+                        {member.status === "active" ? "已启用" : "已停用"}
+                      </Badge>
+                    </div>
+                    <p className="text-sm leading-7">{a.duty}</p>
+                    <p className="mt-3 text-xs text-muted-foreground">
                       {
-                        {
-                          read: "读取上下文",
-                          draft: "创建草稿",
-                          edit: "直接编辑草稿",
-                          execute: "命令工具",
-                          proposal: "提交提案",
-                        }[t]
-                      }
-                    </Badge>
-                  ))}
-                </div>
-                <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
-                  <ShieldCheck className="size-3.5" />
-                  {a.documents.length} 篇文档 · {a.files.length} 份素材 ·
-                  人工审核发布
-                </p>
-                <div className="mt-5 flex gap-2 border-t pt-4">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setName(member.name);
-                      setEditing(structuredClone(a));
-                    }}
-                  >
-                    查看配置
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={!store.canManage() || action.busy}
-                    onClick={() =>
-                      action.run(() =>
-                        store.updateMember({
-                          ...member,
-                          status:
-                            member.status === "active" ? "suspended" : "active",
-                        }),
-                      )
-                    }
-                  >
-                    {member.status === "active" ? "停用 Agent" : "启用 Agent"}
-                  </Button>
-                </div>
-              </Panel>
-            );
-          })}
-        </div>
+                        state.aiConnections.find((c) => c.id === a.connection)
+                          ?.name
+                      }{" "}
+                      / {a.model}
+                    </p>
+                    <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
+                      <ShieldCheck className="size-3.5" />
+                      自动检索可见资料 · 只修改任务目标 · {a.skills.length} 个
+                      Skill
+                    </p>
+                    <div className="mt-5 flex gap-2 border-t pt-4">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setName(member.name);
+                          setEditing(structuredClone(a));
+                        }}
+                      >
+                        查看配置
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={!store.canManage() || action.busy}
+                        onClick={() =>
+                          action.run(() =>
+                            store.updateMember({
+                              ...member,
+                              status:
+                                member.status === "active"
+                                  ? "suspended"
+                                  : "active",
+                            }),
+                          )
+                        }
+                      >
+                        {member.status === "active"
+                          ? "停用 Agent"
+                          : "启用 Agent"}
+                      </Button>
+                    </div>
+                  </Panel>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
       <Modal
-        title="Agent 身份与授权配置"
+        title="Agent 配置"
         open={Boolean(editing)}
         onClose={() => setEditing(null)}
       >
@@ -839,33 +867,30 @@ export function AgentsPage() {
               />
             </Field>
             <Selection
-              label="演示模型连接"
+              label="AI API 连接"
+              value={editing.connection}
+              onChange={(v) =>
+                setEditing({
+                  ...editing,
+                  connection: v,
+                  model:
+                    state.aiConnections.find((c) => c.id === v)?.models[0] ??
+                    "",
+                })
+              }
+              options={state.aiConnections.map((c) => ({
+                value: c.id,
+                label: `${c.name} · ${c.provider}`,
+              }))}
+            />
+            <Selection
+              label="模型"
               value={editing.model}
               onChange={(v) => setEditing({ ...editing, model: v })}
-              options={[
-                {
-                  value: "演示连接 A / 通用模型",
-                  label: "演示连接 A / 通用模型",
-                },
-                {
-                  value: "演示连接 B / 推理模型",
-                  label: "演示连接 B / 推理模型",
-                },
-              ]}
-            />
-            <Checks
-              label="可调用工具"
-              values={editing.tools}
-              onChange={(v) => setEditing({ ...editing, tools: v })}
-              options={[
-                { id: "read", name: "读取授权上下文" },
-                { id: "draft", name: "创建草稿" },
-                { id: "edit", name: "直接编辑文档草稿" },
-                { id: "proposal", name: "提交修改提案" },
-                ...(editing.sandbox === "demo"
-                  ? [{ id: "execute", name: "命令工具（演示沙箱）" }]
-                  : []),
-              ]}
+              options={(
+                state.aiConnections.find((c) => c.id === editing.connection)
+                  ?.models ?? []
+              ).map((m) => ({ value: m, label: m }))}
             />
             <Checks
               label="内置 Skill"
@@ -887,54 +912,10 @@ export function AgentsPage() {
                 Skill 只提供工作流程，不扩大工具或资源授权。
               </p>
             </details>
-            <Selection
-              label="命令沙箱"
-              value={editing.sandbox}
-              onChange={(v) =>
-                setEditing({
-                  ...editing,
-                  sandbox: v as Agent["sandbox"],
-                  tools:
-                    v === "unavailable"
-                      ? editing.tools.filter((t) => t !== "execute")
-                      : editing.tools,
-                })
-              }
-              options={[
-                { value: "unavailable", label: "未配置（仅受控业务工具）" },
-                { value: "demo", label: "演示沙箱（不执行真实命令）" },
-              ]}
-            />
-            <label className="flex items-center gap-2 text-xs">
-              <input
-                type="checkbox"
-                checked={editing.retainWorkspace ?? false}
-                onChange={(e) =>
-                  setEditing({ ...editing, retainWorkspace: e.target.checked })
-                }
-              />
-              默认保留工作目录（浏览器内存演示）
-            </label>
-            <Checks
-              label="文档访问范围"
-              values={editing.documents}
-              onChange={(v) => setEditing({ ...editing, documents: v })}
-              options={state.documents
-                .filter((a) => store.canReadDocument(a))
-                .map((a) => ({ id: a.id, name: a.title }))}
-            />
-            <Checks
-              label="文件访问范围"
-              values={editing.files}
-              onChange={(v) => setEditing({ ...editing, files: v })}
-              options={state.assets
-                .filter((a) => a.status === "ready" && store.canReadAsset(a))
-                .map((a) => ({ id: a.id, name: a.name }))}
-            />
             <p className="rounded-lg bg-muted p-3 text-xs leading-6">
               <Bot className="mb-2 size-4 text-primary" />
-              Agent
-              是组织成员，不担任所有者。模型选项为合成配置，不接受真实密钥；修改提案需要人工审核。
+              Agent 按任务目标工作，无需逐项配置权限。连接由 AI API Key
+              管理维护，当前只演示配置，不调用模型；发布须在任务中明确选择。
             </p>
             {action.message && (
               <p role="status" className="text-sm">
@@ -954,5 +935,222 @@ export function AgentsPage() {
         )}
       </Modal>
     </ModulePage>
+  );
+}
+
+function AIConnections() {
+  const { store, state } = useDemo(),
+    action = useAction();
+  const [editing, setEditing] = useState<AIConnection | null>(null);
+  const [key, setKey] = useState(""),
+    [models, setModels] = useState("");
+  const providers = [
+    "OpenAI",
+    "Anthropic",
+    "Google Gemini",
+    "DeepSeek",
+    "通义千问",
+    "智谱 AI",
+    "火山引擎",
+    "自定义",
+  ];
+  function open(connection: AIConnection) {
+    setEditing(structuredClone(connection));
+    setKey("");
+    setModels(connection.models.join("\n"));
+    action.setMessage("");
+  }
+  return (
+    <section aria-label="AI API Key 管理" className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">AI API Key 管理</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            统一管理厂商连接，多个 Agent 可共用。支持常用厂商和自定义 API 地址。
+          </p>
+        </div>
+        <Button
+          size="sm"
+          disabled={!store.canManage()}
+          onClick={() =>
+            open({
+              id: crypto.randomUUID(),
+              name: "",
+              provider: "OpenAI",
+              protocol: "openai",
+              baseUrl: "",
+              models: [],
+              keyConfigured: false,
+            })
+          }
+        >
+          <Plus className="size-4" />
+          添加 API 连接
+        </Button>
+      </div>
+      <p className="rounded-lg bg-muted p-3 text-xs leading-6">
+        浏览器内存演示：只接受 demo-
+        开头的占位密钥，不保存原文、不验证连接、不发送网络请求；刷新后重置。
+      </p>
+      {action.message && (
+        <p role="status" className="text-sm">
+          {action.message}
+        </p>
+      )}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {(state.scenario === "empty" ? [] : state.aiConnections).map((c) => (
+          <Panel key={c.id} title={c.name}>
+            <div className="flex justify-between gap-3">
+              <span className="text-sm">{c.provider}</span>
+              <Badge variant="secondary">已配置演示密钥</Badge>
+            </div>
+            <p className="mt-3 break-all text-xs text-muted-foreground">
+              {c.baseUrl}
+            </p>
+            <p className="mt-3 text-xs">模型：{c.models.join("、")}</p>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {state.agents.filter((a) => a.connection === c.id).length} 个
+              Agent 使用此连接
+            </p>
+            <div className="mt-4 flex gap-2 border-t pt-4">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!store.canManage()}
+                onClick={() => open(c)}
+              >
+                编辑连接
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={!store.canManage() || action.busy}
+                onClick={() =>
+                  action.run(
+                    () => store.deleteAIConnection(c.id),
+                    "连接已删除。",
+                  )
+                }
+              >
+                删除连接
+              </Button>
+            </div>
+          </Panel>
+        ))}
+      </div>
+      {(!state.aiConnections.length || state.scenario === "empty") && (
+        <ModuleEmpty title="尚未配置 API 连接" />
+      )}
+      <Modal
+        title="AI API 连接配置"
+        open={Boolean(editing)}
+        onClose={() => {
+          setEditing(null);
+          setKey("");
+        }}
+      >
+        {editing && (
+          <div className="space-y-4">
+            <Field label="连接名称">
+              <Input
+                value={editing.name}
+                onChange={(e) =>
+                  setEditing({ ...editing, name: e.target.value })
+                }
+              />
+            </Field>
+            <Selection
+              label="AI 厂商"
+              value={editing.provider}
+              options={providers.map((p) => ({ value: p, label: p }))}
+              onChange={(v) =>
+                setEditing({
+                  ...editing,
+                  provider: v,
+                  protocol:
+                    v === "Anthropic"
+                      ? "anthropic"
+                      : v === "Google Gemini"
+                        ? "gemini"
+                        : "openai",
+                })
+              }
+            />
+            <Selection
+              label="接口格式"
+              value={editing.protocol}
+              options={[
+                { value: "openai", label: "OpenAI 兼容格式" },
+                { value: "anthropic", label: "Anthropic Messages 格式" },
+                { value: "gemini", label: "Gemini 格式" },
+              ]}
+              onChange={(v) =>
+                setEditing({
+                  ...editing,
+                  protocol: v as AIConnection["protocol"],
+                })
+              }
+            />
+            <Field label="API Base URL">
+              <Input
+                value={editing.baseUrl}
+                placeholder="填写厂商或自定义 API 的基础地址"
+                onChange={(e) =>
+                  setEditing({ ...editing, baseUrl: e.target.value })
+                }
+              />
+            </Field>
+            <Field label="演示 API Key">
+              <Input
+                type="password"
+                autoComplete="off"
+                value={key}
+                placeholder={
+                  editing.keyConfigured
+                    ? "已配置；留空保留，输入 demo- 开头的值替换"
+                    : "例如 demo-example"
+                }
+                onChange={(e) => setKey(e.target.value)}
+              />
+            </Field>
+            <Field label="可用模型（每行一个模型 ID）">
+              <Textarea
+                rows={3}
+                value={models}
+                onChange={(e) => setModels(e.target.value)}
+              />
+            </Field>
+            <p className="text-xs leading-6 text-muted-foreground">
+              模型由管理员填写；当前不会从厂商拉取或校验。接口格式与地址须按服务商文档配置。
+            </p>
+            {action.message && (
+              <p role="status" className="text-sm">
+                {action.message}
+              </p>
+            )}
+            <Button
+              disabled={!store.canManage() || action.busy}
+              onClick={async () => {
+                if (
+                  await action.run(
+                    () =>
+                      store.saveAIConnection(
+                        { ...editing, models: models.split("\n") },
+                        key,
+                      ),
+                    "演示连接已保存。",
+                  )
+                ) {
+                  setEditing(null);
+                  setKey("");
+                }
+              }}
+            >
+              保存连接
+            </Button>
+          </div>
+        )}
+      </Modal>
+    </section>
   );
 }

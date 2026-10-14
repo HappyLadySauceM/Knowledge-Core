@@ -5,7 +5,7 @@ export const skills = [
     id: "writing",
     name: "知识库写作",
     instruction:
-      "先读取授权文档与基础版本，梳理证据，再修改草稿。冲突保留结果，发布交由人类。",
+      "先读取授权文档与基础版本，梳理证据，再修改草稿。冲突保留结果，仅在任务明确选择发布时公开。",
   },
   {
     id: "proofreading",
@@ -17,7 +17,7 @@ export const skills = [
     id: "assets",
     name: "素材整理",
     instruction:
-      "检查附件类型、版本与引用。默认私有，不覆盖被引用版本，不执行上传内容。",
+      "检查附件类型、最新内容与引用。默认私有，替换公开素材须明确选择，不执行上传内容。",
   },
 ];
 export const runStates = {

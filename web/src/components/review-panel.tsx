@@ -50,14 +50,22 @@ export function ReviewPanel({
     reason?: string,
   ) => Promise<boolean>;
 }) {
-  const { state } = useDemo();
-  const proposals = state.proposals[document.id] ?? [];
-  const [selected, setSelected] = useState<Proposal | null>(null),
+  const { state, store } = useDemo();
+  const proposals = (state.proposals[document.id] ?? []).filter(
+    (p) => !p.memorySources || store.canReadSources(p.memorySources),
+  );
+  const [selection, setSelected] = useState<Proposal | null>(null),
     [reason, setReason] = useState(""),
     [reasonError, setReasonError] = useState(""),
     [page, setPage] = useState(1);
+  const selected = proposals.find((p) => p.id === selection?.id) ?? null;
   const base =
     selected &&
+    store.canReadReference({
+      kind: "document",
+      id: document.id,
+      version: selected.base_revision,
+    }) &&
     state.revisions[document.id]?.find(
       (r) => r.revision === selected.base_revision,
     );
@@ -278,10 +286,18 @@ export function ReviewPanel({
 }
 
 export function HistoryPanel({ document }: { document: Document }) {
-  const { state } = useDemo();
-  const revisions = state.revisions[document.id] ?? [];
+  const { state, store } = useDemo();
+  const revisions = (state.revisions[document.id] ?? []).filter((r) =>
+    store.canReadReference({
+      kind: "document",
+      id: document.id,
+      version: r.revision,
+    }),
+  );
   const [page, setPage] = useState(1),
-    [selected, setSelected] = useState<Document | null>(null);
+    [selection, setSelected] = useState<Document | null>(null);
+  const selected =
+    revisions.find((r) => r.revision === selection?.revision) ?? null;
   return (
     <>
       <h2 className="mb-4 flex items-center gap-2 text-xs font-semibold">

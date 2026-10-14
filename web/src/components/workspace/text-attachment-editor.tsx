@@ -16,9 +16,9 @@ export function TextAttachmentEditor({
   onClose,
   onCreated,
 }: {
-  entry: { id?: string; name: string; folder: string; token: number };
+  entry: { id?: string; name: string; token: number };
   onClose: () => void;
-  onCreated: (id: string, folder: string) => void;
+  onCreated: (id: string) => void;
 }) {
   const { store, state } = useDemo(),
     guard = useGuard();
@@ -75,12 +75,12 @@ export function TextAttachmentEditor({
           setSaved(submitted);
         }
       } else {
-        const id = await store.createTextFile(name, entry.folder, submitted);
+        const id = await store.createTextFile(name, submitted);
         if (mounted.current) {
           setId(id);
           setBase(store.editToken(id));
           setSaved(submitted);
-          onCreated(id, entry.folder || "documents");
+          onCreated(id);
         }
       }
     } catch (err) {
@@ -109,9 +109,6 @@ export function TextAttachmentEditor({
           />
         </Field>
         <p className="break-all text-xs text-muted-foreground">
-          {store.directoryPath(
-            entry.id ? entry.folder : entry.folder || "documents",
-          )}
           {name} · {id ? "编辑当前内容" : "新文件"}
         </p>
         {!readable ? (

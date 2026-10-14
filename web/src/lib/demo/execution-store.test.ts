@@ -105,17 +105,14 @@ describe("versioned documents, execution attempts and explicit schedules", () =>
     await vi.runAllTimersAsync();
     expect(boardColumn(store.getSnapshot(), task)).toBe("finished");
   });
-  it("does not commit after scope revocation and hides private working copies from a downgraded actor", async () => {
+  it("does not commit after the Agent is disabled and hides results from another member", async () => {
     const store = create(),
       document = store
         .getSnapshot()
         .documents.find((d) => d.visibility === "private")!;
-    const profile = store.getSnapshot().agents.find((a) => a.id === WRITER_ID)!;
-    await commit(
-      store.saveAgent({ ...profile, documents: [document.id] }, "写作助手"),
-    );
     const id = store.createTask({ ...input, document: document.id });
-    await commit(store.saveAgent({ ...profile, documents: [] }, "写作助手"));
+    const member = store.getSnapshot().members.find((m) => m.id === WRITER_ID)!;
+    await commit(store.updateMember({ ...member, status: "suspended" }));
     await vi.runAllTimersAsync();
     expect(last(store, id).status).toBe("blocked");
     expect(
@@ -129,51 +126,46 @@ describe("versioned documents, execution attempts and explicit schedules", () =>
       ),
     ).toBe(false);
   });
-  it("blocks commands without a sandbox, then permits only synthetic execution and explicit attachment import", async () => {
+
+  it("generates an attachment result and imports it only once after an explicit action", async () => {
     const store = create(),
-      id = store.createTask({ ...input, requiresCommand: true });
-    await vi.runAllTimersAsync();
-    expect(last(store, id).status).toBe("blocked");
-    expect(last(store, id).output).toBeUndefined();
-    expect(store.getSnapshot().documents[0].revision).toBe(23);
-    const profile = store.getSnapshot().agents.find((a) => a.id === WRITER_ID)!;
-    await commit(
-      store.saveAgent(
-        { ...profile, sandbox: "demo", tools: [...profile.tools, "execute"] },
-        "写作助手",
-      ),
-    );
-    store.retryTask(id);
+      count = store.getSnapshot().assets.length;
+    const id = store.createTask({
+      ...input,
+      kind: "attachment",
+      document: "",
+      assetAction: "generate",
+      newName: "结果.md",
+    });
     await vi.runAllTimersAsync();
     const run = last(store, id);
+    expect(run.status).toBe("succeeded");
     expect(run.output?.attachments).toHaveLength(1);
-    const count = store.getSnapshot().assets.length;
+    expect(store.getSnapshot().assets).toHaveLength(count);
     store.importRunAttachment(run.id, 0);
     await vi.runAllTimersAsync();
     expect(store.getSnapshot().assets).toHaveLength(count + 1);
     expect(store.getSnapshot().assets[0]).toMatchObject({
+      name: "结果.md",
       kind: "document",
       visibility: "private",
       status: "ready",
     });
     expect(() => store.importRunAttachment(run.id, 0)).toThrow("不可导入");
   });
-  it("does not let a Skill grant absent tools or resources", async () => {
-    const store = create(),
-      profile = store.getSnapshot().agents.find((a) => a.id === WRITER_ID)!;
-    await commit(
-      store.saveAgent(
-        { ...profile, tools: ["read", "proposal"], skills: ["writing"] },
-        "写作助手",
-      ),
-    );
-    expect(() => store.createTask({ ...input, skill: "writing" })).toThrow(
-      "工具权限",
-    );
+
+  it("does not let enabled Skills expand the initiator's publication rights", async () => {
+    const store = create();
+    store.setActor(MEMBER_ID);
     expect(() =>
-      store.createTask({ ...input, mode: "proposal", skill: "proofreading" }),
-    ).toThrow("Skill");
+      store.createTask({ ...input, mode: "publish", skill: "writing" }),
+    ).toThrow("无权");
+    store.setActor(OWNER_ID);
+    expect(() => store.createTask({ ...input, skill: "proofreading" })).toThrow(
+      "Skill",
+    );
   });
+
   it("overwrites an attachment while public references keep the stable ID", async () => {
     const store = create(),
       original = store.getSnapshot().documents[0];
@@ -327,5 +319,270 @@ describe("versioned documents, execution attempts and explicit schedules", () =>
     expect(store.getSnapshot().assets.find((a) => a.id === before.id)).toBe(
       before,
     );
+  });
+  it("publishes only an explicitly requested version and applies metadata without changing the body", async () => {
+    const store = create(),
+      before = structuredClone(store.getSnapshot().documents[0]);
+    const id = store.createTask({
+      ...input,
+      mode: "publish",
+      documentAction: "metadata",
+      category: "方法",
+      tags: ["协作", "检索"],
+    });
+    await vi.runAllTimersAsync();
+    expect(last(store, id)).toMatchObject({
+      status: "succeeded",
+      publication: { status: "published", revision: 24 },
+    });
+    expect(store.getSnapshot().published[FIRST_ID]).toMatchObject({
+      body: before.body,
+      revision: 24,
+      category: "方法",
+      tags: ["协作", "检索"],
+    });
+  });
+  it("blocks private references and group sources without losing generated output or changing public data", async () => {
+    const store = create(),
+      before = structuredClone(store.getSnapshot().published[FIRST_ID]);
+    const id = store.createTask({
+      ...input,
+      mode: "publish",
+      instruction: "参考 [私有附件](asset:asset-guide)",
+    });
+    await vi.runAllTimersAsync();
+    expect(last(store, id)).toMatchObject({
+      status: "blocked",
+      publication: { status: "blocked" },
+    });
+    expect(last(store, id).output?.body).toContain("asset-guide");
+    expect(store.getSnapshot().published[FIRST_ID]).toEqual(before);
+    expect(store.getSnapshot().documents[0].revision).toBe(23);
+    const grouped = store.createTask({
+      ...input,
+      mode: "publish",
+      conversation: "conversation-editorial",
+    });
+    await vi.runAllTimersAsync();
+    expect(last(store, grouped).status).toBe("blocked");
+  });
+  it("retrieves readable matching documents without modifying them", async () => {
+    const store = create(),
+      reference = structuredClone(store.getSnapshot().documents[1]);
+    const id = store.createTask({ ...input, instruction: reference.title });
+    await vi.runAllTimersAsync();
+    expect(last(store, id).workspace.documents?.map((d) => d.id)).toContain(
+      reference.id,
+    );
+    expect(
+      store.getSnapshot().documents.find((d) => d.id === reference.id),
+    ).toEqual(reference);
+    const task = store.getSnapshot().tasks.find((t) => t.id === id)!;
+    reference.visibility = "private";
+    store.setActor(MEMBER_ID);
+    expect(store.canViewRunResult(task, last(store, id))).toBe(false);
+  });
+  it("cancels late writes and leaves a cancelled attempt immutable after retry", async () => {
+    const store = create(),
+      id = store.createTask(input);
+    store.cancelTask(id);
+    const before = structuredClone(last(store, id));
+    await vi.runAllTimersAsync();
+    expect(store.getSnapshot().documents[0].revision).toBe(23);
+    store.retryTask(id);
+    await vi.runAllTimersAsync();
+    expect(store.getSnapshot().runs.find((r) => r.id === before.id)).toEqual(
+      before,
+    );
+    expect(last(store, id).attempt).toBe(2);
+  });
+  it("edits only the selected attachment and refuses deletion while referenced", async () => {
+    const store = create(),
+      reference = structuredClone(
+        store.getSnapshot().assets.find((a) => a.id === "asset-notes"),
+      );
+    const id = store.createTask({
+      ...input,
+      kind: "attachment",
+      document: "",
+      asset: "asset-other",
+      assetAction: "rename",
+      newName: "改名.fig",
+      files: ["asset-notes"],
+    });
+    await vi.runAllTimersAsync();
+    expect(last(store, id).status).toBe("succeeded");
+    expect(
+      store.getSnapshot().assets.find((a) => a.id === "asset-other")?.name,
+    ).toBe("改名.fig");
+    expect(
+      store.getSnapshot().assets.find((a) => a.id === "asset-notes"),
+    ).toEqual(reference);
+    const deletion = store.createTask({
+      ...input,
+      kind: "attachment",
+      document: "",
+      asset: "asset-cover",
+      assetAction: "delete",
+    });
+    await vi.runAllTimersAsync();
+    expect(last(store, deletion).status).toBe("blocked");
+    expect(store.getSnapshot().assets.some((a) => a.id === "asset-cover")).toBe(
+      true,
+    );
+  });
+  it("requires explicit permission to replace public assets and detects stale input generations", async () => {
+    const store = create();
+    await commit(store.updateAssets(["asset-notes"], { visibility: "public" }));
+    const replacement = await commit(
+      store.createTextFile("新正文.md", "new body"),
+    );
+    const request = {
+      ...input,
+      kind: "attachment" as const,
+      document: "",
+      asset: "asset-notes",
+      assetAction: "replace" as const,
+      replacement,
+    };
+    expect(() => store.createTask(request)).toThrow("明确允许");
+    const id = store.createTask({ ...request, allowPublicReplacement: true });
+    await vi.runAllTimersAsync();
+    expect(last(store, id).status).toBe("succeeded");
+    expect(await store.readTextFile("asset-notes")).toBe("new body");
+    const stale = store.createTask({
+      ...request,
+      allowPublicReplacement: true,
+    });
+    await commit(store.saveTextFile(replacement, "changed", 0));
+    await vi.runAllTimersAsync();
+    expect(last(store, stale).status).toBe("conflicted");
+    expect(await store.readTextFile("asset-notes")).toBe("new body");
+  });
+  it("does not promote a schedule owner's rights when an administrator triggers it", async () => {
+    const store = create();
+    store.setActor(MEMBER_ID);
+    await commit(
+      store.saveSchedule({
+        id: "member-plan",
+        name: "成员任务",
+        enabled: true,
+        kind: "daily",
+        date: "",
+        time: "09:00",
+        weekday: 1,
+        input: { ...input, document: "", mode: "publish" },
+      }),
+    );
+    const schedule = store
+      .getSnapshot()
+      .schedules.find((s) => s.id === "member-plan")!;
+    schedule.input.document = FIRST_ID;
+    store.setActor(OWNER_ID);
+    expect(() => store.triggerSchedule(schedule.id)).toThrow("无权");
+    expect(
+      store.getSnapshot().tasks.some((t) => t.scheduleId === schedule.id),
+    ).toBe(false);
+  });
+  it.each(["cancel", "dispose"] as const)(
+    "does not commit a prepared replacement after %s during asynchronous processing",
+    async (stop) => {
+      const store = create(),
+        source = await commit(
+          store.createTextFile("replacement.md", "new body"),
+        );
+      const before = structuredClone(
+        store.getSnapshot().assets.find((a) => a.id === "asset-notes"),
+      );
+      let ready!: () => void;
+      const raster = vi
+        .spyOn(
+          store as unknown as { rasterPreview: () => Promise<undefined> },
+          "rasterPreview",
+        )
+        .mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              ready = () => resolve(undefined);
+            }),
+        );
+      const id = store.createTask({
+        ...input,
+        kind: "attachment",
+        document: "",
+        asset: "asset-notes",
+        assetAction: "replace",
+        replacement: source,
+      });
+      await vi.advanceTimersByTimeAsync(1800);
+      expect(last(store, id).status).toBe("running");
+      if (stop === "cancel") store.cancelTask(id);
+      else store.dispose();
+      const stopped = store.getSnapshot();
+      ready();
+      await vi.runAllTimersAsync();
+      if (stop === "cancel") expect(last(store, id).status).toBe("cancelled");
+      else expect(store.getSnapshot()).toBe(stopped);
+      expect(
+        store.getSnapshot().assets.find((a) => a.id === "asset-notes"),
+      ).toEqual(before);
+      expect(await store.readTextFile("asset-notes")).toContain("研究笔记");
+      raster.mockRestore();
+    },
+  );
+  it("protects reference attachments even when a delete task targets its own input", async () => {
+    const store = create(),
+      id = store.createTask({
+        ...input,
+        kind: "attachment",
+        document: "",
+        asset: "asset-other",
+        assetAction: "delete",
+        files: ["asset-other"],
+      });
+    await vi.runAllTimersAsync();
+    expect(last(store, id).status).toBe("blocked");
+    expect(store.getSnapshot().assets.some((a) => a.id === "asset-other")).toBe(
+      true,
+    );
+  });
+  it("keeps group provenance after accepting an Agent proposal and blocks later public promotion", async () => {
+    const store = create(),
+      published = structuredClone(store.getSnapshot().published[FIRST_ID]),
+      task = store.createTask({
+        ...input,
+        conversation: "conversation-editorial",
+        mode: "proposal",
+      });
+    await vi.runAllTimersAsync();
+    const proposal = last(store, task).proposal!;
+    const saved = await commit(store.review(FIRST_ID, proposal, "accept"));
+    expect(saved.memorySources?.[0].groupId).toBe("conversation-editorial");
+    const blocked = expect(
+      store.publish(FIRST_ID, saved.revision),
+    ).rejects.toThrow("群来源");
+    await vi.advanceTimersByTimeAsync(600);
+    await blocked;
+    expect(store.getSnapshot().published[FIRST_ID]).toEqual(published);
+    const admin = store.getSnapshot().members.find((m) => m.role === "admin")!;
+    store.getSnapshot().conversations[0].members = store
+      .getSnapshot()
+      .conversations[0].members.filter((id) => id !== admin.id);
+    store.setActor(admin.id);
+    expect(
+      store.canReadReference({
+        kind: "document",
+        id: FIRST_ID,
+        version: saved.revision,
+      }),
+    ).toBe(false);
+  });
+  it("records an execution failure separately from authorization blocking", async () => {
+    const store = create(),
+      task = store.createTask(input);
+    store.setScenario("failure");
+    await vi.runAllTimersAsync();
+    expect(last(store, task).status).toBe("failed");
+    expect(store.getSnapshot().documents[0].revision).toBe(23);
   });
 });

@@ -40,6 +40,64 @@ describe("shared organization, assets and collaboration decisions", () => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
+  it("configures a custom API connection without retaining its demo key and binds an Agent", async () => {
+    const store = create();
+    const connection = {
+      id: "custom-ai",
+      name: "本地连接",
+      provider: "自定义",
+      protocol: "openai" as const,
+      baseUrl: "http://localhost:8000/v1",
+      models: ["local-model"],
+      keyConfigured: false,
+    };
+    await commit(store.saveAIConnection(connection, "demo-secret"));
+    expect(JSON.stringify(store.getSnapshot())).not.toContain("demo-secret");
+    const agent = store.getSnapshot().agents[0];
+    await commit(
+      store.saveAgent(
+        { ...agent, connection: connection.id, model: "local-model" },
+        "写作助手",
+      ),
+    );
+    await refuses(store.deleteAIConnection(connection.id), "Agent 使用");
+    await refuses(
+      store.saveAIConnection({ ...connection, models: ["other-model"] }),
+      "正在使用的模型",
+    );
+    expect(
+      store.getSnapshot().aiConnections.find((c) => c.id === connection.id)
+        ?.models,
+    ).toEqual(["local-model"]);
+    await commit(store.saveAgent(agent, "写作助手"));
+    await commit(store.deleteAIConnection(connection.id));
+    expect(
+      store.getSnapshot().aiConnections.some((c) => c.id === connection.id),
+    ).toBe(false);
+  });
+  it("rejects non-demo credentials, invalid endpoints and unauthorized API management", async () => {
+    const store = create();
+    const connection = {
+      ...store.getSnapshot().aiConnections[0],
+      id: "invalid-ai",
+    };
+    await refuses(
+      store.saveAIConnection(connection, "sk-real-key"),
+      "占位密钥",
+    );
+    await refuses(
+      store.saveAIConnection(
+        { ...connection, baseUrl: "https://user:secret@example.invalid" },
+        "demo-key",
+      ),
+      "API 地址",
+    );
+    await refuses(store.saveAIConnection(connection), "演示 API Key");
+    store.setActor(MEMBER_ID);
+    await refuses(store.saveAIConnection(connection, "demo-key"), "当前角色");
+    await refuses(store.deleteAIConnection("connection-a"), "当前角色");
+    expect(store.getSnapshot().aiConnections).toHaveLength(2);
+  });
   it("protects ownership and prevents an administrator from granting admin", async () => {
     const store = create(),
       before = store.getSnapshot();
@@ -91,30 +149,26 @@ describe("shared organization, assets and collaboration decisions", () => {
     await refuses(pending, "所有者");
     expect(store.getSnapshot().site.title).toBe("Knowledge Lab");
   });
-  it("guards folder cycles and preflights all files before bulk deletion", async () => {
+  it("preflights all attachments before bulk deletion", async () => {
     const store = create(),
       before = store.getSnapshot();
-    await refuses(
-      store.saveFolder({ id: "writing", name: "写作资料", parent: "writing" }),
-      "子文件夹",
-    );
-    await refuses(store.deleteFolder("writing"), "引用");
     await refuses(store.deleteAssets(["asset-other", "asset-cover"]), "引用");
     expect(store.getSnapshot()).toBe(before);
   });
+
   it("rejects oversized batches before reserving any files", () => {
     const store = create(),
       file = new File(["small"], "too-large.zip");
     Object.defineProperty(file, "size", { value: 21 * 1048576 });
     const before = store.getSnapshot();
-    expect(() =>
-      store.addFiles([new File(["ok"], "notes.md"), file], ""),
-    ).toThrow("容量");
+    expect(() => store.addFiles([new File(["ok"], "notes.md"), file])).toThrow(
+      "容量",
+    );
     expect(store.getSnapshot()).toBe(before);
   });
   it("handles metadata-only archives, cancellation and manual upload retry", async () => {
     const store = create();
-    store.addFiles([new File(["data"], "materials.zip")], "writing");
+    store.addFiles([new File(["data"], "materials.zip")]);
     const id = store.getSnapshot().assets[0].id;
     store.cancelUpload(id);
     await vi.advanceTimersByTimeAsync(1000);
@@ -149,7 +203,7 @@ describe("shared organization, assets and collaboration decisions", () => {
             new Promise<ArrayBuffer>((resolve) => resolvers.push(resolve)),
         }) as Blob,
     );
-    store.addFiles([file], "");
+    store.addFiles([file]);
     const id = store.getSnapshot().assets[0].id;
     await vi.advanceTimersByTimeAsync(850);
     store.cancelUpload(id);
@@ -268,36 +322,37 @@ describe("shared organization, assets and collaboration decisions", () => {
   });
   it("creates unpublished agent drafts and protects completed tasks from retry", async () => {
     const store = create(),
-      id = store.createTask({ ...taskInput, document: "" });
+      id = store.createTask({ ...taskInput, document: "", mode: "edit" });
     await vi.runAllTimersAsync();
     const task = store.getSnapshot().runs.find((t) => t.taskId === id)!;
     expect(
       store.getSnapshot().documents.find((a) => a.id === task.result),
-    ).toMatchObject({ owner_id: WRITER_ID, published_revision: 0 });
+    ).toMatchObject({
+      owner_id: OWNER_ID,
+      edited_by: WRITER_ID,
+      published_revision: 0,
+    });
     expect(store.getSnapshot().published[task.result!]).toBeUndefined();
     expect(() => store.retryTask(id)).toThrow("不能重试");
   });
-  it("rechecks resource scope and read tools, and resets handover state on manual retry", async () => {
-    const store = create();
-    const id = store.createTask(taskInput);
-    const agent = store.getSnapshot().agents.find((a) => a.id === WRITER_ID)!;
-    await commit(store.saveAgent({ ...agent, documents: [] }, "写作助手"));
+  it("rechecks Agent status and resets handover state on manual retry", async () => {
+    const store = create(),
+      id = store.createTask(taskInput),
+      agent = store.getSnapshot().members.find((m) => m.id === WRITER_ID)!;
+    await commit(store.updateMember({ ...agent, status: "suspended" }));
     await vi.runAllTimersAsync();
-    expect(store.getSnapshot().runs.find((t) => t.taskId === id)?.status).toBe(
+    expect(store.getSnapshot().runs.find((r) => r.taskId === id)?.status).toBe(
       "blocked",
     );
-    await commit(store.saveAgent(agent, "写作助手"));
+    await commit(store.updateMember({ ...agent, status: "active" }));
     store.cancelTask(id, true);
-    const retry = store.retryTask(id);
+    store.retryTask(id);
     expect(
-      store.getSnapshot().runs.find((t) => t.taskId === retry)?.takenOver,
+      store.getSnapshot().runs.find((r) => r.taskId === id)?.takenOver,
     ).toBeUndefined();
-    store.cancelTask(retry);
-    await commit(
-      store.saveAgent({ ...agent, tools: ["proposal"] }, "写作助手"),
-    );
-    expect(() => store.createTask(taskInput)).toThrow("工具权限");
+    store.cancelTask(id);
   });
+
   it("bounds concurrent runs and rejects a full queue", async () => {
     const store = create();
     for (let i = 0; i < 20; i++)

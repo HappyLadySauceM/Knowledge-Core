@@ -43,7 +43,7 @@ export default defineConfig({
         "interactions.spec.ts",
         "workspace.spec.ts",
         "knowledge.spec.ts",
-        "directories.spec.ts",
+        "attachments.spec.ts",
         "memory.spec.ts",
         "previews.spec.ts",
       ],

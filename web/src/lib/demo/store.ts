@@ -118,6 +118,8 @@ export class DemoStore extends ExecutionStore {
       if (!document || document.revision !== expected)
         throw new Error("草稿版本已变化，请先重新读取。");
       this.assertPublicAssets(document.body);
+      if (document.memorySources?.length)
+        throw new Error("文档包含受限群来源，不能直接扩大公开范围。");
       const saved = {
         ...document,
         published_revision: document.revision,
@@ -195,6 +197,7 @@ export class DemoStore extends ExecutionStore {
       const document = this.state.documents.find((a) => a.id === id),
         proposal = this.state.proposals[id]?.find((p) => p.id === proposalID);
       if (!document || !proposal) throw new Error("文档或提案不存在。");
+      if (proposal.memorySources && !this.canReadSources(proposal.memorySources, actor)) throw new Error("提案来源不可访问。");
       if (proposal.status !== "pending")
         throw new Error("提案已完成审核，不能重复处理。");
       if (action === "accept" && proposal.base_revision !== document.revision)
@@ -217,6 +220,9 @@ export class DemoStore extends ExecutionStore {
               ...document,
               title: proposal.title,
               body: proposal.body,
+              category: proposal.category ?? document.category,
+              tags: proposal.tags ?? document.tags,
+              memorySources: structuredClone([...(document.memorySources ?? []), ...(proposal.memorySources ?? [])]),
               edited_by: actor,
               edit_source: "proposal" as const,
               source_run: undefined,

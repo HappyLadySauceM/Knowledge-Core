@@ -1,6 +1,6 @@
 import type {
   Agent,
-  Folder,
+  AIConnection,
   Document,
   Asset,
   AssetKind,
@@ -12,14 +12,10 @@ import type {
   SiteSettings,
   KnowledgeSource,
   ResourceReference,
+  ExecutionContext,
 } from "./types";
 import { assetReferences } from "./assets";
-import {
-  assertNamespace,
-  folderPath,
-  managedDirectory,
-  validEntryName,
-} from "./directories";
+import { validEntryName } from "./assets";
 
 export const assetKinds: Record<AssetKind, string> = {
   image: "图片",
@@ -91,7 +87,7 @@ export class WorkspaceStore {
   private writing = false;
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private localFiles = new Map<string, File>();
-  private disposed = false;
+  protected disposed = false;
   private replacementJobs = new Map<string, AbortController>();
   private uploadGenerations = new Map<string, number>();
   private mediaPreviews = new Map<string, string>();
@@ -150,23 +146,14 @@ export class WorkspaceStore {
       (m) => m.id === actorId && m.status === "active",
     );
     if (!actor) return false;
-    let folder = this.state.folders.find((f) => f.id === asset.folder);
-    while (folder) {
-      if (
-        folder.conversation &&
-        !this.state.conversations.some(
-          (c) => c.id === folder!.conversation && c.members.includes(actorId),
-        )
+    if (actor.kind !== "human") return false;
+    if (
+      asset.sourceConversation &&
+      !this.state.conversations.some(
+        (c) => c.id === asset.sourceConversation && c.members.includes(actorId),
       )
-        return false;
-      folder = this.state.folders.find((f) => f.id === folder!.parent);
-    }
-    if (actor.kind === "agent")
-      return (
-        this.state.agents
-          .find((a) => a.id === actorId)
-          ?.files.includes(asset.id) ?? false
-      );
+    )
+      return false;
     return (
       asset.visibility === "public" ||
       asset.owner === actor.id ||
@@ -183,15 +170,10 @@ export class WorkspaceStore {
     );
     if (!actor) return false;
     const allowed =
-      actor.kind === "agent"
-        ? Boolean(
-            this.state.agents
-              .find((a) => a.id === actorId)
-              ?.documents.includes(document.id),
-          )
-        : actor.role !== "member" ||
-          document.owner_id === actor.id ||
-          document.visibility === "organization";
+      actor.kind === "human" &&
+      (actor.role !== "member" ||
+        document.owner_id === actor.id ||
+        document.visibility === "organization");
     if (!allowed) return false;
     if (seen.has(document.id)) return true;
     const visited = new Set(seen);
@@ -233,10 +215,20 @@ export class WorkspaceStore {
       return Boolean(a && this.canReadAsset(a, actor) && a.status === "ready");
     }
     const d = this.state.documents.find((d) => d.id === ref.id);
+    const revision = this.state.revisions[ref.id]?.find(
+      (v) => v.revision === ref.version,
+    );
     return Boolean(
       d &&
+      revision &&
       this.canReadDocument(d, actor, seen) &&
-      this.state.revisions[d.id]?.some((v) => v.revision === ref.version),
+      (!revision.memorySources ||
+        seen.has(`${ref.id}@${ref.version}`) ||
+        this.canReadSources(
+          revision.memorySources,
+          actor,
+          new Set([...seen, ref.id, `${ref.id}@${ref.version}`]),
+        )),
     );
   }
   canReadKnowledge(
@@ -309,13 +301,130 @@ export class WorkspaceStore {
       v.knowledge.every((k) => this.canReadKnowledge(k.id, actor, k.version)),
     );
   }
+  executionContext(
+    actorId: string,
+    agentId: string,
+    conversationId = "",
+  ): ExecutionContext {
+    if (
+      this.actor(actorId).kind !== "human" ||
+      this.actor(agentId).kind !== "agent" ||
+      !this.state.agents.some((a) => a.id === agentId)
+    )
+      throw new Error("任务发起者或 Agent 无效。");
+    if (conversationId) {
+      this.conversation(conversationId, actorId);
+      this.conversation(conversationId, agentId);
+    }
+    return { actorId, agentId, conversationId };
+  }
+  canReadInContext(
+    reference: ResourceReference,
+    context: ExecutionContext,
+    seen = new Set<string>(),
+  ): boolean {
+    try {
+      this.executionContext(
+        context.actorId,
+        context.agentId,
+        context.conversationId,
+      );
+      if (!this.canReadReference(reference, context.actorId)) return false;
+      if (reference.kind === "file") {
+        const asset = this.state.assets.find((a) => a.id === reference.id)!;
+        return (
+          !asset.sourceConversation ||
+          this.state.conversations.some(
+            (c) =>
+              c.id === asset.sourceConversation &&
+              c.members.includes(context.agentId),
+          )
+        );
+      }
+      const key = `${reference.id}@${reference.version}`;
+      if (seen.has(key)) return true;
+      const visited = new Set(seen);
+      visited.add(key);
+      const document = this.state.revisions[reference.id]?.find(
+        (d) => d.revision === reference.version,
+      );
+      return Boolean(
+        document &&
+        (!document.memorySources ||
+          document.memorySources.every(
+            (source) =>
+              this.state.conversations.some(
+                (c) =>
+                  c.id === source.groupId &&
+                  c.members.includes(context.agentId),
+              ) &&
+              source.references.every((r) =>
+                this.canReadInContext(r, context, visited),
+              ),
+          )),
+      );
+    } catch {
+      return false;
+    }
+  }
+  canUseSkillForExecution(
+    id: string,
+    context: ExecutionContext,
+    version?: number,
+  ) {
+    try {
+      this.executionContext(
+        context.actorId,
+        context.agentId,
+        context.conversationId,
+      );
+    } catch {
+      return false;
+    }
+    const skill = this.state.skills.find((s) => s.id === id),
+      snapshot = skill?.versions.find(
+        (v) => v.version === (version ?? skill.version),
+      );
+    return Boolean(
+      this.state.agents
+        .find((a) => a.id === context.agentId)
+        ?.skills.includes(id) &&
+      this.canUseSkill(id, context.actorId, version) &&
+      snapshot &&
+      snapshot.knowledge.every((k) => {
+        const entry = this.state.knowledge.find((v) => v.id === k.id),
+          doc =
+            entry &&
+            this.state.documents.find((d) => d.id === entry.documentId);
+        return (
+          doc &&
+          this.canReadInContext(
+            { kind: "document", id: doc.id, version: doc.revision },
+            context,
+          )
+        );
+      }),
+    );
+  }
   memoryCitations(
-    actor: string,
+    agentId: string,
+    actorId: string,
+    conversationId = "",
   ): NonNullable<import("./types").Message["citations"]> {
-    const agent = this.state.agents.find((a) => a.id === actor);
+    const context = this.executionContext(actorId, agentId, conversationId);
     return [
       ...this.state.knowledge
-        .filter((k) => this.canReadKnowledge(k.id, actor))
+        .filter((k) => {
+          const doc = this.state.documents.find((d) => d.id === k.documentId);
+          return (
+            doc &&
+            this.canReadKnowledge(k.id, actorId) &&
+            this.canReadInContext(
+              { kind: "document", id: doc.id, version: doc.revision },
+              context,
+            )
+          );
+        })
         .slice(0, 3)
         .map((k) => ({
           kind: "knowledge" as const,
@@ -323,9 +432,7 @@ export class WorkspaceStore {
           version: k.versions.at(-1)!.version,
         })),
       ...this.state.skills
-        .filter(
-          (s) => agent?.skills.includes(s.id) && this.canUseSkill(s.id, actor),
-        )
+        .filter((s) => this.canUseSkillForExecution(s.id, context))
         .slice(0, 3)
         .map((s) => ({ kind: "skill" as const, id: s.id, version: s.version })),
     ];
@@ -355,9 +462,6 @@ export class WorkspaceStore {
       ),
     });
   }
-  setDirectoryExpansion(open: string[], closed: string[]) {
-    this.update({ ...this.state, directoryUI: { open, closed } });
-  }
   protected requireDocument(id: string, actorId: string, publish = false) {
     const document = this.state.documents.find((a) => a.id === id);
     const actor = this.actor(actorId);
@@ -373,7 +477,12 @@ export class WorkspaceStore {
   protected assertPublicAssets(body: string) {
     for (const reference of assetReferences(body)) {
       const asset = this.state.assets.find((a) => a.id === reference.id);
-      if (!asset || asset.status !== "ready" || asset.visibility !== "public")
+      if (
+        !asset ||
+        asset.status !== "ready" ||
+        asset.visibility !== "public" ||
+        asset.sourceConversation
+      )
         throw new Error("文档引用了私有或不可用素材，请先明确公开素材。");
     }
   }
@@ -410,6 +519,8 @@ export class WorkspaceStore {
         (ids.length ? !ids.includes(member.primary) : Boolean(member.primary))
       )
         throw new Error("请选择有效部门及其中一个主部门。");
+      if (old.kind === "agent" && member.role !== "member")
+        throw new Error("Agent 使用任务委托，不授予管理员角色。");
       const saved = {
         ...old,
         role: member.role,
@@ -522,7 +633,7 @@ export class WorkspaceStore {
       });
     });
   }
-  references(id: string): string[] {
+  references(id: string, excludingTask?: string): string[] {
     const refs: string[] = [];
     const contains = (body: string) => assetIDs(body).includes(id);
     for (const document of this.state.documents) {
@@ -570,8 +681,26 @@ export class WorkspaceStore {
       )
     )
       refs.push("提炼来源引用");
-    if (this.state.tasks.some((t) => t.files.includes(id)))
+    if (
+      this.state.tasks.some(
+        (t) =>
+          t.files.includes(id) ||
+          (t.id !== excludingTask && t.replacement === id),
+      )
+    )
       refs.push("任务素材");
+    if (
+      this.state.tasks.some(
+        (t) =>
+          t.id !== excludingTask &&
+          t.asset === id &&
+          this.state.runs.some(
+            (r) =>
+              r.taskId === t.id && ["queued", "running"].includes(r.status),
+          ),
+      )
+    )
+      refs.push("执行中的目标附件");
     return refs;
   }
   protected asset(id: string, actor: string) {
@@ -580,232 +709,88 @@ export class WorkspaceStore {
       throw new Error("无权访问这个文件。");
     return asset;
   }
-  private editAsset(id: string, actor: string) {
+  protected editAsset(id: string, actor: string) {
     const asset = this.asset(id, actor),
       m = this.actor(actor);
     if (m.role === "member" && asset.owner !== actor)
       throw new Error("只有文件所有者或管理员可修改文件。");
     return asset;
   }
-  saveFolder(input: { id: string; name: string; parent: string }) {
-    const actor = this.state.actorId;
-    return this.write(() => {
-      this.actor(actor);
-      const old = this.state.folders.find((f) => f.id === input.id);
-      if (old?.kind) throw new Error("系统目录不能重命名或移动。");
-      this.writableFolder(input.parent);
-      const name = validEntryName(input.name);
-      let parent = input.parent;
-      const seen = new Set([input.id]);
-      while (parent) {
-        if (seen.has(parent)) throw new Error("不能移入自身或子文件夹。");
-        seen.add(parent);
-        const p = this.state.folders.find((f) => f.id === parent);
-        if (!p) throw new Error("文件夹不存在。");
-        parent = p.parent;
-      }
-      const folders = old
-        ? this.state.folders.map((f) =>
-            f.id === input.id ? { ...input, name } : f,
-          )
-        : [...this.state.folders, { ...input, name }];
-      assertNamespace({ ...this.state, folders });
-      this.update({
-        ...this.state,
-        folders,
-      });
-    });
+  protected assertAssetChanges(
+    ids: string[],
+    changes: Partial<Pick<Asset, "name" | "visibility">>,
+    actor: string,
+  ) {
+    ids.forEach((id) => this.editAsset(id, actor));
+    if (changes.name !== undefined) validEntryName(changes.name);
+    if (
+      changes.visibility === "public" &&
+      ids.some((id) => this.asset(id, actor).sourceConversation)
+    )
+      throw new Error("群来源附件不能直接公开，请保留来源访问限制。");
+    if (
+      changes.visibility === "private" &&
+      ids.some((id) => this.references(id).some((r) => /发布版本|站点/.test(r)))
+    )
+      throw new Error("公开文档或站点正在引用，不能改为私有。");
   }
-  deleteFolder(id: string) {
-    return this.deleteEntries([], [id]);
+  protected commitAssetMetadata(
+    id: string,
+    changes: Partial<Pick<Asset, "name" | "visibility">>,
+  ) {
+    this.uploadGenerations.set(id, this.editToken(id) + 1);
+    this.update({
+      ...this.state,
+      assets: this.state.assets.map((a) =>
+        a.id === id ? { ...a, ...changes } : a,
+      ),
+    });
   }
   updateAssets(
     ids: string[],
-    changes: Partial<Pick<Asset, "name" | "folder" | "visibility">>,
+    changes: Partial<Pick<Asset, "name" | "visibility">>,
   ) {
     const actor = this.state.actorId;
     return this.write(() => {
-      ids.forEach((id) => this.editAsset(id, actor));
+      this.assertAssetChanges(ids, changes, actor);
       if (changes.name !== undefined)
         changes = { ...changes, name: validEntryName(changes.name) };
-      if (changes.folder !== undefined) this.writableFolder(changes.folder);
-      if (
-        changes.visibility === "private" &&
-        ids.some((id) =>
-          this.references(id).some((r) => /发布版本|站点/.test(r)),
-        )
-      )
-        throw new Error("公开文档或站点正在引用，不能改为私有。");
-      const assets = this.state.assets.map((a) =>
-        ids.includes(a.id) ? { ...a, ...changes } : a,
+      ids.forEach((id) =>
+        this.uploadGenerations.set(id, this.editToken(id) + 1),
       );
-      assertNamespace({ ...this.state, assets });
       this.update({
         ...this.state,
-        assets,
+        assets: this.state.assets.map((a) =>
+          ids.includes(a.id) ? { ...a, ...changes } : a,
+        ),
       });
+    });
+  }
+  protected assertAssetDeletion(ids: string[], actor: string, taskId?: string) {
+    for (const id of ids) {
+      const asset = this.editAsset(id, actor);
+      if (asset.status === "uploading" || this.references(id, taskId).length)
+        throw new Error("文件仍被引用，不能删除。");
+    }
+  }
+  protected removeAssets(ids: string[]) {
+    for (const id of ids) this.releaseAsset(id);
+    this.update({
+      ...this.state,
+      assets: this.state.assets.filter((a) => !ids.includes(a.id)),
     });
   }
   deleteAssets(ids: string[]) {
-    return this.deleteEntries(ids);
+    const actor = this.state.actorId;
+    return this.write(() => {
+      this.assertAssetDeletion(ids, actor);
+      this.removeAssets(ids);
+    });
   }
-  directoryPath(id: string) {
-    return folderPath(this.state.folders, id);
-  }
-  canViewFolder(id: string): boolean {
-    try {
-      const actor = this.actor(),
-        folder = this.state.folders.find((f) => f.id === id);
-      if (!folder) return !id;
-      let scope: Folder | undefined = folder;
-      while (scope) {
-        if (
-          scope.conversation &&
-          !this.state.conversations.some(
-            (c) => c.id === scope!.conversation && c.members.includes(actor.id),
-          )
-        )
-          return false;
-        scope = this.state.folders.find((f) => f.id === scope!.parent);
-      }
-      if (
-        folder.agent &&
-        actor.role === "member" &&
-        actor.id !== folder.agent &&
-        !this.state.tasks.some(
-          (t) => t.agent === folder.agent && t.actor === actor.id,
-        )
-      )
-        return false;
-      if (folder.run) {
-        const run = this.state.runs.find((r) => r.id === folder.run),
-          task = run && this.state.tasks.find((t) => t.id === run.taskId);
-        if (
-          !run ||
-          !task ||
-          (actor.role === "member" && task.actor !== actor.id)
-        )
-          return false;
-        if (
-          task.document &&
-          !this.state.documents.some(
-            (d) => d.id === task.document && this.canReadDocument(d),
-          )
-        )
-          return false;
-        if (
-          !run.workspace.files.every((f) =>
-            this.state.assets.some(
-              (a) => a.id === f.id && this.canReadAsset(a),
-            ),
-          )
-        )
-          return false;
-      }
-      return true;
-    } catch {
-      return false;
-    }
-  }
-  private writableFolder(id: string) {
-    this.actor();
-    if (!this.canViewFolder(id) || managedDirectory(this.state.folders, id))
-      throw new Error("目录不可写或无权访问。");
-  }
-  // Expand descendants for a read-only confirmation preview; mutations still recheck the current complete target set.
-  // 展开后代供只读确认预览；修改时仍重新检查当前完整目标集合。
-  deletionImpact(ids: string[], folderIds: string[] = []) {
-    const directories = new Set(folderIds);
-    for (let changed = true; changed;) {
-      changed = false;
-      for (const f of this.state.folders)
-        if (directories.has(f.parent) && !directories.has(f.id)) {
-          directories.add(f.id);
-          changed = true;
-        }
-    }
-    return {
-      folders: this.state.folders.filter((f) => directories.has(f.id)),
-      assets: this.state.assets.filter(
-        (a) => ids.includes(a.id) || directories.has(a.folder),
-      ),
-    };
-  }
-  // Release resources only after all permissions, references and running uploads pass preflight.
-  // 所有权限、引用及正在上传检查通过后，才释放资源并提交整次删除。
-  deleteEntries(ids: string[], folderIds: string[] = []) {
+  createTextFile(name: string, text: string): Promise<string> {
     const actor = this.state.actorId;
     return this.write(() => {
       this.actor(actor);
-      if (
-        ids.some((id) => !this.state.assets.some((a) => a.id === id)) ||
-        folderIds.some((id) => !this.state.folders.some((f) => f.id === id))
-      )
-        throw new Error("目标已不存在。");
-      const impact = this.deletionImpact(ids, folderIds);
-      for (const f of impact.folders)
-        if (f.kind || !this.canViewFolder(f.id))
-          throw new Error("系统目录或无权访问的目录不能删除。");
-      impact.assets.forEach((a) => {
-        this.editAsset(a.id, actor);
-        if (a.status === "uploading" || this.references(a.id).length)
-          throw new Error("文件仍被引用，不能删除。");
-      });
-      const removed = new Set(impact.assets.map((a) => a.id));
-      for (const id of removed) this.releaseAsset(id);
-      this.update({
-        ...this.state,
-        assets: this.state.assets.filter((a) => !removed.has(a.id)),
-        folders: this.state.folders.filter(
-          (f) => !impact.folders.some((v) => v.id === f.id),
-        ),
-        agents: this.state.agents.map((a) => ({
-          ...a,
-          files: a.files.filter((id) => !removed.has(id)),
-        })),
-      });
-    });
-  }
-  validateMove(
-    ids: string[],
-    folderIds: string[],
-    target: string,
-    actor = this.state.actorId,
-  ) {
-    this.actor(actor);
-    this.writableFolder(target);
-    ids.forEach((id) => this.editAsset(id, actor));
-    for (const id of folderIds) {
-      const f = this.state.folders.find((f) => f.id === id);
-      if (!f || f.kind || !this.canViewFolder(id))
-        throw new Error("系统目录不能移动。");
-      let cursor = target;
-      while (cursor) {
-        if (cursor === id) throw new Error("不能移入自身或子文件夹。");
-        cursor = this.state.folders.find((f) => f.id === cursor)?.parent ?? "";
-      }
-    }
-    const folders = this.state.folders.map((f) =>
-      folderIds.includes(f.id) ? { ...f, parent: target } : f,
-    );
-    const assets = this.state.assets.map((a) =>
-      ids.includes(a.id) ? { ...a, folder: target } : a,
-    );
-    assertNamespace({ folders, assets });
-    return { folders, assets };
-  }
-  moveEntries(ids: string[], folderIds: string[], target: string) {
-    const actor = this.state.actorId;
-    return this.write(() => {
-      const next = this.validateMove(ids, folderIds, target, actor);
-      this.update({ ...this.state, ...next });
-    });
-  }
-  createTextFile(name: string, folder: string, text: string): Promise<string> {
-    const actor = this.state.actorId;
-    return this.write(() => {
-      this.actor(actor);
-      this.writableFolder(folder);
       name = validEntryName(name);
       if (!/\.(txt|md)$/i.test(name))
         throw new Error("新建文本附件仅支持 .txt 和 .md。");
@@ -815,7 +800,6 @@ export class WorkspaceStore {
       const asset: Asset = {
         id: crypto.randomUUID(),
         name,
-        folder: folder || "documents",
         kind: "document",
         mime: name.endsWith(".md") ? "text/markdown" : "text/plain",
         size,
@@ -826,7 +810,6 @@ export class WorkspaceStore {
         text,
       };
       const assets = [asset, ...this.state.assets];
-      assertNamespace({ ...this.state, assets });
       this.update({ ...this.state, assets });
       return asset.id;
     });
@@ -835,13 +818,67 @@ export class WorkspaceStore {
     return this.uploadGenerations.get(id) ?? 0;
   }
   fileBody(id: string): Blob {
-    const asset = this.asset(id, this.state.actorId);
+    return this.assetBody(id, this.state.actorId);
+  }
+  protected assetBody(id: string, actor: string): Blob {
+    const asset = this.asset(id, actor);
     if (asset.status !== "ready") throw new Error("附件尚未就绪。");
     const file = this.localFiles.get(id);
     if (file) return file;
     if (asset.text !== undefined)
       return new Blob([asset.text], { type: asset.mime });
     throw new Error("合成附件没有正文，请上传真实文件后预览。");
+  }
+  protected async stageAssetReplacement(
+    target: Asset,
+    source: Asset,
+    actor: string,
+  ) {
+    if (target.kind !== source.kind) throw new Error("替换须保持附件类型。");
+    if (
+      source.sourceConversation &&
+      source.sourceConversation !== target.sourceConversation
+    )
+      throw new Error("替换不能移除附件的群来源限制。");
+    const targetToken = this.editToken(target.id),
+      sourceToken = this.editToken(source.id);
+    const file = new File([this.assetBody(source.id, actor)], target.name, {
+      type: source.mime,
+    });
+    if (
+      file.size > 20 * 1048576 ||
+      this.storageBytes() - target.size + file.size > 100 * 1048576
+    )
+      throw new Error("附件容量超限，原文件保留。");
+    let preview = await this.rasterPreview(file, source.kind);
+    return {
+      commit: () => {
+        const current = this.editAsset(target.id, actor);
+        this.asset(source.id, actor);
+        if (
+          this.editToken(target.id) !== targetToken ||
+          this.editToken(source.id) !== sourceToken ||
+          this.replacementJobs.has(target.id)
+        )
+          throw new Error("附件内容已变化，原文件保留。");
+        if (this.storageBytes() - current.size + file.size > 100 * 1048576)
+          throw new Error("附件容量已变化。");
+        this.releasePreview(target.id);
+        this.localFiles.set(target.id, file);
+        this.uploadGenerations.set(target.id, targetToken + 1);
+        this.patchAsset(target.id, {
+          size: file.size,
+          mime: source.mime,
+          text: source.text,
+          preview,
+        });
+        preview = undefined;
+      },
+      dispose: () => {
+        if (preview?.startsWith("blob:")) URL.revokeObjectURL(preview);
+        preview = undefined;
+      },
+    };
   }
   async readTextFile(id: string) {
     const asset = this.asset(id, this.state.actorId),
@@ -891,12 +928,13 @@ export class WorkspaceStore {
   }
   // Reserve the entire batch before starting previews. Only recognized raster signatures receive object URLs.
   // 开始预览前预留整批容量；仅识别出栅格图片签名的文件获得对象 URL。
-  addFiles(files: File[], folder: string) {
+  addFiles(files: File[], sourceConversation?: string) {
     this.actor();
     this.checkScenario(
       this.state.scenario === "failure" ? "normal" : this.state.scenario,
     );
-    this.writableFolder(folder);
+    if (sourceConversation)
+      this.conversation(sourceConversation, this.state.actorId);
     if (!files.length) return;
     if (
       files.length > 30 ||
@@ -913,22 +951,12 @@ export class WorkspaceStore {
       kind: fileKind(f.name),
       size: f.size,
       mime: f.type || "application/octet-stream",
-      folder:
-        folder ||
-        (fileKind(f.name) === "image"
-          ? "images"
-          : fileKind(f.name) === "document"
-            ? "documents"
-            : "attachment"),
+      sourceConversation,
       owner: this.state.actorId,
       visibility: "private",
       status: "uploading",
       progress: 0,
     }));
-    assertNamespace({
-      ...this.state,
-      assets: [...assets, ...this.state.assets],
-    });
     assets.forEach((a, i) => this.localFiles.set(a.id, files[i]));
     this.update({ ...this.state, assets: [...assets, ...this.state.assets] });
     assets.forEach((a) => this.upload(a.id));
@@ -1003,10 +1031,6 @@ export class WorkspaceStore {
         preview,
         text: undefined,
       };
-      assertNamespace({
-        ...this.state,
-        assets: this.state.assets.map((a) => (a.id === id ? next : a)),
-      });
       this.releasePreview(id);
       this.localFiles.set(id, file);
       this.uploadGenerations.set(id, token + 1);
@@ -1159,43 +1183,94 @@ export class WorkspaceStore {
   releaseMediaPreview(url: string) {
     if (this.mediaPreviews.delete(url)) URL.revokeObjectURL(url);
   }
+  saveAIConnection(input: AIConnection, demoKey = "") {
+    const actor = this.state.actorId;
+    return this.write(() => {
+      this.manage(actor);
+      const old = this.state.aiConnections.find((c) => c.id === input.id);
+      if (demoKey && !/^demo-[a-zA-Z0-9_-]+$/.test(demoKey))
+        throw new Error(
+          "演示只接受 demo- 开头的占位密钥，请勿输入真实 API Key。",
+        );
+      let url: URL;
+      try {
+        url = new URL(input.baseUrl.trim());
+      } catch {
+        throw new Error("请填写有效的 API 地址。");
+      }
+      if (
+        !["https:", "http:"].includes(url.protocol) ||
+        url.username ||
+        url.password ||
+        url.search ||
+        url.hash
+      )
+        throw new Error("API 地址只能包含 HTTP/HTTPS 地址和路径。");
+      const models = [
+        ...new Set(input.models.map((m) => m.trim()).filter(Boolean)),
+      ];
+      if (
+        !input.name.trim() ||
+        !input.provider.trim() ||
+        !models.length ||
+        !["openai", "anthropic", "gemini"].includes(input.protocol)
+      )
+        throw new Error("请填写连接名称、厂商、接口格式和至少一个模型。");
+      if (!old?.keyConfigured && !demoKey)
+        throw new Error("请填写演示 API Key。");
+      if (
+        this.state.agents.some(
+          (a) => a.connection === input.id && !models.includes(a.model),
+        )
+      )
+        throw new Error("不能移除 Agent 正在使用的模型，请先调整 Agent 配置。");
+      const connection: AIConnection = {
+        id: input.id,
+        name: input.name.trim(),
+        provider: input.provider.trim(),
+        protocol: input.protocol,
+        baseUrl: url.toString(),
+        models,
+        keyConfigured: true,
+      };
+      this.update({
+        ...this.state,
+        aiConnections: [
+          ...this.state.aiConnections.filter((c) => c.id !== input.id),
+          connection,
+        ],
+      });
+    });
+  }
+  deleteAIConnection(id: string) {
+    const actor = this.state.actorId;
+    return this.write(() => {
+      this.manage(actor);
+      if (this.state.agents.some((a) => a.connection === id))
+        throw new Error("连接已被 Agent 使用，请先调整 Agent 配置。");
+      this.update({
+        ...this.state,
+        aiConnections: this.state.aiConnections.filter((c) => c.id !== id),
+      });
+    });
+  }
   saveAgent(input: Agent, name: string) {
     const actor = this.state.actorId;
     return this.write(() => {
       this.manage(actor);
       if (!name.trim() || !input.duty.trim() || !input.prompt.trim())
         throw new Error("请填写名称、职责和提示词。");
+      const connection = this.state.aiConnections.find(
+        (c) => c.id === input.connection,
+      );
       if (
-        !["演示连接 A / 通用模型", "演示连接 B / 推理模型"].includes(
-          input.model,
-        ) ||
-        input.tools.some(
-          (t) => !["read", "draft", "edit", "proposal", "execute"].includes(t),
-        ) ||
-        input.skills.some((id) => !this.canUseSkill(id, actor)) ||
-        !["unavailable", "demo"].includes(input.sandbox)
+        !connection?.keyConfigured ||
+        !connection.models.includes(input.model) ||
+        input.skills.some((id) => !this.canUseSkill(id, actor))
       )
-        throw new Error("只能选择演示模型和已支持的工具。");
+        throw new Error("请选择已配置连接中的模型和可访问的 Skill。");
       const old = this.state.members.find((m) => m.id === input.id);
       if (old) this.manage(actor, old);
-      if (
-        input.documents.some(
-          (id) =>
-            !this.state.documents.some(
-              (a) => a.id === id && this.canReadDocument(a, actor),
-            ),
-        ) ||
-        input.files.some(
-          (id) =>
-            !this.state.assets.some(
-              (a) =>
-                a.id === id &&
-                a.status === "ready" &&
-                this.canReadAsset(a, actor),
-            ),
-        )
-      )
-        throw new Error("资源授权范围无效。");
       const member: Member = old
         ? { ...old, name: name.trim() }
         : {
@@ -1208,37 +1283,11 @@ export class WorkspaceStore {
             departments: [],
             primary: "",
           };
-      const number =
-        this.state.agents.find((a) => a.id === input.id)?.workspaceNumber ??
-        Math.max(
-          -1,
-          ...this.state.folders
-            .filter((f) => f.kind === "agent")
-            .map((f) => Number(f.name.slice(6))),
-        ) + 1;
       this.update({
         ...this.state,
-        folders: this.state.folders.some(
-          (f) => f.kind === "agent" && f.agent === input.id,
-        )
-          ? this.state.folders
-          : [
-              ...this.state.folders,
-              {
-                id: "agent-" + number,
-                name: "agent-" + number,
-                parent: "sandbox",
-                kind: "agent",
-                agent: input.id,
-              },
-            ],
         agents: [
           ...this.state.agents.filter((a) => a.id !== input.id),
-          {
-            ...structuredClone(input),
-            retainWorkspace: input.retainWorkspace ?? false,
-            workspaceNumber: number,
-          },
+          structuredClone(input),
         ],
         members: [
           ...this.state.members.filter((m) => m.id !== input.id),
@@ -1370,30 +1419,15 @@ export class WorkspaceStore {
     }
     return { references, links };
   }
-  // Group uploads belong to a stable group directory and keep existing upload validation and cancellation.
-  // 群上传归属稳定群目录，复用既有上传校验和取消机制。
+  // Preserve group provenance independently of attachment names or storage locations.
+  // 群来源独立于附件名称与存储位置保存。
   addGroupFiles(id: string, files: File[]) {
     this.conversation(id, this.state.actorId);
-    if (!files.length) return [];
-    const old = this.state,
-      parent = "group-media",
-      folder = "group-media-" + id;
-    const folders = [...old.folders];
-    if (!folders.some((f) => f.id === parent))
-      folders.push({ id: parent, name: "群聊媒体", parent: "attachment" });
-    if (!folders.some((f) => f.id === folder))
-      folders.push({ id: folder, name: id, parent, conversation: id });
-    assertNamespace({ ...old, folders });
-    this.update({ ...old, folders });
-    try {
-      this.addFiles(files, folder);
-      return this.state.assets
-        .filter((a) => !old.assets.some((previous) => previous.id === a.id))
-        .map((a) => ({ kind: "file" as const, id: a.id }));
-    } catch (error) {
-      this.update(old);
-      throw error;
-    }
+    const previous = new Set(this.state.assets.map((a) => a.id));
+    this.addFiles(files, id);
+    return this.state.assets
+      .filter((a) => !previous.has(a.id))
+      .map((a) => ({ kind: "file" as const, id: a.id }));
   }
   sendMessage(
     id: string,
@@ -1474,9 +1508,9 @@ export class WorkspaceStore {
             this.checkScenario();
             const profile = this.state.agents.find((a) => a.id === agent.id)!;
             this.patchMessage(id, message.id, {
-              body: `我会从「${profile.duty}」的角度处理这个问题。建议先明确文档目标，再通过任务提交可审核的修改。\n\n（合成演示回复，未调用模型）\n\n${this.memoryCitations(agent.id).some((c) => c.kind === "knowledge") ? "本次读取了获授权知识；引用卡片按成员权限展示。" : "本次未找到适用的领域知识，不编造知识来源。"}`,
+              body: `我会从「${profile.duty}」的角度处理这个问题。建议先明确文档目标，再通过任务提交可审核的修改。\n\n（合成演示回复，未调用模型）\n\n${this.memoryCitations(agent.id, actor, id).some((c) => c.kind === "knowledge") ? "本次读取了获授权知识；引用卡片按成员权限展示。" : "本次未找到适用的领域知识，不编造知识来源。"}`,
               status: "ready",
-              citations: this.memoryCitations(agent.id),
+              citations: this.memoryCitations(agent.id, actor, id),
             });
           } catch {
             this.patchMessage(id, message.id, {

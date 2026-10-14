@@ -54,9 +54,7 @@ test("a dispatched task produces a pending document proposal without publishing"
   await page.getByRole("button", { name: "确认分派" }).click();
   await page.getByRole("link", { name: "查看已分派任务" }).click();
   await page.getByRole("button", { name: /浏览器协作任务/ }).click();
-  await expect(page.getByRole("dialog")).toContainText(
-    "已提交修改提案，等待人工审核",
-  );
+  await expect(page.getByRole("dialog")).toContainText("已提交修改提案");
   await page.getByRole("link", { name: "查看文档／提案" }).click();
   await expect(page).toHaveURL(new RegExp(FIRST_ID));
   await expect(page.getByText("已保存 v23", { exact: true })).toBeVisible();
@@ -81,26 +79,30 @@ test("cancelled tasks cannot create late proposals", async ({ page }) => {
   await page.getByRole("button", { name: "取消任务", exact: true }).click();
   await page.clock.runFor(5000);
   await expect(page.getByRole("dialog")).toContainText(
-    "任务已取消，不再产生结果",
+    "任务已取消，后续结果不再提交",
   );
   await expect(page.getByRole("link", { name: "查看文档／提案" })).toHaveCount(
     0,
   );
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "关闭", exact: true })
+    .click();
+  await page.clock.resume();
+  await page.getByRole("link", { name: "文档工作区", exact: true }).click();
+  await page.locator(`a[href="/workspace/documents/${FIRST_ID}"]`).click();
+  await expect(page.getByText("已保存 v23", { exact: true })).toBeVisible();
 });
 
 test("local raster files are previewed privately and archive view stays metadata-only", async ({
   page,
 }) => {
   await page.goto("/workspace/files");
-  await page.getByLabel("添加本地文件").setInputFiles({
+  await page.getByLabel("上传附件文件").setInputFiles({
     name: "本地图片.png",
     mimeType: "image/png",
     buffer: readFileSync("public/demo-logo.png"),
   });
-  await page
-    .getByRole("navigation", { name: "文件目录树" })
-    .getByRole("button", { name: "images", exact: true })
-    .click();
   await expect(
     page.getByRole("button", { name: /本地图片.png/ }),
   ).toBeVisible();
@@ -113,11 +115,7 @@ test("local raster files are previewed privately and archive view stays metadata
     .getByRole("dialog")
     .getByRole("button", { name: "关闭", exact: true })
     .click();
-  await page
-    .getByRole("navigation", { name: "文件目录树" })
-    .getByRole("button", { name: "归档", exact: true })
-    .click();
-  await page.getByRole("button", { name: "压缩包", exact: true }).click();
+  await page.getByLabel("附件类型", { exact: true }).selectOption("archive");
   await page.getByRole("button", { name: /项目资料.zip/ }).click();
   await expect(page.getByRole("dialog")).toContainText("类型：压缩包");
   await expect(page.getByRole("dialog").getByRole("img")).toHaveCount(0);
@@ -129,26 +127,13 @@ test("referenced assets resist deletion and material insertion reaches Markdown 
   page.on("dialog", (dialog) => dialog.accept());
   await page.goto("/workspace/files");
   await page
-    .getByRole("navigation", { name: "文件目录树" })
-    .getByRole("button", { name: "品牌素材", exact: true })
+    .locator('article[data-asset-id="asset-cover"]')
+    .getByRole("button", { name: "管理附件", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: /知识流动.png/ })
-    .locator("..")
-    .getByRole("button", { name: "文件操作菜单", exact: true })
-    .click();
-  await page.getByRole("menuitem", { name: "重命名或移动文件" }).click();
-  await page.getByRole("button", { name: "删除文件", exact: true }).click();
-  await page
-    .getByRole("button", { name: "确认删除全部目标", exact: true })
-    .click();
-  await expect(
-    page.getByRole("dialog", { name: "确认删除目录内容" }),
-  ).toContainText("文件仍被引用，不能删除");
-  await page
-    .getByRole("dialog", { name: "确认删除目录内容" })
-    .getByRole("button", { name: "关闭", exact: true })
-    .click();
+  await page.getByRole("button", { name: "删除附件", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "管理附件" })).toContainText(
+    "文件仍被引用，不能删除",
+  );
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "关闭", exact: true })
@@ -266,7 +251,7 @@ test("site forms warn before losing input and ordinary members cannot save setti
     .getByRole("textbox", { name: "站点标题", exact: true })
     .fill("尚未保存的站点标题");
   page.once("dialog", (dialog) => dialog.dismiss());
-  await page.getByRole("link", { name: "文件管理", exact: true }).click();
+  await page.getByRole("link", { name: "附件库", exact: true }).click();
   await expect(page).toHaveURL(/settings\/site/);
   await expect(
     page.getByRole("textbox", { name: "站点标题", exact: true }),
@@ -323,7 +308,7 @@ test("all new modules expose reviewable loading, empty and forbidden states", as
   }
 });
 
-test("new agents share organizational identity and explicit resource permissions", async ({
+test("new agents share organizational identity without per-resource permission configuration", async ({
   page,
 }) => {
   await page.goto("/workspace/ai/agents");
@@ -333,9 +318,10 @@ test("new agents share organizational identity and explicit resource permissions
   await page
     .getByRole("textbox", { name: "系统提示词" })
     .fill("依据授权素材提出建议。发布交由人工审核。");
-  await page
-    .getByRole("checkbox", { name: "让知识流动，而不只是被存储", exact: true })
-    .check();
+  await expect(page.getByRole("group", { name: "文档访问范围" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByLabel("命令沙箱", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "保存 Agent", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "研究助手", exact: true }),
@@ -363,4 +349,44 @@ test("the site's default theme applies to new visitors while manual preferences 
   await page.getByRole("link", { name: "站点设置", exact: true }).click();
   await page.getByRole("link", { name: "查看知识库", exact: true }).click();
   await expect(page.locator("html")).toHaveClass(/light/);
+});
+
+test("custom API connections bind Agents and protect referenced models", async ({
+  page,
+}) => {
+  await page.goto("/workspace/ai/agents");
+  await page.getByRole("tab", { name: "AI API Key 管理" }).click();
+  await page.getByRole("button", { name: "添加 API 连接" }).click();
+  await page.getByLabel("连接名称", { exact: true }).fill("自定义推理连接");
+  await page.getByLabel("AI 厂商", { exact: true }).selectOption("自定义");
+  await page.getByLabel("API Base URL").fill("http://localhost:8000/v1");
+  await page.getByLabel("演示 API Key", { exact: true }).fill("demo-example");
+  await page
+    .getByLabel("可用模型（每行一个模型 ID）")
+    .fill("local-model\nsecond-model");
+  await page.getByRole("button", { name: "保存连接", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Agent 管理", exact: true }).click();
+  await page.getByRole("button", { name: "创建 Agent" }).click();
+  await page.getByLabel("Agent 名称").fill("自定义模型助手");
+  await page.getByLabel("职责描述").fill("检查文档");
+  await page.getByLabel("系统提示词").fill("根据可见资料给出建议");
+  await page
+    .getByLabel("AI API 连接", { exact: true })
+    .selectOption({ label: "自定义推理连接 · 自定义" });
+  await page.getByLabel("模型", { exact: true }).selectOption("second-model");
+  await page.getByRole("button", { name: "保存 Agent", exact: true }).click();
+  await expect(page.getByText("自定义推理连接 / second-model")).toBeVisible();
+  await page.getByRole("tab", { name: "AI API Key 管理" }).click();
+  await page.getByRole("button", { name: "删除连接" }).last().click();
+  await expect(
+    page.getByRole("region", { name: "AI API Key 管理" }).getByRole("status"),
+  ).toContainText("连接已被 Agent 使用");
+  await page.getByLabel("演示身份").selectOption("human-editor");
+  await expect(
+    page.getByRole("button", { name: "添加 API 连接" }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "编辑连接" }).last(),
+  ).toBeDisabled();
 });

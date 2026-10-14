@@ -11,6 +11,7 @@
 | [agent-collaboration.md](agent-collaboration.md) | 成员型 Agent 的身份与凭证、提示词与角色/资源权限、多厂商模型提供方、平台 MCP、协作审计 |
 | [content-media.md](content-media.md) | 内容与发布流、媒体与图床、公开阅读面与检索、配额与备份 |
 | [roadmap.md](roadmap.md) | 阶段里程碑与验收标准、风险与依赖、技术债、待决问题 |
+| [document-agent-workspace.md](document-agent-workspace.md) | 当前内置 Eino 目标架构、任务委托、文档与附件存储，以及前端演示边界 |
 
 推荐阅读顺序：先 `product.md` 理解产品意图，再 `architecture.md` 理解技术边界，然后按需读
 `agent-collaboration.md` 与 `content-media.md`，最后用 `roadmap.md` 判断实施顺序。
@@ -81,7 +82,7 @@
 | --- | --- |
 | 主体（Principal） | 可被授权、可署名的行为者总称，当前实现为人类账号 |
 | 成员型 Agent | 作为组织一等成员存在的 Agent，拥有独立凭证、提示词、角色与资源权限 |
-| 资源权限 | 在组织角色之外，针对具体资源（文章、媒体、站点）的额外授权边界 |
+| 资源权限 | 内置任务采用发起者权限、明确目标与本轮动作的交集，不要求用户配置细粒度清单 |
 | 模型提供方 | 可被 Agent 选择的模型服务配置，包含厂商、端点、模型名与密钥引用 |
 | 平台 MCP | 由本系统提供的对外工具接口，供外部 Agent 读写博客数据 |
 | 站点 | 一个组织对应的公开博客，公开链接与设置属于该站点 |

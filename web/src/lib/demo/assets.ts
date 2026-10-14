@@ -10,3 +10,18 @@ export function validateAssets(body: string, assets: Asset[]) {
       throw new Error("引用了不存在或尚未就绪的附件。");
   return body;
 }
+
+export function validEntryName(value: string) {
+  const name = value.trim();
+  if (
+    !name ||
+    name.length > 200 ||
+    /[\\/]/.test(name) ||
+    [...name].some((c) => c.charCodeAt(0) < 32) ||
+    [".", ".."].includes(name)
+  )
+    throw new Error(
+      "名称须为 1–200 字符，不能包含路径分隔符、控制字符或 .、..。",
+    );
+  return name;
+}

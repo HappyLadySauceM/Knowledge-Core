@@ -26,6 +26,9 @@ export type Proposal = {
   body: string;
   base_revision: number;
   status: "pending" | "accepted" | "rejected";
+  category?: string;
+  tags?: string[];
+  memorySources?: KnowledgeSource[];
   reviewed_by?: string;
   reviewed_at?: string;
   rejection_reason?: string;
@@ -59,18 +62,22 @@ export type Invitation = {
   role: "admin" | "member";
   status: "pending" | "accepted" | "revoked" | "expired";
 };
+export type AIConnection = {
+  id: string;
+  name: string;
+  provider: string;
+  protocol: "openai" | "anthropic" | "gemini";
+  baseUrl: string;
+  models: string[];
+  keyConfigured: boolean;
+};
 export type Agent = {
   id: string;
   duty: string;
   prompt: string;
+  connection: string;
   model: string;
-  tools: string[];
-  documents: string[];
-  files: string[];
   skills: string[];
-  sandbox: "unavailable" | "demo";
-  retainWorkspace?: boolean;
-  workspaceNumber?: number;
 };
 export type AssetKind = "image" | "document" | "archive" | "other";
 export type Asset = {
@@ -79,22 +86,13 @@ export type Asset = {
   kind: AssetKind;
   size: number;
   mime: string;
-  folder: string;
+  sourceConversation?: string;
   owner: string;
   visibility: "private" | "public";
   status: "uploading" | "ready" | "failed" | "cancelled";
   progress: number;
   preview?: string;
   text?: string;
-};
-export type Folder = {
-  id: string;
-  name: string;
-  parent: string;
-  kind?: "system" | "agent" | "run";
-  conversation?: string;
-  agent?: string;
-  run?: string;
 };
 export type Message = {
   id: string;
@@ -129,12 +127,20 @@ export type Task = {
   conversation: string;
   document: string;
   files: string[];
-  mode: "edit" | "proposal";
+  kind: "document" | "attachment";
+  documentAction: "edit" | "metadata";
+  mode: "edit" | "proposal" | "publish";
+  asset: string;
+  assetAction:
+    "generate" | "rename" | "replace" | "public" | "private" | "delete";
+  newName: string;
+  replacement: string;
+  category?: string;
+  tags?: string[];
+  allowPublicReplacement: boolean;
   skill: string;
-  requiresCommand: boolean;
   source: "manual" | "schedule";
   scheduleId?: string;
-  retention?: "inherit" | "cleanup" | "retain";
   sourceMessage?: string;
 };
 export type TaskInput = Pick<
@@ -144,7 +150,18 @@ export type TaskInput = Pick<
   Partial<
     Pick<
       Task,
-      "mode" | "skill" | "requiresCommand" | "retention" | "sourceMessage"
+      | "kind"
+      | "documentAction"
+      | "mode"
+      | "skill"
+      | "sourceMessage"
+      | "asset"
+      | "assetAction"
+      | "newName"
+      | "replacement"
+      | "category"
+      | "tags"
+      | "allowPublicReplacement"
     >
   >;
 export type RunStatus =
@@ -169,10 +186,17 @@ export type TaskRun = {
   workspace: {
     document?: Document;
     files: { id: string; name: string }[];
+    documents?: Document[];
+    asset?: Asset;
+    assetToken?: number;
+    replacement?: Asset;
+    replacementToken?: number;
+    sources?: ResourceReference[];
   };
   output?: {
     title: string;
     body: string;
+    changes?: string[];
     attachments: {
       name: string;
       mime: string;
@@ -187,12 +211,10 @@ export type TaskRun = {
     instruction: string;
     knowledge: { id: string; version: number }[];
   };
-  directory?: {
-    id: string;
-    path: string;
-    retain: boolean;
-    status: "active" | "retained" | "exception" | "cleaned";
-    cleanedAt?: string;
+  publication?: {
+    status: "not-requested" | "published" | "blocked";
+    revision?: number;
+    reason?: string;
   };
 };
 export type Schedule = {
@@ -230,8 +252,8 @@ export type WorkspaceState = {
   departments: Department[];
   invitations: Invitation[];
   agents: Agent[];
+  aiConnections: AIConnection[];
   assets: Asset[];
-  folders: Folder[];
   conversations: Conversation[];
   tasks: Task[];
   runs: TaskRun[];
@@ -242,7 +264,6 @@ export type WorkspaceState = {
   skills: Skill[];
   candidates: KnowledgeCandidate[];
   extractions: Extraction[];
-  directoryUI?: { open: string[]; closed: string[] };
 };
 export type ResourceReference =
   | { kind: "document"; id: string; version: number }
@@ -334,4 +355,12 @@ export type Extraction = {
   status: "queued" | "running" | "succeeded" | "failed";
   candidate?: string;
   reason?: string;
+};
+
+// Execution contexts are created by the Store, never inferred from model output.
+// 执行上下文由 Store 创建，不从模型输出推断。
+export type ExecutionContext = {
+  actorId: string;
+  agentId: string;
+  conversationId: string;
 };

@@ -69,7 +69,7 @@ export function knowledgeFixtures(owner: string) {
     name: "发布检查",
     description: "在发布文档前检查草稿版本、审核与素材权限。",
     instruction:
-      "读取获授权文档，核对基础版本、检查公开素材，再由人类发布；冲突保留结果。",
+      "读取获授权文档，核对基础版本、检查公开素材，仅在任务明确选择发布时公开；冲突保留结果。",
     domainId: "publishing",
     builtin: false,
     status: "active",
@@ -78,7 +78,7 @@ export function knowledgeFixtures(owner: string) {
       {
         version: 1,
         instruction:
-          "读取获授权文档，核对基础版本、检查公开素材，再由人类发布；冲突保留结果。",
+          "读取获授权文档，核对基础版本、检查公开素材，仅在任务明确选择发布时公开；冲突保留结果。",
         knowledge: [{ id: "knowledge-publishing", version: 1 }],
       },
     ],
