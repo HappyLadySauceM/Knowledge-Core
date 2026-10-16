@@ -12,6 +12,6 @@
 用户当前明确要求决定任务范围。技能用于约束实现质量与改动范围，不构成增加功能、
 修改无关文件或扩大执行权限的授权。
 
-每次完成编码相关任务后，先执行 `make api` 生成 API 文档，再执行 `make verify`。
-`make verify` 自身也会先生成 API 文档，然后依次运行 `go mod tidy`、`go vet ./...`、
+每次完成编码相关任务后，先执行 `just api` 生成 API 文档，再执行 `just verify`。
+`just verify` 自身也会先生成 API 文档，然后依次运行 `go mod tidy`、`go vet ./...`、
 `go test ./...` 和 `go fmt ./...`。
