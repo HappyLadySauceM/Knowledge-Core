@@ -12,8 +12,6 @@
 *.log
 .DS_Store
 Thumbs.db
-/ui/node_modules/
-/ui/.next/
 /web/node_modules/
 /web/.next/
 /web/coverage/

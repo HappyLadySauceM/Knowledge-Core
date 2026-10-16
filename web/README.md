@@ -117,7 +117,7 @@ Markdown 保留 [react-markdown 安全默认值](https://github.com/remarkjs/rea
 后续真实接口经 Next.js 同源转发到 Go `/api/v1`，保持 Cookie、CSRF、响应信封和错误语义；
 前端不拥有业务权限判断。公开页届时从 Go 动态读取已发布版本，再完成 SEO 元数据、canonical 和
 发布/撤回即时可见的验收。私有请求不进入共享缓存，写操作不自动重试。
-内容接入通过后逐项接入组织和站点接口，账号安全与新增后端模块单独实施，再移除 Go 内嵌页面；本批未执行切换。
+`web/` 是唯一的界面工程，Go 仅提供业务 API、健康检查和 Swagger 文档。真实 API 尚未接入；内容接入通过后逐项接入组织和站点接口，账号安全与新增后端模块单独实施。
 前端 Document 对应当前 Go Article，后端接口与表结构未改名；持久任务、Eino、MCP 和真正的命令沙箱尚未接入。
 详细职责、数据流、版本提交及后续验收见 [文档与 Agent 架构](../docs/blueprint/document-agent-workspace.md)。
 

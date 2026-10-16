@@ -2,7 +2,6 @@
 .env
 data
 configs/config.yaml
-ui
 bin/*
 !bin/knowledge-core
 coverage.out

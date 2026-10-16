@@ -21,7 +21,7 @@
 ### 已实现（已保存基线，按模块继续验收）
 
 仓库已经从「PostgreSQL + Redis 底座」演进为「SQLite + 有界内存默认，PostgreSQL + Redis 可选」，
-并已交付博客内容域与公开站点。实现基线为 `1d4148e`，六篇蓝图基线为 `fe5e754`。
+并已交付博客内容域及其 API；界面统一转向 `web/`，真实 API 接入尚未完成。实现基线为 `1d4148e`，六篇蓝图基线为 `fe5e754`。
 后续只逐模块修复和验收；以下事实以代码与事实文档为准。
 
 | 能力 | 关键位置 | 说明 |
@@ -35,8 +35,8 @@
 | 初始化 | `cmd/app/initialize.go`、`internal/identity/application/initialization.go` | 仅空账号库可初始化；账号、组织、所有者成员、审计同事务提交 |
 | 博客内容域 | `internal/content/{domain/article.go,application/*,infrastructure/store.go}` | 文章聚合、不可变版本、修改提案、发布快照、分类标签、站点设置 |
 | 跨上下文契约 | `internal/organization/contracts/{initialization.go,membership.go}` | `Initializer` 支持同事务初始化组织；`MembershipReader` 支持同事务读取活跃成员与有效角色 |
-| 公开站点 | `cmd/app/routes/content/pages.go`、`ui/templates/blog.html` | `/` 列表与检索、`/posts/:slug` 文章页，Goldmark 默认安全渲染器 |
-| 创作工作台 | `cmd/app/routes/content/handler.go`、`ui/static/workspace.html` | `/workspace` 登录、编辑、提案、站点设置；公开 API 在 `/api/v1/blog` |
+| 内容 HTTP API | `cmd/app/routes/content/handler.go` | 公开 API 在 `/api/v1/blog`，组织文章 API 在 `/api/v1/organizations/:organization_id/articles` |
+| 独立前端工程 | `web/` | Next.js 公开阅读与工作台设计预览，使用浏览器内存演示数据，尚未接入真实 API |
 | 接口文档 | `api/swagger/docs/`、`cmd/app/routes/content/openapi_contract.go` | Swagger 已随新增接口更新 |
 
 ### 尚未实现（本蓝图的对象）
@@ -50,7 +50,7 @@
 | 聊天与协作消息 | `docs/architecture.md` 明述「文件、聊天和 Agent 能力尚未接入」 |
 | 评论 | 无评论模型、表与路由 |
 | 全文检索 | 公开检索当前仅为 SQL `LIKE` 匹配标题/正文/分类/标签 |
-| 独立前端工程 | `ui/` 为内嵌原生 HTML/CSS/JS，无构建链与组件化 |
+| 前端真实 API 接入 | `web/` 已提供独立工程及设计预览，尚未接入 Go 业务 API |
 
 ### 需要修正的不一致（技术债）
 

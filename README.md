@@ -46,7 +46,7 @@ pnpm dev
 知识库、文档及协作、任务、Agent、文件、组织、站点设置及知识记忆共十一个页面使用明确标注的演示数据；
 状态和本地文件在浏览器内存共享，刷新重置。新增模块暂未接入真实模型、上传或业务接口。
 启动、生产构建和检查见 [前端说明](web/README.md)，界面规范和截图见 [设计交付](web/design/README.md)。
-真实 API 接入与切换尚未执行，以下 Go 启动流程仍提供现有内嵌页面。
+界面统一由 `web/` 承载，Go 服务仅提供业务 API、健康检查和 Swagger 文档。前端真实 API 接入尚未执行。
 
 要求安装 Go 1.26。默认无需 Docker，可直接启动：
 
@@ -62,7 +62,7 @@ go run ./cmd
 
 默认数据库位于 `data/knowledge-core.db`，启动时自动应用内嵌 SQLite 迁移并检查历史校验和。写事务使用立即写锁；连接数固定为 1，避免连接池产生无界写竞争。内存 OAuth 状态和限流计数有容量限制，重启后失效；登录会话及业务状态持久化到数据库。
 
-默认网页来源为 `http://localhost:8081`，Cookie 保持 `Secure` 属性。通过浏览器登录时使用 localhost；远程部署需 HTTPS，并配置准确的 `identity.web-base-url`。认证接口遵守来源与 CSRF 校验。
+默认允许的网页来源为 `http://localhost:8081`，Cookie 保持 `Secure` 属性。后续接入 `web/` 时需将 `identity.web-base-url` 配置为实际网页来源，并通过同源转发访问 Go API；远程部署需 HTTPS。认证接口遵守来源与 CSRF 校验。
 
 需要配置文件时复制示例：
 
@@ -86,7 +86,7 @@ go run ./cmd backup --destination data/backup.db
 
 恢复时先停止应用，将旧数据库及其同名 `-wal`、`-shm` 文件一起移至保留目录，再将快照复制为配置的 SQLite 数据文件；不要直接复制运行中的数据库或遗留 WAL 文件。快照包含账号、凭据摘要、会话、组织、文章草稿、版本、提案、发布快照及邮件任务；SMTP 加密密钥若已配置，需在数据库之外安全备份。
 
-默认监听 `127.0.0.1:8081`。浏览器访问 `http://localhost:8081/` 阅读博客，访问 `http://localhost:8081/workspace` 登录创作空间。当前支持 Markdown 草稿、分类标签与检索、不可变版本历史、修改提案、接受/驳回审核及版本冲突检查、发布与撤回、站点设置。公开内容读取固定的发布版本，后续草稿编辑不会改变线上文章。
+Go API 默认监听 `127.0.0.1:8081`，不提供博客或工作台页面。公开内容 API 位于 `/api/v1/blog`，组织文章 API 位于 `/api/v1/organizations/:organization_id/articles`。当前支持 Markdown 草稿、分类标签与检索、不可变版本历史、修改提案、接受/驳回审核及版本冲突检查、发布与撤回、站点设置。公开内容读取固定的发布版本，后续草稿编辑不会改变线上文章。
 
 `/livez` 返回进程存活状态，`/readyz` 检查实际配置的数据库与临时状态后端，`/api/v1/version` 返回非敏感构建信息，`/swagger/index.html` 提供 API 文档。
 

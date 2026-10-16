@@ -78,11 +78,11 @@ PostgreSQL 和 Redis 在单一启动期限内并发进行连接检查，连接�
 
 运行参数、指标映射、平台参考和真实环境验收步骤统一维护在 [可观测性接入](observability.md)。应用不部署 Prometheus、Loki、Tempo 或 Grafana，也不再提供独立 `/metrics` 监听器。架构检查包含公共包反向依赖、领域观测依赖和工具依赖的违规样例。
 
-## 博客页面与接口
+## 博客内容接口
 
-`internal/content` 保持 domain、application 和 infrastructure 分层。文章工作单元在同一事务中绑定内容仓储和组织成员读取契约。HTTP 与内嵌网页共用内容应用服务；`ui` 内嵌静态界面与模板，无需单独的前端运行服务。公开 Markdown 由 Goldmark 默认安全渲染器处理，禁用原始 HTML 和危险 URL；其他用户文本由 HTML 模板自动转义，页面设置限制脚本来源的 CSP。
+`internal/content` 保持 domain、application 和 infrastructure 分层。文章工作单元在同一事务中绑定内容仓储和组织成员读取契约。Go 服务通过 HTTP API 暴露内容应用服务，界面统一由独立的 `web/` 工程承载。
 
-`/` 与 `/posts/:slug` 是公开博客，`/workspace` 提供登录、文章编辑、提案和站点设置。公开 API 位于 `/api/v1/blog`，组织文章 API 位于 `/api/v1/organizations/:organization_id/articles`，遵循已有 Cookie 和 CSRF 规则。未保存的编辑不会被发布，浏览器对离开未保存草稿进行提示。
+公开 API 位于 `/api/v1/blog`，组织文章 API 位于 `/api/v1/organizations/:organization_id/articles`，遵循已有 Cookie 和 CSRF 规则。Go 不再提供 `/`、`/posts/:slug`、`/workspace` 或 `/static/:name` 页面与静态资源路由；健康检查和 Swagger 文档继续保留。
 
 ## 独立前端设计预览
 
@@ -100,7 +100,7 @@ PostgreSQL 和 Redis 在单一启动期限内并发进行连接检查，连接�
 草稿、历史、提案及发布引用保持删除保护，私有素材阻止公开发布；这些均为原型行为，不代表后端能力已实现。
 
 生产构建生成 Next.js standalone 输出，构建脚本同时复制必要静态资源；自托管 Next.js 需要 Node 服务。
-真实业务接口接入与 Go 页面移除留到下一阶段单独验收。权限、会话及业务事务仍归 Go，
+真实业务接口接入留到下一阶段单独验收。权限、会话及业务事务仍归 Go，
 当前设计预览不构成登录、授权或业务写入的实现。接口接入边界、运行方式和测试见
 [前端说明](../web/README.md)，视觉令牌和屏幕交付见 [设计规范](../web/design/README.md)。
 
