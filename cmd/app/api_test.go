@@ -61,6 +61,10 @@ func TestWatchConfigurationReloadsLoggingLevel(t *testing.T) {
 			t.Fatalf("bind defaults: %v", err)
 		}
 	}
+	media := pkgoptions.NewMediaOptions()
+	if err := media.BindViper(settings); err != nil {
+		t.Fatal(err)
+	}
 	cfg, err := config.Load(settings, path)
 	if err != nil {
 		t.Fatalf("load config: %v", err)
@@ -135,6 +139,10 @@ func TestWatchConfigurationToleratesMissingSource(t *testing.T) {
 		if err := bind(settings); err != nil {
 			t.Fatalf("bind defaults: %v", err)
 		}
+	}
+	media := pkgoptions.NewMediaOptions()
+	if err := media.BindViper(settings); err != nil {
+		t.Fatal(err)
 	}
 	cfg, err := config.Load(settings, "")
 	if err != nil {
