@@ -97,10 +97,11 @@ type ContentWork struct {
 func NewContentWork(db *gorm.DB, telemetry *observability.Runtime) *ContentWork {
 	return &ContentWork{db: db, telemetry: telemetry}
 }
+func (w *ContentWork) ports(tx *gorm.DB) content.Transaction {
+	return content.Transaction{Sources: sourceAccess(tx, w.telemetry), Media: mediaReferences{NewMediaWork(tx, w.telemetry).ports(tx)}, Audit: contentAudit{audit.NewStore(tx)}, Articles: contentinfra.NewStore(tx), Memberships: membershipReader{NewOrganizationWork(tx, w.telemetry).ports(tx)}}
+}
 func (w *ContentWork) Within(ctx context.Context, fn func(content.Transaction) error) error {
-	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(content.Transaction{Audit: contentAudit{audit.NewStore(tx)}, Articles: contentinfra.NewStore(tx), Memberships: membershipReader{NewOrganizationWork(tx, w.telemetry).ports(tx)}})
-	})
+	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return fn(w.ports(tx)) })
 }
 
 type contentAudit struct{ store *audit.Store }

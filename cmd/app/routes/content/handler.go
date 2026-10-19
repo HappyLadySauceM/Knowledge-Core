@@ -9,6 +9,7 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
 	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
+	media "github.com/HappyLadySauceM/Knowledge-Core/internal/media/application"
 	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
 	"github.com/gin-gonic/gin"
@@ -51,20 +52,20 @@ func fail(c *gin.Context, err error) {
 		return
 	}
 	switch {
-	case errors.Is(err, application.ErrInvalid), errors.Is(err, organization.ErrInvalid):
+	case errors.Is(err, media.ErrInvalid), errors.Is(err, application.ErrInvalid), errors.Is(err, organization.ErrInvalid):
 		common.Fail(c, common.NewBadRequest("invalid article request", err))
 	case errors.Is(err, application.ErrConflict), errors.Is(err, organization.ErrConflict):
 		common.Fail(c, common.NewConflict("article or proposal conflicts with the current revision", err))
-	case errors.Is(err, application.ErrForbidden), errors.Is(err, organization.ErrForbidden):
+	case errors.Is(err, media.ErrForbidden), errors.Is(err, application.ErrForbidden), errors.Is(err, organization.ErrForbidden):
 		common.Fail(c, common.NewForbidden("resource access denied", err))
-	case errors.Is(err, application.ErrNotFound), errors.Is(err, organization.ErrNotFound):
+	case errors.Is(err, media.ErrNotFound), errors.Is(err, application.ErrNotFound), errors.Is(err, organization.ErrNotFound):
 		common.Fail(c, common.NewNotFound("resource not found", err))
 	default:
 		common.Fail(c, common.NewUnavailable("blog service is temporarily unavailable", err))
 	}
 }
 func article(v application.ArticleView) v1.ArticleResponse {
-	return v1.ArticleResponse{ID: v.ID, OrganizationID: v.OrganizationID, OwnerID: v.OwnerID, Title: v.Title, Slug: v.Slug, Body: v.Body, Category: v.Category, Tags: v.Tags, Visibility: v.Visibility, Revision: v.Revision, PublishedRevision: v.PublishedRevision, Version: v.Version}
+	return v1.ArticleResponse{ID: v.ID, OrganizationID: v.OrganizationID, OwnerID: v.OwnerID, EditorID: v.EditorID, EditorAgentID: v.EditorAgentID, Title: v.Title, Slug: v.Slug, Body: v.Body, Category: v.Category, Tags: v.Tags, Visibility: v.Visibility, Revision: v.Revision, PublishedRevision: v.PublishedRevision, Version: v.Version}
 }
 func articles(rows []application.ArticleView) []v1.ArticleResponse {
 	out := make([]v1.ArticleResponse, 0, len(rows))
@@ -74,7 +75,7 @@ func articles(rows []application.ArticleView) []v1.ArticleResponse {
 	return out
 }
 func proposal(v application.ProposalView) v1.ProposalResponse {
-	return v1.ProposalResponse{ID: v.ID, ArticleID: v.ArticleID, AuthorID: v.AuthorID, Title: v.Title, Body: v.Body, BaseRevision: v.BaseRevision, Status: v.Status, ReviewedBy: v.ReviewedBy, ReviewedAt: v.ReviewedAt, RejectionReason: v.RejectionReason}
+	return v1.ProposalResponse{ID: v.ID, ArticleID: v.ArticleID, AuthorID: v.AuthorID, AgentID: v.AgentID, Title: v.Title, Body: v.Body, Category: v.Category, Tags: v.Tags, BaseRevision: v.BaseRevision, Status: v.Status, ReviewedBy: v.ReviewedBy, ReviewedAt: v.ReviewedAt, RejectionReason: v.RejectionReason}
 }
 func actor(c *gin.Context) string { p, _ := middleware.CurrentPrincipal(c); return p.UserID }
 func query(c *gin.Context) application.ArticleQuery {
@@ -124,14 +125,14 @@ func (h handler) site(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	common.Success(c, v1.SiteRequest{Title: v.Title, Description: v.Description})
+	common.Success(c, v1.SiteResponse{Title: v.Title, Description: v.Description, LogoAssetID: v.LogoAssetID, BrandColor: v.BrandColor, Theme: v.Theme, SEOTitle: v.SEOTitle, SEODescription: v.SEODescription, ShareImageAssetID: v.ShareImageAssetID, Version: v.Version})
 }
 func (h handler) saveSite(c *gin.Context) {
 	var in v1.SiteRequest
 	if !common.DecodeJSON(c, &in) {
 		return
 	}
-	err := h.service.SaveSite(c.Request.Context(), actor(c), c.Param("organization_id"), application.Site{Title: in.Title, Description: in.Description})
+	err := h.service.SaveSite(c.Request.Context(), actor(c), c.Param("organization_id"), application.Site{Title: in.Title, Description: in.Description, LogoAssetID: in.LogoAssetID, BrandColor: in.BrandColor, Theme: in.Theme, SEOTitle: in.SEOTitle, SEODescription: in.SEODescription, ShareImageAssetID: in.ShareImageAssetID, Version: in.ExpectedVersion})
 	if err != nil {
 		fail(c, err)
 		return
@@ -147,6 +148,7 @@ func (h handler) list(c *gin.Context) {
 	}
 	q.Offset = offset
 	q.Limit = limit
+	q.Search, q.Category, q.Tag, q.Status = c.Query("q"), c.Query("category"), c.Query("tag"), c.Query("status")
 	rows, err := h.service.List(c.Request.Context(), q)
 	if err != nil {
 		fail(c, err)
@@ -266,7 +268,7 @@ func (h handler) propose(c *gin.Context) {
 	if !common.DecodeJSON(c, &in) {
 		return
 	}
-	v, err := h.service.Propose(c.Request.Context(), application.ProposalCommand{ActorID: actor(c), OrganizationID: c.Param("organization_id"), ArticleID: c.Param("id"), Title: in.Title, Body: in.Body, BaseRevision: in.BaseRevision})
+	v, err := h.service.Propose(c.Request.Context(), application.ProposalCommand{ActorID: actor(c), OrganizationID: c.Param("organization_id"), ArticleID: c.Param("id"), Title: in.Title, Body: in.Body, Category: in.Category, Tags: in.Tags, BaseRevision: in.BaseRevision})
 	if err != nil {
 		fail(c, err)
 		return

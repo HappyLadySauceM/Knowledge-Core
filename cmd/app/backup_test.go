@@ -27,7 +27,7 @@ func TestBackupCommandDoesNotRequireCache(t *testing.T) {
 	command := newBackupCommand()
 	command.SetOut(io.Discard)
 	command.SetErr(io.Discard)
-	command.SetArgs([]string{"--sqlite-path", source, "--destination", destination, "--cache-driver", "redis", "--redis-port", "1"})
+	command.SetArgs([]string{"--sql-only", "--sqlite-path", source, "--destination", destination, "--cache-driver", "redis", "--redis-port", "1"})
 	if err := command.Execute(); err != nil {
 		t.Fatal("database backup depended on unreachable cache", err)
 	}

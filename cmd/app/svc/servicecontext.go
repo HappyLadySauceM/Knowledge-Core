@@ -8,11 +8,14 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	collaboration "github.com/HappyLadySauceM/Knowledge-Core/internal/collaboration/application"
 	content "github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
 	contentinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/content/infrastructure"
+	knowledge "github.com/HappyLadySauceM/Knowledge-Core/internal/knowledge/application"
 	notificationcontracts "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/contracts"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/ephemeral"
 	sqlitemigrations "github.com/HappyLadySauceM/Knowledge-Core/sql/sqlite"
+	"io"
 	"log/slog"
 	"net"
 	"strconv"
@@ -23,8 +26,13 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/assembly"
+	agentapp "github.com/HappyLadySauceM/Knowledge-Core/internal/agent/application"
+	agentinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/agent/infrastructure"
+	executionapp "github.com/HappyLadySauceM/Knowledge-Core/internal/execution/application"
 	idapp "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	idinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/infrastructure"
+	mediaapp "github.com/HappyLadySauceM/Knowledge-Core/internal/media/application"
+	mediainfra "github.com/HappyLadySauceM/Knowledge-Core/internal/media/infrastructure"
 	notificationapp "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
 	notificationinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/infrastructure"
 	orgapp "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
@@ -39,20 +47,27 @@ import (
 // ServiceContext groups dependencies shared by handlers and health probes.
 // ServiceContext 聚合处理器与健康检查共用的依赖。
 type ServiceContext struct {
-	Observability *observability.Runtime
-	DB            *gorm.DB
-	Cache         ephemeral.Store
-	SQL           *sql.DB
-	Content       *content.Service
-	Identity      *idapp.Service
-	Organization  *orgapp.Service
-	Notification  *notificationapp.Service
-	workerCancel  context.CancelFunc
-	workerDone    chan struct{}
-	workerMu      sync.Mutex
-	closed        bool
-	closeOnce     sync.Once
-	closeErr      error
+	Observability    *observability.Runtime
+	DB               *gorm.DB
+	Cache            ephemeral.Store
+	SQL              *sql.DB
+	maintenanceLease io.Closer
+	Knowledge        *knowledge.Service
+	Collaboration    *collaboration.Service
+	Content          *content.Service
+	Media            *mediaapp.Service
+	Agent            *agentapp.Service
+	Execution        *executionapp.Service
+	mediaBytes       mediaapp.BlobStore
+	Identity         *idapp.Service
+	Organization     *orgapp.Service
+	Notification     *notificationapp.Service
+	workerCancel     context.CancelFunc
+	workerDone       chan struct{}
+	workerMu         sync.Mutex
+	closed           bool
+	closeOnce        sync.Once
+	closeErr         error
 }
 
 // NewServiceContext opens the selected database and temporary-state backends within one startup deadline.
@@ -99,6 +114,12 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 			initErr = errors.Join(initErr, service.Close())
 		}
 	}()
+	if cfg.Database.Driver == "sqlite" {
+		service.maintenanceLease, err = database.AcquireSQLiteMaintenance(cfg.Database.Path, false)
+		if err != nil {
+			return nil, err
+		}
+	}
 	db, sqlDB, err := database.Open(ctx, cfg.Database)
 	if err != nil {
 		return nil, err
@@ -163,6 +184,49 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 		return nil, fmt.Errorf("validate organization deployment: %w", err)
 	}
 	service.Content = content.New(assembly.NewContentWork(db, telemetry), contentinfra.NewStore(db))
+	service.Knowledge = knowledge.New(assembly.NewKnowledgeWork(db, telemetry, cfg.Execution.Capacity))
+	var replyCapacity int64
+	if cfg.Identity.Enabled {
+		replyCapacity = cfg.Execution.WithDefaults().Capacity
+	}
+	service.Collaboration = collaboration.New(assembly.NewCollaborationWork(db, telemetry, replyCapacity))
+	policy, err := agentinfra.NewPolicy(cfg.Agent.AllowedEndpoints)
+	if err != nil {
+		return nil, err
+	}
+	var keys agentapp.Credentials
+	if cfg.Agent.MasterKey != "" {
+		keys, err = agentinfra.NewCredentials(cfg.Agent.MasterKey)
+		if err != nil {
+			return nil, err
+		}
+	}
+	models := agentinfra.NewModels(policy)
+	service.Agent = agentapp.New(assembly.NewAgentWork(db, telemetry), keys, models, policy)
+	if cfg.Media.Driver == "local" {
+		bytes, openErr := mediainfra.NewLocalBytes(cfg.Media.LocalRoot)
+		if openErr != nil {
+			return nil, openErr
+		}
+		service.mediaBytes = bytes
+	} else {
+		bytes, openErr := mediainfra.NewS3Bytes(ctx, mediainfra.S3Options{Endpoint: cfg.Media.S3Endpoint, Bucket: cfg.Media.S3Bucket, Region: cfg.Media.S3Region, AccessKey: cfg.Media.S3AccessKey, SecretKey: cfg.Media.S3SecretKey, Secure: cfg.Media.S3Secure})
+		if openErr != nil {
+			return nil, openErr
+		}
+		service.mediaBytes = bytes
+	}
+	service.Media, err = mediaapp.New(assembly.NewMediaWork(db, telemetry), service.mediaBytes, mediaapp.Limits{MaxFileBytes: cfg.Media.MaxFileBytes, QuotaBytes: cfg.Media.QuotaBytes, UploadTimeout: cfg.Media.UploadTimeout})
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Identity.Enabled {
+		limits := cfg.Execution.WithDefaults()
+		service.Execution, err = executionapp.New(assembly.NewExecutionWork(db, telemetry, service.mediaBytes, mediaapp.Limits{MaxFileBytes: cfg.Media.MaxFileBytes, QuotaBytes: cfg.Media.QuotaBytes, UploadTimeout: cfg.Media.UploadTimeout}), agentinfra.NewRuntime(assembly.NewAgentWork(db, telemetry), keys, models), service.Media, executionapp.Limits{Concurrency: limits.Concurrency, Capacity: limits.Capacity, Lease: limits.Lease, Timeout: limits.Timeout})
+		if err != nil {
+			return nil, err
+		}
+	}
 	if cfg.Identity.Enabled {
 		var preparer notificationcontracts.EmailPreparer = disabledEmail{}
 		if cfg.Notification.Enabled {
@@ -214,8 +278,8 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 	return service, nil
 }
 
-// Start launches the bounded notification worker when notification dependencies are configured.
-// Start 在通知依赖已配置时启动有界通知 worker。
+// Start launches configured notification and attachment maintenance workers.
+// Start 启动已配置的通知及附件维护 worker。
 func (s *ServiceContext) Start(ctx context.Context, log *slog.Logger) error {
 	if s == nil || ctx == nil {
 		return errors.New("service context and run context are required")
@@ -225,7 +289,7 @@ func (s *ServiceContext) Start(ctx context.Context, log *slog.Logger) error {
 	if s.closed {
 		return errors.New("service context is closed")
 	}
-	if s.Notification == nil {
+	if s.Notification == nil && s.Media == nil && s.Execution == nil && s.Knowledge == nil {
 		return nil
 	}
 	if s.workerCancel != nil {
@@ -238,7 +302,23 @@ func (s *ServiceContext) Start(ctx context.Context, log *slog.Logger) error {
 	s.workerCancel = cancel
 	done := make(chan struct{})
 	s.workerDone = done
-	go func() { defer close(done); s.Notification.Run(workerCtx, log) }()
+	go func() {
+		defer close(done)
+		var workers sync.WaitGroup
+		if s.Notification != nil {
+			workers.Go(func() { s.Notification.Run(workerCtx, log) })
+		}
+		if s.Media != nil {
+			workers.Go(func() { s.Media.RunMaintenance(workerCtx, log) })
+		}
+		if s.Execution != nil {
+			workers.Go(func() { s.Execution.Run(workerCtx, log) })
+		}
+		if s.Knowledge != nil {
+			workers.Go(func() { s.Knowledge.RunExtractionScan(workerCtx, log) })
+		}
+		workers.Wait()
+	}()
 	return nil
 }
 
@@ -286,8 +366,14 @@ func (s *ServiceContext) Close() error {
 			<-done
 		}
 		var errs []error
+		if s.mediaBytes != nil {
+			errs = append(errs, s.mediaBytes.Close())
+		}
 		if s.SQL != nil {
 			errs = append(errs, s.SQL.Close())
+		}
+		if s.maintenanceLease != nil {
+			errs = append(errs, s.maintenanceLease.Close())
 		}
 		if s.Cache != nil {
 			errs = append(errs, s.Cache.Close())

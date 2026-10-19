@@ -14,6 +14,7 @@ var ErrInvalid = errors.New("invalid article input")
 var ErrConflict = errors.New("article revision conflict")
 var ErrForbidden = errors.New("article access denied")
 var ErrNotFound = errors.New("article not found")
+var colorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 var slugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,99}$`)
 
 type ArticleID string
@@ -31,7 +32,7 @@ func ValidArticleID(value string) bool {
 type ArticleState struct {
 	ID                                      ArticleID
 	OrganizationID                          OrganizationID
-	OwnerID                                 PrincipalID
+	OwnerID, EditorID, EditorAgentID        PrincipalID
 	Title, Slug, Body, Category, Visibility string
 	Tags                                    []string
 	Revision, PublishedRevision, Version    int64
@@ -41,7 +42,7 @@ type Article struct{ state ArticleState }
 // RestoreArticle validates persisted structure and detaches collection state.
 // RestoreArticle 校验持久化结构并分离集合状态。
 func RestoreArticle(s ArticleState) (Article, error) {
-	if !ValidArticleID(string(s.ID)) || !ValidArticleID(string(s.OrganizationID)) || !ValidArticleID(string(s.OwnerID)) || s.Revision < 1 || s.PublishedRevision < 0 || s.PublishedRevision > s.Revision || s.Version < 1 {
+	if (s.EditorAgentID != "" && !ValidArticleID(string(s.EditorAgentID))) || (s.EditorID != "" && !ValidArticleID(string(s.EditorID))) || !ValidArticleID(string(s.ID)) || !ValidArticleID(string(s.OrganizationID)) || !ValidArticleID(string(s.OwnerID)) || s.Revision < 1 || s.PublishedRevision < 0 || s.PublishedRevision > s.Revision || s.Version < 1 {
 		return Article{}, ErrInvalid
 	}
 	if err := validate(s.Title, s.Slug, s.Body, s.Category, s.Tags, s.Visibility); err != nil {
@@ -83,13 +84,18 @@ func (a Article) Snapshot() ArticleState {
 
 // Revise rejects stale drafts before changing any state.
 // Revise 在改变状态前拒绝过期草稿。
-func (a *Article) Revise(expected int64, title, slug, body, category string, tags []string, visibility string) error {
+func (a *Article) Revise(editor, editorAgent PrincipalID, expected int64, title, slug, body, category string, tags []string, visibility string) error {
+	if !ValidArticleID(string(editor)) || (editorAgent != "" && !ValidArticleID(string(editorAgent))) {
+		return ErrInvalid
+	}
 	if expected != a.state.Revision || a.state.Revision >= 9223372036854775806 || a.state.Version >= 9223372036854775806 {
 		return ErrConflict
 	}
 	if err := validate(title, slug, body, category, tags, visibility); err != nil {
 		return err
 	}
+	a.state.EditorID = editor
+	a.state.EditorAgentID = editorAgent
 	a.state.Title = strings.TrimSpace(title)
 	a.state.Slug = slug
 	a.state.Body = body
@@ -159,6 +165,12 @@ func hasControl(value string) bool {
 		}
 	}
 	return false
+}
+
+// ValidateProposalMetadata applies the draft's metadata rules to optional proposal properties.
+// ValidateProposalMetadata 将草稿元数据规则应用于提案的可选属性。
+func ValidateProposalMetadata(category string, tags []string) error {
+	return validate("proposal", "proposal", "", category, tags, "private")
 }
 
 // ReviewProposal rejects consumed proposals and stale bases before accepting changes.

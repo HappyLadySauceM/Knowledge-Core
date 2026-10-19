@@ -20,6 +20,55 @@ import (
 	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
 )
 
+func TestSQLiteMaintenanceCoversServiceLifetimeAndStartupFailure(t *testing.T) {
+	cfg := appoptions.NewOptions().RuntimeConfig()
+	cfg.Database.Path = filepath.Join(t.TempDir(), "guarded.db")
+	cfg.Media.LocalRoot = filepath.Join(t.TempDir(), "bytes")
+	service, err := NewServiceContext(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = service.Close() })
+	if lease, err := database.AcquireSQLiteMaintenance(cfg.Database.Path, true); !errors.Is(err, database.ErrSQLiteMaintenanceBusy) {
+		if lease != nil {
+			_ = lease.Close()
+		}
+		t.Fatal("live service did not exclude maintenance", err)
+	}
+	if err = service.Close(); err != nil {
+		t.Fatal(err)
+	}
+	lease, err := database.AcquireSQLiteMaintenance(cfg.Database.Path, true)
+	if err != nil {
+		t.Fatal("closed service retained its lock", err)
+	}
+	if other, err := NewServiceContext(context.Background(), cfg); !errors.Is(err, database.ErrSQLiteMaintenanceBusy) {
+		if other != nil {
+			_ = other.Close()
+		}
+		t.Fatal("service started during maintenance", err)
+	}
+	if err = lease.Close(); err != nil {
+		t.Fatal(err)
+	}
+	badRoot := filepath.Join(t.TempDir(), "not-a-directory")
+	if err = os.WriteFile(badRoot, []byte("not a byte store"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Media.LocalRoot = badRoot
+	if other, err := NewServiceContext(context.Background(), cfg); err == nil {
+		_ = other.Close()
+		t.Fatal("invalid byte backend initialized")
+	}
+	lease, err = database.AcquireSQLiteMaintenance(cfg.Database.Path, true)
+	if err != nil {
+		t.Fatal("failed startup retained maintenance guard", err)
+	}
+	if err = lease.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func sqliteService(t *testing.T) *ServiceContext {
 	t.Helper()
 	cfg := appoptions.NewOptions().RuntimeConfig()

@@ -3,8 +3,10 @@ package application
 import (
 	"context"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/content/domain"
+	media "github.com/HappyLadySauceM/Knowledge-Core/internal/media/contracts"
 	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/contracts"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -19,7 +21,7 @@ type Service struct {
 func New(work UnitOfWork, public PublicReader) *Service { return &Service{work: work, public: public} }
 func view(a domain.Article) ArticleView {
 	s := a.Snapshot()
-	return ArticleView{ID: string(s.ID), OrganizationID: string(s.OrganizationID), OwnerID: string(s.OwnerID), Title: s.Title, Slug: s.Slug, Body: s.Body, Category: s.Category, Tags: s.Tags, Visibility: s.Visibility, Revision: s.Revision, PublishedRevision: s.PublishedRevision, Version: s.Version}
+	return ArticleView{ID: string(s.ID), OrganizationID: string(s.OrganizationID), OwnerID: string(s.OwnerID), EditorID: string(s.EditorID), EditorAgentID: string(s.EditorAgentID), Title: s.Title, Slug: s.Slug, Body: s.Body, Category: s.Category, Tags: s.Tags, Visibility: s.Visibility, Revision: s.Revision, PublishedRevision: s.PublishedRevision, Version: s.Version}
 }
 func membership(ctx context.Context, tx Transaction, org, actor string) (string, error) {
 	if !domain.ValidArticleID(org) || !domain.ValidArticleID(actor) {
@@ -43,12 +45,16 @@ func loadAuthorized(ctx context.Context, tx Transaction, org, id, actor, action 
 	if !a.CanAccess(actor, role, action) {
 		return a, ErrForbidden
 	}
+	if err = checkSources(ctx, tx, org, actor, id, "draft"); err != nil {
+		return domain.Article{}, err
+	}
 	return a, nil
 }
 
 // Create records the first immutable revision together with its article.
 // Create 将首个不可变版本与文章一同保存。
 func (s *Service) Create(ctx context.Context, in ArticleCommand) (ArticleView, error) {
+	var sources []string
 	id, err := cryptoutil.NewID()
 	if err != nil {
 		return ArticleView{}, err
@@ -56,7 +62,7 @@ func (s *Service) Create(ctx context.Context, in ArticleCommand) (ArticleView, e
 	if in.Visibility == "" {
 		in.Visibility = "organization"
 	}
-	a, err := domain.NewArticle(domain.ArticleState{ID: domain.ArticleID(id), OrganizationID: domain.OrganizationID(in.OrganizationID), OwnerID: domain.PrincipalID(in.ActorID), Title: strings.TrimSpace(in.Title), Slug: in.Slug, Body: in.Body, Category: in.Category, Tags: in.Tags, Visibility: in.Visibility})
+	a, err := domain.NewArticle(domain.ArticleState{ID: domain.ArticleID(id), OrganizationID: domain.OrganizationID(in.OrganizationID), OwnerID: domain.PrincipalID(in.ActorID), EditorID: domain.PrincipalID(in.ActorID), EditorAgentID: domain.PrincipalID(in.AgentID), Title: strings.TrimSpace(in.Title), Slug: in.Slug, Body: in.Body, Category: in.Category, Tags: in.Tags, Visibility: in.Visibility})
 	if err != nil {
 		return ArticleView{}, err
 	}
@@ -64,12 +70,28 @@ func (s *Service) Create(ctx context.Context, in ArticleCommand) (ArticleView, e
 		if _, err := membership(ctx, tx, in.OrganizationID, in.ActorID); err != nil {
 			return err
 		}
-		return tx.Articles.Insert(ctx, a)
+		if err := tx.Articles.Insert(ctx, a); err != nil {
+			return err
+		}
+		if err := addSources(ctx, tx, in.OrganizationID, in.ActorID, id, "draft", in.SourceGroups); err != nil {
+			return err
+		}
+		if err := articleReferences(ctx, tx, in.ActorID, a, "revision:1", false); err != nil {
+			return err
+		}
+		var e error
+		sources, e = tx.Articles.SourceGroups(ctx, in.OrganizationID, id, "draft")
+		if e != nil {
+			return e
+		}
+		return tx.Audit.Record(ctx, AuditRecord{in.OrganizationID, in.ActorID, "content.created", id})
 	})
 	if err != nil {
 		return ArticleView{}, err
 	}
-	return view(a), nil
+	out := view(a)
+	out.SourceGroups = sources
+	return out, nil
 }
 
 // Get returns the current draft only after membership and resource checks.
@@ -80,6 +102,7 @@ func (s *Service) Get(ctx context.Context, in ArticleQuery) (ArticleView, error)
 		a, err := loadAuthorized(ctx, tx, in.OrganizationID, in.ID, in.ActorID, "read")
 		if err == nil {
 			out = view(a)
+			out.SourceGroups, err = tx.Articles.SourceGroups(ctx, in.OrganizationID, in.ID, "draft")
 		}
 		return err
 	})
@@ -92,7 +115,7 @@ func (s *Service) Get(ctx context.Context, in ArticleQuery) (ArticleView, error)
 // List applies resource visibility before bounded pagination.
 // List 在有界分页前应用资源可见性。
 func (s *Service) List(ctx context.Context, in ArticleQuery) ([]ArticleView, error) {
-	if in.Offset < 0 {
+	if in.Offset < 0 || len(in.Search) > 200 || len(in.Category) > 100 || len(in.Tag) > 100 || (in.Status != "" && in.Status != "published" && in.Status != "draft") {
 		return nil, ErrInvalid
 	}
 	if in.Limit == 0 {
@@ -108,6 +131,10 @@ func (s *Service) List(ctx context.Context, in ArticleQuery) ([]ArticleView, err
 			return err
 		}
 		in.Role = role
+		in.ReadableGroups, err = readableGroups(ctx, tx, in.OrganizationID, in.ActorID)
+		if err != nil {
+			return err
+		}
 		out, err = tx.Articles.List(ctx, in)
 		return err
 	})
@@ -127,14 +154,24 @@ func (s *Service) Revise(ctx context.Context, in ArticleCommand) (ArticleView, e
 			return err
 		}
 		old := a.Snapshot().Version
-		if err = a.Revise(in.ExpectedRevision, in.Title, in.Slug, in.Body, in.Category, in.Tags, in.Visibility); err != nil {
+		if err = a.Revise(domain.PrincipalID(in.ActorID), domain.PrincipalID(in.AgentID), in.ExpectedRevision, in.Title, in.Slug, in.Body, in.Category, in.Tags, in.Visibility); err != nil {
 			return err
 		}
 		if err = tx.Articles.Save(ctx, a, old, true); err != nil {
 			return err
 		}
+		if err = addSources(ctx, tx, in.OrganizationID, in.ActorID, in.ID, "draft", in.SourceGroups); err != nil {
+			return err
+		}
+		if err = articleReferences(ctx, tx, in.ActorID, a, "revision:"+strconv.FormatInt(a.Snapshot().Revision, 10), false); err != nil {
+			return err
+		}
+		if err = tx.Audit.Record(ctx, AuditRecord{in.OrganizationID, in.ActorID, "content.revised", in.ID}); err != nil {
+			return err
+		}
 		out = view(a)
-		return nil
+		out.SourceGroups, err = tx.Articles.SourceGroups(ctx, in.OrganizationID, in.ID, "draft")
+		return err
 	})
 	if err != nil {
 		return ArticleView{}, err
@@ -154,7 +191,13 @@ func (s *Service) Publish(ctx context.Context, in PublishCommand) error {
 		if err = a.Publish(in.ExpectedRevision); err != nil {
 			return err
 		}
-		return tx.Articles.Save(ctx, a, old, false)
+		if err = articleReferences(ctx, tx, in.ActorID, a, "published", true); err != nil {
+			return err
+		}
+		if err = tx.Articles.Save(ctx, a, old, false); err != nil {
+			return err
+		}
+		return tx.Audit.Record(ctx, AuditRecord{in.OrganizationID, in.ActorID, "content.published", in.ID})
 	})
 }
 
@@ -173,7 +216,13 @@ func (s *Service) Unpublish(ctx context.Context, in PublishCommand) error {
 		if err = a.Unpublish(in.ExpectedVersion); err != nil {
 			return err
 		}
-		return tx.Articles.Save(ctx, a, old, false)
+		if err = tx.Media.Replace(ctx, media.ReferenceSet{OrganizationID: in.OrganizationID, ActorID: in.ActorID, Kind: "article", ConsumerID: in.ID, Slot: "published"}); err != nil {
+			return err
+		}
+		if err = tx.Articles.Save(ctx, a, old, false); err != nil {
+			return err
+		}
+		return tx.Audit.Record(ctx, AuditRecord{in.OrganizationID, in.ActorID, "content.unpublished", in.ID})
 	})
 }
 
@@ -207,17 +256,44 @@ func (s *Service) Propose(ctx context.Context, in ProposalCommand) (ProposalView
 	if err != nil {
 		return ProposalView{}, err
 	}
-	p := ProposalView{ID: id, ArticleID: in.ArticleID, AuthorID: in.ActorID, Title: in.Title, Body: in.Body, BaseRevision: in.BaseRevision, Status: "pending"}
+	p := ProposalView{ID: id, ArticleID: in.ArticleID, AuthorID: in.ActorID, AgentID: in.AgentID, Title: in.Title, Body: in.Body, BaseRevision: in.BaseRevision, Status: "pending"}
 	err = s.work.Within(ctx, func(tx Transaction) error {
 		a, err := loadAuthorized(ctx, tx, in.OrganizationID, in.ArticleID, in.ActorID, "propose")
 		if err != nil {
 			return err
 		}
 		state := a.Snapshot()
+		if in.AgentID != "" && !domain.ValidArticleID(in.AgentID) {
+			return ErrInvalid
+		}
 		if err = domain.ValidateProposal(in.Title, in.Body, in.BaseRevision, state.Revision); err != nil {
 			return err
 		}
-		return tx.Articles.InsertProposal(ctx, p)
+		category, tags := state.Category, append([]string{}, state.Tags...)
+		if in.Category != nil {
+			category = *in.Category
+		}
+		if in.Tags != nil {
+			tags = append([]string{}, (*in.Tags)...)
+		}
+		if err = domain.ValidateProposalMetadata(category, tags); err != nil {
+			return err
+		}
+		p.Category, p.Tags = &category, &tags
+		p.SourceGroups, err = inheritedSources(ctx, tx, in.OrganizationID, in.ActorID, in.ArticleID, p.Body, in.SourceGroups)
+		if err != nil {
+			return err
+		}
+		if err = tx.Articles.InsertProposal(ctx, p); err != nil {
+			return err
+		}
+		if err = addSources(ctx, tx, in.OrganizationID, in.ActorID, in.ArticleID, "proposal:"+p.ID, p.SourceGroups); err != nil {
+			return err
+		}
+		if err = tx.Media.Replace(ctx, media.ReferenceSet{OrganizationID: in.OrganizationID, ActorID: in.ActorID, Kind: "article", ConsumerID: in.ArticleID, Slot: "proposal:" + p.ID, AssetIDs: media.IDs(p.Body)}); err != nil {
+			return err
+		}
+		return tx.Audit.Record(ctx, AuditRecord{in.OrganizationID, in.ActorID, "content.proposed", p.ID})
 	})
 	if err != nil {
 		return ProposalView{}, err
@@ -239,6 +315,10 @@ func (s *Service) Proposals(ctx context.Context, in ArticleQuery) ([]ProposalVie
 			return err
 		}
 		var err error
+		in.ReadableGroups, err = readableGroups(ctx, tx, in.OrganizationID, in.ActorID)
+		if err != nil {
+			return err
+		}
 		out, err = tx.Articles.Proposals(ctx, in)
 		return err
 	})
@@ -264,14 +344,34 @@ func (s *Service) AcceptProposal(ctx context.Context, in ProposalCommand) (Artic
 		if err != nil {
 			return err
 		}
+		p.SourceGroups, err = tx.Articles.SourceGroups(ctx, in.OrganizationID, in.ArticleID, "proposal:"+p.ID)
+		if err != nil {
+			return err
+		}
+		if err = requireGroups(ctx, tx, in.OrganizationID, in.ActorID, p.SourceGroups); err != nil {
+			return ErrNotFound
+		}
 		state := a.Snapshot()
 		if err = domain.ReviewProposal(p.Status, p.BaseRevision, state.Revision); err != nil {
 			return err
 		}
-		if err = a.Revise(p.BaseRevision, p.Title, state.Slug, p.Body, state.Category, state.Tags, state.Visibility); err != nil {
+		category, tags := state.Category, state.Tags
+		if p.Category != nil {
+			category = *p.Category
+		}
+		if p.Tags != nil {
+			tags = *p.Tags
+		}
+		if err = a.Revise(domain.PrincipalID(p.AuthorID), domain.PrincipalID(p.AgentID), p.BaseRevision, p.Title, state.Slug, p.Body, category, tags, state.Visibility); err != nil {
+			return err
+		}
+		if err = addSources(ctx, tx, in.OrganizationID, in.ActorID, in.ArticleID, "draft", p.SourceGroups); err != nil {
 			return err
 		}
 		if err = tx.Articles.Save(ctx, a, state.Version, true); err != nil {
+			return err
+		}
+		if err = articleReferences(ctx, tx, in.ActorID, a, "revision:"+strconv.FormatInt(a.Snapshot().Revision, 10), false); err != nil {
 			return err
 		}
 		now := time.Now().UTC()
@@ -285,7 +385,8 @@ func (s *Service) AcceptProposal(ctx context.Context, in ProposalCommand) (Artic
 			return err
 		}
 		out = view(a)
-		return nil
+		out.SourceGroups, err = tx.Articles.SourceGroups(ctx, in.OrganizationID, in.ArticleID, "draft")
+		return err
 	})
 	if err != nil {
 		return ArticleView{}, err
@@ -326,7 +427,13 @@ func (s *Service) Delete(ctx context.Context, in PublishCommand) error {
 		if in.ExpectedVersion != a.Snapshot().Version {
 			return ErrConflict
 		}
-		return tx.Articles.Delete(ctx, in.OrganizationID, in.ID, in.ExpectedVersion)
+		if err = tx.Articles.Delete(ctx, in.OrganizationID, in.ID, in.ExpectedVersion); err != nil {
+			return err
+		}
+		if err = tx.Media.Remove(ctx, in.OrganizationID, "article", in.ID); err != nil {
+			return err
+		}
+		return tx.Audit.Record(ctx, AuditRecord{in.OrganizationID, in.ActorID, "content.deleted", in.ID})
 	})
 }
 
@@ -344,8 +451,58 @@ func (s *Service) SaveSite(ctx context.Context, actor, org string, in Site) erro
 		if role != "owner" {
 			return ErrForbidden
 		}
-		return tx.Articles.SaveSite(ctx, in)
+		if in.BrandColor == "" {
+			in.BrandColor = "#2563eb"
+		}
+		if in.Theme == "" {
+			in.Theme = "system"
+		}
+		if err = domain.ValidateAppearance(in.LogoAssetID, in.BrandColor, in.Theme, in.SEOTitle, in.SEODescription, in.ShareImageAssetID); err != nil {
+			return err
+		}
+		current, err := tx.Articles.Site(ctx)
+		if err != nil {
+			return err
+		}
+		if in.Version < 1 || in.Version != current.Version {
+			return ErrConflict
+		}
+		ids := []string{}
+		if in.LogoAssetID != "" {
+			ids = append(ids, in.LogoAssetID)
+		}
+		if in.ShareImageAssetID != "" {
+			ids = append(ids, in.ShareImageAssetID)
+		}
+		if err = tx.Media.Replace(ctx, media.ReferenceSet{OrganizationID: org, ActorID: actor, Kind: "site", ConsumerID: "1", Slot: "appearance", AssetIDs: ids, Public: true, RequireImage: true}); err != nil {
+			return err
+		}
+		if err = tx.Articles.SaveSite(ctx, in); err != nil {
+			return err
+		}
+		return tx.Audit.Record(ctx, AuditRecord{org, actor, "content.site.updated", "1"})
 	})
+}
+
+func articleReferences(ctx context.Context, tx Transaction, actor string, a domain.Article, slot string, public bool) error {
+	state := a.Snapshot()
+	org, id := string(state.OrganizationID), string(state.ID)
+	groups, e := inheritedSources(ctx, tx, org, actor, id, state.Body, nil)
+	if e != nil {
+		return e
+	}
+	if public && len(groups) > 0 {
+		return ErrForbidden
+	}
+	if !public {
+		if e = addSources(ctx, tx, org, actor, id, "draft", groups); e != nil {
+			return e
+		}
+	}
+	if e = addSources(ctx, tx, org, actor, id, slot, groups); e != nil {
+		return e
+	}
+	return tx.Media.Replace(ctx, media.ReferenceSet{OrganizationID: org, ActorID: actor, Kind: "article", ConsumerID: id, Slot: slot, AssetIDs: media.IDs(state.Body), Public: public})
 }
 
 func pageQuery(in ArticleQuery) (ArticleQuery, error) {
@@ -370,6 +527,9 @@ func (s *Service) RejectProposal(ctx context.Context, in ProposalCommand) error 
 		}
 		p, err := tx.Articles.Proposal(ctx, in.ArticleID, in.ID)
 		if err != nil {
+			return err
+		}
+		if err = checkSources(ctx, tx, in.OrganizationID, in.ActorID, in.ArticleID, "proposal:"+p.ID); err != nil {
 			return err
 		}
 		if err := domain.RejectProposal(p.Status, in.Reason); err != nil {

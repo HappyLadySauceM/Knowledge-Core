@@ -4,7 +4,12 @@ package router
 
 import (
 	"errors"
+	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/agent"
+	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/collaboration"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/content"
+	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/execution"
+	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/knowledge"
+	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/media"
 	"log/slog"
 	"net/http"
 	"sync/atomic"
@@ -74,12 +79,17 @@ func New(cfg config.Config, log *slog.Logger, service *svc.ServiceContext) (*Ser
 		middleware.AccessLog(log),
 		errorLog(log),
 		middleware.Recover(log),
-		middleware.RequestTimeout(cfg.Server.RequestTimeout),
-		middleware.LimitRequestBody(cfg.Server.MaxBodyBytes),
+		middleware.RequestTimeout(cfg.Server.RequestTimeout, middleware.UploadPolicy{MaxBytes: cfg.Media.MaxFileBytes, Timeout: cfg.Media.UploadTimeout}),
+		middleware.LimitRequestBody(cfg.Server.MaxBodyBytes, middleware.UploadPolicy{MaxBytes: cfg.Media.MaxFileBytes, Timeout: cfg.Media.UploadTimeout}),
 		middleware.LimitConcurrency(cfg.Server.MaxConcurrentRequests),
 	)
 	system.Register(engine, service, &r.read, cfg.Server.HealthCheckTimeout)
 	content.Register(engine, service.Content, service.Identity, cfg.Identity)
+	media.Register(engine, service.Media, service.Identity, cfg.Identity)
+	agent.Register(engine, service.Agent, service.Identity, cfg.Identity)
+	collaboration.Register(engine, service.Collaboration, service.Identity, cfg.Identity)
+	knowledge.Register(engine, service.Knowledge, service.Identity, cfg.Identity)
+	execution.Register(engine, service.Execution, service.Identity, cfg.Identity)
 	if cfg.Identity.Enabled {
 		limiter := middleware.NewIdentityLimiter(service.Cache)
 		user.Register(engine, service.Identity, limiter, cfg.Identity)

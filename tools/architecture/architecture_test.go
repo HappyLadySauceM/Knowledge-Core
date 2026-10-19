@@ -19,15 +19,19 @@ import (
 const module = "github.com/HappyLadySauceM/Knowledge-Core/"
 
 var owners = map[string]string{
+	"knowledge_extraction_configuration": "knowledge", "knowledge_quiet_windows": "knowledge", "knowledge_extractions": "knowledge", "knowledge_extraction_cursors": "knowledge", "knowledge_feedback": "knowledge", "knowledge_catalog": "knowledge", "knowledge_domains": "knowledge", "knowledge_aliases": "knowledge", "knowledge_entries": "knowledge", "knowledge_versions": "knowledge", "knowledge_skills": "knowledge", "knowledge_skill_versions": "knowledge", "knowledge_candidates": "knowledge", "knowledge_sources": "knowledge", "knowledge_provenance": "knowledge",
 	"users": "identity", "password_credentials": "identity", "external_identities": "identity", "sessions": "identity", "action_tokens": "identity",
 	"organizations": "organization", "memberships": "organization", "departments": "organization", "membership_departments": "organization", "organization_invitations": "organization", "organization_topologies": "organization",
 	"email_outbox": "notification", "audit_events": "audit",
-	"content_articles": "content", "content_revisions": "content", "content_proposals": "content", "content_site": "content",
+	"content_provenance": "content", "content_articles": "content", "content_revisions": "content", "content_proposals": "content", "content_site": "content",
+	"collaboration_group_references": "collaboration", "collaboration_reply_links": "collaboration", "collaboration_access": "collaboration", "collaboration_groups": "collaboration", "collaboration_participants": "collaboration", "collaboration_messages": "collaboration", "collaboration_read_cursors": "collaboration", "execution_artifacts": "execution", "execution_imports": "execution", "execution_queue": "execution", "execution_tasks": "execution", "execution_runs": "execution", "execution_operations": "execution", "execution_checkpoints": "execution", "execution_schedules": "execution", "execution_triggers": "execution",
+	"agent_connections": "agent", "agent_connection_versions": "agent", "agent_configurations": "agent", "agent_configuration_versions": "agent",
+	"media_provenance": "media", "media_assets": "media", "media_pools": "media", "media_uploads": "media", "media_objects": "media", "media_references": "media",
 }
 var sqlTables = regexp.MustCompile(`(?i)\b(?:from|join|update|into|references|truncate(?:\s+table)?|alter\s+table)\s+(?:(?:[a-z_][a-z0-9_]*|"[a-z_][a-z0-9_]*")\.)?("?[a-z_][a-z0-9_]*"?)`)
 var sqlComments = regexp.MustCompile(`(?s)/\*.*?\*/|--[^\r\n]*`)
 var sqlCTEs = regexp.MustCompile(`(?i)(?:\bwith(?:\s+recursive)?|,)\s+("?[a-z_][a-z0-9_]*"?)\s+as\s*\(`)
-var snapshotTypes = map[string]bool{"ArticleState": true, "AccountState": true, "SessionState": true, "TokenState": true, "OrganizationState": true, "MembershipState": true, "DepartmentState": true, "InvitationState": true, "DeliverySnapshot": true, "Event": true, "EmailCommand": true}
+var snapshotTypes = map[string]bool{"ExtractionConfigurationState": true, "QuietWindowState": true, "ExtractionState": true, "FeedbackState": true, "DomainState": true, "SourceState": true, "ContentState": true, "FragmentState": true, "EntryState": true, "VersionState": true, "BaseState": true, "AppliedState": true, "CandidateState": true, "AutomaticChecks": true, "KnowledgePinState": true, "SkillState": true, "GroupState": true, "MessageState": true, "Participant": true, "ReferenceState": true, "TaskState": true, "DelegationState": true, "RunState": true, "ScheduleState": true, "TimingState": true, "ConnectionState": true, "AgentState": true, "AssetState": true, "ArticleState": true, "AccountState": true, "SessionState": true, "TokenState": true, "OrganizationState": true, "MembershipState": true, "DepartmentState": true, "InvitationState": true, "DeliverySnapshot": true, "Event": true, "EmailCommand": true}
 var adapterTags = regexp.MustCompile(`(?:gorm|json|binding):`)
 var assemblyPackages = map[string]bool{module + "cmd/app/svc": true, module + "cmd/app/assembly": true}
 
@@ -38,7 +42,7 @@ func location(path string) (string, string) {
 		return "audit", "infrastructure"
 	}
 	p := strings.Split(strings.TrimPrefix(path, module+"internal/"), "/")
-	if len(p) > 1 && (p[0] == "identity" || p[0] == "organization" || p[0] == "notification" || p[0] == "content") {
+	if len(p) > 1 && (p[0] == "identity" || p[0] == "organization" || p[0] == "notification" || p[0] == "content" || p[0] == "media" || p[0] == "agent" || p[0] == "execution" || p[0] == "collaboration" || p[0] == "knowledge") {
 		return p[0], p[1]
 	}
 	return "", ""

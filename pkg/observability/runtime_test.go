@@ -7,6 +7,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -481,7 +482,11 @@ func TestTemporaryStoreMetrics(t *testing.T) {
 					t.Fatal(err)
 				}
 			} else {
-				failed, err := runtime.InstrumentEphemeral(ephemeral.NewRedis(redis.NewClient(&redis.Options{Addr: "127.0.0.1:0", MaxRetries: -1, DialTimeout: time.Second})))
+				// Inject an explicit backend failure, not a platform-dependent dial timeout classified as cancellation.
+				// 注入明确后端失败，避免平台相关的拨号超时被合法归类为取消。
+				failed, err := runtime.InstrumentEphemeral(ephemeral.NewRedis(redis.NewClient(&redis.Options{Addr: "unused-test-backend", MaxRetries: -1, Dialer: func(context.Context, string, string) (net.Conn, error) {
+					return nil, errors.New("injected Redis backend failure")
+				}})))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -535,7 +540,7 @@ func TestTemporaryStoreMetrics(t *testing.T) {
 					t.Fatal("memory capacity facts missing", outcomes, gauges)
 				}
 			} else if len(gauges) != 0 || outcomes["failure"] != 1 {
-				t.Fatal("Redis reported unknown capacity as a gauge", gauges)
+				t.Fatal("Redis failure or unknown-capacity metric mismatch", gauges, outcomes)
 			}
 			if err := store.Close(); err != nil {
 				t.Fatal(err)

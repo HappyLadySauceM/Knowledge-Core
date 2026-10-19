@@ -263,7 +263,7 @@ func publishedArticleContract() {}
 // @Summary 读取公开站点设置
 // @Tags content
 // @Produce json
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=v1.SiteResponse}
 // @Failure 400 {object} common.BaseResponse
 // @Failure 404 {object} common.BaseResponse
 // @Failure 504 {object} common.BaseResponse

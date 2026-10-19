@@ -171,8 +171,13 @@ func LimitConcurrency(limit int) gin.HandlerFunc {
 // 示例：
 //
 //	router.Use(middleware.LimitRequestBody(1 << 20))
-func LimitRequestBody(maxBytes int64) gin.HandlerFunc {
+func LimitRequestBody(maxBytes int64, upload ...UploadPolicy) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		limit := maxBytes
+		if len(upload) == 1 && isUpload(c) {
+			limit = upload[0].MaxBytes
+		}
+		maxBytes := limit
 		if c.Request.ContentLength > maxBytes {
 			common.Fail(c, common.NewTooLarge("request body exceeds the allowed limit", nil))
 			c.Abort()
@@ -187,13 +192,20 @@ func LimitRequestBody(maxBytes int64) gin.HandlerFunc {
 
 // RequestTimeout propagates a cooperative deadline and releases it when the request completes.
 // RequestTimeout 传播协作式请求期限，并在请求结束时释放资源。
-func RequestTimeout(timeout time.Duration) gin.HandlerFunc {
+func RequestTimeout(timeout time.Duration, upload ...UploadPolicy) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		bound := timeout
+		if len(upload) == 1 && isUpload(c) {
+			bound = upload[0].Timeout
+			controller := http.NewResponseController(c.Writer)
+			_ = controller.SetReadDeadline(time.Now().Add(bound))
+			_ = controller.SetWriteDeadline(time.Now().Add(bound + 5*time.Second))
+		}
 		if c.Request.URL.Path == "/livez" || c.Request.URL.Path == "/readyz" {
 			c.Next()
 			return
 		}
-		ctx, cancel := context.WithTimeout(c.Request.Context(), timeout)
+		ctx, cancel := context.WithTimeout(c.Request.Context(), bound)
 		defer cancel()
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()

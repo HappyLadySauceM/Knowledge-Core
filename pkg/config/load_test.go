@@ -1,6 +1,8 @@
 package config
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,6 +88,27 @@ func TestLoadRejectsNilViper(t *testing.T) {
 	}
 }
 
+func TestAgentEnvironmentConfigIsStartupOnlyAndSecretFree(t *testing.T) {
+	key := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	t.Setenv("KNOWLEDGE_CORE_AGENT_MASTER_KEY", key)
+	t.Setenv("KNOWLEDGE_CORE_AGENT_ALLOWED_ENDPOINTS", "http://127.0.0.1:11434/v1,https://private.example/v1")
+	cfg, e := Load(configuredViper(t), "")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if cfg.Agent.MasterKey != key || len(cfg.Agent.AllowedEndpoints) != 2 {
+		t.Fatal("agent environment bindings missing")
+	}
+	body, e := json.Marshal(cfg.Agent)
+	if e != nil || strings.Contains(string(body), key) {
+		t.Fatal("master key exposed")
+	}
+	t.Setenv("KNOWLEDGE_CORE_AGENT_MASTER_KEY", "invalid-master-secret")
+	if _, e = Load(configuredViper(t), ""); e == nil || strings.Contains(e.Error(), "invalid-master-secret") {
+		t.Fatal("invalid master key not safely rejected")
+	}
+}
+
 func configuredViper(t *testing.T) *viper.Viper {
 	t.Helper()
 	v := viper.New()
@@ -94,12 +117,16 @@ func configuredViper(t *testing.T) *viper.Viper {
 	cache := options.NewRedisOptions()
 	logging := options.NewLoggingOptions()
 	swagger := options.NewSwaggerOptions()
+	media := options.NewMediaOptions()
+	agent := options.NewAgentOptions()
 	for _, bind := range []func(*viper.Viper) error{
 		server.BindViper,
 		database.BindViper,
 		cache.BindViper,
 		logging.BindViper,
 		swagger.BindViper,
+		media.BindViper,
+		agent.BindViper,
 	} {
 		if err := bind(v); err != nil {
 			t.Fatalf("bind default config: %v", err)

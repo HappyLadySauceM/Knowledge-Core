@@ -29,7 +29,7 @@ func TestArticlePublicationConflictAndDetachedState(t *testing.T) {
 	if err := a.Unpublish(before.Version - 1); !errors.Is(err, ErrConflict) || !reflect.DeepEqual(before, a.Snapshot()) {
 		t.Fatal("stale withdrawal mutated state", err)
 	}
-	if err := a.Revise(1, "Next", "first", "draft", "", nil, "organization"); err != nil || a.Snapshot().PublishedRevision != 1 {
+	if err := a.Revise(a.Snapshot().OwnerID, "", 1, "Next", "first", "draft", "", nil, "organization"); err != nil || a.Snapshot().PublishedRevision != 1 {
 		t.Fatal("revision changed published pointer", err)
 	}
 	if err := a.Publish(1); !errors.Is(err, ErrConflict) {

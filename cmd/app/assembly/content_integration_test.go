@@ -138,14 +138,19 @@ func TestContentReviewRollbackPermissionsAndVersionProtection(t *testing.T) {
 			if err := service.RejectProposal(f.ctx, review); !errors.Is(err, content.ErrConflict) {
 				t.Fatal("repeated rejection accepted", err)
 			}
-			p, err = service.Propose(f.ctx, content.ProposalCommand{ActorID: owner, OrganizationID: org, ArticleID: article.ID, Title: "Accepted", Body: "new draft", BaseRevision: 1})
+			category, tags := "Approved", []string{"reviewed"}
+			p, err = service.Propose(f.ctx, content.ProposalCommand{ActorID: owner, OrganizationID: org, ArticleID: article.ID, Title: "Accepted", Body: "new draft", BaseRevision: 1, Category: &category, Tags: &tags})
 			if err != nil {
 				t.Fatal(err)
 			}
 			review.ID = p.ID
 			after, err = service.AcceptProposal(f.ctx, review)
-			if err != nil || after.Revision != 2 {
-				t.Fatal(err)
+			if err != nil || after.Revision != 2 || after.Category != "Approved" || len(after.Tags) != 1 || after.Tags[0] != "reviewed" || after.EditorID != owner {
+				t.Fatal("accepted metadata or proposing author missing", after, err)
+			}
+			history, err := service.Revisions(f.ctx, query)
+			if err != nil || len(history) != 2 || history[0].EditorID != owner || history[1].EditorID != owner {
+				t.Fatal("revision attribution missing", history, err)
 			}
 			post, err := service.PublishedBySlug(f.ctx, "first")
 			if err != nil || post.Body != "public snapshot" || post.Revision != 1 {
@@ -162,7 +167,7 @@ func TestContentReviewRollbackPermissionsAndVersionProtection(t *testing.T) {
 			if err := service.SaveSite(f.ctx, actor, org, content.Site{Title: "Not owner"}); !errors.Is(err, content.ErrForbidden) {
 				t.Fatal("member changed site", err)
 			}
-			if err := service.SaveSite(f.ctx, owner, org, content.Site{Title: "Site"}); err != nil {
+			if err := service.SaveSite(f.ctx, owner, org, content.Site{Title: "Site", Version: 1}); err != nil {
 				t.Fatal(err)
 			}
 			if err := service.Unpublish(f.ctx, content.PublishCommand{ActorID: owner, OrganizationID: org, ID: article.ID, ExpectedVersion: after.Version}); err != nil {
