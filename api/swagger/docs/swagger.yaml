@@ -16,6 +16,61 @@ definitions:
     required:
     - token
     type: object
+  v1.AgentRequest:
+    properties:
+      connection_id:
+        type: string
+      duty:
+        maxLength: 1000
+        type: string
+      enabled:
+        type: boolean
+      expected_version:
+        minimum: 0
+        type: integer
+      model:
+        maxLength: 200
+        type: string
+      name:
+        maxLength: 100
+        type: string
+      prompt:
+        maxLength: 16000
+        type: string
+      skill_ids:
+        items:
+          type: string
+        maxItems: 10
+        type: array
+    required:
+    - connection_id
+    - model
+    - name
+    - prompt
+    type: object
+  v1.AgentResponse:
+    properties:
+      connection_id:
+        type: string
+      duty:
+        type: string
+      enabled:
+        type: boolean
+      id:
+        type: string
+      model:
+        type: string
+      name:
+        type: string
+      prompt:
+        type: string
+      skill_ids:
+        items:
+          type: string
+        type: array
+      version:
+        type: integer
+    type: object
   v1.ArticleRequest:
     properties:
       body:
@@ -46,6 +101,10 @@ definitions:
         type: string
       category:
         type: string
+      editor_agent_id:
+        type: string
+      editor_id:
+        type: string
       id:
         type: string
       organization_id:
@@ -65,6 +124,88 @@ definitions:
       title:
         type: string
       version:
+        type: integer
+      visibility:
+        type: string
+    type: object
+  v1.AssetBatchItem:
+    properties:
+      expected_generation:
+        type: integer
+      id:
+        type: string
+    required:
+    - expected_generation
+    - id
+    type: object
+  v1.AssetBatchRequest:
+    properties:
+      action:
+        enum:
+        - public
+        - private
+        - delete
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/v1.AssetBatchItem'
+        maxItems: 30
+        minItems: 1
+        type: array
+    required:
+    - action
+    - items
+    type: object
+  v1.AssetBatchResult:
+    properties:
+      asset:
+        $ref: '#/definitions/v1.AssetResponse'
+      error:
+        type: string
+      id:
+        type: string
+    type: object
+  v1.AssetMutationRequest:
+    properties:
+      expected_generation:
+        type: integer
+      name:
+        type: string
+      visibility:
+        type: string
+    required:
+    - expected_generation
+    type: object
+  v1.AssetReferenceResponse:
+    properties:
+      id:
+        type: string
+      kind:
+        type: string
+      public:
+        type: boolean
+      slot:
+        type: string
+      title:
+        type: string
+    type: object
+  v1.AssetResponse:
+    properties:
+      digest:
+        type: string
+      generation:
+        type: integer
+      id:
+        type: string
+      kind:
+        type: string
+      mime:
+        type: string
+      name:
+        type: string
+      owner_id:
+        type: string
+      size:
         type: integer
       visibility:
         type: string
@@ -125,6 +266,106 @@ definitions:
     required:
     - intent
     type: object
+  v1.GroupMessageResponse:
+    properties:
+      author_id:
+        type: string
+      author_kind:
+        type: string
+      body:
+        type: string
+      created_at:
+        type: integer
+      group_id:
+        type: string
+      id:
+        type: string
+      mentions:
+        items:
+          $ref: '#/definitions/v1.GroupParticipant'
+        type: array
+      references:
+        items:
+          $ref: '#/definitions/v1.MessageReference'
+        type: array
+      reply_run_ids:
+        items:
+          type: string
+        type: array
+      reply_to_id:
+        type: string
+      run_id:
+        type: string
+      sequence:
+        type: integer
+    type: object
+  v1.GroupOwnershipRequest:
+    properties:
+      expected_version:
+        type: integer
+      user_id:
+        type: string
+    type: object
+  v1.GroupParticipant:
+    properties:
+      id:
+        type: string
+      kind:
+        type: string
+    type: object
+  v1.GroupReferencesRequest:
+    properties:
+      expected_version:
+        type: integer
+      references:
+        items:
+          $ref: '#/definitions/v1.MessageReference'
+        type: array
+    type: object
+  v1.GroupRequest:
+    properties:
+      announcement:
+        type: string
+      avatar:
+        type: string
+      expected_version:
+        type: integer
+      name:
+        type: string
+      participants:
+        items:
+          $ref: '#/definitions/v1.GroupParticipant'
+        type: array
+    type: object
+  v1.GroupResponse:
+    properties:
+      announcement:
+        type: string
+      avatar:
+        type: string
+      id:
+        type: string
+      last_sequence:
+        type: integer
+      name:
+        type: string
+      organization_id:
+        type: string
+      owner_id:
+        type: string
+      participants:
+        items:
+          $ref: '#/definitions/v1.GroupParticipant'
+        type: array
+      read_sequence:
+        type: integer
+      references:
+        items:
+          $ref: '#/definitions/v1.MessageReference'
+        type: array
+      version:
+        type: integer
+    type: object
   v1.HealthResponse:
     properties:
       status:
@@ -147,6 +388,496 @@ definitions:
     required:
     - email
     - role
+    type: object
+  v1.KnowledgeApplied:
+    properties:
+      document:
+        type: integer
+      from_document:
+        type: integer
+      knowledge:
+        type: integer
+      knowledge_id:
+        type: string
+      skill:
+        type: integer
+      skill_id:
+        type: string
+    type: object
+  v1.KnowledgeBase:
+    properties:
+      document:
+        type: integer
+      domain:
+        type: integer
+      knowledge:
+        type: integer
+      knowledge_id:
+        type: string
+      skill:
+        type: integer
+      skill_id:
+        type: string
+    type: object
+  v1.KnowledgeCandidateEditRequest:
+    properties:
+      content:
+        $ref: '#/definitions/v1.KnowledgeContent'
+      expected_version:
+        minimum: 1
+        type: integer
+      skill_instruction:
+        type: string
+    required:
+    - expected_version
+    type: object
+  v1.KnowledgeCandidateRecheckRequest:
+    properties:
+      domain_id:
+        type: string
+      expected_version:
+        minimum: 1
+        type: integer
+      knowledge_id:
+        type: string
+      skill_id:
+        type: string
+    required:
+    - domain_id
+    - expected_version
+    type: object
+  v1.KnowledgeCandidateRequest:
+    properties:
+      change:
+        type: string
+      content:
+        $ref: '#/definitions/v1.KnowledgeContent'
+      domain_id:
+        type: string
+      knowledge_id:
+        type: string
+      reason:
+        type: string
+      skill_id:
+        type: string
+      skill_instruction:
+        type: string
+      sources:
+        items:
+          $ref: '#/definitions/v1.KnowledgeSource'
+        type: array
+    type: object
+  v1.KnowledgeCandidateResponse:
+    properties:
+      applied:
+        $ref: '#/definitions/v1.KnowledgeApplied'
+      base:
+        $ref: '#/definitions/v1.KnowledgeBase'
+      change:
+        type: string
+      content:
+        $ref: '#/definitions/v1.KnowledgeContent'
+      domain_id:
+        type: string
+      edited:
+        type: boolean
+      id:
+        type: string
+      initiator_id:
+        type: string
+      knowledge_applied:
+        type: boolean
+      organization_id:
+        type: string
+      reason:
+        type: string
+      review_reason:
+        type: string
+      skill_edited:
+        type: boolean
+      skill_instruction:
+        type: string
+      sources:
+        items:
+          $ref: '#/definitions/v1.KnowledgeSource'
+        type: array
+      status:
+        type: string
+      version:
+        type: integer
+    type: object
+  v1.KnowledgeCitation:
+    properties:
+      document_id:
+        type: string
+      document_revision:
+        type: integer
+      id:
+        type: string
+      revision:
+        type: integer
+    type: object
+  v1.KnowledgeContent:
+    properties:
+      conclusion:
+        type: string
+      evidence:
+        type: string
+      example:
+        type: string
+      fragments:
+        items:
+          $ref: '#/definitions/v1.KnowledgeFragment'
+        type: array
+      questions:
+        items:
+          type: string
+        type: array
+      scope:
+        type: string
+    type: object
+  v1.KnowledgeDomainRequest:
+    properties:
+      aliases:
+        items:
+          type: string
+        type: array
+      archived:
+        type: boolean
+      description:
+        type: string
+      expected_version:
+        type: integer
+      maintainers:
+        items:
+          type: string
+        type: array
+      name:
+        type: string
+      policy:
+        type: string
+    required:
+    - name
+    type: object
+  v1.KnowledgeDomainResponse:
+    properties:
+      aliases:
+        items:
+          type: string
+        type: array
+      archived:
+        type: boolean
+      description:
+        type: string
+      id:
+        type: string
+      maintainers:
+        items:
+          type: string
+        type: array
+      name:
+        type: string
+      organization_id:
+        type: string
+      policy:
+        type: string
+      version:
+        type: integer
+    type: object
+  v1.KnowledgeEntryResponse:
+    properties:
+      content:
+        $ref: '#/definitions/v1.KnowledgeContent'
+      document_id:
+        type: string
+      document_revision:
+        type: integer
+      domain_id:
+        type: string
+      helpful:
+        type: integer
+      id:
+        type: string
+      organization_id:
+        type: string
+      revision:
+        type: integer
+      sources:
+        items:
+          $ref: '#/definitions/v1.KnowledgeSource'
+        type: array
+      status:
+        type: string
+      title:
+        type: string
+      version:
+        type: integer
+    type: object
+  v1.KnowledgeExtractionConfigurationRequest:
+    properties:
+      agent_id:
+        type: string
+      expected_version:
+        minimum: 0
+        type: integer
+    required:
+    - agent_id
+    type: object
+  v1.KnowledgeExtractionConfigurationResponse:
+    properties:
+      agent_id:
+        type: string
+      updated_by:
+        type: string
+      version:
+        type: integer
+    type: object
+  v1.KnowledgeExtractionRequest:
+    properties:
+      group_id:
+        type: string
+      trigger:
+        enum:
+        - manual
+        - quiet
+        type: string
+    required:
+    - group_id
+    - trigger
+    type: object
+  v1.KnowledgeExtractionResponse:
+    properties:
+      after:
+        type: integer
+      agent_id:
+        type: string
+      candidate_ids:
+        items:
+          type: string
+        type: array
+      created_at:
+        type: integer
+      failure:
+        type: string
+      finished_at:
+        type: integer
+      group_id:
+        type: string
+      id:
+        type: string
+      initiator_id:
+        type: string
+      message_ids:
+        items:
+          type: string
+        type: array
+      run_id:
+        type: string
+      status:
+        type: string
+      through:
+        type: integer
+      trigger:
+        type: string
+      version:
+        type: integer
+    type: object
+  v1.KnowledgeFeedbackRequest:
+    properties:
+      helpful:
+        type: boolean
+      reason:
+        type: string
+      revision:
+        minimum: 1
+        type: integer
+      skill_id:
+        type: string
+    required:
+    - revision
+    type: object
+  v1.KnowledgeFeedbackResponse:
+    properties:
+      actor_id:
+        type: string
+      candidate_id:
+        type: string
+      created_at:
+        type: integer
+      helpful:
+        type: boolean
+      id:
+        type: string
+      reason:
+        type: string
+      revision:
+        type: integer
+    type: object
+  v1.KnowledgeFragment:
+    properties:
+      id:
+        type: string
+      source_message_ids:
+        items:
+          type: string
+        type: array
+      text:
+        type: string
+      title:
+        type: string
+    type: object
+  v1.KnowledgePin:
+    properties:
+      id:
+        type: string
+      version:
+        type: integer
+    type: object
+  v1.KnowledgeQuietWindowRequest:
+    properties:
+      enabled:
+        type: boolean
+      expected_version:
+        minimum: 0
+        type: integer
+    type: object
+  v1.KnowledgeQuietWindowResponse:
+    properties:
+      authorizer_id:
+        type: string
+      enabled:
+        type: boolean
+      group_id:
+        type: string
+      version:
+        type: integer
+    type: object
+  v1.KnowledgeRejectRequest:
+    properties:
+      expected_version:
+        minimum: 1
+        type: integer
+      reason:
+        type: string
+    required:
+    - expected_version
+    - reason
+    type: object
+  v1.KnowledgeRestoreRequest:
+    properties:
+      confirm_independent_edit:
+        type: boolean
+      expected_document_revision:
+        type: integer
+      expected_document_version:
+        type: integer
+      expected_version:
+        minimum: 1
+        type: integer
+      revision:
+        minimum: 1
+        type: integer
+    required:
+    - expected_version
+    - revision
+    type: object
+  v1.KnowledgeReviewRequest:
+    properties:
+      expected_version:
+        minimum: 1
+        type: integer
+      with_skill:
+        type: boolean
+    required:
+    - expected_version
+    type: object
+  v1.KnowledgeSkillRequest:
+    properties:
+      description:
+        type: string
+      domain_id:
+        type: string
+      expected_version:
+        type: integer
+      instruction:
+        type: string
+      knowledge:
+        items:
+          $ref: '#/definitions/v1.KnowledgePin'
+        type: array
+      name:
+        type: string
+    required:
+    - domain_id
+    - instruction
+    - name
+    type: object
+  v1.KnowledgeSkillResponse:
+    properties:
+      builtin:
+        type: boolean
+      description:
+        type: string
+      domain_id:
+        type: string
+      id:
+        type: string
+      instruction:
+        type: string
+      knowledge:
+        items:
+          $ref: '#/definitions/v1.KnowledgePin'
+        type: array
+      name:
+        type: string
+      organization_id:
+        type: string
+      revision:
+        type: integer
+      sources:
+        items:
+          $ref: '#/definitions/v1.KnowledgeSource'
+        type: array
+      status:
+        type: string
+      version:
+        type: integer
+    type: object
+  v1.KnowledgeSource:
+    properties:
+      group_id:
+        type: string
+      message_ids:
+        items:
+          type: string
+        type: array
+      references:
+        items:
+          $ref: '#/definitions/v1.MessageReference'
+        type: array
+    type: object
+  v1.KnowledgeStatusRequest:
+    properties:
+      expected_version:
+        minimum: 1
+        type: integer
+      status:
+        enum:
+        - active
+        - disabled
+        type: string
+    required:
+    - expected_version
+    - status
+    type: object
+  v1.KnowledgeVersionResponse:
+    properties:
+      content:
+        $ref: '#/definitions/v1.KnowledgeContent'
+      document_revision:
+        type: integer
+      version:
+        type: integer
     type: object
   v1.LoginRequest:
     properties:
@@ -184,6 +915,96 @@ definitions:
       primary_department_id:
         type: string
     type: object
+  v1.MessageReference:
+    properties:
+      id:
+        type: string
+      kind:
+        type: string
+      revision:
+        type: integer
+    type: object
+  v1.MessageRequest:
+    properties:
+      body:
+        type: string
+      client_key:
+        type: string
+      mentions:
+        items:
+          $ref: '#/definitions/v1.GroupParticipant'
+        type: array
+      references:
+        items:
+          $ref: '#/definitions/v1.MessageReference'
+        type: array
+      reply_to_id:
+        type: string
+    type: object
+  v1.ModelConnectionRequest:
+    properties:
+      api_key:
+        maxLength: 8192
+        type: string
+      base_url:
+        maxLength: 2048
+        type: string
+      expected_version:
+        minimum: 0
+        type: integer
+      models:
+        items:
+          type: string
+        maxItems: 50
+        minItems: 1
+        type: array
+      name:
+        maxLength: 200
+        type: string
+      protocol:
+        enum:
+        - openai
+        - anthropic
+        - gemini
+        type: string
+    required:
+    - base_url
+    - models
+    - name
+    - protocol
+    type: object
+  v1.ModelConnectionResponse:
+    properties:
+      base_url:
+        type: string
+      id:
+        type: string
+      key_configured:
+        type: boolean
+      models:
+        items:
+          type: string
+        type: array
+      name:
+        type: string
+      protocol:
+        type: string
+      version:
+        type: integer
+    type: object
+  v1.ModelProbeRequest:
+    properties:
+      model:
+        maxLength: 200
+        type: string
+    required:
+    - model
+    type: object
+  v1.ModelProbeResponse:
+    properties:
+      message:
+        type: string
+    type: object
   v1.OrganizationRequest:
     properties:
       name:
@@ -216,6 +1037,12 @@ definitions:
         type: integer
       body:
         type: string
+      category:
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
       title:
         maxLength: 200
         type: string
@@ -225,6 +1052,8 @@ definitions:
     type: object
   v1.ProposalResponse:
     properties:
+      agent_id:
+        type: string
       article_id:
         type: string
       author_id:
@@ -232,6 +1061,8 @@ definitions:
       base_revision:
         type: integer
       body:
+        type: string
+      category:
         type: string
       id:
         type: string
@@ -243,6 +1074,10 @@ definitions:
         type: string
       status:
         type: string
+      tags:
+        items:
+          type: string
+        type: array
       title:
         type: string
     type: object
@@ -252,6 +1087,11 @@ definitions:
         type: integer
     required:
     - expected_revision
+    type: object
+  v1.ReadCursorRequest:
+    properties:
+      sequence:
+        type: integer
     type: object
   v1.ReauthenticateRequest:
     properties:
@@ -267,16 +1107,364 @@ definitions:
     required:
     - reason
     type: object
+  v1.RuntimeConfiguration:
+    properties:
+      agent_id:
+        type: string
+      agent_version:
+        type: integer
+      connection_id:
+        type: string
+      connection_version:
+        type: integer
+      model:
+        type: string
+      name:
+        type: string
+      prompt:
+        type: string
+    type: object
+  v1.ScheduleMutationRequest:
+    properties:
+      action:
+        enum:
+        - pause
+        - resume
+        type: string
+      expected_version:
+        type: integer
+    required:
+    - action
+    - expected_version
+    type: object
+  v1.ScheduleRequest:
+    properties:
+      task:
+        $ref: '#/definitions/v1.TaskRequest'
+      timing:
+        $ref: '#/definitions/v1.ScheduleTiming'
+    type: object
+  v1.ScheduleResponse:
+    properties:
+      agent_id:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      initiator_id:
+        type: string
+      next_at:
+        type: string
+      status:
+        type: string
+      task_id:
+        type: string
+      timing:
+        $ref: '#/definitions/v1.ScheduleTiming'
+      title:
+        type: string
+      version:
+        type: integer
+    type: object
+  v1.ScheduleTiming:
+    properties:
+      at:
+        type: string
+      clock:
+        type: string
+      kind:
+        type: string
+      weekday:
+        type: integer
+    type: object
+  v1.ScheduleTriggerResponse:
+    properties:
+      outcome:
+        type: string
+      processed_at:
+        type: string
+      reason:
+        type: string
+      run_id:
+        type: string
+      scheduled_at:
+        type: string
+    type: object
   v1.SiteRequest:
     properties:
+      brand_color:
+        type: string
       description:
         maxLength: 2000
+        type: string
+      expected_version:
+        type: integer
+      logo_asset_id:
+        type: string
+      seo_description:
+        type: string
+      seo_title:
+        type: string
+      share_image_asset_id:
+        type: string
+      theme:
         type: string
       title:
         maxLength: 200
         type: string
     required:
+    - expected_version
     - title
+    type: object
+  v1.SiteResponse:
+    properties:
+      brand_color:
+        type: string
+      description:
+        type: string
+      logo_asset_id:
+        type: string
+      seo_description:
+        type: string
+      seo_title:
+        type: string
+      share_image_asset_id:
+        type: string
+      theme:
+        type: string
+      title:
+        type: string
+      version:
+        type: integer
+    type: object
+  v1.SkillCitation:
+    properties:
+      id:
+        type: string
+      knowledge:
+        items:
+          $ref: '#/definitions/v1.KnowledgeCitation'
+        type: array
+      name:
+        type: string
+      revision:
+        type: integer
+    type: object
+  v1.TaskArtifact:
+    properties:
+      arguments:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      imported_asset_id:
+        type: string
+      name:
+        type: string
+    type: object
+  v1.TaskDelegation:
+    properties:
+      action:
+        type: string
+      allow_public_replacement:
+        type: boolean
+      asset_references:
+        items:
+          type: string
+        type: array
+      document_references:
+        items:
+          type: string
+        type: array
+      kind:
+        type: string
+      mode:
+        type: string
+      replacement_asset_id:
+        type: string
+      targets:
+        items:
+          type: string
+        type: array
+    type: object
+  v1.TaskImportRequest:
+    properties:
+      artifact_id:
+        maxLength: 200
+        type: string
+    required:
+    - artifact_id
+    type: object
+  v1.TaskMessageSource:
+    properties:
+      group_id:
+        type: string
+      message_id:
+        type: string
+    type: object
+  v1.TaskOperation:
+    properties:
+      action:
+        type: string
+      created_at:
+        type: string
+      generation:
+        type: integer
+      id:
+        type: string
+      name:
+        type: string
+      result:
+        type: string
+      revision:
+        type: integer
+      target_id:
+        type: string
+      target_kind:
+        type: string
+      version:
+        type: integer
+    type: object
+  v1.TaskRequest:
+    properties:
+      agent_id:
+        type: string
+      delegation:
+        $ref: '#/definitions/v1.TaskDelegation'
+      instruction:
+        maxLength: 8000
+        type: string
+      message_source:
+        $ref: '#/definitions/v1.TaskMessageSource'
+      title:
+        maxLength: 200
+        type: string
+    required:
+    - agent_id
+    - instruction
+    - title
+    type: object
+  v1.TaskResponse:
+    properties:
+      agent_id:
+        type: string
+      created_at:
+        type: string
+      delegation:
+        $ref: '#/definitions/v1.TaskDelegation'
+      id:
+        type: string
+      initiator_id:
+        type: string
+      instruction:
+        type: string
+      latest:
+        $ref: '#/definitions/v1.TaskRunResponse'
+      message_source:
+        $ref: '#/definitions/v1.TaskMessageSource'
+      organization_id:
+        type: string
+      title:
+        type: string
+    type: object
+  v1.TaskRunResponse:
+    properties:
+      artifacts:
+        items:
+          $ref: '#/definitions/v1.TaskArtifact'
+        type: array
+      created_at:
+        type: string
+      failure:
+        type: string
+      finished_at:
+        type: string
+      id:
+        type: string
+      number:
+        type: integer
+      operations:
+        items:
+          $ref: '#/definitions/v1.TaskOperation'
+        type: array
+      output:
+        type: string
+      snapshot:
+        $ref: '#/definitions/v1.TaskSnapshot'
+      started_at:
+        type: string
+      status:
+        type: string
+      task_id:
+        type: string
+    type: object
+  v1.TaskSnapshot:
+    properties:
+      agent:
+        $ref: '#/definitions/v1.RuntimeConfiguration'
+      assets:
+        items:
+          $ref: '#/definitions/v1.AssetResponse'
+        type: array
+      documents:
+        items:
+          $ref: '#/definitions/v1.ArticleResponse'
+        type: array
+      message_source:
+        $ref: '#/definitions/v1.TaskMessageSource'
+      skills:
+        items:
+          $ref: '#/definitions/v1.SkillCitation'
+        type: array
+    type: object
+  v1.UploadBatchRequest:
+    properties:
+      files:
+        items:
+          $ref: '#/definitions/v1.UploadRequest'
+        maxItems: 30
+        minItems: 1
+        type: array
+    required:
+    - files
+    type: object
+  v1.UploadItemResponse:
+    properties:
+      error:
+        type: string
+      index:
+        type: integer
+      upload:
+        $ref: '#/definitions/v1.UploadResponse'
+    type: object
+  v1.UploadRequest:
+    properties:
+      asset_id:
+        type: string
+      confirm_public_replacement:
+        type: boolean
+      expected_generation:
+        type: integer
+      name:
+        type: string
+      size:
+        minimum: 0
+        type: integer
+      text_edit:
+        type: boolean
+    required:
+    - name
+    type: object
+  v1.UploadResponse:
+    properties:
+      asset_id:
+        type: string
+      expires_at:
+        type: integer
+      id:
+        type: string
     type: object
   v1.VersionRequest:
     properties:
@@ -774,7 +1962,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.SiteResponse'
+              type: object
         "400":
           description: Bad Request
           schema:
@@ -790,6 +1983,46 @@ paths:
       summary: 读取公开站点设置
       tags:
       - content
+  /api/v1/files/{id}/bytes:
+    get:
+      parameters:
+      - description: Attachment
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Byte range
+        in: header
+        name: Range
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "206":
+          description: Partial Content
+          schema:
+            type: file
+        "304":
+          description: Not Modified
+          schema:
+            type: file
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "416":
+          description: Requested Range Not Satisfiable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      summary: 读取当前公开附件
+      tags:
+      - media
   /api/v1/organization-invitations/accept:
     post:
       consumes:
@@ -943,6 +2176,185 @@ paths:
       summary: 修改组织名称
       tags:
       - organization
+  /api/v1/organizations/{organization_id}/agents:
+    get:
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      - default: 50
+        description: Limit
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.AgentResponse'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 分页读取独立 Agent 配置
+      tags:
+      - agent
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Agent configuration; expected_version=0
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.AgentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.AgentResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 新建独立 Agent
+      tags:
+      - agent
+  /api/v1/organizations/{organization_id}/agents/{id}:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Agent
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Agent configuration with expected_version
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.AgentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.AgentResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 修改或停用 Agent
+      tags:
+      - agent
   /api/v1/organizations/{organization_id}/articles:
     get:
       parameters:
@@ -1794,6 +3206,417 @@ paths:
       summary: 修改部门
       tags:
       - organization
+  /api/v1/organizations/{organization_id}/files:
+    get:
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      - default: 50
+        description: Limit
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - description: Name search
+        in: query
+        name: q
+        type: string
+      - description: Kind
+        enum:
+        - image
+        - document
+        - archive
+        - other
+        in: query
+        name: kind
+        type: string
+      - description: Visibility
+        enum:
+        - public
+        - private
+        in: query
+        name: visibility
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.AssetResponse'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 列出可读附件
+      tags:
+      - media
+  /api/v1/organizations/{organization_id}/files/{id}:
+    delete:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Attachment
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Expected generation
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.AssetMutationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 删除无引用附件
+      tags:
+      - media
+    get:
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Attachment
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.AssetResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 读取附件元数据
+      tags:
+      - media
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Attachment
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Expected generation and name or visibility
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.AssetMutationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.AssetResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 重命名或切换可见性
+      tags:
+      - media
+  /api/v1/organizations/{organization_id}/files/{id}/bytes:
+    get:
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Attachment
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Byte range
+        in: header
+        name: Range
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "206":
+          description: Partial Content
+          schema:
+            type: file
+        "304":
+          description: Not Modified
+          schema:
+            type: file
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "416":
+          description: Requested Range Not Satisfiable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 下载或预览可读附件
+      tags:
+      - media
+  /api/v1/organizations/{organization_id}/files/{id}/references:
+    get:
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Attachment
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.AssetReferenceResponse'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 读取可见引用位置
+      tags:
+      - media
+  /api/v1/organizations/{organization_id}/files/batch:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Action and expected generations
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.AssetBatchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.AssetBatchResult'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 批量删除或切换可见性（最多 30 项）
+      tags:
+      - media
   /api/v1/organizations/{organization_id}/invitations:
     get:
       parameters:
@@ -2049,6 +3872,309 @@ paths:
       summary: 替换成员的部门归属
       tags:
       - organization
+  /api/v1/organizations/{organization_id}/model-connections:
+    get:
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      - default: 50
+        description: Limit
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.ModelConnectionResponse'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 分页读取模型连接（不返回密钥）
+      tags:
+      - agent
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Configuration; expected_version=0
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.ModelConnectionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ModelConnectionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 新建模型连接
+      tags:
+      - agent
+  /api/v1/organizations/{organization_id}/model-connections/{id}:
+    delete:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Connection
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Expected version
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.VersionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 删除未引用连接
+      tags:
+      - agent
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Connection
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Configuration with expected_version
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.ModelConnectionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ModelConnectionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 修改模型连接（空密钥保留原值）
+      tags:
+      - agent
+  /api/v1/organizations/{organization_id}/model-connections/{id}/check:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Connection
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Configured model ID
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.ModelProbeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ModelProbeResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 验证真实模型连接
+      tags:
+      - agent
   /api/v1/organizations/{organization_id}/ownership/transfer:
     post:
       consumes:
@@ -2090,6 +4216,249 @@ paths:
       summary: 转移组织所有权
       tags:
       - organization
+  /api/v1/organizations/{organization_id}/schedules:
+    get:
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      - default: 50
+        description: Limit
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.ScheduleResponse'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 分页读取时间计划
+      tags:
+      - execution
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Delegation and timing
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.ScheduleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ScheduleResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 创建时间计划
+      tags:
+      - execution
+  /api/v1/organizations/{organization_id}/schedules/{id}:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Schedule
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Action and expected version
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.ScheduleMutationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ScheduleResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 暂停或恢复计划
+      tags:
+      - execution
+  /api/v1/organizations/{organization_id}/schedules/{id}/triggers:
+    get:
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Schedule
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      - default: 50
+        description: Limit
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.ScheduleTriggerResponse'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 分页读取计划触发历史
+      tags:
+      - execution
   /api/v1/organizations/{organization_id}/site:
     put:
       consumes:
@@ -2143,6 +4512,718 @@ paths:
       summary: 更新站点设置
       tags:
       - content
+  /api/v1/organizations/{organization_id}/task-runs/{id}:
+    get:
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Run
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.TaskRunResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 执行详情与产物
+      tags:
+      - execution
+  /api/v1/organizations/{organization_id}/task-runs/{id}/cancel:
+    post:
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Run
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.TaskRunResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 取消执行（保留已提交结果）
+      tags:
+      - execution
+  /api/v1/organizations/{organization_id}/task-runs/{id}/import-attachment:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Run
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Generated artifact
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.TaskImportRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.AssetResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 明确导入生成附件
+      tags:
+      - execution
+  /api/v1/organizations/{organization_id}/tasks:
+    get:
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Title search
+        in: query
+        name: q
+        type: string
+      - description: Latest run status
+        in: query
+        name: status
+        type: string
+      - description: Offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      - default: 50
+        description: Limit
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.TaskResponse'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 分页读取任务
+      tags:
+      - execution
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Explicit delegation
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.TaskRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.TaskResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 创建明确目标与动作的任务
+      tags:
+      - execution
+  /api/v1/organizations/{organization_id}/tasks/{id}:
+    get:
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Task
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.TaskResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 任务详情及最新执行工作区
+      tags:
+      - execution
+  /api/v1/organizations/{organization_id}/tasks/{id}/retry:
+    post:
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Task
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.TaskRunResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 人工重试（创建新 run）
+      tags:
+      - execution
+  /api/v1/organizations/{organization_id}/tasks/{id}/runs:
+    get:
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Task
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      - default: 50
+        description: Limit
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.TaskRunResponse'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 分页读取执行历史摘要
+      tags:
+      - execution
+  /api/v1/organizations/{organization_id}/uploads:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Name, actual size and optional replacement generation
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.UploadRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.UploadResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 预留上传或同 ID 覆盖
+      tags:
+      - media
+  /api/v1/organizations/{organization_id}/uploads/{upload_id}:
+    delete:
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Reservation
+        in: path
+        name: upload_id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 取消未完成上传
+      tags:
+      - media
+  /api/v1/organizations/{organization_id}/uploads/{upload_id}/bytes:
+    put:
+      consumes:
+      - application/octet-stream
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Reservation
+        in: path
+        name: upload_id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Exact reserved byte length; default maximum 20 MiB
+        in: body
+        name: request
+        required: true
+        schema:
+          type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.AssetResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 传输原始字节并登记附件
+      tags:
+      - media
+  /api/v1/organizations/{organization_id}/uploads/batch:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Files
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/v1.UploadBatchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.UploadItemResponse'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 批量预留（最多 30 个、总计 100 MiB）
+      tags:
+      - media
   /api/v1/users/me:
     get:
       produces:
@@ -2328,6 +5409,1445 @@ paths:
       summary: 检查进程存活状态
       tags:
       - system
+  /organizations/{organization_id}/groups:
+    get:
+      description: Lists only current human memberships; administrators do not bypass
+        private groups.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Name filter
+        in: query
+        name: q
+        type: string
+      - description: Offset
+        in: query
+        name: offset
+        type: integer
+      - description: Limit (maximum 100)
+        in: query
+        name: limit
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.GroupResponse'
+                  type: array
+              type: object
+      security:
+      - SessionCookie: []
+      summary: List current readable groups
+      tags:
+      - collaboration
+    post:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Group and human/Agent participants
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.GroupRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.GroupResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Create a persistent group
+      tags:
+      - collaboration
+  /organizations/{organization_id}/groups/{group_id}:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Group ID
+        in: path
+        name: group_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.GroupResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Read a group under current membership
+      tags:
+      - collaboration
+    patch:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Group ID
+        in: path
+        name: group_id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Expected version and configuration
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.GroupRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.GroupResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Update group metadata and owner-managed readership
+      tags:
+      - collaboration
+  /organizations/{organization_id}/groups/{group_id}/messages:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Group ID
+        in: path
+        name: group_id
+        required: true
+        type: string
+      - description: Exclusive sequence boundary
+        in: query
+        name: before
+        type: integer
+      - description: Maximum 100, default 50
+        in: query
+        name: limit
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.GroupMessageResponse'
+                  type: array
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Read a bounded message page with current source authorization
+      tags:
+      - collaboration
+    post:
+      description: Message, references and audit commit atomically. A client_key makes
+        a retried send return the already committed message; agent mentions enqueue
+        explicit delegated replies.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Group ID
+        in: path
+        name: group_id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Message and explicit references
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.MessageRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.GroupMessageResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Send a human message with pinned document and stable file references
+      tags:
+      - collaboration
+  /organizations/{organization_id}/groups/{group_id}/ownership:
+    post:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Group ID
+        in: path
+        name: group_id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Expected version and next human
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.GroupOwnershipRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.GroupResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Transfer group ownership to a current human participant
+      tags:
+      - collaboration
+  /organizations/{organization_id}/groups/{group_id}/read:
+    put:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Group ID
+        in: path
+        name: group_id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Known message sequence
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.ReadCursorRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: Advance the current human read cursor without regression
+      tags:
+      - collaboration
+  /organizations/{organization_id}/groups/{group_id}/resources:
+    put:
+      description: Replaces at most ten references (one document) under current source
+        authorization and expected group version. Pins, asset protection and audit
+        commit atomically; this grants no read authority.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Group ID
+        in: path
+        name: group_id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Expected version and pinned references
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.GroupReferencesRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.GroupResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Pin a saved document revision and stable attachments
+      tags:
+      - collaboration
+  /organizations/{organization_id}/knowledge/candidates:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Domain ID
+        in: query
+        name: domain_id
+        type: string
+      - description: Candidate status
+        in: query
+        name: status
+        type: string
+      - description: Offset
+        in: query
+        name: offset
+        type: integer
+      - description: Limit, at most 100
+        in: query
+        name: limit
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.KnowledgeCandidateResponse'
+                  type: array
+              type: object
+      security:
+      - SessionCookie: []
+      summary: List knowledge candidates
+      tags:
+      - Knowledge
+    post:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Candidate and verifiable server message sources
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.KnowledgeCandidateRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeCandidateResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Register a sourced manual candidate
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/candidates/{id}:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Candidate ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeCandidateResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Read review candidate
+      tags:
+      - Knowledge
+    patch:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Candidate ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Edited fields and expected version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.KnowledgeCandidateEditRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeCandidateResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Edit candidate content or Skill instructions
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/candidates/{id}/approve:
+    post:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Candidate ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Decision and expected version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.KnowledgeReviewRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeCandidateResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Apply knowledge and optionally Skill without publication
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/candidates/{id}/recheck:
+    post:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Candidate ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Explicit targets and expected version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.KnowledgeCandidateRecheckRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeCandidateResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Relocate or recheck candidate after conflict
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/candidates/{id}/reject:
+    post:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Candidate ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Reason and expected version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.KnowledgeRejectRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeCandidateResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Reject pending candidate or remaining Skill review
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/domains:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Offset
+        in: query
+        name: offset
+        type: integer
+      - description: Limit, at most 100
+        in: query
+        name: limit
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.KnowledgeDomainResponse'
+                  type: array
+              type: object
+      security:
+      - SessionCookie: []
+      summary: List knowledge domains
+      tags:
+      - Knowledge
+    post:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Domain configuration
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.KnowledgeDomainRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeDomainResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Create knowledge domain
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/domains/{id}:
+    patch:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Domain ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Configuration and expected version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.KnowledgeDomainRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeDomainResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Update knowledge domain
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/entries:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Domain ID
+        in: query
+        name: domain_id
+        type: string
+      - description: active or disabled
+        in: query
+        name: status
+        type: string
+      - description: Search
+        in: query
+        name: q
+        type: string
+      - description: Offset
+        in: query
+        name: offset
+        type: integer
+      - description: Limit, at most 100
+        in: query
+        name: limit
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.KnowledgeEntryResponse'
+                  type: array
+              type: object
+      security:
+      - SessionCookie: []
+      summary: List knowledge entries
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/entries/{id}:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Knowledge ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeEntryResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Read knowledge entry and sources
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/entries/{id}/feedback:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Knowledge ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Offset
+        in: query
+        name: offset
+        type: integer
+      - description: Limit, at most 100
+        in: query
+        name: limit
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.KnowledgeFeedbackResponse'
+                  type: array
+              type: object
+      security:
+      - SessionCookie: []
+      summary: List knowledge feedback
+      tags:
+      - Knowledge
+    post:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Knowledge ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Pinned revision and feedback
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.KnowledgeFeedbackRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeFeedbackResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Submit knowledge feedback without changing formal content
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/entries/{id}/restore:
+    post:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Knowledge ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Historical revision and current knowledge/document versions
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.KnowledgeRestoreRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeEntryResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Restore historical knowledge as a new revision
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/entries/{id}/status:
+    post:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Knowledge ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Status and expected version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.KnowledgeStatusRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeEntryResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Set knowledge active status
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/entries/{id}/versions:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Knowledge ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Offset
+        in: query
+        name: offset
+        type: integer
+      - description: Limit, at most 100
+        in: query
+        name: limit
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.KnowledgeVersionResponse'
+                  type: array
+              type: object
+      security:
+      - SessionCookie: []
+      summary: List knowledge revisions
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/extraction/configuration:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeExtractionConfigurationResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Read extraction configuration
+      tags:
+      - Knowledge
+    post:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Agent ID and expected version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.KnowledgeExtractionConfigurationRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeExtractionConfigurationResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Configure extraction agent
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/extractions:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Filter by readable group ID
+        in: query
+        name: id
+        type: string
+      - description: Offset
+        in: query
+        name: offset
+        type: integer
+      - description: Limit, at most 100
+        in: query
+        name: limit
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.KnowledgeExtractionResponse'
+                  type: array
+              type: object
+      security:
+      - SessionCookie: []
+      summary: List extractions
+      tags:
+      - Knowledge
+    post:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Group and trigger
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.KnowledgeExtractionRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeExtractionResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Request extraction
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/extractions/{id}:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Extraction ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeExtractionResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Read extraction
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/groups/{id}/quiet-window:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Group ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeQuietWindowResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Read group quiet window
+      tags:
+      - Knowledge
+    put:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Group ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Enabled flag and expected version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.KnowledgeQuietWindowRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeQuietWindowResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Enable or disable group quiet window
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/skills:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Domain ID
+        in: query
+        name: domain_id
+        type: string
+      - description: active or disabled
+        in: query
+        name: status
+        type: string
+      - description: Search
+        in: query
+        name: q
+        type: string
+      - description: Offset
+        in: query
+        name: offset
+        type: integer
+      - description: Limit, at most 100
+        in: query
+        name: limit
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.KnowledgeSkillResponse'
+                  type: array
+              type: object
+      security:
+      - SessionCookie: []
+      summary: List Skills
+      tags:
+      - Knowledge
+    post:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Instructions and pinned knowledge revisions
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.KnowledgeSkillRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeSkillResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Create organization Skill
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/skills/{id}:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Skill ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeSkillResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Read Skill and fixed knowledge references
+      tags:
+      - Knowledge
+    patch:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Skill ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Instructions, references and expected version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.KnowledgeSkillRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeSkillResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Update organization Skill
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/skills/{id}/restore:
+    post:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Skill ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Historical revision and expected version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.KnowledgeRestoreRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeSkillResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Restore Skill as a new revision
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/skills/{id}/status:
+    post:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Skill ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Session CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Status and expected version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.KnowledgeStatusRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.KnowledgeSkillResponse'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: Set Skill active status
+      tags:
+      - Knowledge
+  /organizations/{organization_id}/knowledge/skills/{id}/versions:
+    get:
+      parameters:
+      - description: Organization ID
+        in: path
+        name: organization_id
+        required: true
+        type: string
+      - description: Skill ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Offset
+        in: query
+        name: offset
+        type: integer
+      - description: Limit, at most 100
+        in: query
+        name: limit
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.KnowledgeSkillResponse'
+                  type: array
+              type: object
+      security:
+      - SessionCookie: []
+      summary: List Skill revisions
+      tags:
+      - Knowledge
   /readyz:
     get:
       description: |-
