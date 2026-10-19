@@ -1,0 +1,149 @@
+import { expect, test, type Page } from "@playwright/test";
+async function login(page: Page) {
+  await page.goto("/login");
+  await page.getByLabel("邮箱", { exact: true }).fill("owner@example.com");
+  await page
+    .getByLabel("密码", { exact: true })
+    .fill("Test-owner-password-2026!");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page).toHaveURL(/\/workspace\/documents$/);
+}
+test("persistent bytes, text editing, Range, public reference guards and site images", async ({
+  page,
+  baseURL,
+}) => {
+  await login(page);
+  await page.goto("/workspace/files");
+  await page.getByLabel("上传文件", { exact: true }).setInputFiles({
+    name: "large.bin",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.alloc(2 * 1024 * 1024, 42),
+  });
+  await expect(
+    page.getByRole("status").filter({ hasText: "large.bin：已保存" }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("large.bin", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "新建文本", exact: true }).click();
+  await page.getByLabel("文件名", { exact: true }).fill("persistent.md");
+  await page.getByLabel("文本内容").fill("saved text first");
+  await page.getByRole("button", { name: "保存文本", exact: true }).click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  let row = page
+    .locator("li")
+    .filter({ has: page.getByText("persistent.md", { exact: true }) });
+  await row.getByRole("button", { name: "编辑文本", exact: true }).click();
+  await expect(page.getByLabel("文本内容")).toHaveValue("saved text first");
+  await page.getByLabel("文本内容").fill("changed text second");
+  await page.getByRole("button", { name: "保存文本", exact: true }).click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await row.getByRole("button", { name: "设为公开", exact: true }).click();
+  await expect(row).toContainText("公开 · 代次 3");
+  const orgs = await (await page.request.get("/api/v1/organizations")).json();
+  const prefix = `/api/v1/organizations/${orgs.data[0].id}`;
+  const listed = await (await page.request.get(prefix + "/files")).json();
+  const asset = listed.data.find(
+    (a: { name: string }) => a.name === "persistent.md",
+  );
+  const bytes = await page.request.get(`${prefix}/files/${asset.id}/bytes`, {
+    headers: { Range: "bytes=0-6" },
+  });
+  expect(bytes.status()).toBe(206);
+  expect(await bytes.text()).toBe("changed");
+  expect(bytes.headers()["content-range"]).toContain("bytes 0-6/");
+  expect(bytes.headers()["x-content-type-options"]).toBe("nosniff");
+  await page.goto("/workspace/documents/new");
+  await page.getByLabel("标题", { exact: true }).fill("Attachment document");
+  await page.getByLabel("永久链接标识").fill("attachment-document");
+  await page
+    .getByRole("textbox", { name: "Markdown 正文" })
+    .fill(`[file](asset:${asset.id})`);
+  await page.getByRole("button", { name: "保存草稿", exact: true }).click();
+  await expect(page).toHaveURL(/\/workspace\/documents\/(?!new)[^/]+$/);
+  await page.getByRole("button", { name: "发布已保存版本" }).click();
+  await expect(page.getByRole("status")).toHaveText("已发布保存的版本。");
+  const token = (await (await page.request.get("/api/v1/auth/csrf")).json())
+    .data.token;
+  const protectedDelete = await page.request.delete(
+    `${prefix}/files/${asset.id}`,
+    {
+      headers: { Origin: baseURL!, "X-CSRF-Token": token },
+      data: { expected_generation: 3 },
+    },
+  );
+  expect(protectedDelete.status()).toBe(409);
+  const protectedPrivate = await page.request.patch(
+    `${prefix}/files/${asset.id}`,
+    {
+      headers: { Origin: baseURL!, "X-CSRF-Token": token },
+      data: { expected_generation: 3, visibility: "private" },
+    },
+  );
+  expect(protectedPrivate.status()).toBe(409);
+  expect(
+    (await page.request.get(`/api/v1/files/${asset.id}/bytes`)).status(),
+  ).toBe(200);
+  await page.goto("/workspace/files");
+  row = page
+    .locator("li")
+    .filter({ has: page.getByText("persistent.md", { exact: true }) });
+  page.once("dialog", (d) => d.accept());
+  await row.getByLabel("覆盖 persistent.md", { exact: true }).setInputFiles({
+    name: "replacement.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("public replacement"),
+  });
+  await expect(
+    page.getByRole("status").filter({ hasText: "replacement.md：已保存" }),
+  ).toBeVisible();
+  expect(
+    await (await page.request.get(`/api/v1/files/${asset.id}/bytes`)).text(),
+  ).toBe("public replacement");
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6SAAAAAASUVORK5CYII=",
+    "base64",
+  );
+  await page.getByLabel("上传文件", { exact: true }).setInputFiles({
+    name: "site-logo.png",
+    mimeType: "image/png",
+    buffer: png,
+  });
+  await expect(
+    page.getByRole("status").filter({ hasText: "site-logo.png：已保存" }),
+  ).toBeVisible();
+  const image = page
+    .locator("li")
+    .filter({ has: page.getByText("site-logo.png", { exact: true }) });
+  await image.getByRole("button", { name: "设为公开", exact: true }).click();
+  await expect(image).toContainText("公开 · 代次 2");
+  await page.goto("/workspace/settings/site");
+  await page
+    .getByRole("button", { name: "选择Logo 素材", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "site-logo.png · 公开", exact: true })
+    .click();
+  await page.getByLabel("SEO 标题", { exact: true }).fill("Real site SEO");
+  await page.getByRole("button", { name: "保存站点", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("站点设置已保存。");
+  await page.reload();
+  await expect(page.getByLabel("SEO 标题", { exact: true })).toHaveValue(
+    "Real site SEO",
+  );
+  await page.goto("/");
+  await expect(page).toHaveTitle("Real site SEO");
+  await expect(page.getByRole("img", { name: "站点 Logo" })).toBeVisible();
+  await page.goto("/workspace/files");
+  const referenced = page
+    .locator("li")
+    .filter({ has: page.getByText("site-logo.png", { exact: true }) });
+  await referenced
+    .getByRole("button", { name: "转为私有", exact: true })
+    .click();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+  await page.getByRole("button", { name: "退出登录", exact: true }).click();
+  const denied = await page.request.get(`${prefix}/files/${asset.id}/bytes`);
+  expect(denied.status()).toBe(401);
+  const publicBytes = await page.request.get(`/api/v1/files/${asset.id}/bytes`);
+  expect(publicBytes.status()).toBe(200);
+});

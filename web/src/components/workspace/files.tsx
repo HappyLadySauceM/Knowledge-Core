@@ -11,7 +11,8 @@ import {
   List,
   LayoutGrid,
 } from "lucide-react";
-import { useDemo, useGuard } from "../providers";
+import { useGuard } from "../providers";
+import { useDemo } from "../prototype-context";
 import { Input } from "../ui/input";
 import { assetKinds, sizeLabel } from "@/lib/demo/workspace-store";
 import { useSearchParams } from "next/navigation";

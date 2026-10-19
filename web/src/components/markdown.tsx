@@ -4,13 +4,7 @@ import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useDemo } from "./providers";
 import Image from "next/image";
-import dynamic from "next/dynamic";
-const FileViewer = dynamic(
-  () => import("./workspace/file-viewer").then((m) => m.FileViewer),
-  { ssr: false },
-);
 
 function textOf(node: ReactNode): string {
   return Children.toArray(node)
@@ -83,9 +77,11 @@ function CodeBlock({ children }: { children: ReactNode }) {
 export function Markdown({
   source,
   publicOnly = false,
+  organizationID,
 }: {
   source: string;
   publicOnly?: boolean;
+  organizationID?: string;
 }) {
   return (
     <div className="reading">
@@ -93,15 +89,19 @@ export function Markdown({
         remarkPlugins={[remarkGfm]}
         skipHtml
         urlTransform={(url) =>
-          /^asset:[\w-]+$/.test(url)
-            ? url
-            : defaultUrlTransform(url)
+          /^asset:[\w-]+$/.test(url) ? url : defaultUrlTransform(url)
         }
         components={{
           img: ({ src, alt }) => {
             const url = typeof src === "string" ? src : "";
             return url.startsWith("asset:") ? (
-              <DemoAsset url={url} alt={alt} image publicOnly={publicOnly} />
+              <ArticleAsset
+                url={url}
+                alt={alt}
+                image
+                publicOnly={publicOnly}
+                organizationID={organizationID}
+              />
             ) : url ? (
               <Image
                 unoptimized
@@ -116,7 +116,11 @@ export function Markdown({
           },
           a: ({ href, children }) =>
             href?.startsWith("asset:") ? (
-              <DemoAsset url={href} publicOnly={publicOnly} />
+              <ArticleAsset
+                url={href}
+                publicOnly={publicOnly}
+                organizationID={organizationID}
+              />
             ) : (
               <a href={href}>{children}</a>
             ),
@@ -140,62 +144,30 @@ export function Markdown({
   );
 }
 
-function DemoAsset({
-  url,
-  alt,
-  image = false,
-  publicOnly,
-}: {
+function ArticleAsset(props: {
   url: string;
   alt?: string;
   image?: boolean;
   publicOnly: boolean;
+  organizationID?: string;
 }) {
-  const { state, store } = useDemo();
-  const [open, setOpen] = useState(false);
-  const reference = /^asset:([\w-]+)$/.exec(url),
-    id = reference?.[1];
-  const file = state.assets.find(
-    (a) =>
-      a.id === id &&
-      (publicOnly ? a.visibility === "public" : store.canReadAsset(a)),
-  );
-  const version = file?.status === "ready" ? file : undefined;
-  if (image)
-    return version?.kind === "image" && version.preview ? (
-      <>
-        <button
-          onClick={() => setOpen(true)}
-          aria-label={"查看 " + version.name}
-        >
-          <Image
-            unoptimized
-            src={version.preview}
-            alt={alt || version.name}
-            width={800}
-            height={500}
-          />
-        </button>
-        {open && <FileViewer id={version.id} onClose={() => setOpen(false)} />}
-      </>
-    ) : (
-      <span className="text-sm text-muted-foreground">
-        素材不可用或无权查看
-      </span>
-    );
-  return (
-    <>
-      <button
-        disabled={!version}
-        onClick={() => setOpen(true)}
-        className="inline-flex rounded border bg-muted px-3 py-1 text-sm"
-      >
-        附件：
-        {version ? version.name : "不可用或无权查看"} · 本地演示
-      </button>
-      {open && version && (
-        <FileViewer id={version.id} onClose={() => setOpen(false)} />
-      )}
-    </>
+  const id = encodeURIComponent(props.url.slice(6));
+  const path =
+    !props.publicOnly && props.organizationID
+      ? `/organizations/${encodeURIComponent(props.organizationID)}`
+      : "";
+  const url = `/api/v1${path}/files/${id}/bytes`;
+  return props.image ? (
+    <Image
+      unoptimized
+      src={url}
+      alt={props.alt || "图片附件"}
+      width={800}
+      height={500}
+    />
+  ) : (
+    <a href={url} download>
+      下载附件
+    </a>
   );
 }

@@ -1,9 +1,8 @@
-import { DocumentEditor } from "@/components/document-editor";
+import { Document } from "@/components/real/documents";
 export default async function Page({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { id } = await params;
-  return <DocumentEditor key={id} id={id} />;
+  return <Document id={(await params).id} />;
 }

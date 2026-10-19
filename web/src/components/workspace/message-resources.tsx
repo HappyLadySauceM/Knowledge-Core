@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { SafeLink, useDemo } from "../providers";
+import { SafeLink } from "../providers";
+import { useDemo } from "../prototype-context";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Markdown } from "../markdown";

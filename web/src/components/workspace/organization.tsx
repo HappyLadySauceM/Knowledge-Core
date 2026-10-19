@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { MailPlus, Network, Plus, Users } from "lucide-react";
-import { useDemo } from "../providers";
+import { useDemo } from "../prototype-context";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Badge } from "../ui/badge";

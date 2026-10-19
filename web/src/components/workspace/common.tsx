@@ -1,16 +1,10 @@
 "use client";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Bot, UserRound, X } from "lucide-react";
-import { useDemo } from "../providers";
+import { useDemo } from "../prototype-context";
 import { WorkspaceShell } from "../workspace-shell";
 import { EmptyState, ScenarioState } from "../shared";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "../ui/dialog";
+export { Modal } from "../ui/modal";
 import { Button } from "../ui/button";
 import type { Member } from "@/lib/demo/types";
 
@@ -104,40 +98,6 @@ export function ModulePage({
         )}
       </main>
     </WorkspaceShell>
-  );
-}
-export function Modal({
-  title,
-  description = "合成演示数据；修改仅在本次浏览器会话中生效。",
-  open,
-  onClose,
-  children,
-  wide = false,
-}: {
-  title: string;
-  description?: string;
-  open: boolean;
-  onClose: () => void;
-  children: ReactNode;
-  wide?: boolean;
-}) {
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <DialogContent
-        className={`max-h-[85dvh] overflow-y-auto ${wide ? "sm:max-w-5xl" : "sm:max-w-xl"}`}
-      >
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        {children}
-      </DialogContent>
-    </Dialog>
   );
 }
 export function Field({

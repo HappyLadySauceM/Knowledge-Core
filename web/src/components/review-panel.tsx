@@ -12,7 +12,7 @@ import {
   MessageSquareText,
   XCircle,
 } from "lucide-react";
-import { useDemo } from "./providers";
+import { useDemo } from "./prototype-context";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
 import { Textarea } from "./ui/textarea";

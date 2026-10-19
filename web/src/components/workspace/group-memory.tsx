@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
-import { SafeLink, useDemo } from "../providers";
+import { SafeLink } from "../providers";
+import { useDemo } from "../prototype-context";
 import { Button } from "../ui/button";
 import { Panel, Selection, useAction } from "./common";
 

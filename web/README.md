@@ -1,4 +1,16 @@
-# Knowledge-Core 前端设计预览
+# Knowledge-Core 前端
+
+## 当前真实接入状态
+
+已接入真实 Go API：`/login`、`/invitations/accept`、文档列表/编辑/版本/提案/发布、组织成员/部门/邀请/所有权、附件上传/管理/文本编辑/安全预览、完整站点（素材/主题/品牌色/SEO），以及动态公开列表与阅读。空部署无 fixtures；未发布或撤回文档返回 HTTP 404。工作区及认证页面 noindex，公开页面按真实发布数据生成 metadata。
+
+`KNOWLEDGE_CORE_API_ORIGIN` 是仅服务端读取的 Go 源地址（默认 `http://127.0.0.1:8081`）。浏览器通过 Next `/api/v1` 同源访问，保留安全 Cookie、独立 Set-Cookie 与 CSRF；私有请求 no-store，写请求不自动重试。`identity.web-base-url` 必须等于浏览器实际来源（包括协议和端口）。安全 Cookie 需 HTTPS；不要把 `__Host-` Cookie 改成非安全 Cookie 规避部署问题。
+
+TanStack Query 持有服务端状态，编辑器缓冲独立；409 展示服务器/本地差异，由人明确重载或合并。提案可变更分类标签，历史展示实际编辑者 ID，旧版本署名未知。退出清理查询缓存。模型连接与独立 Agent 管理真实持久化，支持仅写密钥、配置冲突、停用、引用保护和真实连接检查；组织页区分人类与 Agent。任务列表/看板、工作区/历史/产物/取消/重试与真实时间计划已接入；生成附件需单独导入。人类群聊已接入真实发送/回复/固定文档引用/分页/读游标，支持双会话与刷新恢复；真实 Agent 回复复用共享队列并提供状态/停止/重试，消息转任务须确认目标/动作；群置顶保存文档修订和附件稳定 ID，更新具备版本冲突与引用保护。知识页已真实接入领域、人工候选、知识/Skill 查询维护、来源、反馈、历史和追加恢复；Agent 页已接 Skill 选择，任务及回复展示固定 Skill/知识引用；真实模型提炼与持久安静窗口已接入，群页提供明确提炼入口；受限自动策略仅接受可证明的首条原话，并复用原提炼人权限与同一审核事务，其余保留人工，不运行 DemoStore 或合成执行。详情见 [知识审核工作区](../docs/knowledge-workspace.md)。详情见 [群聊与来源](../docs/collaboration.md)。密钥/端点/协议边界见 [模型与 Agent](../docs/agent-models.md)。邀请投递仍需既有邮件服务；未配置时 API 的不可用错误直接展示。
+
+附件已持久化到本地磁盘或 S3 私有桶，刷新不会重置。公开文档、历史、提案和站点素材在同一事务登记引用；有引用拒删、有公开引用拒绝转私有，覆盖需确认影响公开内容。默认单文件 20 MiB/每批 30 个与 100 MiB/组织总量 100 MiB，文本编辑 1 MiB。协议、配额与当前备份限制见 [附件存储](../docs/media-storage.md)。任务事务、租约/恢复、UTC/Asia-Shanghai 时间语义及未联调项见 [持久任务](../docs/execution-tasks.md)。
+
+## 以下为保留的原型交互规格（未逐项声明为已交付后端）
 
 本轮演示内置 Eino 的任务体验：Agent 只配置名称、职责、提示词、模型和 Skill；任务自动检索发起者可见资料，只修改明确目标，不提供工具权限清单或沙箱目录配置。
 
@@ -37,14 +49,13 @@ PDF.js 使用本地 Worker，Mammoth 转换 DOCX 后经 DOMPurify 清理，Excel
 恢复历史内容为新版本；反馈可形成纠正候选或任务。来源访问限制贯穿提炼、引用、确认及 Agent
 后续使用。上述检查是原型行为，不替代未来 Go 服务端授权。
 
-Playwright 默认使用 45468 端口；端口占用时设置 `KNOWLEDGE_CORE_WEB_TEST_PORT` 使用其他空闲
-端口。测试启动独立生产服务，不复用用户正在浏览的服务。
+真实 Playwright 使用 45469 的 HTTPS 前端、45468 的内部 Next、45467 的 Go；设置 `KNOWLEDGE_CORE_WEB_TEST_PORT` 可整体调整三个相邻端口。测试生成短期 localhost 证书，在独立临时 SQLite 中通过真实 CLI 初始化账号，不复用用户服务或数据库。
 
 十一个可交互页面：公开知识库 `/`、阅读 `/docs/knowledge-in-motion`、文档列表
 `/workspace/documents`、编辑与审核 `/workspace/documents/30000000-0000-4000-8000-000000000001`。
 新建入口为 `/workspace/documents/new`。新增组织群聊 `/workspace/ai`、任务 `/workspace/ai/tasks`、
 Agent `/workspace/ai/agents`、附件库 `/workspace/files`、组织 `/workspace/organization`、
-站点设置 `/workspace/settings/site`，知识记忆 `/workspace/knowledge`。当前没有真实登录、业务 API、数据库、模型调用或服务端上传。
+站点设置 `/workspace/settings/site`，知识记忆 `/workspace/knowledge`。以上固定 ID 仅为原型示例，真实部署使用实际创建的 ID；真实交付情况以上方状态与执行文档为准；本节模拟 ID/按钮不是生产数据。
 
 ## 运行与交付
 
@@ -56,10 +67,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-浏览 `http://localhost:3000`，底部标明“设计预览”。场景选择支持正常、空列表、加载中、
-无权限、版本冲突和请求失败；冲突/失败在编辑页可用于模拟写入错误。
-主题支持系统、浅色和深色，保存主题偏好；内容和本地文件仅存在于浏览器内存，刷新会重置。
-演示身份可切换所有者、管理员和成员；这些前端检查仅供评审，不构成真实服务端授权。
+开发页面也消费真实 Go API，不再显示设计预览、场景开关或演示身份。安全会话必须通过同源 HTTPS 联调，不能以 HTTP 开发端口模拟生产登录。主题支持系统/浅色/深色；业务数据由后端持久保存，权限由服务端复核。完整部署见 [运维说明](../docs/deployment-workspace.md)，本地/S3 全链路及外部未验项见 [逐项验收](../docs/backend-workspace-acceptance.md)。
 
 ```powershell
 pnpm build
@@ -70,11 +78,9 @@ pnpm start
 
 构建采用 Next.js standalone，脚本把 `.next/static` 和 `public` 复制到独立服务目录。
 可将 `.next/standalone` 整个目录交付到 Node.js 24 环境并运行 `node server.js`。
-所有页面包含 noindex 元数据，所有响应包含 `X-Robots-Tag: noindex, nofollow, noarchive`。
-演示页面不是可收录的生产知识库；未知或未发布演示文档显示不可用状态，HTTP 404 与真实发布数据
-的服务端判断将在真实 API 接入时实现。
+公开页面动态读取 Go 发布快照；未知或未发布内容返回 HTTP 404，公开页可收录。工作区、认证与邀请入口维持禁止收录和 no-store。
 
-## 实现边界
+## 原型实现边界（仅隔离代码与单元测试）
 
 - `src/app` 负责 Next.js 页面，`src/components` 负责布局和交互，UI 基础组件来自 shadcn/ui 并本地定制。
 - `src/lib/demo` 保存与现有文档/提案 DTO 对应的合成数据和显式操作，不提供网络端口或通用业务服务。
@@ -83,7 +89,7 @@ pnpm start
 - React Hook Form / Zod 管理输入；编辑缓冲独立于已保存版本，写请求期间允许继续输入，迟到响应不替换新增输入。
 - 读取支持取消；路由切换时取消旧读取。内存写入串行，不自动重试；失败不提交部分状态。
 - CodeMirror 6 和 Merge 按需加载；阅读/预览使用同一 react-markdown + remark-gfm 组件，丢弃 HTML 与危险 URL。
-- TanStack Query 在真实接口接入时引入，本批没有为演示数据安装未使用的请求缓存层。
+- 真实页面使用 `src/lib/api` 与 `src/components/real`，TanStack Query 固定为 5.104.3；演示 Store 不接管生产会话。
 
 ## 新增模块与联动
 
@@ -114,11 +120,9 @@ Markdown 保留 [react-markdown 安全默认值](https://github.com/remarkjs/rea
 内部链接、刷新及现代浏览器的前进/后退提供未保存保护；历史切换使用 Navigation API。
 本批浏览器验收为当前 Chromium，旧浏览器的历史导航能力不在本批支持范围。
 
-后续真实接口经 Next.js 同源转发到 Go `/api/v1`，保持 Cookie、CSRF、响应信封和错误语义；
-前端不拥有业务权限判断。公开页届时从 Go 动态读取已发布版本，再完成 SEO 元数据、canonical 和
-发布/撤回即时可见的验收。私有请求不进入共享缓存，写操作不自动重试。
-`web/` 是唯一的界面工程，Go 仅提供业务 API、健康检查和 Swagger 文档。真实 API 尚未接入；内容接入通过后逐项接入组织和站点接口，账号安全与新增后端模块单独实施。
-前端 Document 对应当前 Go Article，后端接口与表结构未改名；持久任务、Eino、MCP 和真正的命令沙箱尚未接入。
+真实接口经 Next.js 同源转发到 Go `/api/v1`，保持 Cookie、CSRF、响应信封和错误语义；前端不拥有业务权限判断。公开页从 Go 动态读取已发布版本；草稿/提案与发布快照分离，发布与撤回不依赖构建。
+`web/` 是唯一界面工程，Go 仅提供 API、健康检查和 Swagger。完整素材/AI/群聊/知识能力按后续里程碑交付。
+前端 Document 对应当前 Go Article，后端接口与表结构未改名；持久任务与 Eino 已接入；MCP 与命令沙箱不在当前范围。
 详细职责、数据流、版本提交及后续验收见 [文档与 Agent 架构](../docs/blueprint/document-agent-workspace.md)。
 
 ## 检查
@@ -133,11 +137,10 @@ pnpm test:e2e
 pnpm audit --prod
 ```
 
-E2E 自动启动生产 standalone 服务，固定测试端口 45468，运行结束关闭；端口需空闲。
-Playwright 覆盖 1440/1024/390 宽度、浅深色页面组合和交互场景，包括 axe WCAG AA 扫描、移动端导航、无横向溢出、请求竞态、审核发布、平面附件库和任务操作。
-Vitest 验证发起者及来源权限、任务目标、冲突与取消、附件代次和引用保护、知识及 Markdown 安全。
+`pnpm test:e2e` 先构建，再启动隔离 Go＋SQLite＋Next＋HTTPS 代理。需要 Go、OpenSSL 和 Chromium 系统库；证书仅在测试上下文忽略验证，不降低生产 TLS。`tests/integration` 当前验证真实任务草稿/提案/明确发布、取消、到期调度、生成附件独立导入，以及安全 Cookie、两会话 CAS、草稿/公开隔离、提案元数据、版本署名、撤回 404、退出缓存清理、部门与完整站点持久化，以及大于普通 JSON 上限的上传、文本编辑、Range、引用删除/转私有保护、公开同 ID 覆盖和站点图片。
+旧 `tests/e2e` 的原型视觉/模拟交互用例不是当前生产接入证据，默认不运行；后续逐模块迁移。Vitest 保留隔离的原型规则及安全解析校验，另验证真实 API 客户端的 CSRF 轮换、取消与不重试写入。
 具体用例数量与检查结果以本轮命令输出为准，不沿用旧目录与沙箱用例的计数。
-根目录先执行 `make api`，再执行 `make verify`；条件数据库测试未配置时不得记为通过。
+根目录先执行 `just api`，再执行 `just verify`；条件数据库测试未配置时不得记为通过。
 
 截图和视觉规范见 [设计交付](design/README.md)。测试运行目录不提交，仅导出设计截图。
 ESLint 10 使用兼容的 TypeScript、React Hooks 和官方 Next.js 规则插件，不依赖旧的预置配置。

@@ -23,7 +23,8 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { useDemo, useGuard, SafeLink } from "./providers";
+import { useGuard, SafeLink } from "./providers";
+import { useDemo } from "./prototype-context";
 import { WorkspaceShell } from "./workspace-shell";
 import { Markdown } from "./markdown";
 import { ReviewPanel, HistoryPanel } from "./review-panel";

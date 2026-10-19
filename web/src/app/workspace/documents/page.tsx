@@ -1,4 +1,4 @@
-import { DocumentList } from "@/components/document-list";
+import { Documents } from "@/components/real/documents";
 export default function Page() {
-  return <DocumentList />;
+  return <Documents />;
 }

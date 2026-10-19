@@ -10,7 +10,8 @@ import {
   Tag,
 } from "lucide-react";
 import { ThemeToggle } from "./theme-toggle";
-import { SafeLink, useDemo } from "./providers";
+import { SafeLink } from "./providers";
+import { useDemo } from "./prototype-context";
 import { EmptyState, Pagination, ScenarioState } from "./shared";
 import { Markdown, headings } from "./markdown";
 import { Button } from "./ui/button";

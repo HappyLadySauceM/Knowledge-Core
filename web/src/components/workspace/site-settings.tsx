@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Eye, Globe, Palette, Save, Search } from "lucide-react";
-import { SafeLink, useDemo, useGuard } from "../providers";
+import { SafeLink, useGuard } from "../providers";
+import { useDemo } from "../prototype-context";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";

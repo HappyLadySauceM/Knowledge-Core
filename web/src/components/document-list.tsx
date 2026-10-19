@@ -9,7 +9,8 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { WorkspaceShell } from "./workspace-shell";
-import { SafeLink, useDemo } from "./providers";
+import { SafeLink } from "./providers";
+import { useDemo } from "./prototype-context";
 import { EmptyState, Pagination, ScenarioState } from "./shared";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";

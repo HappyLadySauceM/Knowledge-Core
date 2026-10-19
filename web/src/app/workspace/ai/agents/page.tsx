@@ -1,4 +1,4 @@
-import { AgentsPage } from "@/components/workspace/ai";
+import { Agents } from "@/components/real/agents";
 export default function Page() {
-  return <AgentsPage />;
+  return <Agents />;
 }

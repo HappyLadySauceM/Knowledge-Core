@@ -1,66 +1,59 @@
 "use client";
-
 import {
   createContext,
   useContext,
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { ThemeProvider, useTheme } from "next-themes";
-import { usePathname } from "next/navigation";
+import { ThemeProvider } from "next-themes";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Link from "next/link";
-import { DemoStore } from "@/lib/demo/store";
-import type { Scenario } from "@/lib/demo/types";
-import { ADMIN_ID, MEMBER_ID } from "@/lib/demo/workspace-fixtures";
-import { OWNER_ID } from "@/lib/demo/fixtures";
-import { primaryForeground, readableBrand } from "@/lib/demo/workspace-store";
-
-const DemoContext = createContext<DemoStore | null>(null);
+import { SiteAppearance } from "./real/site-appearance";
 const GuardContext = createContext<{
-  setDirty: (dirty: boolean) => void;
+  setDirty: (dirty: boolean, source?: string) => void;
   canLeave: () => boolean;
 } | null>(null);
-
 export function Providers({ children }: { children: ReactNode }) {
-  const [store] = useState(() => new DemoStore());
+  const [client] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: { retry: false, staleTime: 0 },
+          mutations: { retry: false },
+        },
+      }),
+  );
   const dirty = useRef(false);
+  const dirtySources = useRef(new Set<string>());
   useEffect(() => {
-    const dispose = (event: PageTransitionEvent) => {
-      if (!event.persisted) store.dispose();
-    };
-    window.addEventListener("pagehide", dispose);
     const unload = (event: BeforeUnloadEvent) => {
       if (dirty.current) {
         event.preventDefault();
         event.returnValue = "";
       }
     };
-    window.addEventListener("beforeunload", unload);
-    // Browser back/forward bypass Next Link's onNavigate; cancel same-document traversals before the editor unmounts.
-    // 浏览器前进后退绕过 Next Link 的 onNavigate；在编辑器卸载前取消同文档历史切换。
-    const navigation = (window as Window & { navigation?: EventTarget })
-      .navigation;
     const traverse = (event: Event) => {
-      const type = (event as Event & { navigationType: string }).navigationType;
       if (
-        type === "traverse" &&
+        (event as Event & { navigationType: string }).navigationType ===
+          "traverse" &&
         event.cancelable &&
         dirty.current &&
         !window.confirm("有未保存的修改，确定离开并放弃这些修改吗？")
       )
         event.preventDefault();
     };
+    const navigation = (window as Window & { navigation?: EventTarget })
+      .navigation;
+    window.addEventListener("beforeunload", unload);
     navigation?.addEventListener("navigate", traverse);
     return () => {
       window.removeEventListener("beforeunload", unload);
       navigation?.removeEventListener("navigate", traverse);
-      window.removeEventListener("pagehide", dispose);
-      store.dispose();
+      client.clear();
     };
-  }, [store]);
+  }, [client]);
   return (
     <ThemeProvider
       attribute="class"
@@ -68,11 +61,14 @@ export function Providers({ children }: { children: ReactNode }) {
       enableSystem
       disableTransitionOnChange
     >
-      <DemoContext.Provider value={store}>
+      <QueryClientProvider client={client}>
+        <SiteAppearance />
         <GuardContext.Provider
           value={{
-            setDirty: (value) => {
-              dirty.current = value;
+            setDirty: (value, source = "page") => {
+              if (value) dirtySources.current.add(source);
+              else dirtySources.current.delete(source);
+              dirty.current = dirtySources.current.size > 0;
             },
             canLeave: () =>
               !dirty.current ||
@@ -80,27 +76,15 @@ export function Providers({ children }: { children: ReactNode }) {
           }}
         >
           {children}
-          <SiteAppearance />
-          <PreviewControls />
         </GuardContext.Provider>
-      </DemoContext.Provider>
+      </QueryClientProvider>
     </ThemeProvider>
   );
 }
-export function useDemo() {
-  const store = useContext(DemoContext);
-  if (!store) throw new Error("Demo provider is required");
-  const state = useSyncExternalStore(
-    store.subscribe,
-    store.getSnapshot,
-    store.getSnapshot,
-  );
-  return { store, state };
-}
 export function useGuard() {
-  const value = useContext(GuardContext);
-  if (!value) throw new Error("Navigation guard is required");
-  return value;
+  const guard = useContext(GuardContext);
+  if (!guard) throw new Error("Navigation guard is required");
+  return guard;
 }
 export function SafeLink(props: React.ComponentProps<typeof Link>) {
   const guard = useGuard();
@@ -113,108 +97,4 @@ export function SafeLink(props: React.ComponentProps<typeof Link>) {
       }}
     />
   );
-}
-export const scenarioNames: Record<Scenario, string> = {
-  normal: "正常",
-  empty: "空列表",
-  loading: "加载中",
-  forbidden: "无权限",
-  conflict: "版本冲突",
-  failure: "请求失败",
-};
-function PreviewControls() {
-  const { state, store } = useDemo(),
-    guard = useGuard();
-  return (
-    <div className="fixed inset-x-0 bottom-0 z-40 flex h-11 items-center justify-between gap-2 border-t bg-card/95 px-4 text-xs backdrop-blur-sm sm:px-6">
-      <div className="flex items-center gap-2">
-        <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-        <strong>设计预览</strong>
-        <span className="hidden text-muted-foreground sm:inline">
-          合成数据 · 刷新重置 · 未接入业务 API
-        </span>
-      </div>
-      <div className="flex items-center gap-2">
-        <label className="flex items-center gap-1 text-muted-foreground">
-          <span className="hidden lg:inline">演示身份</span>
-          <select
-            aria-label="演示身份"
-            className="h-7 max-w-24 rounded border bg-card px-1 text-foreground"
-            value={state.actorId}
-            onChange={(e) => {
-              if (guard.canLeave()) store.setActor(e.target.value);
-            }}
-          >
-            {[
-              [OWNER_ID, "所有者"],
-              [ADMIN_ID, "管理员"],
-              [MEMBER_ID, "成员"],
-            ]
-              .filter(([id]) =>
-                state.members.some((m) => m.id === id && m.status === "active"),
-              )
-              .map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-2 text-muted-foreground">
-          <span className="hidden sm:inline">演示场景</span>
-          <select
-            aria-label="演示场景"
-            value={state.scenario}
-            onChange={(event) =>
-              store.setScenario(event.target.value as Scenario)
-            }
-            className="h-7 rounded border bg-card px-2 text-foreground"
-          >
-            {Object.entries(scenarioNames).map(([value, label]) => (
-              <option value={value} key={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-    </div>
-  );
-}
-
-function SiteAppearance() {
-  const { state } = useDemo();
-  const { theme, setTheme } = useTheme();
-  const path = usePathname();
-  useEffect(() => {
-    if (path !== "/" && !path.startsWith("/docs/")) return;
-    // Apply the organization's default only when there is no saved visitor choice; keep defaults out of preference storage.
-    // 没有已保存的访客选择时才应用组织默认值；默认值不写入偏好存储。
-    try {
-      if (!localStorage.getItem("theme") && theme !== state.site.theme) {
-        setTheme(state.site.theme);
-        localStorage.removeItem("theme");
-      }
-    } catch {
-      /* In-memory rendering remains usable when preference storage is unavailable. */
-      /* 偏好存储不可用时仍可使用内存中的主题渲染。 */
-    }
-  }, [path, setTheme, state.site.theme, theme]);
-  useEffect(() => {
-    const root = document.documentElement;
-    root.style.setProperty("--site-brand", state.site.color);
-    root.style.setProperty(
-      "--site-brand-foreground",
-      primaryForeground(state.site.color),
-    );
-    root.style.setProperty(
-      "--site-text-light",
-      readableBrand(state.site.color, false),
-    );
-    root.style.setProperty(
-      "--site-text-dark",
-      readableBrand(state.site.color, true),
-    );
-  }, [state.site.color]);
-  return null;
 }

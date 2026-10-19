@@ -1,7 +1,8 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
-import { useDemo, useGuard } from "../providers";
+import { useGuard } from "../providers";
+import { useDemo } from "../prototype-context";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Field, Modal } from "./common";

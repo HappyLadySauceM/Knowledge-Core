@@ -1,9 +1,9 @@
-import { Suspense } from "react";
-import { KnowledgePage } from "@/components/workspace/knowledge";
-export default function Page() {
-  return (
-    <Suspense fallback={<p role="status">正在加载知识记忆…</p>}>
-      <KnowledgePage />
-    </Suspense>
-  );
+import { Knowledge } from "@/components/real/knowledge";
+export default async function KnowledgePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ group?: string }>;
+}) {
+  const { group } = await searchParams;
+  return <Knowledge sourceGroupID={group} />;
 }

@@ -3,7 +3,7 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import DOMPurify from "dompurify";
-import { useDemo } from "../providers";
+import { useDemo } from "../prototype-context";
 import { Markdown } from "../markdown";
 import { assetKinds, sizeLabel } from "@/lib/demo/workspace-store";
 import { Button } from "../ui/button";

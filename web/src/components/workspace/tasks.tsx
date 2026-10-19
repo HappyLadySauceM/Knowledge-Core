@@ -13,7 +13,8 @@ import {
   RefreshCw,
   ShieldAlert,
 } from "lucide-react";
-import { SafeLink, useDemo } from "../providers";
+import { SafeLink } from "../providers";
+import { useDemo } from "../prototype-context";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
