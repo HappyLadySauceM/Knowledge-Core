@@ -49,6 +49,40 @@ cache:
   write-timeout: 1s
   pool-timeout: 2s
 
+# Durable execution limits require restart; schedules and leases use server time.
+# 持久执行限制需重启；计划与租约使用服务器时间。
+execution:
+  concurrency: 2
+  capacity: 20
+  lease: 30s
+  timeout: 5m
+
+# Model credentials require a dedicated base64 32-byte deployment key; absence keeps document service available.
+# 模型凭据需要专用 base64 32 字节部署密钥；缺省不影响文档服务。
+agent:
+  # Inject KNOWLEDGE_CORE_AGENT_MASTER_KEY separately; never reuse the notification key.
+  # 单独注入 KNOWLEDGE_CORE_AGENT_MASTER_KEY，禁止复用通知密钥。
+  allowed-endpoints: []
+  # Explicit local example: ["http://127.0.0.1:11434/v1"]. Metadata addresses remain forbidden.
+  # 本机精确放行示例：["http://127.0.0.1:11434/v1"]；元数据地址仍禁止。
+
+# Attachment storage settings require restart; local-root must be a persistent volume.
+# 附件存储设置需重启；local-root 必须挂载持久卷。
+media:
+  driver: local
+  local-root: data/media
+  max-file-bytes: 20971520
+  quota-bytes: 104857600
+  upload-timeout: 2m
+  # For a private S3-compatible bucket use driver: s3 and configure the endpoint without a URL scheme.
+  # 私有 S3 兼容桶使用 driver: s3，端点不包含 URL 协议。
+  s3-endpoint: s3.example.com
+  s3-bucket: knowledge-core
+  s3-region: us-east-1
+  s3-secure: true
+  # Inject KNOWLEDGE_CORE_MEDIA_S3_ACCESS_KEY and KNOWLEDGE_CORE_MEDIA_S3_SECRET_KEY as deployment secrets.
+  # 通过部署秘密注入 KNOWLEDGE_CORE_MEDIA_S3_ACCESS_KEY 和 KNOWLEDGE_CORE_MEDIA_S3_SECRET_KEY。
+
 # Local initialization provisions an owner without SMTP.
 # 本地初始化无需 SMTP 即可建立所有者账号。
 identity:

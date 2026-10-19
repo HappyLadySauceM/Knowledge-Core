@@ -1,0 +1,1 @@
+ALTER TABLE execution_tasks ADD COLUMN kind TEXT NOT NULL DEFAULT '';

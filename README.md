@@ -1,6 +1,6 @@
 # Knowledge-Core
 
-Knowledge-Core 正在建设自托管的 Agent 原生博客系统，以组织承载人与 Agent 的协作。当前已实现身份、组织、通知、轻量运行底座及博客内容工作区；文件资产、聊天、Agent 执行与 MCP 尚待实现。默认使用 SQLite 和有界内存，无需 PostgreSQL、Redis 或 SMTP；保留 PostgreSQL 与 Redis 可选适配。
+Knowledge-Core 正在建设自托管的 Agent 原生博客系统，以组织承载人与 Agent 的协作。当前已实现身份、组织、通知、内容工作区、本地/S3 附件及三协议模型连接与独立 Agent 配置；持久任务、工具执行与时间计划已接入，群聊、真实 Agent 受限回复、消息转任务及置顶资料已接入；真实知识提炼及持久安静窗口已接入，自动应用策略仍在实施；外部 MCP 不在当前交付范围。默认使用 SQLite 和有界内存，无需 PostgreSQL、Redis 或 SMTP；保留 PostgreSQL 与 Redis 可选适配。
 
 ## 技术栈
 
@@ -9,7 +9,7 @@ Knowledge-Core 正在建设自托管的 Agent 原生博客系统，以组织承�
 | HTTP API | Go 1.26、Gin、Cobra、Viper、结构化 `slog` |
 | 持久化与临时状态 | SQLite、GORM、有界内存；可选 PostgreSQL、pgx、Redis |
 | API 文档 | Swaggo、gin-swagger |
-| 前端设计预览 | Next.js、React、TypeScript、Tailwind CSS、shadcn/ui；独立 `web/` 工程 |
+| 前端 | Next.js、React、TypeScript、Tailwind CSS、shadcn/ui；独立 `web/` 工程 |
 | 本地服务 | Docker Compose（PostgreSQL 16、Redis 8） |
 
 身份与组织模块位于 `internal/identity` 和 `internal/organization`，采用 domain、application、infrastructure 分层。HTTP handler 与请求/响应 DTO 位于 `cmd/app/routes`；所选 SQL 数据库保存账号、会话和组织关系；短期 OAuth 状态与限流计数默认使用内存，可切换 Redis。
@@ -22,7 +22,7 @@ Knowledge-Core/
 ├── pkg/                 # 配置、基础设施辅助工具与版本信息
 ├── configs/             # 可提交的 config-example.yaml
 ├── api/swagger/docs/    # 生成并提交的 Swagger 文档
-├── web/                 # Next.js 公开博客与工作台设计预览
+├── web/                 # Next.js 公开博客与真实工作台
 ├── sql/migrate/         # 独立 SQL 迁移 CLI
 ├── sql/migrations/      # 按数字版本排序的 SQL 迁移
 ├── scripts/api/         # Swagger 生成脚本
@@ -34,7 +34,7 @@ Knowledge-Core/
 
 ## 本地启动
 
-前端设计预览可独立启动，不需要 Go、数据库或 Docker：
+前端工程使用 Node.js 24 与 pnpm 10.22；真实页面需要下述 Go 服务：
 
 ```powershell
 cd web
@@ -42,11 +42,10 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-使用 Node.js 24 LTS 与 pnpm 10.22，浏览 `http://localhost:3000`。
-知识库、文档及协作、任务、Agent、文件、组织、站点设置及知识记忆共十一个页面使用明确标注的演示数据；
-状态和本地文件在浏览器内存共享，刷新重置。新增模块暂未接入真实模型、上传或业务接口。
-启动、生产构建和检查见 [前端说明](web/README.md)，界面规范和截图见 [设计交付](web/design/README.md)。
-界面统一由 `web/` 承载，Go 服务仅提供业务 API、健康检查和 Swagger 文档。前端真实 API 接入尚未执行。
+默认开发监听 `http://localhost:3000`；真实认证请在前方配置受信 HTTPS，同步设置 Go 的 `identity.web-base-url` 为浏览器实际来源（协议、主机和端口须一致）。`KNOWLEDGE_CORE_API_ORIGIN` 仅服务端可见，默认 `http://127.0.0.1:8081`，浏览器经 Next `/api/v1` 同源转发访问后端。
+
+已接入真实登录/登出/邀请接受、文档/提案/历史/发布、组织管理、附件库、完整站点设置与动态公开知识库；状态持久化，空部署不载入 fixtures。公开页读取已发布快照，未知/撤回文档返回 404。模型连接与独立 Agent 管理已接入真实服务，可验证真实模型连接；任务、看板、执行工作区与真实时间计划已接入，群聊、固定版本引用与置顶、真实 Agent 回复/停止/重试及明确消息转任务已接入，知识工作区已接入领域、人工候选审核、知识/Skill 查询维护、来源、反馈和历史恢复；真实模型提炼、持久安静窗口及固定 Agent Skill 引用已接入；自动应用策略仍在实施，不使用内存模拟冒充服务。当前知识边界见 [知识审核工作区](docs/knowledge-workspace.md)。当前边界见 [群聊与来源](docs/collaboration.md)。模型密钥和出站配置见 [模型与 Agent](docs/agent-models.md)，任务授权、取消、恢复和时间语义见 [持久任务](docs/execution-tasks.md)。
+启动、生产构建、HTTPS 真实数据库浏览器验收见 [前端说明](web/README.md)。界面统一由 `web/` 承载，Go 仅提供 API、健康检查和 Swagger。
 
 要求安装 Go 1.26。默认无需 Docker，可直接启动：
 
@@ -62,7 +61,7 @@ go run ./cmd
 
 默认数据库位于 `data/knowledge-core.db`，启动时自动应用内嵌 SQLite 迁移并检查历史校验和。写事务使用立即写锁；连接数固定为 1，避免连接池产生无界写竞争。内存 OAuth 状态和限流计数有容量限制，重启后失效；登录会话及业务状态持久化到数据库。
 
-默认允许的网页来源为 `http://localhost:8081`，Cookie 保持 `Secure` 属性。后续接入 `web/` 时需将 `identity.web-base-url` 配置为实际网页来源，并通过同源转发访问 Go API；远程部署需 HTTPS。认证接口遵守来源与 CSRF 校验。
+默认允许的网页来源为 `http://localhost:8081`，Cookie 保持 `Secure` 属性。运行 `web/` 时必须将 `identity.web-base-url` 改为实际 HTTPS 网页来源，并通过 Next 同源转发访问 Go API；不要关闭安全属性来绕过 `__Host-` Cookie 约束。认证接口继续遵守现有来源与 CSRF 校验。
 
 需要配置文件时复制示例：
 
@@ -78,13 +77,15 @@ docker compose up -d postgres redis
 go run ./cmd --config configs/config.yaml
 ```
 
-SQLite 快照支持在线创建，源数据库必须已经存在且非空，目标文件必须不存在；备份命令只连接数据库，不启动缓存、邮件或遥测：
+SQLite 完整归档要求维护模式：先停止全部 API/后台进程；服务生命周期共享锁与备份/恢复独占锁互斥，忙碌立即拒绝。源数据库必须已经存在且非空，目标目录必须不存在；命令不启动缓存、邮件、模型或后台 worker：
 
 ```powershell
-go run ./cmd backup --destination data/backup.db
+go run ./cmd backup --destination data/recovery-archive
+# 目标 SQLite 路径与 media 配置都必须指向空环境
+# go run ./cmd restore --source data/recovery-archive --sqlite-path /new-empty-location/knowledge-core.db
 ```
 
-恢复时先停止应用，将旧数据库及其同名 `-wal`、`-shm` 文件一起移至保留目录，再将快照复制为配置的 SQLite 数据文件；不要直接复制运行中的数据库或遗留 WAL 文件。快照包含账号、凭据摘要、会话、组织、文章草稿、版本、提案、发布快照及邮件任务；SMTP 加密密钥若已配置，需在数据库之外安全备份。
+完整归档含一致 SQL、实际附件/已完成暂存字节及 SHA-256 清单；恢复校验数据库所需代次、真实空字节后端，先恢复对象再不可覆盖地发布数据库。S3 不只保存桶地址；目标可为独立空桶。密钥不进归档，须经独立受保护渠道备份/恢复。旧 SQL-only 导出须显式 `backup --sql-only --destination data/backup.db`，不含字节、不是完整备份。停机屏障、失败回收、空环境恢复、主密钥保护与 PostgreSQL 外部等价流程详见 [备份恢复](docs/backup-restore.md)。部署、全量检查及外部未验证项分别见 [部署运维](docs/deployment-workspace.md) 与 [逐项验收](docs/backend-workspace-acceptance.md)；本地/S3 均完成真实 HTTPS 验收，真实厂商凭据缺失不计通过。
 
 Go API 默认监听 `127.0.0.1:8081`，不提供博客或工作台页面。公开内容 API 位于 `/api/v1/blog`，组织文章 API 位于 `/api/v1/organizations/:organization_id/articles`。当前支持 Markdown 草稿、分类标签与检索、不可变版本历史、修改提案、接受/驳回审核及版本冲突检查、发布与撤回、站点设置。公开内容读取固定的发布版本，后续草稿编辑不会改变线上文章。
 

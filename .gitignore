@@ -3,6 +3,7 @@
 .claude/
 .cursor/
 .codebuddy/
+.pi/
 
 /configs/config.yaml
 /data/

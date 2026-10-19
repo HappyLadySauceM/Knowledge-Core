@@ -1,0 +1,13 @@
+CREATE TABLE execution_queue (id INTEGER PRIMARY KEY CHECK (id = 1));
+INSERT INTO execution_queue (id) VALUES (1);
+CREATE TABLE execution_tasks (id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, initiator_id TEXT NOT NULL, title TEXT NOT NULL, data TEXT NOT NULL, template BOOLEAN NOT NULL, created_at DATETIME NOT NULL);
+CREATE INDEX execution_tasks_org ON execution_tasks(organization_id, created_at, id);
+CREATE TABLE execution_runs (id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, task_id TEXT NOT NULL REFERENCES execution_tasks(id), status TEXT NOT NULL, worker_id TEXT NOT NULL, number BIGINT NOT NULL, fence BIGINT NOT NULL, lease_until DATETIME NOT NULL, created_at DATETIME NOT NULL, data TEXT NOT NULL, snapshot TEXT NOT NULL, UNIQUE(task_id,number));
+CREATE INDEX execution_runs_queue ON execution_runs(status,created_at,id);
+CREATE INDEX execution_runs_lease ON execution_runs(status,lease_until,id);
+CREATE TABLE execution_operations (run_id TEXT NOT NULL REFERENCES execution_runs(id), id TEXT NOT NULL, data TEXT NOT NULL, created_at DATETIME NOT NULL, PRIMARY KEY(run_id,id));
+CREATE TABLE execution_checkpoints (run_id TEXT NOT NULL REFERENCES execution_runs(id), id TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY(run_id,id));
+CREATE TABLE execution_schedules (id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, initiator_id TEXT NOT NULL, task_id TEXT NOT NULL REFERENCES execution_tasks(id), status TEXT NOT NULL, version BIGINT NOT NULL, next_at DATETIME NOT NULL, created_at DATETIME NOT NULL, data TEXT NOT NULL);
+CREATE INDEX execution_schedules_due ON execution_schedules(status,next_at,id);
+CREATE TABLE execution_triggers (schedule_id TEXT NOT NULL REFERENCES execution_schedules(id), scheduled_at DATETIME NOT NULL, run_id TEXT NOT NULL, outcome TEXT NOT NULL, reason TEXT NOT NULL, processed_at DATETIME NOT NULL, PRIMARY KEY(schedule_id,scheduled_at));
+CREATE TABLE execution_artifacts (run_id TEXT NOT NULL REFERENCES execution_runs(id), id TEXT NOT NULL, data TEXT NOT NULL, created_at DATETIME NOT NULL, PRIMARY KEY(run_id,id));

@@ -1,0 +1,1 @@
+CREATE TABLE execution_imports (run_id TEXT NOT NULL, artifact_id TEXT NOT NULL, asset_id TEXT NOT NULL, PRIMARY KEY(run_id, artifact_id), FOREIGN KEY(run_id,artifact_id) REFERENCES execution_artifacts(run_id,id));
