@@ -67,7 +67,9 @@ function CodeBlock({ children }: { children: ReactNode }) {
           {failed ? "复制失败" : copied ? "已复制" : "复制"}
         </Button>
       </div>
-      <pre>{children}</pre>
+      <pre tabIndex={0} role="region" aria-label="代码块">
+        {children}
+      </pre>
     </div>
   );
 }
@@ -132,7 +134,12 @@ export function Markdown({
           ),
           pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
           table: ({ children }) => (
-            <div className="my-6 overflow-x-auto">
+            <div
+              className="my-6 overflow-x-auto"
+              tabIndex={0}
+              role="region"
+              aria-label="表格横向滚动"
+            >
               <table>{children}</table>
             </div>
           ),

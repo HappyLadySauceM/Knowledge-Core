@@ -8,6 +8,13 @@ import { useOrganization } from "@/lib/api/queries";
 import type { Article, Draft, Proposal } from "@/lib/api/types";
 import { SafeLink, useGuard } from "../providers";
 import { Button } from "../ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+} from "../ui/sheet";
 import { Markdown } from "../markdown";
 import { AssetPicker } from "./files";
 import type { EditorHandle } from "../markdown-editor";
@@ -57,11 +64,21 @@ export function Documents() {
   }
   return (
     <section className="space-y-6">
-      <div className="flex justify-between">
-        <h1 className="text-2xl font-semibold">文档工作区</h1>
-        <SafeLink href="/workspace/documents/new">新建文档</SafeLink>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold">文档工作区</h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            整理草稿、审核提案，再将确认的版本发布到知识库。
+          </p>
+        </div>
+        <Button asChild>
+          <SafeLink href="/workspace/documents/new">新建文档</SafeLink>
+        </Button>
       </div>
-      <form onSubmit={search} className="grid gap-3 sm:grid-cols-5">
+      <form
+        onSubmit={search}
+        className="grid gap-4 rounded-xl border bg-card p-5 sm:grid-cols-2 xl:grid-cols-5"
+      >
         {(
           [
             ["q", "搜索标题或正文"],
@@ -100,12 +117,15 @@ export function Documents() {
         <p role="alert">{message(query.error)}</p>
       ) : (
         <>
-          <ul className="divide-y rounded border">
+          <ul className="divide-y rounded-xl border bg-card">
             {query.data?.map((article) => (
-              <li key={article.id} className="p-4">
+              <li
+                key={article.id}
+                className="min-w-0 p-5 transition-colors hover:bg-muted/40 sm:p-6"
+              >
                 <SafeLink
                   href={`/workspace/documents/${article.id}`}
-                  className="text-lg font-medium"
+                  className="break-words text-lg font-medium leading-relaxed hover:text-primary hover:underline underline-offset-4"
                 >
                   {article.title}
                 </SafeLink>
@@ -122,7 +142,14 @@ export function Documents() {
               </li>
             ))}
           </ul>
-          {!query.data?.length && <p>暂无符合条件的文档。</p>}
+          {!query.data?.length && (
+            <div className="rounded-xl border border-dashed bg-card px-6 py-12 text-center">
+              <p className="font-medium">暂无符合条件的文档。</p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                可以调整筛选条件，或创建一篇新文档。
+              </p>
+            </div>
+          )}
           <div className="flex gap-3">
             <Button
               variant="outline"
@@ -190,7 +217,9 @@ function DocumentForm({
     [status, setStatus] = useState(""),
     [pending, setPending] = useState(false),
     [conflict, setConflict] = useState(false),
-    [pickingAsset, setPickingAsset] = useState(false);
+    [pickingAsset, setPickingAsset] = useState(false),
+    [panel, setPanel] = useState<"metadata" | "history" | null>(null),
+    [viewMode, setViewMode] = useState<"edit" | "split" | "preview">("edit");
   const guard = useGuard(),
     client = useQueryClient(),
     router = useRouter(),
@@ -290,12 +319,12 @@ function DocumentForm({
             ` · Agent ${base.editor_agent_id}（按上述人类委托）`}
         </p>
       )}
-      {error && (
+      {error && !panel && (
         <p role="alert" className="text-destructive">
           {error}
         </p>
       )}
-      {status && <p role="status">{status}</p>}
+      {status && !panel && <p role="status">{status}</p>}
       {conflict && article && (
         <div className="space-y-3 rounded border p-4">
           <h2 className="font-semibold">
@@ -355,42 +384,89 @@ function DocumentForm({
               onChange={(e) => setDraft({ ...draft, slug: e.target.value })}
             />
           </label>
-          <label>
-            分类
-            <input
-              className={fieldClass}
-              value={draft.category}
-              onChange={(e) => setDraft({ ...draft, category: e.target.value })}
-            />
-          </label>
-          <label>
-            标签（逗号分隔）
-            <input
-              className={fieldClass}
-              value={tagText}
-              onChange={(e) => setTagText(e.target.value)}
-            />
-          </label>
-          <label>
-            可见范围
-            <select
-              className={fieldClass}
-              value={draft.visibility}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  visibility: e.target.value as Draft["visibility"],
-                })
-              }
-            >
-              <option value="private">作者与管理员</option>
-              <option value="organization">组织成员</option>
-            </select>
-          </label>
         </div>
-        <Button type="button" onClick={() => setPickingAsset(true)}>
-          插入附件
-        </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3">
+          <div
+            className="flex flex-wrap gap-2"
+            role="group"
+            aria-label="正文工具栏"
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => editor.current?.insert("**", "**")}
+              disabled={viewMode === "preview"}
+            >
+              加粗
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => editor.current?.insert("\n## ")}
+              disabled={viewMode === "preview"}
+            >
+              标题
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => editor.current?.insert("[", "](https://)")}
+              disabled={viewMode === "preview"}
+            >
+              链接
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPickingAsset(true)}
+            >
+              插入附件
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPanel("metadata")}
+            >
+              文档属性
+            </Button>
+            {base && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setPanel("history")}
+              >
+                历史与提案
+              </Button>
+            )}
+          </div>
+          <div className="flex gap-1" role="group" aria-label="编辑视图">
+            <Button
+              type="button"
+              variant={viewMode === "edit" ? "secondary" : "ghost"}
+              aria-pressed={viewMode === "edit"}
+              onClick={() => setViewMode("edit")}
+            >
+              编辑
+            </Button>
+            <Button
+              type="button"
+              className="hidden xl:inline-flex"
+              variant={viewMode === "split" ? "secondary" : "ghost"}
+              aria-pressed={viewMode === "split"}
+              onClick={() => setViewMode("split")}
+            >
+              并排
+            </Button>
+            <Button
+              type="button"
+              variant={viewMode === "preview" ? "secondary" : "ghost"}
+              aria-pressed={viewMode === "preview"}
+              onClick={() => setViewMode("preview")}
+            >
+              预览
+            </Button>
+          </div>
+        </div>
         {pickingAsset && (
           <AssetPicker
             organization={organizationID}
@@ -406,8 +482,12 @@ function DocumentForm({
             }}
           />
         )}
-        <div className="grid gap-4 xl:grid-cols-2">
-          <div className="min-w-0 rounded border">
+        <div
+          className={`grid h-[min(55dvh,620px)] min-h-[320px] gap-4 ${viewMode === "split" ? "xl:grid-cols-2" : "grid-cols-1"}`}
+        >
+          <div
+            className={`min-h-0 min-w-0 overflow-hidden rounded-xl border bg-card ${viewMode === "preview" ? "hidden" : "flex flex-col"}`}
+          >
             <Editor
               value={draft.body}
               onChange={(body) => setDraft((value) => ({ ...value, body }))}
@@ -415,13 +495,21 @@ function DocumentForm({
               editorRef={editor}
             />
           </div>
-          <div className="min-w-0 rounded border p-4">
-            <h2 className="mb-3 font-semibold">草稿预览</h2>
+          <div
+            role="region"
+            aria-label="草稿预览"
+            className={`min-h-0 min-w-0 overflow-auto rounded-xl border bg-card p-5 sm:p-8 ${viewMode === "edit" ? "hidden" : viewMode === "split" ? "hidden xl:block" : "block"}`}
+          >
+            <h2 className="mb-5 text-sm font-medium text-muted-foreground">
+              草稿预览 · 尚未发布
+            </h2>
             <Markdown source={draft.body} organizationID={organizationID} />
           </div>
         </div>
-        <div className="flex flex-wrap gap-3">
-          <Button disabled={pending || conflict}>保存草稿</Button>
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 rounded-xl border bg-card/95 p-4 backdrop-blur-sm">
+          <Button disabled={pending || conflict}>
+            {pending ? "正在处理…" : "保存草稿"}
+          </Button>
           {base && (
             <Button
               type="button"
@@ -494,27 +582,117 @@ function DocumentForm({
           )}
         </div>
       </form>
-      {base && (
-        <ReviewHistory
-          organizationID={organizationID}
-          article={article || base}
-          busy={pending}
-          execute={execute}
-          reload={async () => {
-            const current = await serverRefresh();
-            if (current && !dirty) adopt(current);
-          }}
-          restore={(revision) => {
-            if (guard.canLeave()) {
-              setDraft(draftOf(revision));
-              setTagText((revision.tags || []).join(", "));
-              setStatus(
-                `已将历史 v${revision.revision} 载入本地，保存会创建新版本。`,
-              );
-            }
-          }}
-        />
-      )}
+      <Sheet
+        open={panel === "metadata"}
+        onOpenChange={(open) => {
+          if (!open) setPanel(null);
+        }}
+      >
+        <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
+          <SheetHeader className="p-6">
+            <SheetTitle>文档属性</SheetTitle>
+            <SheetDescription>
+              更改保留在当前本地稿中；保存草稿或提交提案后才生效。公开版本不会随之改变。
+            </SheetDescription>
+          </SheetHeader>
+          <div className="space-y-6 px-6 pb-8">
+            {error && <p role="alert">{error}</p>}
+            {status && <p role="status">{status}</p>}
+            <label className="block">
+              分类
+              <input
+                className={fieldClass}
+                value={draft.category}
+                onChange={(e) =>
+                  setDraft({ ...draft, category: e.target.value })
+                }
+              />
+            </label>
+            <label className="block">
+              标签（逗号分隔）
+              <input
+                className={fieldClass}
+                value={tagText}
+                onChange={(e) => setTagText(e.target.value)}
+              />
+            </label>
+            <label className="block">
+              可见范围
+              <select
+                className={fieldClass}
+                value={draft.visibility}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    visibility: e.target.value as Draft["visibility"],
+                  })
+                }
+              >
+                <option value="private">作者与管理员</option>
+                <option value="organization">组织成员</option>
+              </select>
+            </label>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              群来源和原资源权限仍会进一步限制可读范围；这里的选择不授予额外权限。
+            </p>
+            <Button onClick={() => setPanel(null)}>返回编辑</Button>
+          </div>
+        </SheetContent>
+      </Sheet>
+      <Sheet
+        open={panel === "history"}
+        onOpenChange={(open) => {
+          if (!open) setPanel(null);
+        }}
+      >
+        <SheetContent className="w-full overflow-y-auto sm:max-w-3xl">
+          <SheetHeader className="p-6">
+            <SheetTitle>历史与提案</SheetTitle>
+            <SheetDescription>
+              历史为不可变版本；载入只修改本地稿，保存才创建新版本。审核不会自动覆盖未保存的本地输入。
+            </SheetDescription>
+          </SheetHeader>
+          <div className="px-6 pb-8">
+            {error && (
+              <p role="alert" className="mb-4 text-destructive">
+                {error}
+              </p>
+            )}
+            {status && (
+              <p role="status" className="mb-4">
+                {status}
+              </p>
+            )}
+            {conflict && (
+              <p className="mb-4 text-sm">
+                请关闭面板，回到编辑区检查服务器差异和本地稿。
+              </p>
+            )}
+            {base && (
+              <ReviewHistory
+                organizationID={organizationID}
+                article={article || base}
+                busy={pending}
+                execute={execute}
+                reload={async () => {
+                  const current = await serverRefresh();
+                  if (current && !dirty) adopt(current);
+                }}
+                restore={(revision) => {
+                  if (guard.canLeave()) {
+                    setPanel(null);
+                    setDraft(draftOf(revision));
+                    setTagText((revision.tags || []).join(", "));
+                    setStatus(
+                      `已将历史 v${revision.revision} 载入本地，保存会创建新版本。`,
+                    );
+                  }
+                }}
+              />
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
     </section>
   );
 }
@@ -566,7 +744,11 @@ function ReviewHistory({
   }
   return (
     <div className="space-y-5 border-t pt-5">
-      <h2 className="text-xl">历史与提案</h2>
+      <h2 className="text-lg font-semibold">版本历史</h2>
+      {revisions.isPending && <p role="status">正在读取历史…</p>}
+      {!revisions.isPending && !revisions.error && !revisions.data?.length && (
+        <p className="text-sm text-muted-foreground">暂无可读历史。</p>
+      )}
       {revisions.error && <p role="alert">{message(revisions.error)}</p>}
       <div className="flex flex-wrap gap-3">
         {revisions.data?.map((revision) => (
@@ -607,12 +789,20 @@ function ReviewHistory({
           </Button>
         </div>
       )}
+      <h2 className="border-t pt-6 text-lg font-semibold">修改提案</h2>
+      {proposals.isPending && <p role="status">正在读取提案…</p>}
+      {!proposals.isPending && !proposals.error && !proposals.data?.length && (
+        <p className="text-sm text-muted-foreground">暂无可读提案。</p>
+      )}
       {proposals.error && <p role="alert">{message(proposals.error)}</p>}
       {proposals.data?.map((proposal) => (
         <details className="rounded border p-4" key={proposal.id}>
           <summary>
-            {proposal.title} · {proposal.status} · 基础 v
-            {proposal.base_revision}
+            {proposal.title} ·{" "}
+            {{ pending: "待审核", accepted: "已接受", rejected: "已驳回" }[
+              proposal.status
+            ] || proposal.status}{" "}
+            · 基础 v{proposal.base_revision}
           </summary>
           <p className="my-3">
             作者 {proposal.author_id}

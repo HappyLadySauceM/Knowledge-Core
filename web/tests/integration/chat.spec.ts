@@ -63,6 +63,7 @@ test("persistent human group communication across real HTTPS sessions and fixed 
   );
   expect(uploaded.status()).toBe(200);
   const asset = (await uploaded.json()).data;
+  await page.getByRole("button", { name: "查看置顶资料", exact: true }).click();
   await page.getByRole("button", { name: "管理置顶资料", exact: true }).click();
   await page
     .getByRole("button", {
@@ -71,7 +72,10 @@ test("persistent human group communication across real HTTPS sessions and fixed 
     })
     .click();
   page.once("dialog", (d) => d.dismiss());
-  await page.getByRole("button", { name: "群设置", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "群置顶资料", exact: true })
+    .getByRole("button", { name: "关闭", exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: "编辑置顶资料", exact: true }),
   ).toBeVisible();
@@ -80,20 +84,25 @@ test("persistent human group communication across real HTTPS sessions and fixed 
     .getByRole("button", { name: "group-pin.txt · 私有", exact: true })
     .click();
   await page.getByRole("button", { name: "保存置顶资料", exact: true }).click();
-  await expect(page.getByLabel("群置顶资料", { exact: true })).toContainText(
-    `置顶文档 ${doc.id} · v1`,
-  );
-  await expect(page.getByLabel("群置顶资料", { exact: true })).toContainText(
-    `置顶附件 ${asset.id}`,
-  );
+  await expect(
+    page.getByRole("region", { name: "群置顶资料", exact: true }),
+  ).toContainText(`置顶文档 ${doc.id} · v1`);
+  await expect(
+    page.getByRole("region", { name: "群置顶资料", exact: true }),
+  ).toContainText(`置顶附件 ${asset.id}`);
   const protectedDelete = await page.request.delete(
     prefix + `/files/${asset.id}`,
     { headers, data: { expected_generation: asset.generation } },
   );
   expect(protectedDelete.status()).toBe(409);
   await page
+    .getByRole("dialog", { name: "群置顶资料", exact: true })
+    .getByRole("button", { name: "关闭", exact: true })
+    .click();
+  await page
     .getByLabel("消息", { exact: true })
     .fill("First message from a real session");
+  await page.getByText("提及与引用", { exact: true }).click();
   await page
     .getByRole("button", { name: "引用固定文档版本", exact: true })
     .click();
@@ -125,9 +134,9 @@ test("persistent human group communication across real HTTPS sessions and fixed 
     await peer
       .getByRole("button", { name: /Real persistent conversation/ })
       .click();
-    await expect(peer.getByLabel("群置顶资料", { exact: true })).toContainText(
-      `置顶文档 ${doc.id} · v1`,
-    );
+    await expect(
+      peer.getByRole("region", { name: "群置顶资料", exact: true }),
+    ).toContainText(`置顶文档 ${doc.id} · v1`);
     await expect(peer.getByLabel("群消息", { exact: true })).toContainText(
       "First message from a real session",
     );
@@ -152,9 +161,9 @@ test("persistent human group communication across real HTTPS sessions and fixed 
   await page
     .getByRole("button", { name: /Real persistent conversation/ })
     .click();
-  await expect(page.getByLabel("群置顶资料", { exact: true })).toContainText(
-    `置顶文档 ${doc.id} · v1`,
-  );
+  await expect(
+    page.getByRole("region", { name: "群置顶资料", exact: true }),
+  ).toContainText(`置顶文档 ${doc.id} · v1`);
   await expect(page.getByLabel("群消息", { exact: true })).toContainText(
     "Second session persisted reply",
   );
@@ -192,6 +201,123 @@ test("persistent human group communication across real HTTPS sessions and fixed 
   expect(messages).toHaveLength(2);
   expect(messages[0].references[0].revision).toBe(1);
   expect(messages[1].reply_to_id).toBe(messages[0].id);
+  // Seed real HTTP messages to exercise polling and oldest-page anchoring, not DOM fixtures.
+  // 通过真实接口创建消息，验证轮询跟随及历史锚点，不伪造 DOM 数据。
+  for (let i = 0; i < 55; i++) {
+    const response = await page.request.post(
+      prefix + `/groups/${group.id}/messages`,
+      {
+        headers,
+        data: {
+          body: `scroll-message-${i}\n\n${"真实历史内容。\n".repeat(4)}`,
+        },
+      },
+    );
+    expect(response.status()).toBe(200);
+  }
+  const messagePane = page.getByRole("region", { name: "群消息", exact: true });
+  await expect(
+    messagePane.getByText("scroll-message-54", { exact: false }),
+  ).toBeInViewport({ timeout: 15000 });
+  await messagePane.evaluate((pane) => {
+    pane.scrollTop = 0;
+  });
+  await expect
+    .poll(() => messagePane.evaluate((pane) => pane.scrollTop))
+    .toBeLessThan(10);
+  const arrival = await page.request.post(
+    prefix + `/groups/${group.id}/messages`,
+    { headers, data: { body: "arrived-while-reading-old-messages" } },
+  );
+  expect(arrival.status()).toBe(200);
+  await expect(messagePane).toContainText(
+    "arrived-while-reading-old-messages",
+    { timeout: 15000 },
+  );
+  expect(await messagePane.evaluate((pane) => pane.scrollTop)).toBeLessThan(20);
+  const readingAnchor = await messagePane
+    .locator("article[data-sequence]")
+    .evaluateAll((nodes) => {
+      const pane =
+        nodes[0]?.parentElement?.parentElement?.getBoundingClientRect();
+      return nodes
+        .find((node) => pane && node.getBoundingClientRect().bottom > pane.top)
+        ?.getAttribute("data-sequence");
+    });
+  await page.getByRole("button", { name: "更早消息", exact: true }).click();
+  await expect(
+    messagePane.locator('article[data-sequence="1"]'),
+  ).toBeAttached();
+  await expect
+    .poll(() =>
+      messagePane.locator("article[data-sequence]").evaluateAll((nodes) => {
+        const pane =
+          nodes[0]?.parentElement?.parentElement?.getBoundingClientRect();
+        return nodes
+          .find(
+            (node) => pane && node.getBoundingClientRect().bottom > pane.top,
+          )
+          ?.getAttribute("data-sequence");
+      }),
+    )
+    .toBe(readingAnchor);
+  await page.getByRole("button", { name: "返回最新消息", exact: true }).click();
+  await expect(
+    messagePane.getByText("arrived-while-reading-old-messages", {
+      exact: true,
+    }),
+  ).toBeInViewport();
+  await page.screenshot({
+    path: test.info().outputPath("desktop-chat-three-columns.png"),
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "群资料", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "群资料", exact: true }),
+  ).toContainText("No synthetic replies");
+  await page
+    .getByRole("dialog", { name: "群资料", exact: true })
+    .getByRole("button", { name: "关闭", exact: true })
+    .click();
+  await page
+    .getByLabel("消息", { exact: true })
+    .fill(`Long mobile message\n${"完整输入内容\n".repeat(35)}`);
+  await expect(
+    page.getByRole("button", { name: "发送消息", exact: true }),
+  ).toBeInViewport();
+  await expect(page.getByLabel("消息", { exact: true })).toBeFocused();
+  await page.keyboard.press("Control+Enter");
+  await expect(messagePane).toContainText("Long mobile message");
+  await expect(page.getByLabel("消息", { exact: true })).toHaveValue("");
+  await expect(
+    page.getByRole("button", { name: "发送消息", exact: true }),
+  ).toBeInViewport();
+  await expect(
+    page.getByRole("heading", {
+      name: "Real persistent conversation",
+      exact: true,
+    }),
+  ).toBeInViewport();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: test.info().outputPath("mobile-chat-composer.png"),
+  });
+  await page.getByRole("button", { name: "群聊列表", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "群聊列表", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("dialog", { name: "群聊列表", exact: true })
+    .getByRole("button", { name: /Real persistent conversation/ })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "群聊列表", exact: true }),
+  ).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 1000 });
   const beforeExtractions = (
     await (await page.request.get(prefix + "/knowledge/extractions")).json()
   ).data;

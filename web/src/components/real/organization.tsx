@@ -6,7 +6,9 @@ import { useOrganization } from "@/lib/api/queries";
 import type { Department, Invitation, Member, Page } from "@/lib/api/types";
 import { Button } from "../ui/button";
 import { AgentRoster } from "./agents";
-const field = "rounded border bg-background p-2";
+import { Users } from "lucide-react";
+const field =
+  "min-h-11 max-w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20";
 export function OrganizationPage() {
   const { organization, user } = useOrganization(),
     client = useQueryClient(),
@@ -68,9 +70,12 @@ export function OrganizationPage() {
   }
   if (!organization) return null;
   return (
-    <section className="space-y-7">
-      <h1 className="text-2xl font-semibold">组织管理</h1>
-      <p>
+    <section className="max-w-5xl space-y-7 [&>section]:space-y-5 [&>section]:rounded-xl [&>section]:border [&>section]:bg-card [&>section]:p-6 sm:[&>section]:p-8">
+      <h1 className="flex items-center gap-3 text-2xl font-semibold">
+        <Users className="size-6 text-primary" aria-hidden="true" />
+        组织管理
+      </h1>
+      <p className="text-sm text-muted-foreground">
         {organization.name} · 当前角色 {organization.role}
       </p>
       {error && (
@@ -79,7 +84,25 @@ export function OrganizationPage() {
         </p>
       )}
       {notice && <p role="status">{notice}</p>}
-      <AgentRoster organization={organization.id} />
+      <nav
+        aria-label="组织设置分区"
+        className="flex flex-wrap gap-2 border-b pb-5"
+      >
+        {[
+          ["members", "成员"],
+          ["departments", "部门"],
+          ...(admin ? [["invitations", "邀请"]] : []),
+          ...(organization.role === "owner" ? [["ownership", "所有权"]] : []),
+        ].map(([id, label]) => (
+          <a
+            className="rounded-lg px-4 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            href={`#organization-${id}`}
+            key={id}
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
       {admin && (
         <form
           className="flex flex-wrap gap-3"
@@ -106,61 +129,63 @@ export function OrganizationPage() {
           <Button disabled={busy}>保存组织名称</Button>
         </form>
       )}
-      <section className="space-y-3">
-        <h2 className="text-xl">成员</h2>
+      <section id="organization-members" className="scroll-mt-24">
+        <h2 className="text-lg font-semibold">成员</h2>
         {members.error && <p role="alert">{message(members.error)}</p>}
         {members.isPending && <p>正在读取成员…</p>}
         <ul className="divide-y">
-          {members.data?.items.map((m) => (
-            <li
-              key={m.id}
-              className="flex flex-wrap items-center justify-between gap-3 py-3"
-            >
-              <div>
-                <strong>{m.display_name || m.email}</strong>
-                <p className="text-sm">
-                  {m.email} · {m.role} · {m.status} · 部门{" "}
-                  {(m.department_ids || [])
-                    .map(
-                      (id) =>
-                        departments.data?.find((d) => d.id === id)?.name || id,
-                    )
-                    .join(" / ") || "未分配"}
-                </p>
-              </div>
-              <div className="flex gap-2">
-                {(admin || m.user_id === user.data?.id) && (
-                  <Button
-                    variant="outline"
-                    onClick={() =>
-                      setMember({
-                        ...m,
-                        department_ids: [...(m.department_ids || [])],
-                      })
-                    }
-                  >
-                    编辑成员
-                  </Button>
-                )}
-                {admin && m.role !== "owner" && (
-                  <Button
-                    variant="destructive"
-                    disabled={busy}
-                    onClick={() => {
-                      if (window.confirm(`移除 ${m.email}？`))
-                        void run(async () => {
-                          await api(`${root}/members/${m.id}`, {
-                            method: "DELETE",
+          {!members.error &&
+            members.data?.items.map((m) => (
+              <li
+                key={m.id}
+                className="flex flex-wrap items-center justify-between gap-3 py-3"
+              >
+                <div className="min-w-0 space-y-2 break-words">
+                  <strong>{m.display_name || m.email}</strong>
+                  <p className="text-sm">
+                    {m.email} · {m.role} · {m.status} · 部门{" "}
+                    {(m.department_ids || [])
+                      .map(
+                        (id) =>
+                          departments.data?.find((d) => d.id === id)?.name ||
+                          id,
+                      )
+                      .join(" / ") || "未分配"}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  {(admin || m.user_id === user.data?.id) && (
+                    <Button
+                      variant="outline"
+                      onClick={() =>
+                        setMember({
+                          ...m,
+                          department_ids: [...(m.department_ids || [])],
+                        })
+                      }
+                    >
+                      编辑成员
+                    </Button>
+                  )}
+                  {admin && m.role !== "owner" && (
+                    <Button
+                      variant="destructive"
+                      disabled={busy}
+                      onClick={() => {
+                        if (window.confirm(`移除 ${m.email}？`))
+                          void run(async () => {
+                            await api(`${root}/members/${m.id}`, {
+                              method: "DELETE",
+                            });
                           });
-                        });
-                    }}
-                  >
-                    移除
-                  </Button>
-                )}
-              </div>
-            </li>
-          ))}
+                      }}
+                    >
+                      移除
+                    </Button>
+                  )}
+                </div>
+              </li>
+            ))}
         </ul>
         <div className="flex gap-3">
           <Button
@@ -180,7 +205,8 @@ export function OrganizationPage() {
           </Button>
         </div>
       </section>
-      {member && (
+      <AgentRoster organization={organization.id} />
+      {member && !members.error && (
         <section className="space-y-3 rounded border p-4">
           <h3 className="text-lg">编辑 {member.email}</h3>
           {admin && member.role !== "owner" && (
@@ -295,8 +321,8 @@ export function OrganizationPage() {
           </Button>
         </section>
       )}
-      <section className="space-y-3">
-        <h2 className="text-xl">部门</h2>
+      <section id="organization-departments" className="scroll-mt-24">
+        <h2 className="text-lg font-semibold">部门</h2>
         {departments.error && <p role="alert">{message(departments.error)}</p>}
         <ul className="divide-y">
           {departments.data?.map((d) => (
@@ -421,8 +447,8 @@ export function OrganizationPage() {
         )}
       </section>
       {admin && (
-        <section className="space-y-3">
-          <h2 className="text-xl">邀请</h2>
+        <section id="organization-invitations" className="scroll-mt-24">
+          <h2 className="text-lg font-semibold">邀请</h2>
           {invitations.error && (
             <p role="alert">{message(invitations.error)}</p>
           )}
@@ -485,8 +511,11 @@ export function OrganizationPage() {
         </section>
       )}
       {organization.role === "owner" && (
-        <section className="space-y-3 border-t pt-5">
-          <h2 className="text-xl">转移所有权</h2>
+        <section
+          id="organization-ownership"
+          className="scroll-mt-24 border-destructive/20"
+        >
+          <h2 className="text-lg font-semibold">转移所有权</h2>
           <p>
             仅转给当前页中已启用的人类成员；新密码验证后执行，原所有者降为管理员。
           </p>

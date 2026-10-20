@@ -19,6 +19,19 @@ describe("shared Markdown trust boundary", () => {
     );
     expect(screen.getByText("正常文字")).toBeInTheDocument();
   });
+  it("makes code and table scroll regions keyboard reachable", () => {
+    render(
+      <Markdown
+        source={"```text\nlong-code\n```\n\n| A |\n| --- |\n| value |"}
+      />,
+    );
+    expect(
+      screen.getByRole("region", { name: "代码块" }),
+    ).toHaveAttribute("tabindex", "0");
+    expect(
+      screen.getByRole("region", { name: "表格横向滚动" }),
+    ).toHaveAttribute("tabindex", "0");
+  });
   it("does not treat fenced code as a table-of-contents heading", () => {
     expect(
       headings("## 正文\n```md\n## 代码\n```\n### 小节").map((h) => h.text),

@@ -7,7 +7,17 @@ import type { KnowledgeSkill } from "@/lib/api/knowledge";
 import type { AgentConfiguration, ModelConnection } from "@/lib/api/types";
 import { useGuard } from "../providers";
 import { Button } from "../ui/button";
-const input = "mt-1 w-full rounded border bg-background p-2";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+} from "../ui/sheet";
+import { Badge } from "../ui/badge";
+import { Bot, PlugZap, KeyRound } from "lucide-react";
+const input =
+  "mt-2 w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20";
 function useAgentRows(organization: string | undefined) {
   return useInfiniteQuery({
     queryKey: ["agents", organization],
@@ -91,8 +101,8 @@ export function Agents() {
   }, [guard, dirty]);
   if (!organization) return <p>请登录并加入组织。</p>;
   const org = organization.id,
-    conns = connections.data?.pages.flat() ?? [],
-    rows = agents.data?.pages.flat() ?? [];
+    conns = connections.error ? [] : (connections.data?.pages.flat() ?? []),
+    rows = agents.error ? [] : (agents.data?.pages.flat() ?? []);
   function edit(next: Editing | null) {
     if (!guard.canLeave()) return;
     setDirty(false);
@@ -164,8 +174,11 @@ export function Agents() {
   }
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Agent 与模型连接</h1>
-      <p>
+      <h1 className="flex items-center gap-3 text-2xl font-semibold">
+        <Bot className="size-6 text-primary" aria-hidden="true" />
+        Agent 与模型连接
+      </h1>
+      <p className="max-w-3xl text-sm leading-7 text-muted-foreground">
         配置持久保存。模型调用由服务端加密凭据和部署出站策略约束；Skill
         按当前可读权限选择，任务与回复使用固定版本。
       </p>
@@ -176,9 +189,15 @@ export function Agents() {
       )}
       {status && <p role="status">{status}</p>}
       {manage && (
-        <section className="space-y-3 rounded border p-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold">模型连接</h2>
+        <section className="space-y-6 rounded-xl border bg-card p-6 sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 font-semibold">
+              <PlugZap
+                className="size-5 text-muted-foreground"
+                aria-hidden="true"
+              />
+              模型连接
+            </h2>
             <Button onClick={() => edit({ kind: "connection", value: null })}>
               新建连接
             </Button>
@@ -195,22 +214,34 @@ export function Agents() {
                   className="flex flex-wrap items-center gap-2 border-b pb-3"
                 >
                   <div className="mr-auto min-w-0">
-                    <strong>{c.name}</strong>
+                    <strong className="break-words">{c.name}</strong>
                     <p className="break-all text-sm">
                       {c.protocol} · {c.base_url} · v{c.version} ·{" "}
                       {c.key_configured ? "密钥已配置" : "无密钥"}
                     </p>
-                    <p className="text-sm">{c.models.join(", ")}</p>
+                    <p className="break-words text-sm text-muted-foreground">
+                      {c.models.join(", ")}
+                    </p>
                   </div>
                   <Button
+                    variant="outline"
                     onClick={() => edit({ kind: "connection", value: c })}
                   >
                     编辑连接 {c.name}
                   </Button>
-                  <Button disabled={busy} onClick={() => check(c)}>
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => check(c)}
+                  >
                     验证连接 {c.name}
                   </Button>
-                  <Button disabled={busy} onClick={() => remove(c)}>
+                  <Button
+                    variant="ghost"
+                    className="text-destructive"
+                    disabled={busy}
+                    onClick={() => remove(c)}
+                  >
                     删除连接 {c.name}
                   </Button>
                 </li>
@@ -227,8 +258,8 @@ export function Agents() {
           )}
         </section>
       )}
-      <section className="space-y-3 rounded border p-4">
-        <div className="flex items-center justify-between">
+      <section className="space-y-6 rounded-xl border bg-card p-6 sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-semibold">独立 Agent 配置</h2>
           {manage && (
             <Button onClick={() => edit({ kind: "agent", value: null })}>
@@ -247,15 +278,21 @@ export function Agents() {
                 key={a.id}
                 className="flex flex-wrap items-center gap-2 border-b pb-3"
               >
-                <div className="mr-auto">
-                  <strong>{a.name}</strong> · {a.enabled ? "启用" : "停用"} · v
-                  {a.version}
+                <div className="mr-auto min-w-0 space-y-2">
+                  <strong className="break-words">{a.name}</strong>{" "}
+                  <Badge variant="outline">{a.enabled ? "启用" : "停用"}</Badge>{" "}
+                  <span className="text-xs text-muted-foreground">
+                    v{a.version}
+                  </span>
                   <p className="text-sm">
                     {a.duty} · {a.model}
                   </p>
                 </div>
                 {manage && (
-                  <Button onClick={() => edit({ kind: "agent", value: a })}>
+                  <Button
+                    variant="outline"
+                    onClick={() => edit({ kind: "agent", value: a })}
+                  >
                     编辑 Agent {a.name}
                   </Button>
                 )}
@@ -272,36 +309,61 @@ export function Agents() {
           </Button>
         )}
       </section>
-      {manage && editing && (
-        <section className="space-y-3 rounded border p-4">
-          <div className="flex flex-wrap gap-2">
-            <h2 className="mr-auto font-semibold">
-              {editing.value ? "编辑" : "新建"}
-              {editing.kind === "agent" ? " Agent" : "连接"}
-            </h2>
-            <Button onClick={reload}>丢弃本地并重新载入配置</Button>
-            <Button onClick={() => edit(null)}>关闭配置</Button>
-          </div>
-          {editing.kind === "connection" ? (
-            <ConnectionEditor
-              key={`connection-${editing.value?.id ?? "new"}-${editing.value?.version ?? 0}`}
-              organization={org}
-              value={editing.value}
-              onDirty={() => setDirty(true)}
-              onSaved={saved}
-            />
-          ) : (
-            <AgentEditor
-              key={`agent-${editing.value?.id ?? "new"}-${editing.value?.version ?? 0}`}
-              organization={org}
-              value={editing.value}
-              connections={conns}
-              onDirty={() => setDirty(true)}
-              onSaved={saved}
-            />
+      <Sheet
+        open={manage && !!editing}
+        onOpenChange={(open) => {
+          if (!open) edit(null);
+        }}
+      >
+        <SheetContent
+          side="right"
+          className="w-full min-w-0 gap-0 overflow-y-auto p-0 sm:max-w-2xl"
+        >
+          <SheetHeader className="sticky top-0 z-10 border-b bg-background/95 p-6 pr-14 backdrop-blur">
+            <SheetTitle>配置编辑</SheetTitle>
+            <SheetDescription>
+              连接、模型与 Skill
+              仅影响明确委托；保存时校验基础版本，密钥只写入、不回显。
+            </SheetDescription>
+          </SheetHeader>
+          {manage && editing && (
+            <section className="space-y-6 p-6 sm:p-8">
+              <div className="space-y-4">
+                <h2 className="text-lg font-semibold">
+                  {editing.value ? "编辑" : "新建"}
+                  {editing.kind === "agent" ? " Agent" : "连接"}
+                </h2>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" onClick={reload}>
+                    丢弃本地并重新载入配置
+                  </Button>
+                  <Button variant="ghost" onClick={() => edit(null)}>
+                    关闭配置
+                  </Button>
+                </div>
+              </div>
+              {editing.kind === "connection" ? (
+                <ConnectionEditor
+                  key={`connection-${editing.value?.id ?? "new"}-${editing.value?.version ?? 0}`}
+                  organization={org}
+                  value={editing.value}
+                  onDirty={() => setDirty(true)}
+                  onSaved={saved}
+                />
+              ) : (
+                <AgentEditor
+                  key={`agent-${editing.value?.id ?? "new"}-${editing.value?.version ?? 0}`}
+                  organization={org}
+                  value={editing.value}
+                  connections={conns}
+                  onDirty={() => setDirty(true)}
+                  onSaved={saved}
+                />
+              )}
+            </section>
           )}
-        </section>
-      )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
@@ -353,71 +415,80 @@ function ConnectionEditor({
     }
   }
   return (
-    <form onSubmit={submit} onChange={onDirty} className="space-y-3">
-      <label className="block">
-        连接名称
-        <input
-          className={input}
-          name="name"
-          required
-          maxLength={200}
-          defaultValue={value?.name}
-        />
-      </label>
-      <label className="block">
-        协议
-        <select
-          className={input}
-          name="protocol"
-          defaultValue={value?.protocol ?? "openai"}
-        >
-          <option value="openai">OpenAI 兼容</option>
-          <option value="anthropic">Anthropic</option>
-          <option value="gemini">Gemini</option>
-        </select>
-      </label>
-      <label className="block">
-        服务端点
-        <input
-          className={input}
-          name="base_url"
-          type="url"
-          required
-          defaultValue={value?.base_url}
-          placeholder="https://api.openai.com/v1"
-        />
-      </label>
-      <p className="text-sm text-muted-foreground">
-        OpenAI 通常包含 /v1；Anthropic/Gemini 填服务根地址。默认仅 HTTPS
-        公网；本机/内网必须由部署精确放行，不接受元数据地址。
-      </p>
-      <label className="block">
-        模型 ID（每行一个或逗号分隔）
-        <textarea
-          className={input}
-          name="models"
-          required
-          defaultValue={value?.models.join("\n")}
-        />
-      </label>
-      <label className="block">
-        API 密钥
-        <input
-          className={input}
-          name="api_key"
-          type="password"
-          autoComplete="new-password"
-          maxLength={8192}
-          placeholder={
-            value?.key_configured
-              ? "已配置；留空保留"
-              : "可留空用于不鉴权的本地服务"
-          }
-        />
-      </label>
-      <p className="text-sm">
-        密钥不返回浏览器。新密钥需要部署专用主密钥；留空保留既有凭据。
-      </p>
+    <form onSubmit={submit} onChange={onDirty} className="space-y-5">
+      <fieldset className="space-y-5">
+        <legend className="mb-4 font-semibold">连接与协议</legend>
+        <label className="block">
+          连接名称
+          <input
+            className={input}
+            name="name"
+            required
+            maxLength={200}
+            defaultValue={value?.name}
+          />
+        </label>
+        <label className="block">
+          协议
+          <select
+            className={input}
+            name="protocol"
+            defaultValue={value?.protocol ?? "openai"}
+          >
+            <option value="openai">OpenAI 兼容</option>
+            <option value="anthropic">Anthropic</option>
+            <option value="gemini">Gemini</option>
+          </select>
+        </label>
+        <label className="block">
+          服务端点
+          <input
+            className={input}
+            name="base_url"
+            type="url"
+            required
+            defaultValue={value?.base_url}
+            placeholder="https://api.openai.com/v1"
+          />
+        </label>
+        <p className="text-sm text-muted-foreground">
+          OpenAI 通常包含 /v1；Anthropic/Gemini 填服务根地址。默认仅 HTTPS
+          公网；本机/内网必须由部署精确放行，不接受元数据地址。
+        </p>
+        <label className="block">
+          模型 ID（每行一个或逗号分隔）
+          <textarea
+            className={input}
+            name="models"
+            required
+            defaultValue={value?.models.join("\n")}
+          />
+        </label>
+      </fieldset>
+      <fieldset className="space-y-5 rounded-xl border bg-muted/20 p-5">
+        <legend className="flex items-center gap-2 px-2 font-semibold">
+          <KeyRound className="size-4" aria-hidden="true" />
+          凭据保护
+        </legend>
+        <label className="block">
+          API 密钥
+          <input
+            className={input}
+            name="api_key"
+            type="password"
+            autoComplete="new-password"
+            maxLength={8192}
+            placeholder={
+              value?.key_configured
+                ? "已配置；留空保留"
+                : "可留空用于不鉴权的本地服务"
+            }
+          />
+        </label>
+        <p className="text-sm">
+          密钥不返回浏览器。新密钥需要部署专用主密钥；留空保留既有凭据。
+        </p>
+      </fieldset>
       {error && <p role="alert">{error}</p>}
       <Button disabled={pending} type="submit">
         {pending ? "保存中…" : "保存连接"}
@@ -456,7 +527,7 @@ function AgentEditor({
     getNextPageParam: (last, pages) =>
       last.length === 50 ? pages.length * 50 : undefined,
   });
-  const choices = skillRows.data?.pages.flat() ?? [];
+  const choices = skillRows.error ? [] : (skillRows.data?.pages.flat() ?? []);
   const selected = connections.find((c) => c.id === connectionID);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -490,87 +561,93 @@ function AgentEditor({
     }
   }
   return (
-    <form onSubmit={submit} onChange={onDirty} className="space-y-3">
-      <label className="block">
-        Agent 名称
-        <input
-          className={input}
-          name="name"
-          required
-          maxLength={100}
-          defaultValue={value?.name}
-        />
-      </label>
-      <label className="block">
-        职责
-        <input
-          className={input}
-          name="duty"
-          maxLength={1000}
-          defaultValue={value?.duty}
-        />
-      </label>
-      <label className="block">
-        提示词
-        <textarea
-          className={input}
-          name="prompt"
-          required
-          maxLength={16000}
-          rows={5}
-          defaultValue={value?.prompt}
-        />
-      </label>
-      <label className="block">
-        连接
-        <select
-          className={input}
-          value={connectionID}
-          required
-          onChange={(e) => setConnectionID(e.target.value)}
-        >
-          {!selected && (
-            <option value={connectionID}>请先载入并选择连接</option>
-          )}
-          {connections.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="block">
-        模型
-        <select
-          className={input}
-          name="model"
-          required
-          key={connectionID}
-          defaultValue={
-            value?.connection_id === connectionID
-              ? value.model
-              : selected?.models[0]
-          }
-        >
-          {selected?.models.map((m) => (
-            <option key={m}>{m}</option>
-          ))}
-        </select>
-      </label>
-      <label className="flex gap-2">
-        <input
-          name="enabled"
-          type="checkbox"
-          defaultChecked={value?.enabled ?? true}
-        />
-        启用 Agent
-      </label>
-      <p className="text-sm">
-        不授予人类角色或隐式工具权限。只使用已选择且当前可读的
-        Skill；每次执行固定 Skill 与知识修订，来源撤权或停用会阻断执行。
-      </p>
-      <fieldset className="space-y-2 rounded border p-3">
-        <legend>启用 Skill（最多 10 项）</legend>
+    <form onSubmit={submit} onChange={onDirty} className="space-y-5">
+      <fieldset className="space-y-5">
+        <legend className="mb-4 font-semibold">身份与职责</legend>
+        <label className="block">
+          Agent 名称
+          <input
+            className={input}
+            name="name"
+            required
+            maxLength={100}
+            defaultValue={value?.name}
+          />
+        </label>
+        <label className="block">
+          职责
+          <input
+            className={input}
+            name="duty"
+            maxLength={1000}
+            defaultValue={value?.duty}
+          />
+        </label>
+        <label className="block">
+          提示词
+          <textarea
+            className={input}
+            name="prompt"
+            required
+            maxLength={16000}
+            rows={5}
+            defaultValue={value?.prompt}
+          />
+        </label>
+      </fieldset>
+      <fieldset className="space-y-5 border-t pt-5">
+        <legend className="pr-3 font-semibold">执行配置</legend>
+        <label className="block">
+          连接
+          <select
+            className={input}
+            value={connectionID}
+            required
+            onChange={(e) => setConnectionID(e.target.value)}
+          >
+            {!selected && (
+              <option value={connectionID}>请先载入并选择连接</option>
+            )}
+            {connections.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          模型
+          <select
+            className={input}
+            name="model"
+            required
+            key={connectionID}
+            defaultValue={
+              value?.connection_id === connectionID
+                ? value.model
+                : selected?.models[0]
+            }
+          >
+            {selected?.models.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </select>
+        </label>
+        <label className="flex gap-2">
+          <input
+            name="enabled"
+            type="checkbox"
+            defaultChecked={value?.enabled ?? true}
+          />
+          启用 Agent
+        </label>
+        <p className="text-sm">
+          不授予人类角色或隐式工具权限。只使用已选择且当前可读的
+          Skill；每次执行固定 Skill 与知识修订，来源撤权或停用会阻断执行。
+        </p>
+      </fieldset>
+      <fieldset className="space-y-3 rounded-xl border bg-muted/20 p-5">
+        <legend className="px-2 font-semibold">启用 Skill（最多 10 项）</legend>
         {skillRows.isPending && <p role="status">正在读取 Skill…</p>}
         {skillRows.error && <p role="alert">{message(skillRows.error)}</p>}
         {choices.map((s) => (

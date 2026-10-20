@@ -186,7 +186,15 @@ export type TaskRun = {
   operations?: TaskOperation[];
   artifacts?: TaskArtifact[];
 };
-export type TaskRecord = TaskRequest & {
+export type TaskRecord = Omit<TaskRequest, "delegation"> & {
+  delegation: Omit<
+    TaskDelegation,
+    "targets" | "document_references" | "asset_references"
+  > & {
+    targets: string[] | null;
+    document_references: string[] | null;
+    asset_references: string[] | null;
+  };
   id: string;
   organization_id: string;
   initiator_id: string;

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 import { exerciseExtraction } from "./extraction.flow";
 
 test("human sourced candidate, delayed Skill review, feedback and append-only history use real APIs", async ({
@@ -41,7 +42,7 @@ test("human sourced candidate, delayed Skill review, feedback and append-only hi
   });
   expect(sent.status()).toBe(200);
   await page.goto("/workspace/knowledge");
-  await page.getByRole("button", { name: "领域设置", exact: true }).click();
+  await page.getByRole("tab", { name: "领域设置", exact: true }).click();
   await page.getByRole("button", { name: "新建领域", exact: true }).click();
   await page.getByLabel("领域名称", { exact: true }).fill("浏览器知识领域");
   await page
@@ -52,7 +53,7 @@ test("human sourced candidate, delayed Skill review, feedback and append-only hi
   await expect(
     page.getByRole("heading", { name: /浏览器知识领域 · v1/ }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "候选审核", exact: true }).click();
+  await page.getByRole("tab", { name: "候选审核", exact: true }).click();
   await page.getByRole("button", { name: "人工录入候选", exact: true }).click();
   await page
     .getByLabel("候选领域", { exact: true })
@@ -74,8 +75,27 @@ test("human sourced candidate, delayed Skill review, feedback and append-only hi
   await page.getByRole("button", { name: /选择消息 #1：真实证据/ }).click();
   await page.getByRole("button", { name: "提交人工候选", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: /候选详情 · v1 · pending/ }),
+    page.getByRole("heading", { name: /候选详情 · v1 · 待审核/ }),
   ).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath("desktop-knowledge-candidate.png"),
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page
+      .getByRole("dialog")
+      .evaluate((panel) => panel.scrollWidth <= panel.clientWidth),
+  ).toBe(true);
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(
+    accessibility.violations.filter(
+      (v) => v.impact === "serious" || v.impact === "critical",
+    ),
+  ).toEqual([]);
+  await page.screenshot({
+    path: test.info().outputPath("mobile-knowledge-candidate.png"),
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page
     .getByRole("button", { name: "仅应用知识，Skill 待审", exact: true })
     .click();
@@ -93,7 +113,7 @@ test("human sourced candidate, delayed Skill review, feedback and append-only hi
     .getByRole("button", { name: "审核知识与 Skill", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: /候选详情 · v3 · accepted/ }),
+    page.getByRole("heading", { name: /候选详情 · v3 · 已接受/ }),
   ).toBeVisible();
   const articleAfter = (
     await (
@@ -149,7 +169,7 @@ test("human sourced candidate, delayed Skill review, feedback and append-only hi
   );
   expect(independent.status()).toBe(200);
   await page.getByRole("button", { name: "确认追加恢复", exact: true }).click();
-  await expect(page.locator("main").getByRole("alert")).toContainText(
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
     "版本冲突",
   );
   const unchanged = (
@@ -170,7 +190,11 @@ test("human sourced candidate, delayed Skill review, feedback and append-only hi
   await expect(
     page.getByRole("heading", { name: /知识 v2 \/ 元数据/ }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Skill", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "关闭", exact: true })
+    .click();
+  await page.getByRole("tab", { name: "Skill", exact: true }).click();
   await page.getByRole("button", { name: "知识库写作", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: /知识库写作 · 指令 v1/ }),
@@ -186,6 +210,10 @@ test("human sourced candidate, delayed Skill review, feedback and append-only hi
   await expect(
     page.getByRole("button", { name: "恢复 Skill v1 为新版本", exact: true }),
   ).toHaveCount(0);
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "关闭", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "浏览器知识领域", exact: true })
     .click();

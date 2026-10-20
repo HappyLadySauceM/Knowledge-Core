@@ -23,6 +23,22 @@ import type {
 } from "@/lib/api/types";
 import { SafeLink, useGuard } from "../providers";
 import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+} from "../ui/sheet";
+import { Markdown } from "../markdown";
+import {
+  CalendarClock,
+  FileText,
+  ListTodo,
+  Layers3,
+  ArrowLeft,
+} from "lucide-react";
 const Diff = dynamic(() => import("../merge-view"), { ssr: false });
 const input = "mt-1 w-full rounded border bg-background p-2";
 const statuses = [
@@ -76,7 +92,7 @@ export function Tasks({ source }: { source?: TaskMessageSource }) {
     refetchInterval: 2000,
   });
   if (!organization) return <p>请登录并加入组织。</p>;
-  const rows = q.data ?? [];
+  const rows = q.error ? [] : (q.data ?? []);
   function edit(kind: "task" | "schedule" | null) {
     if (!guard.canLeave()) return;
     setForm(kind);
@@ -91,25 +107,51 @@ export function Tasks({ source }: { source?: TaskMessageSource }) {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button onClick={() => edit("task")}>新建任务</Button>
-          <Button onClick={() => edit("schedule")}>新建计划</Button>
+          <Button onClick={() => edit("task")}>
+            <ListTodo aria-hidden="true" />
+            新建任务
+          </Button>
+          <Button variant="outline" onClick={() => edit("schedule")}>
+            <CalendarClock aria-hidden="true" />
+            新建计划
+          </Button>
         </div>
       </header>
-      {form && (
-        <TaskForm
-          key={form}
-          organization={organization.id}
-          source={source}
-          schedule={form === "schedule"}
-          close={() => edit(null)}
-          saved={() => {
-            setForm(null);
-            client.invalidateQueries({ queryKey: ["tasks"] });
-            client.invalidateQueries({ queryKey: ["schedules"] });
-          }}
-        />
-      )}
-      <nav aria-label="任务视图" className="flex gap-2">
+      <Sheet
+        open={!!form}
+        onOpenChange={(open) => {
+          if (!open) edit(null);
+        }}
+      >
+        <SheetContent className="w-full overflow-y-auto sm:max-w-3xl">
+          <SheetHeader className="px-6 pt-6">
+            <SheetTitle>
+              {form === "schedule" ? "新建时间计划" : "新建任务"}
+            </SheetTitle>
+            <SheetDescription>
+              明确目标、动作与参数。只提交原有真实委托，不自动扩大权限。
+            </SheetDescription>
+          </SheetHeader>
+          {form && (
+            <TaskForm
+              key={form}
+              organization={organization.id}
+              source={source}
+              schedule={form === "schedule"}
+              close={() => edit(null)}
+              saved={() => {
+                setForm(null);
+                client.invalidateQueries({ queryKey: ["tasks"] });
+                client.invalidateQueries({ queryKey: ["schedules"] });
+              }}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
+      <nav
+        aria-label="任务视图"
+        className="flex flex-wrap gap-2 rounded-xl border bg-card p-2"
+      >
         {[
           ["list", "列表"],
           ["board", "看板"],
@@ -118,6 +160,7 @@ export function Tasks({ source }: { source?: TaskMessageSource }) {
           <Button
             key={id}
             variant={tab === id ? "default" : "outline"}
+            aria-pressed={tab === id}
             onClick={() => setTab(id)}
           >
             {label}
@@ -128,7 +171,7 @@ export function Tasks({ source }: { source?: TaskMessageSource }) {
         <Schedules organization={organization.id} />
       ) : (
         <>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-4 rounded-xl border bg-card p-5">
             <label>
               搜索任务
               <input
@@ -162,13 +205,30 @@ export function Tasks({ source }: { source?: TaskMessageSource }) {
           </div>
           {q.error && <p role="alert">{message(q.error)}</p>}
           {q.isPending ? (
-            <p>读取中…</p>
+            <p
+              role="status"
+              className="rounded-xl border border-dashed p-10 text-center text-muted-foreground"
+            >
+              正在读取真实任务…
+            </p>
           ) : rows.length === 0 ? (
-            <p>没有当前可读任务。</p>
+            <div className="rounded-xl border border-dashed p-12 text-center">
+              <ListTodo
+                className="mx-auto mb-4 size-7 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <p>没有当前可读任务。</p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                创建任务前，请先明确目标与允许的动作。
+              </p>
+            </div>
           ) : tab === "board" ? (
             <div className="grid gap-3 md:grid-cols-3">
               {statuses.map((status) => (
-                <section className="space-y-2 rounded border p-3" key={status}>
+                <section
+                  className="min-w-0 space-y-4 rounded-xl border bg-muted/30 p-5"
+                  key={status}
+                >
                   <h2 className="font-semibold">
                     {labels[status]} · 当前页{" "}
                     {rows.filter((t) => t.latest?.status === status).length}
@@ -208,21 +268,68 @@ export function Tasks({ source }: { source?: TaskMessageSource }) {
     </div>
   );
 }
+function delegationLabel(d: TaskRecord["delegation"]) {
+  const actions: Record<string, string> = {
+    edit: "正文新建/编辑",
+    metadata: "分类与标签",
+    generate: "生成 TXT/Markdown",
+    rename: "重命名",
+    replace: "覆盖文件",
+    public: "改为公开",
+    private: "改为私有",
+    delete: "删除",
+  };
+  const modes: Record<string, string> = {
+    edit: "仅保存草稿",
+    proposal: "仅提交提案",
+    publish: "明确发布",
+  };
+  return `${d.kind === "document" ? "文档" : "附件"} · ${actions[d.action] ?? d.action}${d.mode ? ` · ${modes[d.mode] ?? d.mode}` : ""}`;
+}
+function RunStatus({ status }: { status?: string }) {
+  return (
+    <Badge
+      variant="outline"
+      className={
+        status === "succeeded"
+          ? "border-primary/20 bg-primary/5 text-primary"
+          : status === "failed" ||
+              status === "conflicted" ||
+              status === "blocked"
+            ? "border-destructive/20 text-destructive"
+            : "text-muted-foreground"
+      }
+    >
+      {labels[status ?? ""] ?? "等待计划触发"}
+    </Badge>
+  );
+}
 function TaskCard({ task: t }: { task: TaskRecord }) {
   return (
-    <article className="rounded border p-3">
-      <SafeLink
-        className="font-medium underline"
-        href={`/workspace/ai/tasks/${t.id}`}
-      >
-        {t.title}
-      </SafeLink>
-      <p className="text-sm">
-        {labels[t.latest?.status ?? ""] ?? "等待计划触发"} · 第{" "}
-        {t.latest?.number ?? 0} 次 · {t.delegation.kind} / {t.delegation.action}{" "}
-        / {t.delegation.mode}
+    <article className="min-w-0 space-y-3 rounded-xl border bg-card p-5 transition-colors hover:border-primary/30">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <SafeLink
+          className="min-w-0 break-words font-semibold text-foreground underline-offset-4 hover:underline"
+          href={`/workspace/ai/tasks/${t.id}`}
+        >
+          {t.title}
+        </SafeLink>
+        <RunStatus status={t.latest?.status} />
+      </div>
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        {t.delegation.kind === "document" ? (
+          <FileText className="size-4 shrink-0" aria-hidden="true" />
+        ) : (
+          <Layers3 className="size-4 shrink-0" aria-hidden="true" />
+        )}
+        {delegationLabel(t.delegation)}
       </p>
-      <p className="text-xs text-muted-foreground">{date(t.created_at)}</p>
+      <p className="text-xs leading-6 text-muted-foreground">
+        创建于 {date(t.created_at)} · 已执行 {t.latest?.number ?? 0} 次 ·{" "}
+        {t.delegation.targets?.length
+          ? `${t.delegation.targets.length} 个明确目标`
+          : "新建产物"}
+      </p>
     </article>
   );
 }
@@ -427,13 +534,11 @@ function TaskForm({
   }
   return (
     <form
-      className="space-y-4 rounded border p-4"
+      className="space-y-6 px-6 pb-8"
       onSubmit={submit}
       onChange={() => setDirty(true)}
     >
-      <h2 className="text-lg font-semibold">
-        {schedule ? "创建真实时间计划" : "创建真实任务"}
-      </h2>
+      <h2 className="font-semibold">1. 任务信息</h2>
       {source && (
         <p role="note" className="rounded border p-3">
           来源群消息：{source.group_id} / {source.message_id}
@@ -476,126 +581,124 @@ function TaskForm({
           更多 Agent
         </Button>
       )}
-      <label className="block">
-        明确执行指令
-        <textarea
-          required
-          maxLength={8000}
-          rows={4}
-          className={input}
-          value={instruction}
-          onChange={(e) => setInstruction(e.target.value)}
-        />
-      </label>
-      <div className="grid gap-3 md:grid-cols-3">
-        <label>
-          目标类型
-          <select
-            className={input}
-            value={kind}
-            onChange={(e) => changeKind(e.target.value as typeof kind)}
-          >
-            <option value="document">文档</option>
-            <option value="attachment">文件</option>
-          </select>
-        </label>
-        <label>
-          委托动作
-          <select
-            className={input}
-            value={action}
-            onChange={(e) => {
-              setAction(e.target.value);
-              setTargets([]);
-              setReplacement([]);
-              setMode("edit");
-              setPublicConfirm(false);
-            }}
-          >
-            {(kind === "document"
-              ? [
-                  ["edit", "正文新建/编辑"],
-                  ["metadata", "分类与标签"],
-                ]
-              : [
-                  ["generate", "生成 TXT/Markdown"],
-                  ["rename", "重命名"],
-                  ["replace", "用已选文件覆盖"],
-                  ["public", "改为公开"],
-                  ["private", "改为私有"],
-                  ["delete", "删除"],
-                ]
-            ).map(([id, label]) => (
-              <option value={id} key={id}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {kind === "document" && action === "edit" && (
+      <div className="space-y-4 border-t pt-6">
+        <h2 className="font-semibold">2. 写入目标与委托动作</h2>
+        <div className="grid gap-4 md:grid-cols-3">
           <label>
-            提交方式
+            目标类型
             <select
               className={input}
-              value={mode}
-              onChange={(e) => {
-                setMode(e.target.value);
-                setPublishConfirm(false);
-              }}
+              value={kind}
+              onChange={(e) => changeKind(e.target.value as typeof kind)}
             >
-              <option value="edit">只保存草稿</option>
-              <option value="proposal">只提交提案</option>
-              <option value="publish">保存并明确发布</option>
+              <option value="document">文档</option>
+              <option value="attachment">文件</option>
             </select>
           </label>
-        )}
-      </div>
-      {kind === "attachment" && action === "generate" ? (
-        <p>仅生成真实 UTF-8 TXT/Markdown；不执行代码或生成伪二进制文件。</p>
-      ) : (
-        <Resources
-          organization={organization}
-          kind={kind}
-          label="写入目标"
-          values={targets}
-          onChange={setTargets}
-        />
-      )}
-      <p className="text-sm text-muted-foreground">
-        正文编辑未选目标时仅允许新建一篇草稿；分类标签与提案必须选择现有文档。一次执行只提交每个目标的一个新版本。
-      </p>
-      {kind === "document" && mode === "publish" && (
-        <label className="flex gap-2">
-          <input
-            type="checkbox"
-            checked={publishConfirm}
-            onChange={(e) => setPublishConfirm(e.target.checked)}
-          />
-          我明确授权将本次保存的版本发布到公开站点
-        </label>
-      )}
-      {kind === "attachment" && action === "replace" && (
-        <>
-          <Resources
-            organization={organization}
-            kind="attachment"
-            label="覆盖来源文件"
-            single
-            values={replacement}
-            onChange={setReplacement}
-          />
+          <div className="space-y-3 md:col-span-3">
+            {kind === "attachment" && action === "generate" ? (
+              <p className="text-sm text-muted-foreground">
+                生成真实 UTF-8 TXT/Markdown，不执行代码或生成伪二进制文件。
+              </p>
+            ) : (
+              <Resources
+                organization={organization}
+                kind={kind}
+                label="写入目标"
+                values={targets}
+                onChange={setTargets}
+              />
+            )}
+            <p className="text-xs leading-6 text-muted-foreground">
+              正文编辑未选目标时仅允许新建一篇草稿；分类标签与提案必须选择现有文档。一次执行只提交每个目标的一个新版本。
+            </p>
+          </div>
+          <label>
+            委托动作
+            <select
+              className={input}
+              value={action}
+              onChange={(e) => {
+                setAction(e.target.value);
+                setTargets([]);
+                setReplacement([]);
+                setMode("edit");
+                setPublicConfirm(false);
+              }}
+            >
+              {(kind === "document"
+                ? [
+                    ["edit", "正文新建/编辑"],
+                    ["metadata", "分类与标签"],
+                  ]
+                : [
+                    ["generate", "生成 TXT/Markdown"],
+                    ["rename", "重命名"],
+                    ["replace", "用已选文件覆盖"],
+                    ["public", "改为公开"],
+                    ["private", "改为私有"],
+                    ["delete", "删除"],
+                  ]
+              ).map(([id, label]) => (
+                <option value={id} key={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {kind === "document" && action === "edit" && (
+            <label>
+              提交方式
+              <select
+                className={input}
+                value={mode}
+                onChange={(e) => {
+                  setMode(e.target.value);
+                  setPublishConfirm(false);
+                }}
+              >
+                <option value="edit">只保存草稿</option>
+                <option value="proposal">只提交提案</option>
+                <option value="publish">保存并明确发布</option>
+              </select>
+            </label>
+          )}
+        </div>
+        {kind === "document" && mode === "publish" && (
           <label className="flex gap-2">
             <input
               type="checkbox"
-              checked={publicConfirm}
-              onChange={(e) => setPublicConfirm(e.target.checked)}
+              checked={publishConfirm}
+              onChange={(e) => setPublishConfirm(e.target.checked)}
             />
-            确认公开文件的同 ID 覆盖会影响全部引用
+            我明确授权将本次保存的版本发布到公开站点
           </label>
-        </>
-      )}
-      <details>
-        <summary className="cursor-pointer">添加只读资源引用</summary>
+        )}
+        {kind === "attachment" && action === "replace" && (
+          <>
+            <Resources
+              organization={organization}
+              kind="attachment"
+              label="覆盖来源文件"
+              single
+              values={replacement}
+              onChange={setReplacement}
+            />
+            <label className="flex gap-2">
+              <input
+                type="checkbox"
+                checked={publicConfirm}
+                onChange={(e) => setPublicConfirm(e.target.checked)}
+              />
+              确认公开文件的同 ID 覆盖会影响全部引用
+            </label>
+          </>
+        )}
+      </div>
+      <details className="rounded-xl border bg-muted/20 p-4">
+        <summary className="cursor-pointer font-medium">
+          添加只读资源引用
+        </summary>
         <div className="grid gap-3 py-3 md:grid-cols-2">
           <Resources
             organization={organization}
@@ -613,8 +716,26 @@ function TaskForm({
           />
         </div>
       </details>
+      <section className="space-y-4 border-t pt-6">
+        <h2 className="font-semibold">3. 指令与参数</h2>
+        <label className="block">
+          明确执行指令
+          <textarea
+            aria-label="明确执行指令"
+            required
+            maxLength={8000}
+            rows={5}
+            className={input}
+            value={instruction}
+            onChange={(e) => setInstruction(e.target.value)}
+          />
+        </label>
+        <p className="text-xs leading-6 text-muted-foreground">
+          自然语言不会增加写授权，执行仍受上方明确目标与动作约束。
+        </p>
+      </section>
       {schedule && (
-        <fieldset className="grid gap-3 rounded border p-3 md:grid-cols-3">
+        <fieldset className="grid gap-4 rounded-xl border bg-muted/20 p-5 md:grid-cols-3">
           <legend>计划时间 · Asia/Shanghai</legend>
           <label>
             重复规则
@@ -682,7 +803,7 @@ function TaskForm({
         </fieldset>
       )}
       {error && <p role="alert">{error}</p>}
-      <div className="flex gap-3">
+      <div className="sticky bottom-0 flex flex-wrap gap-3 border-t bg-card py-4">
         <Button type="submit" disabled={busy}>
           {busy ? "提交中…" : schedule ? "保存计划" : "提交任务"}
         </Button>
@@ -739,10 +860,15 @@ function Schedules({ organization }: { organization: string }) {
       setBusy(false);
     }
   }
-  const rows = q.data ?? [];
+  const rows = q.error ? [] : (q.data ?? []);
   return (
-    <section className="space-y-3">
-      <h2 className="text-lg font-semibold">持久时间计划</h2>
+    <section className="space-y-5">
+      <div className="space-y-2">
+        <h2 className="text-lg font-semibold">持久时间计划</h2>
+        <p className="text-sm leading-7 text-muted-foreground">
+          上海时区触发；关闭浏览器不影响后台计划。暂停只阻止新的接纳，不取消已开始的执行。
+        </p>
+      </div>
       {(error || q.error) && <p role="alert">{error || message(q.error)}</p>}
       {q.isPending ? (
         <p>读取中…</p>
@@ -750,19 +876,28 @@ function Schedules({ organization }: { organization: string }) {
         <p>尚无当前可读计划。</p>
       ) : (
         rows.map((s) => (
-          <article className="space-y-2 rounded border p-3" key={s.id}>
+          <article
+            className="space-y-4 rounded-xl border bg-card p-6"
+            key={s.id}
+          >
             <h3 className="font-semibold">{s.title}</h3>
             <p>
-              {s.status} · v{s.version} · {s.timing.kind}{" "}
+              {s.status === "paused"
+                ? "已暂停"
+                : s.status === "completed"
+                  ? "已完成"
+                  : "启用中"}{" "}
+              · v{s.version} ·{" "}
+              {{ once: "一次", daily: "每日", weekly: "每周" }[s.timing.kind]}{" "}
               {s.timing.kind === "once" ? date(s.timing.at) : s.timing.clock}
               {s.timing.kind === "weekly"
                 ? ` · 星期${["日", "一", "二", "三", "四", "五", "六"][s.timing.weekday]}`
                 : ""}{" "}
               · 下次 {date(s.next_at)}
             </p>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <SafeLink
-                className="underline"
+                className="text-sm text-primary underline underline-offset-4"
                 href={`/workspace/ai/tasks/${s.task_id}`}
               >
                 任务详情
@@ -904,213 +1039,263 @@ export function TaskWorkspace({ id }: { id: string }) {
   }
   if (!organization) return <p>请先登录。</p>;
   if (task.isPending) return <p>读取任务…</p>;
-  if (task.error || !t)
+  if (task.error || runs.error || historical.error || !t)
     return (
-      <p role="alert">{task.error ? message(task.error) : "任务不可读。"}</p>
+      <p role="alert">
+        {task.error || runs.error || historical.error
+          ? message(task.error || runs.error || historical.error)
+          : "任务不可读。"}
+      </p>
     );
   return (
     <div className="space-y-5">
-      <SafeLink className="underline" href="/workspace/ai/tasks">
+      <SafeLink
+        className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+        href="/workspace/ai/tasks"
+      >
+        <ArrowLeft className="size-4" aria-hidden="true" />
         返回任务与计划
       </SafeLink>
-      <header>
-        <h1 className="text-2xl font-semibold">{t.title}</h1>
-        <p className="whitespace-pre-wrap">{t.instruction}</p>
+      <header className="space-y-4 rounded-xl border bg-card p-6 sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h1 className="min-w-0 break-words text-2xl font-semibold">
+            {t.title}
+          </h1>
+          <RunStatus status={r?.status} />
+        </div>
         <p className="text-sm text-muted-foreground">
-          原始发起人 {t.initiator_id} · {t.delegation.kind}/
-          {t.delegation.action}/{t.delegation.mode}
+          {delegationLabel(t.delegation)}
+        </p>
+        <p className="max-w-3xl whitespace-pre-wrap break-words text-sm leading-7">
+          {t.instruction}
+        </p>
+        <p className="break-all text-xs text-muted-foreground">
+          原始发起人 {t.initiator_id}
         </p>
       </header>
-      <details className="rounded border p-3">
-        <summary>明确委托与目标</summary>
-        <pre className="overflow-auto whitespace-pre-wrap text-xs">
-          {JSON.stringify(t.delegation, null, 2)}
-        </pre>
-      </details>
-      {error && <p role="alert">{error}</p>}
-      {historical.error && <p role="alert">{message(historical.error)}</p>}
-      {!t.latest && !selected ? (
-        <p>等待时间计划首次触发；不会立即执行。</p>
-      ) : !r ? (
-        <p>读取执行…</p>
-      ) : (
-        <>
-          <section className="space-y-3 rounded border p-4">
-            <h2 className="font-semibold">
-              执行 #{r.number} · {labels[r.status] ?? r.status}
-            </h2>
-            <p>
-              创建 {date(r.created_at)} · 开始 {date(r.started_at)} · 结束{" "}
-              {date(r.finished_at)}
-            </p>
-            {r.failure && <p role="alert">{r.failure}</p>}
-            <div className="flex gap-3">
-              {active(r.status) && (
-                <Button disabled={busy} onClick={() => mutate("cancel")}>
-                  取消本次执行
-                </Button>
-              )}
-              {t.latest && !active(t.latest.status) && (
-                <Button disabled={busy} onClick={() => mutate("retry")}>
-                  以原发起者重试新 run
-                </Button>
-              )}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              取消不回滚已提交操作。旧租约或旧 worker
-              不得再次写入；重试重新固定基础版本，不自动重跑。
-            </p>
-            {r.output && (
-              <div>
-                <h3 className="font-semibold">执行输出</h3>
-                <pre className="max-h-96 overflow-auto whitespace-pre-wrap">
-                  {r.output}
-                </pre>
-              </div>
-            )}
-          </section>
-          {r.snapshot && (
-            <details className="space-y-3 rounded border p-4">
-              <summary className="cursor-pointer">固定执行上下文与版本</summary>
-              <p>
-                {r.snapshot.message_source && (
-                  <span className="block">
-                    来源群消息：{r.snapshot.message_source.group_id} /{" "}
-                    {r.snapshot.message_source.message_id}
-                  </span>
-                )}
-                {r.snapshot.agent.name} · {r.snapshot.agent.model} · Agent v
-                {r.snapshot.agent.agent_version} / 连接 v
-                {r.snapshot.agent.connection_version}
+      <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="min-w-0 space-y-6">
+          <details className="rounded-xl border bg-card p-5">
+            <summary className="cursor-pointer font-medium">
+              明确委托与目标
+            </summary>
+            <div className="mt-4 space-y-3 text-sm">
+              <p>{delegationLabel(t.delegation)}</p>
+              <p className="text-muted-foreground">
+                {t.delegation.targets?.length
+                  ? "仅允许写入以下目标；其他引用为只读。"
+                  : "未选择现有目标，仅允许原委托范围内的新建。"}
               </p>
-              <pre className="max-h-48 overflow-auto whitespace-pre-wrap text-sm">
-                {r.snapshot.agent.prompt}
-              </pre>
-              {(r.snapshot.skills ?? []).map((s) => (
-                <section key={s.id} className="rounded border p-3">
-                  <h3>
-                    引用 Skill：{s.name} · v{s.revision}
-                  </h3>
-                  <p className="break-all text-sm">{s.id}</p>
-                  {s.knowledge.map((k) => (
-                    <p key={k.id} className="break-all text-sm">
-                      知识 {k.id} · v{k.revision} / 文档 {k.document_id} · 修订{" "}
-                      {k.document_revision}
-                    </p>
-                  ))}
-                </section>
-              ))}
-              {r.snapshot.documents.map((d) => (
-                <details key={d.id}>
-                  <summary>
-                    {d.title} · 基础修订 {d.revision}
-                  </summary>
-                  <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-sm">
-                    {d.body}
-                  </pre>
-                </details>
-              ))}
-              {r.snapshot.assets.map((a) => (
-                <p key={a.id}>
-                  {a.name} · 固定字节代次 {a.generation}
+              {(t.delegation.targets ?? []).map((target) => (
+                <p
+                  className="break-all rounded-lg bg-muted p-3 font-mono text-xs"
+                  key={target}
+                >
+                  {target}
                 </p>
               ))}
-            </details>
-          )}
-          <section className="space-y-3 rounded border p-4">
-            <h2 className="font-semibold">已提交的幂等操作</h2>
-            {!r.operations?.length && <p>尚无已提交业务操作。</p>}
-            {r.operations?.map((o) => (
-              <details key={o.id}>
-                <summary>
-                  {o.name} · {o.action} · {o.target_id} · {date(o.created_at)}
+              <details>
+                <summary className="cursor-pointer text-xs text-muted-foreground">
+                  技术委托参数
                 </summary>
-                <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-xs">
-                  {o.result}
+                <pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap break-all text-xs">
+                  {JSON.stringify(t.delegation, null, 2)}
                 </pre>
-                {o.target_kind === "document" && (
-                  <SafeLink
-                    className="underline"
-                    href={`/workspace/documents/${o.target_id}`}
-                  >
-                    读取当前文档
-                  </SafeLink>
-                )}
-                {o.target_kind === "attachment" && (
-                  <SafeLink className="underline" href="/workspace/files">
-                    读取当前文件
-                  </SafeLink>
-                )}
               </details>
-            ))}
-          </section>
-          <section className="space-y-3 rounded border p-4">
-            <h2 className="font-semibold">
-              生成产物（提交状态以操作记录为准）
-            </h2>
-            <p className="text-sm">
-              冲突或取消后的生成参数仍保留；查看或复制不会重新提交。
-            </p>
-            {!r.artifacts?.length && <p>没有生成产物。</p>}
-            {r.artifacts?.map((a) => (
-              <Artifact
-                key={a.id}
-                artifact={a}
-                run={r}
-                onImport={
-                  t.delegation.kind === "attachment" &&
-                  t.delegation.action === "generate" &&
-                  r.status === "succeeded"
-                    ? async () => {
-                        await api(
-                          prefix + `/task-runs/${r.id}/import-attachment`,
-                          { method: "POST", body: { artifact_id: a.id } },
-                        );
-                        await client.invalidateQueries({
-                          queryKey: ["task", organization.id, id],
-                        });
-                        await client.invalidateQueries({
-                          queryKey: ["task-run", organization.id, r.id],
-                        });
-                        await client.invalidateQueries({
-                          queryKey: ["assets"],
-                        });
-                      }
-                    : undefined
-                }
-              />
-            ))}
-          </section>
-        </>
-      )}
-      <section className="space-y-3 rounded border p-4">
-        <h2 className="font-semibold">执行历史</h2>
-        {runs.error && <p role="alert">{message(runs.error)}</p>}
-        {runs.data?.map((h) => (
-          <Button
-            variant={r?.id === h.id ? "default" : "outline"}
-            key={h.id}
-            onClick={() => setSelected(h.id)}
-          >
-            第 {h.number} 次 · {labels[h.status] ?? h.status}
-          </Button>
-        ))}
-        <div className="flex gap-3">
-          <Button onClick={() => setSelected(null)}>查看最新执行</Button>
-          <Button
-            disabled={offset === 0}
-            onClick={() => setOffset((v) => Math.max(0, v - 50))}
-          >
-            上一页执行
-          </Button>
-          <Button
-            disabled={(runs.data?.length ?? 0) < 50}
-            onClick={() => setOffset((v) => v + 50)}
-          >
-            下一页执行
-          </Button>
+            </div>
+          </details>
+          {error && <p role="alert">{error}</p>}
+          {!t.latest && !selected ? (
+            <p>等待时间计划首次触发；不会立即执行。</p>
+          ) : !r ? (
+            <p>读取执行…</p>
+          ) : (
+            <>
+              <section className="space-y-5 rounded-xl border bg-card p-6">
+                <h2 className="font-semibold">
+                  执行 #{r.number} · {labels[r.status] ?? r.status}
+                </h2>
+                <p>
+                  创建 {date(r.created_at)} · 开始 {date(r.started_at)} · 结束{" "}
+                  {date(r.finished_at)}
+                </p>
+                {r.failure && <p role="alert">{r.failure}</p>}
+                <div className="flex gap-3">
+                  {active(r.status) && (
+                    <Button disabled={busy} onClick={() => mutate("cancel")}>
+                      取消本次执行
+                    </Button>
+                  )}
+                  {t.latest && !active(t.latest.status) && (
+                    <Button disabled={busy} onClick={() => mutate("retry")}>
+                      以原发起者重试新 run
+                    </Button>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  取消不回滚已提交操作。旧租约或旧 worker
+                  不得再次写入；重试重新固定基础版本，不自动重跑。
+                </p>
+                {r.output && (
+                  <div>
+                    <h3 className="font-semibold">执行输出</h3>
+                    <div className="mt-4 max-h-96 overflow-auto rounded-lg bg-muted/30 p-4">
+                      <Markdown
+                        source={r.output}
+                        organizationID={organization.id}
+                      />
+                    </div>
+                  </div>
+                )}
+              </section>
+              {r.snapshot && (
+                <details className="space-y-4 rounded-xl border bg-card p-6">
+                  <summary className="cursor-pointer font-semibold">
+                    固定执行上下文与版本
+                  </summary>
+                  <p>
+                    {r.snapshot.message_source && (
+                      <span className="block">
+                        来源群消息：{r.snapshot.message_source.group_id} /{" "}
+                        {r.snapshot.message_source.message_id}
+                      </span>
+                    )}
+                    {r.snapshot.agent.name} · {r.snapshot.agent.model} · Agent v
+                    {r.snapshot.agent.agent_version} / 连接 v
+                    {r.snapshot.agent.connection_version}
+                  </p>
+                  <pre className="max-h-48 overflow-auto whitespace-pre-wrap text-sm">
+                    {r.snapshot.agent.prompt}
+                  </pre>
+                  {(r.snapshot.skills ?? []).map((s) => (
+                    <section key={s.id} className="rounded border p-3">
+                      <h3>
+                        引用 Skill：{s.name} · v{s.revision}
+                      </h3>
+                      <p className="break-all text-sm">{s.id}</p>
+                      {s.knowledge.map((k) => (
+                        <p key={k.id} className="break-all text-sm">
+                          知识 {k.id} · v{k.revision} / 文档 {k.document_id} ·
+                          修订 {k.document_revision}
+                        </p>
+                      ))}
+                    </section>
+                  ))}
+                  {r.snapshot.documents.map((d) => (
+                    <details key={d.id}>
+                      <summary>
+                        {d.title} · 基础修订 {d.revision}
+                      </summary>
+                      <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-sm">
+                        {d.body}
+                      </pre>
+                    </details>
+                  ))}
+                  {r.snapshot.assets.map((a) => (
+                    <p key={a.id}>
+                      {a.name} · 固定字节代次 {a.generation}
+                    </p>
+                  ))}
+                </details>
+              )}
+              <section className="space-y-4 rounded-xl border bg-card p-6">
+                <h2 className="font-semibold">已提交的幂等操作</h2>
+                {!r.operations?.length && <p>尚无已提交业务操作。</p>}
+                {r.operations?.map((o) => (
+                  <details key={o.id}>
+                    <summary>
+                      {o.name} · {o.action} · {o.target_id} ·{" "}
+                      {date(o.created_at)}
+                    </summary>
+                    <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-xs">
+                      {o.result}
+                    </pre>
+                    {o.target_kind === "document" && (
+                      <SafeLink
+                        className="underline"
+                        href={`/workspace/documents/${o.target_id}`}
+                      >
+                        读取当前文档
+                      </SafeLink>
+                    )}
+                    {o.target_kind === "attachment" && (
+                      <SafeLink className="underline" href="/workspace/files">
+                        读取当前文件
+                      </SafeLink>
+                    )}
+                  </details>
+                ))}
+              </section>
+              <section className="space-y-4 rounded-xl border bg-card p-6">
+                <h2 className="font-semibold">
+                  生成产物（提交状态以操作记录为准）
+                </h2>
+                <p className="text-sm">
+                  冲突或取消后的生成参数仍保留；查看或复制不会重新提交。
+                </p>
+                {!r.artifacts?.length && <p>没有生成产物。</p>}
+                {r.artifacts?.map((a) => (
+                  <Artifact
+                    key={a.id}
+                    artifact={a}
+                    run={r}
+                    onImport={
+                      t.delegation.kind === "attachment" &&
+                      t.delegation.action === "generate" &&
+                      r.status === "succeeded"
+                        ? async () => {
+                            await api(
+                              prefix + `/task-runs/${r.id}/import-attachment`,
+                              { method: "POST", body: { artifact_id: a.id } },
+                            );
+                            await client.invalidateQueries({
+                              queryKey: ["task", organization.id, id],
+                            });
+                            await client.invalidateQueries({
+                              queryKey: ["task-run", organization.id, r.id],
+                            });
+                            await client.invalidateQueries({
+                              queryKey: ["assets"],
+                            });
+                          }
+                        : undefined
+                    }
+                  />
+                ))}
+              </section>
+            </>
+          )}
         </div>
-      </section>
+        <aside className="min-w-0 self-start xl:sticky xl:top-6">
+          <section className="space-y-4 rounded-xl border bg-card p-5">
+            <h2 className="font-semibold">执行历史</h2>
+            {runs.data?.map((h) => (
+              <Button
+                variant={r?.id === h.id ? "default" : "outline"}
+                key={h.id}
+                onClick={() => setSelected(h.id)}
+              >
+                第 {h.number} 次 · {labels[h.status] ?? h.status}
+              </Button>
+            ))}
+            <div className="flex flex-wrap gap-3">
+              <Button onClick={() => setSelected(null)}>查看最新执行</Button>
+              <Button
+                disabled={offset === 0}
+                onClick={() => setOffset((v) => Math.max(0, v - 50))}
+              >
+                上一页执行
+              </Button>
+              <Button
+                disabled={(runs.data?.length ?? 0) < 50}
+                onClick={() => setOffset((v) => v + 50)}
+              >
+                下一页执行
+              </Button>
+            </div>
+          </section>
+        </aside>
+      </div>
     </div>
   );
 }
@@ -1138,16 +1323,21 @@ function Artifact({
   }
   const before = run.snapshot?.documents.find((d) => d.id === id)?.body ?? "";
   return (
-    <details className="space-y-2">
-      <summary>
+    <details className="space-y-4 rounded-lg border bg-muted/20 p-4">
+      <summary className="cursor-pointer break-words text-sm font-medium">
         {a.name} ·{" "}
         {run.operations?.some((o) => o.id === a.id) ? "已提交" : "未提交候选"} ·{" "}
         {date(a.created_at)}
       </summary>
-      <pre className="max-h-72 overflow-auto whitespace-pre-wrap text-xs">
-        {a.arguments}
-      </pre>
       {body !== undefined && <Diff before={before} after={body} />}
+      <details>
+        <summary className="cursor-pointer text-xs text-muted-foreground">
+          查看原始生成参数
+        </summary>
+        <pre className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap break-all text-xs">
+          {a.arguments}
+        </pre>
+      </details>
       <Button
         variant="outline"
         onClick={async () => {

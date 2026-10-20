@@ -65,7 +65,7 @@ export async function exerciseExtraction(page: Page, baseURL: string) {
   await page.goto("/workspace/knowledge");
   // The domain the candidate must match; created through the real UI so matching is real.
   // 候选必须匹配的领域；通过真实界面创建，让匹配真实发生。
-  await page.getByRole("button", { name: "领域设置", exact: true }).click();
+  await page.getByRole("tab", { name: "领域设置", exact: true }).click();
   await page.getByRole("button", { name: "新建领域", exact: true }).click();
   await page.getByLabel("领域名称", { exact: true }).fill("浏览器提炼领域");
   await page.getByLabel("领域说明", { exact: true }).fill("浏览器提炼验收领域");
@@ -73,7 +73,7 @@ export async function exerciseExtraction(page: Page, baseURL: string) {
   await expect(
     page.getByRole("heading", { name: /浏览器提炼领域 · v1/ }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "提炼", exact: true }).click();
+  await page.getByRole("tab", { name: "提炼", exact: true }).click();
   await page
     .getByRole("combobox", { name: "提炼 Agent", exact: true })
     .selectOption(extractor.id);

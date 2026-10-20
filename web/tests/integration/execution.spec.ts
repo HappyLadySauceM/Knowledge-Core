@@ -203,6 +203,29 @@ test("durable Eino tasks, explicit publication, proposals, cancellation and real
   ).toBeVisible();
   await page.getByRole("button", { name: "查看触发记录", exact: true }).click();
   await expect(page.getByText(/queued/)).toBeVisible();
+  await post("/schedules", {
+    task: {
+      title: "可暂停的每日计划",
+      agent_id: agent.id,
+      instruction: "integration-execution schedule management",
+      delegation,
+    },
+    timing: {
+      kind: "daily",
+      at: "0001-01-01T00:00:00Z",
+      clock: "09:00",
+      weekday: 0,
+    },
+  });
+  const daily = page
+    .locator("article")
+    .filter({
+      has: page.getByRole("heading", { name: "可暂停的每日计划", exact: true }),
+    });
+  await daily.getByRole("button", { name: "暂停计划", exact: true }).click();
+  await expect(daily).toContainText("已暂停");
+  await daily.getByRole("button", { name: "恢复计划", exact: true }).click();
+  await expect(daily).toContainText("启用中");
   const generated = await post("/tasks", {
     title: "真实文件生成",
     agent_id: agent.id,
@@ -251,4 +274,45 @@ test("durable Eino tasks, explicit publication, proposals, cancellation and real
   const bytes = await page.request.get(prefix + `/files/${assetID}/bytes`);
   expect(bytes.status()).toBe(200);
   expect(await bytes.text()).toBe("# 真实生成附件");
+  await page.screenshot({
+    path: test.info().outputPath("desktop-task-products.png"),
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: test.info().outputPath("mobile-task-products.png"),
+  });
+  await page.goto("/workspace/ai/tasks");
+  await page.getByRole("button", { name: "看板", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: "真实文件生成", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "新建任务", exact: true }).click();
+  const createPanel = page.getByRole("dialog", {
+    name: "新建任务",
+    exact: true,
+  });
+  await createPanel
+    .getByLabel("任务标题", { exact: true })
+    .fill("手机未提交任务");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.keyboard.press("Escape");
+  await expect(createPanel.getByLabel("任务标题", { exact: true })).toHaveValue(
+    "手机未提交任务",
+  );
+  expect(
+    await createPanel.evaluate(
+      (panel) => panel.scrollWidth <= panel.clientWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: test.info().outputPath("mobile-task-form.png"),
+  });
+  page.once("dialog", (dialog) => dialog.accept());
+  await createPanel.getByRole("button", { name: "关闭", exact: true }).click();
+  await expect(createPanel).toBeHidden();
 });

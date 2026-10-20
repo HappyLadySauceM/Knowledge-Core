@@ -28,6 +28,16 @@ import type {
 } from "@/lib/api/knowledge";
 import { emptyKnowledgeContent } from "@/lib/api/knowledge";
 import { Button } from "../ui/button";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "../ui/tabs";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+} from "../ui/sheet";
+import { Badge } from "../ui/badge";
+import { BookOpen, Layers3, Sparkles } from "lucide-react";
 import { SafeLink, useGuard } from "@/components/providers";
 import { Markdown } from "@/components/markdown";
 type Group = { id: string; name: string };
@@ -37,8 +47,24 @@ type GroupMessage = {
   body: string;
   references: KnowledgeSource["references"];
 };
-const field = "rounded border bg-background p-2 w-full",
-  button = "rounded border px-3 py-2 disabled:opacity-50";
+const field =
+    "mt-2 w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20",
+  button =
+    "min-h-11 rounded-lg border border-input bg-background px-4 py-2 text-sm font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50";
+function statusName(value: string) {
+  return (
+    (
+      {
+        pending: "待审核",
+        accepted: "已接受",
+        rejected: "已驳回",
+        merged: "已合并",
+        active: "启用中",
+        disabled: "已停用",
+      } as Record<string, string>
+    )[value] ?? value
+  );
+}
 function useAction(prefix: string) {
   const qc = useQueryClient(),
     [error, setError] = useState(""),
@@ -113,56 +139,64 @@ export function Knowledge({ sourceGroupID = "" }: { sourceGroupID?: string }) {
   const root = organizationPath(organization.id),
     prefix = root + "/knowledge";
   return (
-    <section className="space-y-5">
-      <h1 className="text-2xl font-semibold">领域知识与 Skill</h1>
-      <p>
-        正式知识与草稿文档同步保存，默认审核；本页人工录入不代表模型提炼。
-        提炼视图可触发真实后台执行，Agent 使用固定的 Skill 与知识版本。
-      </p>
-      <nav className="flex flex-wrap gap-2" aria-label="知识视图">
-        {[
-          ["entries", "知识"],
-          ["candidates", "候选审核"],
-          ["skills", "Skill"],
-          ["domains", "领域设置"],
-          ["extraction", "提炼"],
-        ].map(([id, label]) => (
-          <button
-            key={id}
-            className={button}
-            aria-pressed={tab === id}
-            onClick={() => {
-              if (guard.canLeave()) setTab(id);
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
-      {tab === "domains" ? (
-        <Domains
-          prefix={prefix}
-          root={root}
-          actor={session.data.id}
-          manage={organization.role !== "member"}
-        />
-      ) : tab === "extraction" ? (
-        <Extraction
-          sourceGroupID={sourceGroupID}
-          prefix={prefix}
-          root={root}
-          manage={organization.role === "owner"}
-        />
-      ) : (
-        <Catalog
-          key={tab}
-          kind={tab as "entries" | "candidates" | "skills"}
-          prefix={prefix}
-          root={root}
-          organization={organization.id}
-        />
-      )}
-    </section>
+    <Tabs
+      className="min-w-0 gap-6"
+      value={tab}
+      onValueChange={(next) => {
+        if (guard.canLeave()) setTab(next);
+      }}
+    >
+      <header className="space-y-3">
+        <h1 className="flex items-center gap-3 text-2xl font-semibold">
+          <BookOpen className="size-6 text-primary" aria-hidden="true" />
+          领域知识与 Skill
+        </h1>
+        <p className="max-w-3xl text-sm leading-7 text-muted-foreground">
+          正式知识与草稿文档同步保存，默认审核；本页人工录入不代表模型提炼。
+          提炼视图可触发真实后台执行，Agent 使用固定的 Skill 与知识版本。
+        </p>
+      </header>
+      <div className="overflow-x-auto pb-1">
+        <TabsList className="h-auto gap-1 p-1" aria-label="知识视图">
+          {[
+            ["entries", "知识"],
+            ["candidates", "候选审核"],
+            ["skills", "Skill"],
+            ["domains", "领域设置"],
+            ["extraction", "提炼"],
+          ].map(([id, label]) => (
+            <TabsTrigger key={id} value={id} className="min-h-11 px-5">
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </div>
+      <TabsContent value={tab} className="min-w-0">
+        {tab === "domains" ? (
+          <Domains
+            prefix={prefix}
+            root={root}
+            actor={session.data.id}
+            manage={organization.role !== "member"}
+          />
+        ) : tab === "extraction" ? (
+          <Extraction
+            sourceGroupID={sourceGroupID}
+            prefix={prefix}
+            root={root}
+            manage={organization.role === "owner"}
+          />
+        ) : (
+          <Catalog
+            key={tab}
+            kind={tab as "entries" | "candidates" | "skills"}
+            prefix={prefix}
+            root={root}
+            organization={organization.id}
+          />
+        )}
+      </TabsContent>
+    </Tabs>
   );
 }
 function Picker({
@@ -423,7 +457,11 @@ function Extraction({
     }
   }
   return (
-    <div className="space-y-5">
+    <div className="space-y-6 [&_form]:space-y-5 [&_form]:rounded-xl [&_form]:border [&_form]:bg-card [&_form]:p-6 sm:[&_form]:p-8">
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Sparkles className="size-4" aria-hidden="true" />
+        真实后台执行 · 固定消息范围 · 默认审核
+      </div>
       {manage &&
         (config.data ? (
           <ExtractionConfigForm
@@ -441,7 +479,7 @@ function Extraction({
           requestExtraction();
         }}
       >
-        <h2>发起提炼</h2>
+        <h2 className="text-lg font-semibold">发起提炼</h2>
         <label>
           群
           <select
@@ -479,12 +517,22 @@ function Extraction({
       {groupID && (
         <QuietWindowForm key={groupID} prefix={prefix} groupID={groupID} />
       )}
-      <div className="space-y-2">
-        <h2>提炼记录</h2>
+      <div className="space-y-4 border-t pt-6">
+        <h2 className="text-lg font-semibold">提炼记录</h2>
+        {!extractions.isPending &&
+          !extractions.error &&
+          extractions.data?.length === 0 && (
+            <p className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">
+              尚无当前可读的提炼记录；手工触发不会跳过审核与来源校验。
+            </p>
+          )}
         <ReadState query={extractions} />
         {!extractions.error &&
           extractions.data?.map((v) => (
-            <article key={v.id} className="border p-3">
+            <article
+              key={v.id}
+              className="space-y-3 rounded-xl border bg-card p-5 [&_p]:break-words [&_p]:text-sm [&_p]:leading-7 [&_p]:text-muted-foreground"
+            >
               <h3>
                 {v.trigger === "quiet" ? "安静窗口" : "手工"} · {v.status} ·
                 消息 {v.after + 1}–{v.through}
@@ -519,6 +567,7 @@ function ExtractionConfigForm({
 }) {
   const qc = useQueryClient(),
     [agentID, setAgentID] = useState(value.agent_id || ""),
+    [dirty, setDirty] = useState(false),
     [expected, setExpected] = useState(value.version),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -528,6 +577,7 @@ function ExtractionConfigForm({
       queryFn: ({ signal }) =>
         api<AgentConfiguration[]>(`${root}/agents?limit=50`, { signal }),
     });
+  useDirty(dirty, "extraction-configuration");
   return (
     <form
       className="space-y-2 border p-3"
@@ -547,6 +597,7 @@ function ExtractionConfigForm({
           setAgentID(v.agent_id);
           setExpected(v.version);
           setStatus("配置已保存。");
+          setDirty(false);
           await qc.invalidateQueries({
             queryKey: [prefix, "extraction-config"],
           });
@@ -557,14 +608,17 @@ function ExtractionConfigForm({
         }
       }}
     >
-      <h2>站点提炼 Agent</h2>
+      <h2 className="text-lg font-semibold">站点提炼 Agent</h2>
       <label>
         提炼 Agent
         <select
           className={field}
           aria-label="提炼 Agent"
           value={agentID}
-          onChange={(e) => setAgentID(e.target.value)}
+          onChange={(e) => {
+            setAgentID(e.target.value);
+            setDirty(true);
+          }}
         >
           <option value="">请选择 Agent</option>
           {agents.data?.map((v) => (
@@ -599,6 +653,7 @@ function QuietWindowForm({
   groupID: string;
 }) {
   const [enabled, setEnabled] = useState(false),
+    [dirty, setDirty] = useState(false),
     [expected, setExpected] = useState(0),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -610,6 +665,7 @@ function QuietWindowForm({
           signal,
         }),
     });
+  useDirty(dirty, "quiet-window-configuration");
   if (q.isPending) return <p role="status">正在读取安静窗口…</p>;
   if (q.error) return <p role="alert">{message(q.error)}</p>;
   if (expected === 0) {
@@ -635,6 +691,7 @@ function QuietWindowForm({
           setEnabled(v.enabled);
           setExpected(v.version);
           setStatus(v.enabled ? "已开启安静窗口" : "已关闭安静窗口");
+          setDirty(false);
         } catch (e) {
           setError(message(e));
         } finally {
@@ -642,7 +699,7 @@ function QuietWindowForm({
         }
       }}
     >
-      <h2>群安静窗口</h2>
+      <h2 className="text-lg font-semibold">群安静窗口</h2>
       <p>
         开启后，群内人类消息停止 10 分钟才允许后台提炼；需先在上方配置站点提炼
         Agent，仅群主可修改。
@@ -651,7 +708,10 @@ function QuietWindowForm({
         <input
           type="checkbox"
           checked={enabled}
-          onChange={(e) => setEnabled(e.target.checked)}
+          onChange={(e) => {
+            setEnabled(e.target.checked);
+            setDirty(true);
+          }}
         />
         启用安静窗口（版本 v{expected}
         {q.data.authorizer_id ? ` · 授权人 ${q.data.authorizer_id}` : ""}）
@@ -695,21 +755,42 @@ function Domains({
           新建领域
         </button>
       )}
-      {edit !== undefined && (
-        <DomainForm
-          key={edit?.id || "new"}
-          value={edit}
-          actor={actor}
-          prefix={prefix}
-          root={root}
-          close={() => setEdit(undefined)}
-        />
-      )}
+      <Sheet
+        open={edit !== undefined}
+        onOpenChange={(open) => {
+          if (!open && guard.canLeave()) setEdit(undefined);
+        }}
+      >
+        <SheetContent
+          side="right"
+          className="w-full overflow-y-auto sm:max-w-2xl"
+        >
+          <SheetHeader>
+            <SheetTitle>领域配置</SheetTitle>
+            <SheetDescription>
+              维护别名、维护人及自动应用策略；仍以固定来源、版本和后端条件为准。
+            </SheetDescription>
+          </SheetHeader>
+          {edit !== undefined && (
+            <DomainForm
+              key={edit?.id || "new"}
+              value={edit}
+              actor={actor}
+              prefix={prefix}
+              root={root}
+              close={() => setEdit(undefined)}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
       <ReadState query={q} />
       {!q.error &&
         q.data?.map((v) => (
-          <article key={v.id} className="border p-3">
-            <h2>
+          <article
+            key={v.id}
+            className="space-y-4 rounded-xl border bg-card p-6"
+          >
+            <h2 className="text-lg font-semibold">
               {v.name} · v{v.version}
               {v.archived ? " · 已归档" : ""}
             </h2>
@@ -792,7 +873,7 @@ function DomainForm({
   }
   return (
     <form onSubmit={save} className="space-y-3 border p-4">
-      <h2>{value ? "编辑领域" : "新建领域"}</h2>
+      <h2 className="font-semibold">{value ? "编辑领域" : "新建领域"}</h2>
       <label className="block">
         领域名称
         <input
@@ -972,7 +1053,7 @@ function Catalog({
           setOffset(0);
           setApplied(search);
         }}
-        className="grid gap-3 sm:grid-cols-3"
+        className="grid items-end gap-4 rounded-xl border bg-card p-5 sm:grid-cols-3"
       >
         <label>
           查找知识或 Skill
@@ -1028,12 +1109,15 @@ function Catalog({
       )}
       <ReadState query={q} />
       {!q.error && q.data?.length === 0 && <p>暂无可读数据。</p>}
-      <ul className="space-y-2">
+      <ul className="grid gap-4 lg:grid-cols-2">
         {!q.error &&
           q.data?.map((v) => (
-            <li className="border p-3" key={v.id}>
+            <li
+              className="min-w-0 space-y-3 rounded-xl border bg-card p-5"
+              key={v.id}
+            >
               <button
-                className="text-left underline"
+                className="break-words text-left font-semibold underline-offset-4 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={() => choose(v.id)}
               >
                 {"title" in v
@@ -1042,8 +1126,9 @@ function Catalog({
                     ? v.name
                     : v.content.conclusion.slice(0, 120)}
               </button>
-              <p>
-                {v.status} · v{v.version}
+              <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <Badge variant="outline">{statusName(v.status)}</Badge> v
+                {v.version}
                 {"revision" in v
                   ? ` / 正文 v${v.revision}`
                   : "knowledge_applied" in v && v.knowledge_applied
@@ -1058,38 +1143,76 @@ function Catalog({
         setOffset={setOffset}
         count={q.data?.length || 0}
       />
-      {create &&
-        (kind === "skills" ? (
-          <SkillForm prefix={prefix} close={() => setCreate(false)} />
-        ) : (
-          <NewCandidate
-            prefix={prefix}
-            root={root}
-            close={(id) => {
-              setCreate(false);
-              setSelected(id);
-            }}
-          />
-        ))}
-      {selected &&
-        (kind === "entries" ? (
-          <EntryDetail
-            key={selected}
-            id={selected}
-            prefix={prefix}
-            root={root}
-            organization={organization}
-          />
-        ) : kind === "skills" ? (
-          <SkillDetail key={selected} id={selected} prefix={prefix} />
-        ) : (
-          <CandidateDetail
-            key={selected}
-            id={selected}
-            prefix={prefix}
-            organization={organization}
-          />
-        ))}
+      <Sheet
+        open={create || !!selected}
+        onOpenChange={(open) => {
+          if (!open && guard.canLeave()) {
+            setCreate(false);
+            setSelected("");
+          }
+        }}
+      >
+        <SheetContent
+          side="right"
+          className="w-full min-w-0 gap-0 overflow-y-auto p-0 sm:max-w-4xl"
+        >
+          <SheetHeader className="sticky top-0 z-10 border-b bg-background/95 p-6 pr-14 backdrop-blur">
+            <SheetTitle className="flex items-center gap-2">
+              {kind === "skills" ? (
+                <Layers3 className="size-5 text-primary" aria-hidden="true" />
+              ) : (
+                <BookOpen className="size-5 text-primary" aria-hidden="true" />
+              )}
+              {create
+                ? kind === "skills"
+                  ? "新建 Skill"
+                  : "人工录入候选"
+                : kind === "entries"
+                  ? "知识详情"
+                  : kind === "skills"
+                    ? "Skill 详情"
+                    : "候选详情"}
+            </SheetTitle>
+            <SheetDescription>
+              版本、来源与审核操作在此展开；关闭前会确认尚未保存的输入。
+            </SheetDescription>
+          </SheetHeader>
+          <div className="min-w-0 p-5 sm:p-8">
+            {create &&
+              (kind === "skills" ? (
+                <SkillForm prefix={prefix} close={() => setCreate(false)} />
+              ) : (
+                <NewCandidate
+                  prefix={prefix}
+                  root={root}
+                  close={(id) => {
+                    setCreate(false);
+                    setSelected(id);
+                  }}
+                />
+              ))}
+            {selected &&
+              (kind === "entries" ? (
+                <EntryDetail
+                  key={selected}
+                  id={selected}
+                  prefix={prefix}
+                  root={root}
+                  organization={organization}
+                />
+              ) : kind === "skills" ? (
+                <SkillDetail key={selected} id={selected} prefix={prefix} />
+              ) : (
+                <CandidateDetail
+                  key={selected}
+                  id={selected}
+                  prefix={prefix}
+                  organization={organization}
+                />
+              ))}
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
@@ -1337,9 +1460,9 @@ function CandidateDetail({
   if (q.error || !q.data) return <ReadState query={q} />;
   const v = q.data;
   return (
-    <article className="border p-4 space-y-3">
-      <h2>
-        候选详情 · v{v.version} · {v.status}
+    <article className="space-y-6">
+      <h2 className="text-lg font-semibold">
+        候选详情 · v{v.version} · {statusName(v.status)}
       </h2>
       <p>
         {v.change}：{v.reason} {v.review_reason}
@@ -1355,7 +1478,16 @@ function CandidateDetail({
         </p>
       )}
       <Content value={v.content} organization={organization} />
-      <pre className="whitespace-pre-wrap">{v.skill_instruction}</pre>
+      {v.skill_instruction && (
+        <details className="rounded-lg border bg-muted/20 p-4">
+          <summary className="cursor-pointer text-sm font-medium">
+            拟议 Skill 指令
+          </summary>
+          <pre className="mt-4 max-h-80 overflow-auto whitespace-pre-wrap break-words text-sm leading-7">
+            {v.skill_instruction}
+          </pre>
+        </details>
+      )}
       <Sources values={v.sources} />
       {v.status === "pending" && (
         <>
@@ -1954,7 +2086,14 @@ function SkillDetail({ prefix, id }: { prefix: string; id: string }) {
         {v.builtin ? " · 内置只读" : ""}
       </h2>
       <p>{v.description}</p>
-      <pre className="whitespace-pre-wrap">{v.instruction}</pre>
+      <div className="rounded-xl border bg-muted/20 p-5">
+        <p className="mb-3 text-xs font-medium text-muted-foreground">
+          固定 Skill 指令
+        </p>
+        <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words text-sm leading-7">
+          {v.instruction}
+        </pre>
+      </div>
       {v.knowledge.map((p) => (
         <p key={p.id}>
           固定知识 {p.id} · v{p.version}
@@ -1999,7 +2138,9 @@ function SkillDetail({ prefix, id }: { prefix: string; id: string }) {
           history.data?.map((h) => (
             <details key={h.revision}>
               <summary>指令 v{h.revision}</summary>
-              <pre className="whitespace-pre-wrap">{h.instruction}</pre>
+              <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted/30 p-4 text-sm leading-7">
+                {h.instruction}
+              </pre>
               {!v.builtin && (
                 <button
                   className={button}

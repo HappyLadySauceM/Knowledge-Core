@@ -55,6 +55,7 @@ test("real independent Agent replies survive refresh; stop and retry preserve or
   await page
     .getByLabel("消息", { exact: true })
     .fill("Answer independently; never create or publish documents.");
+  await page.getByText("提及与引用", { exact: true }).click();
   await page
     .getByLabel("提及 Agent", { exact: true })
     .selectOption(agents.map((a) => a.id));
@@ -71,6 +72,7 @@ test("real independent Agent replies survive refresh; stop and retry preserve or
     .click();
   await expect(page.getByText("受控模型响应", { exact: true })).toHaveCount(2);
   await page.getByLabel("消息", { exact: true }).fill("integration-reply hold");
+  await page.getByText("提及与引用", { exact: true }).click();
   await page
     .getByLabel("提及 Agent", { exact: true })
     .selectOption(agents[0].id);
@@ -109,7 +111,7 @@ test("real independent Agent replies survive refresh; stop and retry preserve or
     .getByRole("link", { name: "转为明确委托任务", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "创建真实任务", exact: true }),
+    page.getByRole("dialog", { name: "新建任务", exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("note")).toContainText("来源群消息");
   expect(

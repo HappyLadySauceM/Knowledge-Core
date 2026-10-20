@@ -70,10 +70,24 @@ test("persistent encrypted connection, independent Agent, real controlled model 
   );
   expect(remote.status()).toBe(200);
   await page.getByRole("button", { name: "保存连接", exact: true }).click();
-  await expect(page.locator("main").getByRole("alert")).toContainText(
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
     "版本冲突",
   );
   await expect(page.getByLabel("连接名称")).toHaveValue("local conflict");
+  await expect(page.getByLabel("API 密钥", { exact: true })).toHaveValue("");
+  await page.screenshot({
+    path: test.info().outputPath("desktop-agent-connection-conflict.png"),
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page
+      .getByRole("dialog")
+      .evaluate((panel) => panel.scrollWidth <= panel.clientWidth),
+  ).toBe(true);
+  await page.screenshot({
+    path: test.info().outputPath("mobile-agent-connection-conflict.png"),
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole("button", { name: "丢弃本地并重新载入配置" }).click();
   await expect(page.getByLabel("连接名称")).toHaveValue("remote update");
   await page.getByRole("button", { name: "关闭配置", exact: true }).click();

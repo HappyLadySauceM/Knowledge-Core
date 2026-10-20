@@ -1,4 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Locator } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+async function manage(row: Locator) {
+  const panel = row.locator("details");
+  if (!(await panel.evaluate((node) => (node as HTMLDetailsElement).open)))
+    await panel.locator("summary").click();
+}
 async function login(page: Page) {
   await page.goto("/login");
   await page.getByLabel("邮箱", { exact: true }).fill("owner@example.com");
@@ -32,6 +38,7 @@ test("persistent bytes, text editing, Range, public reference guards and site im
   let row = page
     .locator("li")
     .filter({ has: page.getByText("persistent.md", { exact: true }) });
+  await manage(row);
   await row.getByRole("button", { name: "编辑文本", exact: true }).click();
   await expect(page.getByLabel("文本内容")).toHaveValue("saved text first");
   await page.getByLabel("文本内容").fill("changed text second");
@@ -87,6 +94,7 @@ test("persistent bytes, text editing, Range, public reference guards and site im
   row = page
     .locator("li")
     .filter({ has: page.getByText("persistent.md", { exact: true }) });
+  await manage(row);
   page.once("dialog", (d) => d.accept());
   await row.getByLabel("覆盖 persistent.md", { exact: true }).setInputFiles({
     name: "replacement.md",
@@ -114,8 +122,17 @@ test("persistent bytes, text editing, Range, public reference guards and site im
   const image = page
     .locator("li")
     .filter({ has: page.getByText("site-logo.png", { exact: true }) });
+  await manage(image);
   await image.getByRole("button", { name: "设为公开", exact: true }).click();
   await expect(image).toContainText("公开 · 代次 2");
+  await page.screenshot({ path: test.info().outputPath("desktop-files.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({ path: test.info().outputPath("mobile-files.png") });
   await page.goto("/workspace/settings/site");
   await page
     .getByRole("button", { name: "选择Logo 素材", exact: true })
@@ -130,6 +147,51 @@ test("persistent bytes, text editing, Range, public reference guards and site im
   await expect(page.getByLabel("SEO 标题", { exact: true })).toHaveValue(
     "Real site SEO",
   );
+  await expect(
+    page.getByRole("img", { name: "Logo 素材预览", exact: true }),
+  ).toBeVisible();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(
+    accessibility.violations.filter(
+      (v) => v.impact === "serious" || v.impact === "critical",
+    ),
+  ).toEqual([]);
+  await page.screenshot({
+    path: test.info().outputPath("mobile-site-settings.png"),
+  });
+  await page.getByLabel("SEO 标题", { exact: true }).fill("Local site pending");
+  const site = (await (await page.request.get("/api/v1/blog/site")).json())
+    .data;
+  const updated = await page.request.put(prefix + "/site", {
+    headers: { Origin: baseURL!, "X-CSRF-Token": token },
+    data: {
+      title: site.title,
+      description: "Remote site description",
+      logo_asset_id: site.logo_asset_id,
+      brand_color: site.brand_color,
+      theme: site.theme,
+      seo_title: site.seo_title,
+      seo_description: site.seo_description,
+      share_image_asset_id: site.share_image_asset_id,
+      expected_version: site.version,
+    },
+  });
+  expect(updated.status()).toBe(200);
+  await page.getByRole("button", { name: "保存站点", exact: true }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "本地输入保留",
+  );
+  await expect(page.getByLabel("SEO 标题", { exact: true })).toHaveValue(
+    "Local site pending",
+  );
+  page.once("dialog", (dialog) => dialog.accept());
+  await page
+    .getByRole("button", { name: "丢弃本地并重新载入站点", exact: true })
+    .click();
+  await expect(page.getByLabel("SEO 标题", { exact: true })).toHaveValue(
+    "Real site SEO",
+  );
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");
   await expect(page).toHaveTitle("Real site SEO");
   await expect(page.getByRole("img", { name: "站点 Logo" })).toBeVisible();
@@ -137,6 +199,7 @@ test("persistent bytes, text editing, Range, public reference guards and site im
   const referenced = page
     .locator("li")
     .filter({ has: page.getByText("site-logo.png", { exact: true }) });
+  await manage(referenced);
   await referenced
     .getByRole("button", { name: "转为私有", exact: true })
     .click();

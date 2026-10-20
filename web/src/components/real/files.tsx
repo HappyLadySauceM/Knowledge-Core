@@ -11,6 +11,13 @@ import {
 import { useOrganization } from "@/lib/api/queries";
 import type { Asset, AssetReference, Upload } from "@/lib/api/types";
 import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
+import {
+  Files as FilesIcon,
+  FileText,
+  Image as ImageIcon,
+  Package,
+} from "lucide-react";
 import { Modal } from "../ui/modal";
 import { useGuard } from "../providers";
 import { FilePreview, fileBytes } from "./file-preview";
@@ -86,10 +93,19 @@ export function AssetPicker({
         ) : query.isPending ? (
           <p>正在读取…</p>
         ) : (
-          <ul>
+          <ul className="space-y-2">
+            {!query.data?.length && (
+              <li className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">
+                暂无符合条件的可读附件。
+              </li>
+            )}
             {query.data?.map((a) => (
               <li key={a.id}>
-                <Button variant="ghost" onClick={() => onPick(a)}>
+                <Button
+                  className="h-auto min-h-11 w-full justify-start whitespace-normal break-words text-left"
+                  variant="ghost"
+                  onClick={() => onPick(a)}
+                >
                   {a.name} · {a.visibility === "public" ? "公开" : "私有"}
                 </Button>
               </li>
@@ -309,14 +325,17 @@ export function Files() {
   }
   if (!organization) return null;
   return (
-    <section className="space-y-5">
-      <h1 className="text-2xl font-semibold">文件</h1>
+    <section className="space-y-6">
+      <h1 className="flex items-center gap-3 text-2xl font-semibold">
+        <FilesIcon className="size-6 text-primary" aria-hidden="true" />
+        文件
+      </h1>
       <p className="text-sm text-muted-foreground">
         稳定附件 ID 指向最新字节，不提供文件历史。每批最多 30 个、单文件 20
         MiB、总计 100 MiB；组织配额由服务器原子校验。
       </p>
-      <div className="flex flex-wrap gap-3">
-        <label className="cursor-pointer rounded border p-2">
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-5">
+        <label className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border bg-primary px-4 py-2 text-sm font-medium text-primary-foreground focus-within:ring-2 focus-within:ring-ring">
           上传文件
           <input
             aria-label="上传文件"
@@ -341,11 +360,12 @@ export function Files() {
             setOffset(0);
             setSelected([]);
           }}
-          className="rounded border p-2"
+          className="min-h-11 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 py-2 text-sm"
           placeholder="搜索文件名"
         />
         <select
           aria-label="文件类别"
+          className="min-h-11 rounded-lg border border-input bg-background px-3 text-sm"
           value={kind}
           onChange={(e) => {
             setKind(e.target.value);
@@ -362,6 +382,7 @@ export function Files() {
         </select>
         <select
           aria-label="文件可见性"
+          className="min-h-11 rounded-lg border border-input bg-background px-3 text-sm"
           value={visibility}
           onChange={(e) => {
             setVisibility(e.target.value);
@@ -375,19 +396,40 @@ export function Files() {
         </select>
       </div>
       {busy && (
-        <p role="status">
-          正在处理 · 字节传输 {progress}%{" "}
-          <Button onClick={cancel}>中止上传</Button>
-        </p>
+        <div className="space-y-3 rounded-xl border bg-card p-5">
+          <p role="status">
+            正在处理 · 字节传输 {progress}%{" "}
+            <Button variant="outline" onClick={cancel}>
+              中止上传
+            </Button>
+          </p>
+          <progress
+            className="h-2 w-full accent-primary"
+            value={progress}
+            max={100}
+            aria-label="上传字节进度"
+          />
+        </div>
       )}
       {error && <p role="alert">{error}</p>}
       {status && (
-        <pre role="status" className="whitespace-pre-wrap">
-          {status}
-        </pre>
+        <div
+          role="status"
+          className="space-y-2 rounded-xl border bg-muted/20 p-5 text-sm leading-7"
+        >
+          {status.split("\n").map((line, index) => (
+            <p className="break-words" key={index}>
+              {line}
+            </p>
+          ))}
+        </div>
       )}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="mr-2 text-sm text-muted-foreground">
+          已选择 {selected.length} 项
+        </span>
         <Button
+          variant="outline"
           disabled={busy || !selected.length}
           onClick={() => void batch("public")}
         >
@@ -395,12 +437,15 @@ export function Files() {
         </Button>
         <Button
           disabled={busy || !selected.length}
+          variant="outline"
           onClick={() => void batch("private")}
         >
           批量转私有
         </Button>
         <Button
           disabled={busy || !selected.length}
+          variant="outline"
+          className="text-destructive"
           onClick={() => void batch("delete")}
         >
           批量删除
@@ -413,9 +458,12 @@ export function Files() {
       ) : !query.data?.length ? (
         <p>暂无文件</p>
       ) : (
-        <ul className="divide-y">
+        <ul className="space-y-4">
           {query.data.map((a) => (
-            <li key={a.id} className="space-y-2 py-4">
+            <li
+              key={a.id}
+              className="min-w-0 space-y-4 rounded-xl border bg-card p-5 sm:p-6"
+            >
               <div className="flex flex-wrap items-center gap-3">
                 <input
                   type="checkbox"
@@ -429,23 +477,44 @@ export function Files() {
                     )
                   }
                 />
-                <strong>{a.name}</strong>
-                <span>
+                {a.kind === "image" ? (
+                  <ImageIcon
+                    className="size-5 shrink-0 text-primary"
+                    aria-hidden="true"
+                  />
+                ) : a.kind === "archive" ? (
+                  <Package
+                    className="size-5 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <FileText
+                    className="size-5 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                )}
+                <strong className="min-w-0 break-words">{a.name}</strong>
+                <span className="text-xs leading-6 text-muted-foreground">
                   {kinds[a.kind]} · {(a.size / MiB).toFixed(2)} MiB ·{" "}
-                  {a.visibility === "public" ? "公开" : "私有"} · 代次{" "}
-                  {a.generation}
+                  <Badge variant="outline">
+                    {a.visibility === "public" ? "公开" : "私有"}
+                  </Badge>{" "}
+                  · 代次 {a.generation}
                 </span>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button onClick={() => setPreview(a)}>预览</Button>
+                <Button variant="secondary" onClick={() => setPreview(a)}>
+                  预览
+                </Button>
                 <a
                   href={fileBytes(organization.id, a.id)}
                   download={a.name}
-                  className="rounded border p-2"
+                  className="inline-flex min-h-11 items-center rounded-lg border px-4 py-2 text-sm hover:bg-accent"
                 >
                   下载
                 </a>
                 <Button
+                  variant="outline"
                   onClick={() =>
                     void navigator.clipboard
                       .writeText(
@@ -459,60 +528,80 @@ export function Files() {
                 >
                   复制引用
                 </Button>
-                <Button onClick={() => setRefs(a)}>引用位置</Button>
-                <Button disabled={busy} onClick={() => setRename(a)}>
-                  重命名
-                </Button>
-                {/\.(txt|md)$/i.test(a.name) && (
-                  <Button disabled={busy} onClick={() => void editText(a)}>
-                    编辑文本
-                  </Button>
-                )}
-                <label className="cursor-pointer rounded border p-2">
-                  同 ID 覆盖
-                  <input
-                    className="sr-only"
-                    aria-label={"覆盖 " + a.name}
-                    type="file"
-                    disabled={busy}
-                    onChange={(e) => {
-                      void upload(e.target.files, a);
-                      e.currentTarget.value = "";
-                    }}
-                  />
-                </label>
-                <Button
-                  disabled={busy}
-                  onClick={() =>
-                    void action(async () => {
-                      await api(path + "/files/" + a.id, {
-                        method: "PATCH",
-                        body: {
-                          visibility:
-                            a.visibility === "public" ? "private" : "public",
-                          expected_generation: a.generation,
-                        },
-                      });
-                    })
-                  }
-                >
-                  {a.visibility === "public" ? "转为私有" : "设为公开"}
-                </Button>
-                <Button
-                  disabled={busy}
-                  onClick={() => {
-                    if (window.confirm("确认删除 " + a.name + "？"))
-                      void action(() =>
-                        api(path + "/files/" + a.id, {
-                          method: "DELETE",
-                          body: { expected_generation: a.generation },
-                        }),
-                      );
-                  }}
-                >
-                  删除
+                <Button variant="outline" onClick={() => setRefs(a)}>
+                  引用位置
                 </Button>
               </div>
+              <details className="rounded-lg bg-muted/20 p-3">
+                <summary className="cursor-pointer text-sm font-medium text-muted-foreground">
+                  管理附件
+                </summary>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => setRename(a)}
+                  >
+                    重命名
+                  </Button>
+                  {/\.(txt|md)$/i.test(a.name) && (
+                    <Button
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => void editText(a)}
+                    >
+                      编辑文本
+                    </Button>
+                  )}
+                  <label className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border px-4 py-2 text-sm focus-within:ring-2 focus-within:ring-ring">
+                    同 ID 覆盖
+                    <input
+                      className="sr-only"
+                      aria-label={"覆盖 " + a.name}
+                      type="file"
+                      disabled={busy}
+                      onChange={(e) => {
+                        void upload(e.target.files, a);
+                        e.currentTarget.value = "";
+                      }}
+                    />
+                  </label>
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() =>
+                      void action(async () => {
+                        await api(path + "/files/" + a.id, {
+                          method: "PATCH",
+                          body: {
+                            visibility:
+                              a.visibility === "public" ? "private" : "public",
+                            expected_generation: a.generation,
+                          },
+                        });
+                      })
+                    }
+                  >
+                    {a.visibility === "public" ? "转为私有" : "设为公开"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="text-destructive"
+                    disabled={busy}
+                    onClick={() => {
+                      if (window.confirm("确认删除 " + a.name + "？"))
+                        void action(() =>
+                          api(path + "/files/" + a.id, {
+                            method: "DELETE",
+                            body: { expected_generation: a.generation },
+                          }),
+                        );
+                    }}
+                  >
+                    删除
+                  </Button>
+                </div>
+              </details>
             </li>
           ))}
         </ul>
@@ -594,6 +683,7 @@ export function Files() {
                 defaultValue={rename.name}
               />
             </label>
+            {error && <p role="alert">{error}</p>}
             <Button disabled={busy}>保存名称</Button>
           </form>
         </Modal>

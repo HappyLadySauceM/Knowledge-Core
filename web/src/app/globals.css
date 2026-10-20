@@ -102,6 +102,75 @@
     background: color-mix(in srgb, var(--primary) 22%, transparent);
   }
 }
+@layer components {
+  .workspace-content {
+    scrollbar-gutter: stable;
+  }
+  .workspace-content :where(h1, h2, h3) {
+    overflow-wrap: anywhere;
+    letter-spacing: -0.025em;
+    line-height: 1.35;
+  }
+  .workspace-content :where(input, textarea, select) {
+    max-width: 100%;
+    min-width: 0;
+    accent-color: var(--primary);
+  }
+  .workspace-content
+    :where(
+      input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not(
+          [type="file"]
+        ),
+      textarea,
+      select
+    ) {
+    border-color: var(--input);
+    border-radius: var(--radius);
+    background-color: var(--card);
+    color: var(--foreground);
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
+  .workspace-content :where(input, textarea, select):disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+  .workspace-content :where(button):disabled {
+    cursor: not-allowed;
+  }
+  .workspace-content :where([role="alert"]) {
+    overflow-wrap: anywhere;
+    border-left: 3px solid var(--destructive);
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--destructive) 6%, var(--card));
+    padding: 0.75rem 1rem;
+    color: var(--destructive);
+    font-size: 0.875rem;
+  }
+  .workspace-content :where([role="status"]) {
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
+  @media (max-width: 767px) {
+    .workspace-layout
+      :where(
+        button:not([role="checkbox"]):not([role="switch"]):not([role="radio"]),
+        select,
+        input:not([type="checkbox"]):not([type="radio"]):not(
+            [type="color"]
+          ):not([type="file"])
+      ) {
+      min-height: 44px;
+    }
+    .workspace-layout
+      :where(
+        button:not([role="checkbox"]):not([role="switch"]):not([role="radio"])
+      ) {
+      min-width: 44px;
+    }
+  }
+}
 .reading {
   font-size: 18px;
   line-height: 1.85;
@@ -173,11 +242,13 @@
 }
 .reading table {
   width: 100%;
+  min-width: 32rem;
   border-collapse: collapse;
   font-size: 14px;
 }
 .reading th,
 .reading td {
+  min-width: 8rem;
   padding: 0.6rem;
   border: 1px solid var(--border);
   text-align: left;
@@ -267,6 +338,20 @@
 }
 .workspace-page {
   overflow-wrap: anywhere;
+}
+/* Keep configured brand backgrounds, but use readable accents on page surfaces.
+   保留配置的品牌底色，同时让页面上的强调文字适应明暗背景。 */
+.workspace-page .text-primary,
+.workspace-content .text-primary,
+.real-public-site .text-primary,
+.real-public-site .reading a {
+  color: color-mix(in srgb, var(--primary), #000 60%);
+}
+.dark .workspace-page .text-primary,
+.dark .workspace-content .text-primary,
+.dark .real-public-site .text-primary,
+.dark .real-public-site .reading a {
+  color: color-mix(in srgb, var(--primary), #fff 60%);
 }
 .public-site {
   --primary: var(--site-brand, #2563eb);
