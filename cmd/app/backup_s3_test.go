@@ -61,7 +61,7 @@ func TestSQLiteS3ArchiveRestoresActualBytesIntoIndependentEmptyBucket(t *testing
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = source.Close() })
-	owner, err := source.Identity.InitializeOwner(ctx, identity.InitializeCommand{Email: "s3-recovery@example.com", Password: "Long!ArchiveOwner97", DisplayName: "S3 recovery", OrganizationName: "S3 recovery"})
+	owner, err := source.Identity.InitializeOwner(ctx, identity.InitializeCommand{Username: "Owner", Email: "s3-recovery@example.com", Password: "Long!ArchiveOwner97", DisplayName: "S3 recovery", OrganizationName: "S3 recovery"})
 	if err != nil {
 		t.Fatal(err)
 	}

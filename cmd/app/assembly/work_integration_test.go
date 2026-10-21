@@ -65,7 +65,7 @@ func TestInitializationFailureRollsBackAccountOrganizationAndAudit(t *testing.T)
 			if err != nil {
 				t.Fatal(err)
 			}
-			command := identity.InitializeCommand{Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"}
+			command := identity.InitializeCommand{Username: "Owner", Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"}
 			result, err := broken.InitializeOwner(f.ctx, command)
 			if err == nil || result.UserID != "" || result.OrganizationID != "" {
 				t.Fatal("failed initialization returned success", err)
@@ -105,7 +105,7 @@ func TestInitializationAcrossConnectionsHasOneOwner(t *testing.T) {
 			for index, service := range []*identity.Service{f.identity, peer.identity} {
 				group.Go(func() {
 					<-start
-					result, err := service.InitializeOwner(f.ctx, identity.InitializeCommand{Email: []string{"one@example.com", "two@example.com"}[index], Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"})
+					result, err := service.InitializeOwner(f.ctx, identity.InitializeCommand{Username: "Owner", Email: []string{"one@example.com", "two@example.com"}[index], Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"})
 					results <- outcome{result, err}
 				})
 			}
@@ -297,7 +297,7 @@ func (f *fixture) account(t *testing.T, email string) idomain.Account {
 	if e != nil {
 		t.Fatal(e)
 	}
-	a, e := idomain.NewAccount(idomain.AccountID(id), idomain.Email(email), "Example", "hashed:original passphrase", "", "", time.Now())
+	a, e := idomain.NewAccount(idomain.AccountID(id), idomain.Email(email), "", "Example", "hashed:original passphrase", "", "", false, time.Now())
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -309,7 +309,7 @@ func (f *fixture) account(t *testing.T, email string) idomain.Account {
 }
 func (f *fixture) login(t *testing.T, a idomain.Account) identity.AuthenticationResult {
 	t.Helper()
-	r, e := f.identity.Login(f.ctx, identity.LoginCommand{Email: string(a.Snapshot().Email), Password: "original passphrase"})
+	r, e := f.identity.Login(f.ctx, identity.LoginCommand{Identifier: string(a.Snapshot().Email), Password: "original passphrase"})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -387,7 +387,7 @@ func TestConcurrentSessionAdmissionAndTokenConsumption(t *testing.T) {
 			for range 12 {
 				go func() {
 					<-start
-					_, e := f.identity.Login(f.ctx, identity.LoginCommand{Email: string(a.Snapshot().Email), Password: "original passphrase"})
+					_, e := f.identity.Login(f.ctx, identity.LoginCommand{Identifier: string(a.Snapshot().Email), Password: "original passphrase"})
 					results <- e
 				}()
 			}

@@ -79,7 +79,7 @@ func TestSQLiteArchiveCopiesVerifiedCurrentAndStagedBytesAndCleansFailure(t *tes
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = service.Close() })
-	owner, err := service.Identity.InitializeOwner(ctx, identity.InitializeCommand{Email: "archive@example.com", Password: "Long!ArchiveOwner97", DisplayName: "Archive owner", OrganizationName: "Archive organization"})
+	owner, err := service.Identity.InitializeOwner(ctx, identity.InitializeCommand{Username: "Owner", Email: "archive@example.com", Password: "Long!ArchiveOwner97", DisplayName: "Archive owner", OrganizationName: "Archive organization"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestSQLiteArchiveCopiesVerifiedCurrentAndStagedBytesAndCleansFailure(t *tes
 		t.Fatal(err)
 	}
 	defer restored.Close()
-	if _, err = restored.Identity.Login(ctx, identity.LoginCommand{Email: "archive@example.com", Password: "Long!ArchiveOwner97"}); err != nil {
+	if _, err = restored.Identity.Login(ctx, identity.LoginCommand{Identifier: "archive@example.com", Password: "Long!ArchiveOwner97"}); err != nil {
 		t.Fatal("restored identity did not authenticate", err)
 	}
 	got, err := restored.Media.Get(ctx, owner.UserID, owner.OrganizationID, asset.ID)

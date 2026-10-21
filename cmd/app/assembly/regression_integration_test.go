@@ -66,7 +66,7 @@ func TestLoginReplacementFailureAndCrossAccountRotation(t *testing.T) {
 			a := f.account(t, "one@example.com")
 			b := f.account(t, "two@example.com")
 			old := f.login(t, a)
-			cmd := identity.LoginCommand{Email: string(b.Snapshot().Email), Password: "original passphrase", PreviousCookie: old.SessionToken}
+			cmd := identity.LoginCommand{Identifier: string(b.Snapshot().Email), Password: "original passphrase", PreviousCookie: old.SessionToken}
 			if result, e := f.failingIdentity(t).Login(f.ctx, cmd); !errors.Is(e, identity.ErrUnavailable) || result.SessionToken != "" || result.CSRFToken != "" {
 				t.Fatal(e)
 			}
@@ -129,7 +129,7 @@ func TestPasswordChangeRacingWithLogin(t *testing.T) {
 			}
 			result := make(chan error, 1)
 			go func() {
-				_, e := s.Login(f.ctx, identity.LoginCommand{Email: string(a.Snapshot().Email), Password: "original passphrase"})
+				_, e := s.Login(f.ctx, identity.LoginCommand{Identifier: string(a.Snapshot().Email), Password: "original passphrase"})
 				result <- e
 			}()
 			select {
