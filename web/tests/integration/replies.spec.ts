@@ -4,7 +4,7 @@ test("real independent Agent replies survive refresh; stop and retry preserve or
   baseURL,
 }) => {
   await page.goto("/login");
-  await page.getByLabel("邮箱", { exact: true }).fill("owner@example.com");
+  await page.getByLabel("用户名或邮箱").fill("owner@example.com");
   await page
     .getByLabel("密码", { exact: true })
     .fill("Test-owner-password-2026!");

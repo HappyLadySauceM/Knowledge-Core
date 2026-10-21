@@ -24,6 +24,7 @@ import type {
 import { SafeLink, useGuard } from "../providers";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
+import { Card, CardHeader, CardContent, CardFooter } from "../ui/card";
 import {
   Sheet,
   SheetContent,
@@ -148,10 +149,7 @@ export function Tasks({ source }: { source?: TaskMessageSource }) {
           )}
         </SheetContent>
       </Sheet>
-      <nav
-        aria-label="任务视图"
-        className="flex flex-wrap gap-2 rounded-xl border bg-card p-2"
-      >
+      <nav aria-label="任务视图" className="flex flex-wrap gap-2 border-b pb-3">
         {[
           ["list", "列表"],
           ["board", "看板"],
@@ -159,7 +157,7 @@ export function Tasks({ source }: { source?: TaskMessageSource }) {
         ].map(([id, label]) => (
           <Button
             key={id}
-            variant={tab === id ? "default" : "outline"}
+            variant={tab === id ? "secondary" : "ghost"}
             aria-pressed={tab === id}
             onClick={() => setTab(id)}
           >
@@ -171,38 +169,40 @@ export function Tasks({ source }: { source?: TaskMessageSource }) {
         <Schedules organization={organization.id} />
       ) : (
         <>
-          <div className="flex flex-wrap gap-4 rounded-xl border bg-card p-5">
-            <label>
-              搜索任务
-              <input
-                className={input}
-                value={search}
-                maxLength={200}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setOffset(0);
-                }}
-              />
-            </label>
-            <label>
-              执行状态
-              <select
-                className={input}
-                value={filter}
-                onChange={(e) => {
-                  setFilter(e.target.value);
-                  setOffset(0);
-                }}
-              >
-                <option value="">全部</option>
-                {statuses.map((s) => (
-                  <option key={s} value={s}>
-                    {labels[s]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+          <Card>
+            <CardContent className="flex flex-wrap gap-4">
+              <label>
+                搜索任务
+                <input
+                  className={input}
+                  value={search}
+                  maxLength={200}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setOffset(0);
+                  }}
+                />
+              </label>
+              <label>
+                执行状态
+                <select
+                  className={input}
+                  value={filter}
+                  onChange={(e) => {
+                    setFilter(e.target.value);
+                    setOffset(0);
+                  }}
+                >
+                  <option value="">全部</option>
+                  {statuses.map((s) => (
+                    <option key={s} value={s}>
+                      {labels[s]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </CardContent>
+          </Card>
           {q.error && <p role="alert">{message(q.error)}</p>}
           {q.isPending ? (
             <p
@@ -226,7 +226,7 @@ export function Tasks({ source }: { source?: TaskMessageSource }) {
             <div className="grid gap-3 md:grid-cols-3">
               {statuses.map((status) => (
                 <section
-                  className="min-w-0 space-y-4 rounded-xl border bg-muted/30 p-5"
+                  className="min-w-0 space-y-4 rounded-md border bg-muted/20 p-4"
                   key={status}
                 >
                   <h2 className="font-semibold">
@@ -306,30 +306,36 @@ function RunStatus({ status }: { status?: string }) {
 }
 function TaskCard({ task: t }: { task: TaskRecord }) {
   return (
-    <article className="min-w-0 space-y-3 rounded-xl border bg-card p-5 transition-colors hover:border-primary/30">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <SafeLink
-          className="min-w-0 break-words font-semibold text-foreground underline-offset-4 hover:underline"
-          href={`/workspace/ai/tasks/${t.id}`}
-        >
-          {t.title}
-        </SafeLink>
-        <RunStatus status={t.latest?.status} />
-      </div>
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        {t.delegation.kind === "document" ? (
-          <FileText className="size-4 shrink-0" aria-hidden="true" />
-        ) : (
-          <Layers3 className="size-4 shrink-0" aria-hidden="true" />
-        )}
-        {delegationLabel(t.delegation)}
-      </p>
-      <p className="text-xs leading-6 text-muted-foreground">
-        创建于 {date(t.created_at)} · 已执行 {t.latest?.number ?? 0} 次 ·{" "}
-        {t.delegation.targets?.length
-          ? `${t.delegation.targets.length} 个明确目标`
-          : "新建产物"}
-      </p>
+    <article className="min-w-0">
+      <Card className="transition-colors hover:border-foreground/30">
+        <CardHeader className="items-center">
+          <SafeLink
+            className="min-w-0 break-words font-semibold text-foreground underline-offset-4 hover:underline"
+            href={`/workspace/ai/tasks/${t.id}`}
+          >
+            {t.title}
+          </SafeLink>
+          <RunStatus status={t.latest?.status} />
+        </CardHeader>
+        <CardContent>
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            {t.delegation.kind === "document" ? (
+              <FileText className="size-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <Layers3 className="size-4 shrink-0" aria-hidden="true" />
+            )}
+            {delegationLabel(t.delegation)}
+          </p>
+        </CardContent>
+        <CardFooter>
+          <p className="text-xs leading-6 text-muted-foreground">
+            创建于 {date(t.created_at)} · 已执行 {t.latest?.number ?? 0} 次 ·{" "}
+            {t.delegation.targets?.length
+              ? `${t.delegation.targets.length} 个明确目标`
+              : "新建产物"}
+          </p>
+        </CardFooter>
+      </Card>
     </article>
   );
 }
@@ -877,7 +883,7 @@ function Schedules({ organization }: { organization: string }) {
       ) : (
         rows.map((s) => (
           <article
-            className="space-y-4 rounded-xl border bg-card p-6"
+            className="space-y-4 rounded-lg border bg-card p-6"
             key={s.id}
           >
             <h3 className="font-semibold">{s.title}</h3>
@@ -1056,7 +1062,7 @@ export function TaskWorkspace({ id }: { id: string }) {
         <ArrowLeft className="size-4" aria-hidden="true" />
         返回任务与计划
       </SafeLink>
-      <header className="space-y-4 rounded-xl border bg-card p-6 sm:p-8">
+      <header className="space-y-4 rounded-lg border bg-card p-6 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h1 className="min-w-0 break-words text-2xl font-semibold">
             {t.title}

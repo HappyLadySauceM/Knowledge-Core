@@ -12,14 +12,14 @@ export function SiteAppearance() {
     }),
     { setTheme } = useTheme();
   useEffect(() => {
-    if (query.data?.brand_color) {
-      document.documentElement.style.setProperty(
-        "--primary",
-        query.data.brand_color,
-      );
+    // Only well-formed hex colors reach the CSS variables; malformed values keep the default theme.
+    // 只有合法的十六进制颜色进入 CSS 变量；非法值保持默认主题。
+    const brandColor = query.data?.brand_color ?? "";
+    if (/^#[\da-fA-F]{6}$/.test(brandColor)) {
+      document.documentElement.style.setProperty("--primary", brandColor);
       document.documentElement.style.setProperty(
         "--primary-foreground",
-        brandForeground(query.data.brand_color),
+        brandForeground(brandColor),
       );
     }
     if (query.data?.theme && query.data.theme !== "system")

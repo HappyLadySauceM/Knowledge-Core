@@ -9,6 +9,14 @@ import type { Article, Draft, Proposal } from "@/lib/api/types";
 import { SafeLink, useGuard } from "../providers";
 import { Button } from "../ui/button";
 import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from "../ui/card";
+import {
   Sheet,
   SheetContent,
   SheetHeader,
@@ -75,99 +83,113 @@ export function Documents() {
           <SafeLink href="/workspace/documents/new">新建文档</SafeLink>
         </Button>
       </div>
-      <form
-        onSubmit={search}
-        className="grid gap-4 rounded-xl border bg-card p-5 sm:grid-cols-2 xl:grid-cols-5"
-      >
-        {(
-          [
-            ["q", "搜索标题或正文"],
-            ["category", "分类"],
-            ["tag", "标签"],
-          ] as const
-        ).map(([key, label]) => (
-          <label key={key}>
-            {label}
-            <input
-              className={fieldClass}
-              value={filters[key]}
-              onChange={(e) =>
-                setFilters({ ...filters, [key]: e.target.value })
-              }
-            />
-          </label>
-        ))}
-        <label>
-          发布状态
-          <select
-            className={fieldClass}
-            value={filters.status}
-            onChange={(e) => setFilters({ ...filters, status: e.target.value })}
-          >
-            <option value="">全部</option>
-            <option value="draft">未发布</option>
-            <option value="published">已发布</option>
-          </select>
-        </label>
-        <Button className="self-end">查询</Button>
-      </form>
-      {query.isPending ? (
-        <p role="status">正在读取文档…</p>
-      ) : query.error ? (
-        <p role="alert">{message(query.error)}</p>
-      ) : (
-        <>
-          <ul className="divide-y rounded-xl border bg-card">
-            {query.data?.map((article) => (
-              <li
-                key={article.id}
-                className="min-w-0 p-5 transition-colors hover:bg-muted/40 sm:p-6"
-              >
-                <SafeLink
-                  href={`/workspace/documents/${article.id}`}
-                  className="break-words text-lg font-medium leading-relaxed hover:text-primary hover:underline underline-offset-4"
-                >
-                  {article.title}
-                </SafeLink>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  草稿 v{article.revision} ·{" "}
-                  {article.published_revision
-                    ? `公开 v${article.published_revision}`
-                    : "未发布"}{" "}
-                  · {article.category || "未分类"} · 编辑者{" "}
-                  {article.editor_id || "历史未知"}
-                  {article.editor_agent_id &&
-                    ` · Agent ${article.editor_agent_id}`}
-                </p>
-              </li>
-            ))}
-          </ul>
-          {!query.data?.length && (
-            <div className="rounded-xl border border-dashed bg-card px-6 py-12 text-center">
-              <p className="font-medium">暂无符合条件的文档。</p>
-              <p className="mt-2 text-sm text-muted-foreground">
-                可以调整筛选条件，或创建一篇新文档。
-              </p>
-            </div>
-          )}
-          <div className="flex gap-3">
-            <Button
-              variant="outline"
-              disabled={offset === 0}
-              onClick={() => setOffset(Math.max(0, offset - 50))}
-            >
-              上一页
-            </Button>
-            <Button
-              variant="outline"
-              disabled={(query.data?.length || 0) < 50}
-              onClick={() => setOffset(offset + 50)}
-            >
-              下一页
-            </Button>
+      <Card>
+        <CardHeader>
+          <div>
+            <CardTitle>文档目录</CardTitle>
+            <CardDescription>
+              按标题、分类、标签和发布状态查找。
+            </CardDescription>
           </div>
-        </>
-      )}
+        </CardHeader>
+        <CardContent>
+          <form
+            onSubmit={search}
+            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5"
+          >
+            {(
+              [
+                ["q", "搜索标题或正文"],
+                ["category", "分类"],
+                ["tag", "标签"],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key}>
+                {label}
+                <input
+                  className={fieldClass}
+                  value={filters[key]}
+                  onChange={(e) =>
+                    setFilters({ ...filters, [key]: e.target.value })
+                  }
+                />
+              </label>
+            ))}
+            <label>
+              发布状态
+              <select
+                className={fieldClass}
+                value={filters.status}
+                onChange={(e) =>
+                  setFilters({ ...filters, status: e.target.value })
+                }
+              >
+                <option value="">全部</option>
+                <option value="draft">未发布</option>
+                <option value="published">已发布</option>
+              </select>
+            </label>
+            <Button className="self-end">查询</Button>
+          </form>
+        </CardContent>
+        {query.isPending ? (
+          <p role="status">正在读取文档…</p>
+        ) : query.error ? (
+          <p role="alert">{message(query.error)}</p>
+        ) : (
+          <>
+            <ul className="divide-y border-t">
+              {query.data?.map((article) => (
+                <li
+                  key={article.id}
+                  className="min-w-0 p-5 transition-colors hover:bg-muted/40 sm:p-6"
+                >
+                  <SafeLink
+                    href={`/workspace/documents/${article.id}`}
+                    className="break-words text-lg font-medium leading-relaxed hover:text-primary hover:underline underline-offset-4"
+                  >
+                    {article.title}
+                  </SafeLink>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    草稿 v{article.revision} ·{" "}
+                    {article.published_revision
+                      ? `公开 v${article.published_revision}`
+                      : "未发布"}{" "}
+                    · {article.category || "未分类"} · 编辑者{" "}
+                    {article.editor_id || "历史未知"}
+                    {article.editor_agent_id &&
+                      ` · Agent ${article.editor_agent_id}`}
+                  </p>
+                </li>
+              ))}
+            </ul>
+            {!query.data?.length && (
+              <div className="rounded-xl border border-dashed bg-card px-6 py-12 text-center">
+                <p className="font-medium">暂无符合条件的文档。</p>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  可以调整筛选条件，或创建一篇新文档。
+                </p>
+              </div>
+            )}
+            <CardFooter>
+              <Button
+                variant="outline"
+                disabled={offset === 0}
+                onClick={() => setOffset(Math.max(0, offset - 50))}
+              >
+                上一页
+              </Button>
+              <Button
+                variant="outline"
+                disabled={(query.data?.length || 0) < 50}
+                onClick={() => setOffset(offset + 50)}
+              >
+                下一页
+              </Button>
+            </CardFooter>
+          </>
+        )}
+      </Card>
     </section>
   );
 }
@@ -385,7 +407,7 @@ function DocumentForm({
             />
           </label>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-muted/20 p-3">
           <div
             className="flex flex-wrap gap-2"
             role="group"
@@ -486,7 +508,7 @@ function DocumentForm({
           className={`grid h-[min(55dvh,620px)] min-h-[320px] gap-4 ${viewMode === "split" ? "xl:grid-cols-2" : "grid-cols-1"}`}
         >
           <div
-            className={`min-h-0 min-w-0 overflow-hidden rounded-xl border bg-card ${viewMode === "preview" ? "hidden" : "flex flex-col"}`}
+            className={`min-h-0 min-w-0 overflow-hidden rounded-md border bg-card ${viewMode === "preview" ? "hidden" : "flex flex-col"}`}
           >
             <Editor
               value={draft.body}
@@ -498,7 +520,7 @@ function DocumentForm({
           <div
             role="region"
             aria-label="草稿预览"
-            className={`min-h-0 min-w-0 overflow-auto rounded-xl border bg-card p-5 sm:p-8 ${viewMode === "edit" ? "hidden" : viewMode === "split" ? "hidden xl:block" : "block"}`}
+            className={`min-h-0 min-w-0 overflow-auto rounded-md border bg-card p-5 sm:p-8 ${viewMode === "edit" ? "hidden" : viewMode === "split" ? "hidden xl:block" : "block"}`}
           >
             <h2 className="mb-5 text-sm font-medium text-muted-foreground">
               草稿预览 · 尚未发布
@@ -506,7 +528,7 @@ function DocumentForm({
             <Markdown source={draft.body} organizationID={organizationID} />
           </div>
         </div>
-        <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 rounded-xl border bg-card/95 p-4 backdrop-blur-sm">
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 rounded-md border bg-card/95 p-4 backdrop-blur-sm">
           <Button disabled={pending || conflict}>
             {pending ? "正在处理…" : "保存草稿"}
           </Button>

@@ -7,7 +7,7 @@ async function manage(row: Locator) {
 }
 async function login(page: Page) {
   await page.goto("/login");
-  await page.getByLabel("邮箱", { exact: true }).fill("owner@example.com");
+  await page.getByLabel("用户名或邮箱").fill("owner@example.com");
   await page
     .getByLabel("密码", { exact: true })
     .fill("Test-owner-password-2026!");
@@ -125,6 +125,14 @@ test("persistent bytes, text editing, Range, public reference guards and site im
   await manage(image);
   await image.getByRole("button", { name: "设为公开", exact: true }).click();
   await expect(image).toContainText("公开 · 代次 2");
+  const categories = page.getByRole("complementary", { name: "附件分类" });
+  await categories.getByRole("button", { name: "图片", exact: true }).click();
+  await expect(image).toBeVisible();
+  await expect(page.getByText("persistent.md", { exact: true })).toHaveCount(0);
+  await categories
+    .getByRole("button", { name: "所有附件", exact: true })
+    .click();
+  await expect(page.getByText("persistent.md", { exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("desktop-files.png") });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(

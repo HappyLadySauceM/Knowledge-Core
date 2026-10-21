@@ -59,7 +59,7 @@ export default async function Page({
           )}
         </section>
         <form
-          className="mt-10 flex items-end gap-3 rounded-xl border bg-card p-4 sm:p-5"
+          className="mt-10 flex items-end gap-3 rounded-lg border bg-card p-4 sm:p-5"
           role="search"
         >
           <label className="min-w-0 flex-1 text-sm font-medium">
@@ -94,7 +94,7 @@ export default async function Page({
           {articles.map((article) => (
             <li
               key={article.id}
-              className="min-w-0 rounded-xl border bg-card p-6 transition-colors hover:border-primary/40 sm:p-8"
+              className="min-w-0 rounded-lg border bg-card p-6 transition-colors hover:bg-muted/40 sm:p-8"
             >
               <Link
                 href={`/docs/${encodeURIComponent(article.slug)}`}
@@ -114,7 +114,7 @@ export default async function Page({
           ))}
         </ul>
         {!articles.length && (
-          <div className="rounded-xl border border-dashed bg-card px-6 py-14 text-center">
+          <div className="rounded-lg border border-dashed bg-card px-6 py-14 text-center">
             <p className="font-medium">暂无符合条件的公开文档。</p>
             <p className="mt-3 text-sm text-muted-foreground">
               {q

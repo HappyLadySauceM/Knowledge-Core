@@ -171,7 +171,7 @@ export async function exerciseResponsiveUI(page: Page) {
         response.status() === 200,
     );
     await login.goto(new URL("/login", page.url()).href);
-    await expect(login.getByLabel("邮箱", { exact: true })).toBeVisible();
+    await expect(login.getByLabel("用户名或邮箱")).toBeVisible();
     const site = (await (await siteResponse).json()).data;
     await expect(login.locator("html")).toHaveClass(/dark/);
     await expect

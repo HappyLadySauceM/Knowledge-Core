@@ -73,7 +73,7 @@ export default async function Page({
           返回公开知识库
         </Link>
         <article>
-          <header className="mb-10 border-b pb-8 sm:mb-12">
+          <header className="mb-10 border-y bg-card py-8 sm:mb-12">
             <p className="mb-4 text-sm font-medium text-primary">
               {value.category || "未分类"}
             </p>
@@ -83,7 +83,10 @@ export default async function Page({
             <div className="mt-6 flex flex-wrap gap-3 text-sm text-muted-foreground">
               <span>发布版本 v{value.revision}</span>
               {(value.tags || []).map((tag) => (
-                <span key={tag} className="rounded-full bg-muted px-3 py-0.5">
+                <span
+                  key={tag}
+                  className="rounded-md border bg-muted/40 px-3 py-0.5"
+                >
                   {tag}
                 </span>
               ))}

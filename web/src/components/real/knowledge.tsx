@@ -1,5 +1,11 @@
 "use client";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
 import {
   useInfiniteQuery,
   useQuery,
@@ -37,6 +43,7 @@ import {
   SheetDescription,
 } from "../ui/sheet";
 import { Badge } from "../ui/badge";
+import { Card } from "../ui/card";
 import { BookOpen, Layers3, Sparkles } from "lucide-react";
 import { SafeLink, useGuard } from "@/components/providers";
 import { Markdown } from "@/components/markdown";
@@ -126,11 +133,29 @@ function useDirty(dirty: boolean, source: string) {
   }, [dirty, source, guard]);
   return guard;
 }
+// Match keyboard orientation to the responsive navigation without duplicating tabs.
+// 响应式导航同步键盘方向，不重复挂载页签及编辑状态。
+function subscribeKnowledgeLayout(notify: () => void) {
+  const media = window.matchMedia("(min-width: 1024px)");
+  media.addEventListener("change", notify);
+  return () => media.removeEventListener("change", notify);
+}
+function knowledgeWideLayout() {
+  return window.matchMedia("(min-width: 1024px)").matches;
+}
+function knowledgeServerLayout() {
+  return false;
+}
 export function Knowledge({ sourceGroupID = "" }: { sourceGroupID?: string }) {
   const { organization, user, organizations } = useOrganization(),
     session = useSession(),
     [tab, setTab] = useState(sourceGroupID ? "extraction" : "entries"),
-    guard = useGuard();
+    guard = useGuard(),
+    wide = useSyncExternalStore(
+      subscribeKnowledgeLayout,
+      knowledgeWideLayout,
+      knowledgeServerLayout,
+    );
   const isPending = user.isPending || (!user.error && organizations.isPending),
     error = user.error || organizations.error;
   if (isPending) return <p role="status">正在读取知识工作区…</p>;
@@ -140,7 +165,8 @@ export function Knowledge({ sourceGroupID = "" }: { sourceGroupID?: string }) {
     prefix = root + "/knowledge";
   return (
     <Tabs
-      className="min-w-0 gap-6"
+      className="min-w-0 flex-col gap-6"
+      orientation={wide ? "vertical" : "horizontal"}
       value={tab}
       onValueChange={(next) => {
         if (guard.canLeave()) setTab(next);
@@ -156,46 +182,61 @@ export function Knowledge({ sourceGroupID = "" }: { sourceGroupID?: string }) {
           提炼视图可触发真实后台执行，Agent 使用固定的 Skill 与知识版本。
         </p>
       </header>
-      <div className="overflow-x-auto pb-1">
-        <TabsList className="h-auto gap-1 p-1" aria-label="知识视图">
-          {[
-            ["entries", "知识"],
-            ["candidates", "候选审核"],
-            ["skills", "Skill"],
-            ["domains", "领域设置"],
-            ["extraction", "提炼"],
-          ].map(([id, label]) => (
-            <TabsTrigger key={id} value={id} className="min-h-11 px-5">
-              {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </div>
-      <TabsContent value={tab} className="min-w-0">
-        {tab === "domains" ? (
-          <Domains
-            prefix={prefix}
-            root={root}
-            actor={session.data.id}
-            manage={organization.role !== "member"}
-          />
-        ) : tab === "extraction" ? (
-          <Extraction
-            sourceGroupID={sourceGroupID}
-            prefix={prefix}
-            root={root}
-            manage={organization.role === "owner"}
-          />
-        ) : (
-          <Catalog
-            key={tab}
-            kind={tab as "entries" | "candidates" | "skills"}
-            prefix={prefix}
-            root={root}
-            organization={organization.id}
-          />
-        )}
-      </TabsContent>
+      <Card className="lg:grid lg:grid-cols-[190px_minmax(0,1fr)]">
+        <aside
+          aria-label="知识分类"
+          className="min-w-0 overflow-x-auto border-b bg-muted/20 p-4 lg:border-r lg:border-b-0"
+        >
+          <p className="mb-4 hidden px-3 text-xs font-medium text-muted-foreground lg:block">
+            知识工作区
+          </p>
+          <TabsList
+            className="h-auto w-max min-w-full justify-start gap-2 rounded-none bg-transparent p-0 lg:w-full lg:min-w-0"
+            aria-label="知识视图"
+          >
+            {[
+              ["entries", "知识"],
+              ["candidates", "候选审核"],
+              ["skills", "Skill"],
+              ["domains", "领域设置"],
+              ["extraction", "提炼"],
+            ].map(([id, label]) => (
+              <TabsTrigger
+                key={id}
+                value={id}
+                className="min-h-11 flex-none justify-start px-4 data-[state=active]:border-border data-[state=active]:bg-card data-[state=active]:shadow-none"
+              >
+                {label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </aside>
+        <TabsContent value={tab} className="min-w-0 p-5 sm:p-6">
+          {tab === "domains" ? (
+            <Domains
+              prefix={prefix}
+              root={root}
+              actor={session.data.id}
+              manage={organization.role !== "member"}
+            />
+          ) : tab === "extraction" ? (
+            <Extraction
+              sourceGroupID={sourceGroupID}
+              prefix={prefix}
+              root={root}
+              manage={organization.role === "owner"}
+            />
+          ) : (
+            <Catalog
+              key={tab}
+              kind={tab as "entries" | "candidates" | "skills"}
+              prefix={prefix}
+              root={root}
+              organization={organization.id}
+            />
+          )}
+        </TabsContent>
+      </Card>
     </Tabs>
   );
 }
@@ -1053,7 +1094,7 @@ function Catalog({
           setOffset(0);
           setApplied(search);
         }}
-        className="grid items-end gap-4 rounded-xl border bg-card p-5 sm:grid-cols-3"
+        className="grid items-end gap-4 border-b pb-5 sm:grid-cols-3"
       >
         <label>
           查找知识或 Skill
@@ -1109,13 +1150,10 @@ function Catalog({
       )}
       <ReadState query={q} />
       {!q.error && q.data?.length === 0 && <p>暂无可读数据。</p>}
-      <ul className="grid gap-4 lg:grid-cols-2">
+      <ul className="divide-y border-y">
         {!q.error &&
           q.data?.map((v) => (
-            <li
-              className="min-w-0 space-y-3 rounded-xl border bg-card p-5"
-              key={v.id}
-            >
+            <li className="min-w-0 space-y-3 py-5" key={v.id}>
               <button
                 className="break-words text-left font-semibold underline-offset-4 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={() => choose(v.id)}

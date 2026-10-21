@@ -7,7 +7,7 @@ test("persistent human group communication across real HTTPS sessions and fixed 
 }) => {
   async function login(p: typeof page) {
     await p.goto("/login");
-    await p.getByLabel("邮箱", { exact: true }).fill("owner@example.com");
+    await p.getByLabel("用户名或邮箱").fill("owner@example.com");
     await p
       .getByLabel("密码", { exact: true })
       .fill("Test-owner-password-2026!");

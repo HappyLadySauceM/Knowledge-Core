@@ -3,49 +3,49 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: #f7f8fa;
-  --foreground: #172033;
+  --background: #fafafa;
+  --foreground: #18181b;
   --card: #fff;
-  --card-foreground: #172033;
+  --card-foreground: #18181b;
   --popover: #fff;
-  --popover-foreground: #172033;
+  --popover-foreground: #18181b;
   --primary: #2563eb;
   --primary-foreground: #fff;
-  --secondary: #edf2fa;
-  --secondary-foreground: #31415b;
-  --muted: #f1f3f7;
-  --muted-foreground: #647084;
-  --accent: #eaf1ff;
-  --accent-foreground: #1e4dbc;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #27272a;
+  --muted: #f4f4f5;
+  --muted-foreground: #626269;
+  --accent: #f0f0f1;
+  --accent-foreground: #18181b;
   --destructive: #b42335;
-  --border: #e1e6ef;
-  --input: #d5dce8;
-  --ring: #2563eb;
-  --radius: 0.5rem;
-  --sidebar: #fff;
-  --sidebar-foreground: #172033;
+  --border: #e4e4e7;
+  --input: #d4d4d8;
+  --ring: #71717a;
+  --radius: 0.375rem;
+  --sidebar: #fafafa;
+  --sidebar-foreground: #27272a;
 }
 .dark {
-  --background: #101216;
-  --foreground: #ecf0f7;
-  --card: #191c22;
-  --card-foreground: #ecf0f7;
-  --popover: #191c22;
-  --popover-foreground: #ecf0f7;
+  --background: #101012;
+  --foreground: #f4f4f5;
+  --card: #18181b;
+  --card-foreground: #f4f4f5;
+  --popover: #18181b;
+  --popover-foreground: #f4f4f5;
   --primary: #60a5fa;
   --primary-foreground: #101b2d;
-  --secondary: #232a36;
-  --secondary-foreground: #c9d6eb;
-  --muted: #20252d;
-  --muted-foreground: #a5afc0;
-  --accent: #202f49;
-  --accent-foreground: #9ec5ff;
+  --secondary: #27272a;
+  --secondary-foreground: #f4f4f5;
+  --muted: #242427;
+  --muted-foreground: #aaaab2;
+  --accent: #2d2d31;
+  --accent-foreground: #fafafa;
   --destructive: #ff8c9e;
-  --border: #303743;
-  --input: #3c4656;
-  --ring: #60a5fa;
-  --sidebar: #15181e;
-  --sidebar-foreground: #ecf0f7;
+  --border: #333337;
+  --input: #45454b;
+  --ring: #a1a1aa;
+  --sidebar: #141416;
+  --sidebar-foreground: #e4e4e7;
 }
 @theme inline {
   --color-background: var(--background);
@@ -66,10 +66,10 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: 0.125rem;
+  --radius-md: 0.25rem;
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: 0.5rem;
 }
 @layer base {
   * {

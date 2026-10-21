@@ -14,8 +14,8 @@ export function PublicHeader({
   reading?: boolean;
 }) {
   return (
-    <header className="border-b bg-card/80">
-      <div className="mx-auto flex min-h-20 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
+    <header className="border-b bg-card">
+      <div className="mx-auto flex min-h-18 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
         <Link
           href="/"
           className="flex min-w-0 items-center gap-3 font-semibold"

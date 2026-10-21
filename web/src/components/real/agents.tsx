@@ -15,6 +15,13 @@ import {
   SheetDescription,
 } from "../ui/sheet";
 import { Badge } from "../ui/badge";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from "../ui/card";
 import { Bot, PlugZap, KeyRound } from "lucide-react";
 const input =
   "mt-2 w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20";
@@ -189,8 +196,8 @@ export function Agents() {
       )}
       {status && <p role="status">{status}</p>}
       {manage && (
-        <section className="space-y-6 rounded-xl border bg-card p-6 sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <Card>
+          <CardHeader className="items-center">
             <h2 className="flex items-center gap-2 font-semibold">
               <PlugZap
                 className="size-5 text-muted-foreground"
@@ -201,114 +208,120 @@ export function Agents() {
             <Button onClick={() => edit({ kind: "connection", value: null })}>
               新建连接
             </Button>
-          </div>
-          {connections.isPending ? (
-            <p>读取中…</p>
-          ) : conns.length === 0 ? (
-            <p>尚无模型连接，不会使用演示模型。</p>
-          ) : (
-            <ul className="space-y-3">
-              {conns.map((c) => (
-                <li
-                  key={c.id}
-                  className="flex flex-wrap items-center gap-2 border-b pb-3"
-                >
-                  <div className="mr-auto min-w-0">
-                    <strong className="break-words">{c.name}</strong>
-                    <p className="break-all text-sm">
-                      {c.protocol} · {c.base_url} · v{c.version} ·{" "}
-                      {c.key_configured ? "密钥已配置" : "无密钥"}
-                    </p>
-                    <p className="break-words text-sm text-muted-foreground">
-                      {c.models.join(", ")}
-                    </p>
-                  </div>
-                  <Button
-                    variant="outline"
-                    onClick={() => edit({ kind: "connection", value: c })}
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {connections.isPending ? (
+              <p>读取中…</p>
+            ) : conns.length === 0 ? (
+              <p>尚无模型连接，不会使用演示模型。</p>
+            ) : (
+              <ul className="space-y-3">
+                {conns.map((c) => (
+                  <li
+                    key={c.id}
+                    className="flex flex-wrap items-center gap-2 border-b pb-3"
                   >
-                    编辑连接 {c.name}
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    disabled={busy}
-                    onClick={() => check(c)}
-                  >
-                    验证连接 {c.name}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    className="text-destructive"
-                    disabled={busy}
-                    onClick={() => remove(c)}
-                  >
-                    删除连接 {c.name}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {connections.hasNextPage && (
-            <Button
-              disabled={connections.isFetchingNextPage}
-              onClick={() => connections.fetchNextPage()}
-            >
-              更多连接
-            </Button>
-          )}
-        </section>
+                    <div className="mr-auto min-w-0">
+                      <strong className="break-words">{c.name}</strong>
+                      <p className="break-all text-sm">
+                        {c.protocol} · {c.base_url} · v{c.version} ·{" "}
+                        {c.key_configured ? "密钥已配置" : "无密钥"}
+                      </p>
+                      <p className="break-words text-sm text-muted-foreground">
+                        {c.models.join(", ")}
+                      </p>
+                    </div>
+                    <Button
+                      variant="outline"
+                      onClick={() => edit({ kind: "connection", value: c })}
+                    >
+                      编辑连接 {c.name}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => check(c)}
+                    >
+                      验证连接 {c.name}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="text-destructive"
+                      disabled={busy}
+                      onClick={() => remove(c)}
+                    >
+                      删除连接 {c.name}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {connections.hasNextPage && (
+              <Button
+                disabled={connections.isFetchingNextPage}
+                onClick={() => connections.fetchNextPage()}
+              >
+                更多连接
+              </Button>
+            )}
+          </CardContent>
+        </Card>
       )}
-      <section className="space-y-6 rounded-xl border bg-card p-6 sm:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <Card>
+        <CardHeader className="items-center">
           <h2 className="font-semibold">独立 Agent 配置</h2>
           {manage && (
             <Button onClick={() => edit({ kind: "agent", value: null })}>
               新建 Agent
             </Button>
           )}
-        </div>
-        {agents.isPending ? (
-          <p>读取中…</p>
-        ) : rows.length === 0 ? (
-          <p>尚无 Agent。</p>
-        ) : (
-          <ul className="space-y-3">
-            {rows.map((a) => (
-              <li
-                key={a.id}
-                className="flex flex-wrap items-center gap-2 border-b pb-3"
-              >
-                <div className="mr-auto min-w-0 space-y-2">
-                  <strong className="break-words">{a.name}</strong>{" "}
-                  <Badge variant="outline">{a.enabled ? "启用" : "停用"}</Badge>{" "}
-                  <span className="text-xs text-muted-foreground">
-                    v{a.version}
-                  </span>
-                  <p className="text-sm">
-                    {a.duty} · {a.model}
-                  </p>
-                </div>
-                {manage && (
-                  <Button
-                    variant="outline"
-                    onClick={() => edit({ kind: "agent", value: a })}
-                  >
-                    编辑 Agent {a.name}
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {agents.hasNextPage && (
-          <Button
-            disabled={agents.isFetchingNextPage}
-            onClick={() => agents.fetchNextPage()}
-          >
-            更多 Agent
-          </Button>
-        )}
-      </section>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          {agents.isPending ? (
+            <p>读取中…</p>
+          ) : rows.length === 0 ? (
+            <p>尚无 Agent。</p>
+          ) : (
+            <ul className="space-y-3">
+              {rows.map((a) => (
+                <li
+                  key={a.id}
+                  className="flex flex-wrap items-center gap-2 border-b pb-3"
+                >
+                  <div className="mr-auto min-w-0 space-y-2">
+                    <strong className="break-words">{a.name}</strong>{" "}
+                    <Badge variant="outline">
+                      {a.enabled ? "启用" : "停用"}
+                    </Badge>{" "}
+                    <span className="text-xs text-muted-foreground">
+                      v{a.version}
+                    </span>
+                    <p className="text-sm">
+                      {a.duty} · {a.model}
+                    </p>
+                  </div>
+                  {manage && (
+                    <Button
+                      variant="outline"
+                      onClick={() => edit({ kind: "agent", value: a })}
+                    >
+                      编辑 Agent {a.name}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {agents.hasNextPage && (
+            <Button
+              disabled={agents.isFetchingNextPage}
+              onClick={() => agents.fetchNextPage()}
+            >
+              更多 Agent
+            </Button>
+          )}
+        </CardContent>
+      </Card>
       <Sheet
         open={manage && !!editing}
         onOpenChange={(open) => {
@@ -415,85 +428,97 @@ function ConnectionEditor({
     }
   }
   return (
-    <form onSubmit={submit} onChange={onDirty} className="space-y-5">
-      <fieldset className="space-y-5">
-        <legend className="mb-4 font-semibold">连接与协议</legend>
-        <label className="block">
-          连接名称
-          <input
-            className={input}
-            name="name"
-            required
-            maxLength={200}
-            defaultValue={value?.name}
-          />
-        </label>
-        <label className="block">
-          协议
-          <select
-            className={input}
-            name="protocol"
-            defaultValue={value?.protocol ?? "openai"}
-          >
-            <option value="openai">OpenAI 兼容</option>
-            <option value="anthropic">Anthropic</option>
-            <option value="gemini">Gemini</option>
-          </select>
-        </label>
-        <label className="block">
-          服务端点
-          <input
-            className={input}
-            name="base_url"
-            type="url"
-            required
-            defaultValue={value?.base_url}
-            placeholder="https://api.openai.com/v1"
-          />
-        </label>
-        <p className="text-sm text-muted-foreground">
-          OpenAI 通常包含 /v1；Anthropic/Gemini 填服务根地址。默认仅 HTTPS
-          公网；本机/内网必须由部署精确放行，不接受元数据地址。
-        </p>
-        <label className="block">
-          模型 ID（每行一个或逗号分隔）
-          <textarea
-            className={input}
-            name="models"
-            required
-            defaultValue={value?.models.join("\n")}
-          />
-        </label>
-      </fieldset>
-      <fieldset className="space-y-5 rounded-xl border bg-muted/20 p-5">
-        <legend className="flex items-center gap-2 px-2 font-semibold">
-          <KeyRound className="size-4" aria-hidden="true" />
-          凭据保护
-        </legend>
-        <label className="block">
-          API 密钥
-          <input
-            className={input}
-            name="api_key"
-            type="password"
-            autoComplete="new-password"
-            maxLength={8192}
-            placeholder={
-              value?.key_configured
-                ? "已配置；留空保留"
-                : "可留空用于不鉴权的本地服务"
-            }
-          />
-        </label>
-        <p className="text-sm">
-          密钥不返回浏览器。新密钥需要部署专用主密钥；留空保留既有凭据。
-        </p>
-      </fieldset>
-      {error && <p role="alert">{error}</p>}
-      <Button disabled={pending} type="submit">
-        {pending ? "保存中…" : "保存连接"}
-      </Button>
-    </form>
+    <Card>
+      <CardHeader>
+        <div>
+          <CardTitle>模型服务配置</CardTitle>
+          <CardDescription>
+            配置版本 v{value?.version ?? 0} · 协议、端点与凭据独立分区。
+          </CardDescription>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={submit} onChange={onDirty} className="space-y-6">
+          <fieldset className="space-y-5">
+            <legend className="mb-4 font-semibold">连接与协议</legend>
+            <label className="block">
+              连接名称
+              <input
+                className={input}
+                name="name"
+                required
+                maxLength={200}
+                defaultValue={value?.name}
+              />
+            </label>
+            <label className="block">
+              协议
+              <select
+                className={input}
+                name="protocol"
+                defaultValue={value?.protocol ?? "openai"}
+              >
+                <option value="openai">OpenAI 兼容</option>
+                <option value="anthropic">Anthropic</option>
+                <option value="gemini">Gemini</option>
+              </select>
+            </label>
+            <label className="block">
+              服务端点
+              <input
+                className={input}
+                name="base_url"
+                type="url"
+                required
+                defaultValue={value?.base_url}
+                placeholder="https://api.openai.com/v1"
+              />
+            </label>
+            <p className="text-sm text-muted-foreground">
+              OpenAI 通常包含 /v1；Anthropic/Gemini 填服务根地址。默认仅 HTTPS
+              公网；本机/内网必须由部署精确放行，不接受元数据地址。
+            </p>
+            <label className="block">
+              模型 ID（每行一个或逗号分隔）
+              <textarea
+                className={input}
+                name="models"
+                required
+                defaultValue={value?.models.join("\n")}
+              />
+            </label>
+          </fieldset>
+          <fieldset className="space-y-5 rounded-xl border bg-muted/20 p-5">
+            <legend className="flex items-center gap-2 px-2 font-semibold">
+              <KeyRound className="size-4" aria-hidden="true" />
+              凭据保护
+            </legend>
+            <label className="block">
+              API 密钥
+              <input
+                className={input}
+                name="api_key"
+                type="password"
+                autoComplete="new-password"
+                maxLength={8192}
+                placeholder={
+                  value?.key_configured
+                    ? "已配置；留空保留"
+                    : "可留空用于不鉴权的本地服务"
+                }
+              />
+            </label>
+            <p className="text-sm">
+              密钥不返回浏览器。新密钥需要部署专用主密钥；留空保留既有凭据。
+            </p>
+          </fieldset>
+          {error && <p role="alert">{error}</p>}
+          <Button disabled={pending} type="submit">
+            {pending ? "保存中…" : "保存连接"}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
   );
 }
 function AgentEditor({

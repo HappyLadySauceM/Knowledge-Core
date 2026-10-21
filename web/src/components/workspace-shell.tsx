@@ -104,9 +104,9 @@ function WorkspaceNavigation({
                   aria-current={active === href ? "page" : undefined}
                   onNavigate={onNavigate}
                   className={cn(
-                    "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors",
+                    "flex min-h-11 items-center gap-3 rounded-md border border-transparent px-3 py-2.5 text-sm transition-colors",
                     active === href
-                      ? "bg-accent font-semibold text-accent-foreground"
+                      ? "border-border bg-accent font-semibold text-accent-foreground"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
                 >
@@ -170,6 +170,10 @@ export function WorkspaceShell({
   const signedOut =
     (user.error instanceof APIError && user.error.status === 401) ||
     user.data === null;
+  const mustChangePassword = user.data?.must_change_password === true;
+  useEffect(() => {
+    if (mustChangePassword) router.replace("/force-password-change");
+  }, [mustChangePassword, router]);
   const role =
     organization &&
     ({ owner: "组织所有者", admin: "管理员", member: "成员" }[
@@ -189,7 +193,7 @@ export function WorkspaceShell({
   return (
     <div
       className={cn(
-        "workspace-layout md:grid md:grid-cols-[240px_minmax(0,1fr)]",
+        "workspace-layout bg-sidebar md:grid md:grid-cols-[240px_minmax(0,1fr)] md:gap-2 md:p-2",
         bounded ? "h-dvh overflow-hidden" : "min-h-dvh",
       )}
     >
@@ -199,7 +203,7 @@ export function WorkspaceShell({
       >
         跳到主要内容
       </a>
-      <aside className="sticky top-0 hidden h-dvh flex-col border-r bg-card px-4 py-6 md:flex">
+      <aside className="sticky top-2 hidden h-[calc(100dvh-1rem)] flex-col rounded-lg border bg-card px-3 py-5 md:flex">
         <SafeLink href="/" className="px-2">
           <Brand />
         </SafeLink>
@@ -214,8 +218,13 @@ export function WorkspaceShell({
         </div>
         <div className="mt-6 border-t pt-3">{publicLink()}</div>
       </aside>
-      <div className={cn("flex min-w-0 flex-col", bounded && "h-full min-h-0")}>
-        <header className="sticky top-0 z-30 flex min-h-16 shrink-0 items-center justify-between gap-3 border-b bg-background/95 px-4 backdrop-blur-sm sm:px-8">
+      <div
+        className={cn(
+          "flex min-w-0 flex-col bg-card md:rounded-lg md:border",
+          bounded && "h-full min-h-0",
+        )}
+      >
+        <header className="sticky top-0 z-30 flex min-h-16 shrink-0 items-center justify-between gap-3 border-b bg-card/95 px-4 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger asChild>
@@ -256,6 +265,9 @@ export function WorkspaceShell({
                 </div>
               </SheetContent>
             </Sheet>
+            <span className="hidden border-r pr-3 text-sm text-muted-foreground sm:block">
+              工作台
+            </span>
             <span className="truncate text-sm font-medium">
               {active?.name || "工作区"}
             </span>
@@ -297,7 +309,7 @@ export function WorkspaceShell({
           id="workspace-main"
           tabIndex={-1}
           className={cn(
-            "workspace-content min-w-0 w-full px-4 py-6 sm:px-8 sm:py-8",
+            "workspace-content min-w-0 w-full px-4 py-6 sm:px-6 sm:py-7",
             bounded
               ? "flex min-h-0 flex-1 flex-col overflow-y-auto"
               : "mx-auto max-w-[1600px] flex-1",
@@ -320,6 +332,19 @@ export function WorkspaceShell({
             </section>
           ) : user.error ? (
             <p role="alert">{message(user.error)}</p>
+          ) : mustChangePassword ? (
+            <section className="mx-auto my-12 max-w-md space-y-4 rounded-xl border bg-card p-8">
+              <h1 className="text-2xl font-semibold">请先修改账号密码</h1>
+              <p className="text-muted-foreground">
+                首次登录需要设置新密码后才能继续使用工作区。
+              </p>
+              <SafeLink
+                href="/force-password-change"
+                className="text-primary underline underline-offset-4"
+              >
+                立即修改密码
+              </SafeLink>
+            </section>
           ) : organizations.isPending ? (
             <p role="status">正在读取组织…</p>
           ) : organizations.error ? (

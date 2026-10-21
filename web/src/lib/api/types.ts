@@ -1,4 +1,12 @@
-export type User = { id: string; email: string; display_name: string };
+export type User = {
+  id: string;
+  // Optional sign-in username; an empty string means the account has none.
+  // 可选的用户名登录标识；空字符串表示账号没有用户名。
+  username: string;
+  email: string;
+  display_name: string;
+  must_change_password: boolean;
+};
 export type Organization = {
   id: string;
   name: string;

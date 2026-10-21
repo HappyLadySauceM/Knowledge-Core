@@ -5,6 +5,7 @@ import { api, message, organizationPath } from "@/lib/api/client";
 import { useOrganization } from "@/lib/api/queries";
 import type { Site } from "@/lib/api/types";
 import { Button } from "../ui/button";
+import { Card, CardHeader, CardContent, CardTitle } from "../ui/card";
 import { useGuard } from "../providers";
 import { AssetPicker } from "./files";
 import { Globe, Palette, Search } from "lucide-react";
@@ -200,113 +201,125 @@ function SiteForm({
         </p>
       )}
       <fieldset disabled={!owner || pending} className="space-y-6">
-        <section className="space-y-5 rounded-xl border bg-card p-6 sm:p-8">
-          <h2 className="text-lg font-semibold">品牌与站点信息</h2>
-          <label className="block">
-            站点标题
-            <input
-              name="title"
-              className={field}
-              required
-              maxLength={200}
-              defaultValue={base.title}
-            />
-          </label>
-          <label className="block">
-            站点描述
-            <textarea
-              name="description"
-              rows={3}
-              className={field}
-              maxLength={2000}
-              defaultValue={base.description}
-            />
-          </label>
-          {organization && (
-            <AssetField
-              name="logo_asset_id"
-              label="Logo 素材"
-              value={base.logo_asset_id ?? ""}
-              organization={organization}
-              onDirty={() => {
-                setDirty(true);
-                setSaved(false);
-              }}
-            />
-          )}
-        </section>
-        <section className="space-y-5 rounded-xl border bg-card p-6 sm:p-8">
-          <h2 className="flex items-center gap-2 text-lg font-semibold">
-            <Palette
-              className="size-5 text-muted-foreground"
-              aria-hidden="true"
-            />
-            外观
-          </h2>
-          <div className="grid gap-5 sm:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>品牌与站点信息</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-5">
             <label className="block">
-              品牌色
+              站点标题
               <input
-                className="mt-2 block h-11 w-24 cursor-pointer rounded-lg border bg-background p-1"
-                type="color"
-                name="brand_color"
-                defaultValue={base.brand_color || "#2563eb"}
+                name="title"
+                className={field}
+                required
+                maxLength={200}
+                defaultValue={base.title}
               />
             </label>
             <label className="block">
-              默认主题
-              <select
+              站点描述
+              <textarea
+                name="description"
+                rows={3}
                 className={field}
-                name="theme"
-                defaultValue={base.theme || "system"}
-              >
-                <option value="system">跟随系统</option>
-                <option value="light">浅色</option>
-                <option value="dark">深色</option>
-              </select>
+                maxLength={2000}
+                defaultValue={base.description}
+              />
             </label>
-          </div>
-        </section>
-        <section className="space-y-5 rounded-xl border bg-card p-6 sm:p-8">
-          <h2 className="flex items-center gap-2 text-lg font-semibold">
-            <Search
-              className="size-5 text-muted-foreground"
-              aria-hidden="true"
-            />
-            搜索与分享
-          </h2>
-          <label className="block">
-            SEO 标题
-            <input
-              name="seo_title"
-              className={field}
-              maxLength={200}
-              defaultValue={base.seo_title}
-            />
-          </label>
-          <label className="block">
-            SEO 描述
-            <textarea
-              name="seo_description"
-              className={field}
-              rows={3}
-              maxLength={2000}
-              defaultValue={base.seo_description}
-            />
-          </label>
-          {organization && (
-            <AssetField
-              name="share_image_asset_id"
-              label="分享图"
-              value={base.share_image_asset_id ?? ""}
-              organization={organization}
-              onDirty={() => {
-                setDirty(true);
-                setSaved(false);
-              }}
-            />
-          )}
-        </section>
+            {organization && (
+              <AssetField
+                name="logo_asset_id"
+                label="Logo 素材"
+                value={base.logo_asset_id ?? ""}
+                organization={organization}
+                onDirty={() => {
+                  setDirty(true);
+                  setSaved(false);
+                }}
+              />
+            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <h2 className="flex items-center gap-2 text-base font-semibold">
+              <Palette
+                className="size-5 text-muted-foreground"
+                aria-hidden="true"
+              />
+              外观
+            </h2>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <label className="block">
+                品牌色
+                <input
+                  className="mt-2 block h-11 w-24 cursor-pointer rounded-lg border bg-background p-1"
+                  type="color"
+                  name="brand_color"
+                  defaultValue={base.brand_color || "#2563eb"}
+                />
+              </label>
+              <label className="block">
+                默认主题
+                <select
+                  className={field}
+                  name="theme"
+                  defaultValue={base.theme || "system"}
+                >
+                  <option value="system">跟随系统</option>
+                  <option value="light">浅色</option>
+                  <option value="dark">深色</option>
+                </select>
+              </label>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <h2 className="flex items-center gap-2 text-base font-semibold">
+              <Search
+                className="size-5 text-muted-foreground"
+                aria-hidden="true"
+              />
+              搜索与分享
+            </h2>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <label className="block">
+              SEO 标题
+              <input
+                name="seo_title"
+                className={field}
+                maxLength={200}
+                defaultValue={base.seo_title}
+              />
+            </label>
+            <label className="block">
+              SEO 描述
+              <textarea
+                name="seo_description"
+                className={field}
+                rows={3}
+                maxLength={2000}
+                defaultValue={base.seo_description}
+              />
+            </label>
+            {organization && (
+              <AssetField
+                name="share_image_asset_id"
+                label="分享图"
+                value={base.share_image_asset_id ?? ""}
+                organization={organization}
+                onDirty={() => {
+                  setDirty(true);
+                  setSaved(false);
+                }}
+              />
+            )}
+          </CardContent>
+        </Card>
         <div className="flex flex-wrap items-center gap-4">
           <Button disabled={pending}>{pending ? "保存中…" : "保存站点"}</Button>
           <span className="text-xs text-muted-foreground">

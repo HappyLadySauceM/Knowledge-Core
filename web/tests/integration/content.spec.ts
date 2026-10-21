@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { exerciseResponsiveUI } from "./ui-regression.flow";
 async function login(page: Page) {
   await page.goto("/login");
-  await page.getByLabel("邮箱", { exact: true }).fill("owner@example.com");
+  await page.getByLabel("用户名或邮箱").fill("owner@example.com");
   await page
     .getByLabel("密码", { exact: true })
     .fill("Test-owner-password-2026!");

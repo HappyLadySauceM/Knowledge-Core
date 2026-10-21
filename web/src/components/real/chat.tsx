@@ -56,7 +56,7 @@ type ChatMessage = {
   mentions: Participant[];
   reply_run_ids?: string[];
 };
-const panel = "space-y-3 rounded-xl border p-4",
+const panel = "space-y-3 rounded-lg border bg-card p-4",
   button = "rounded-md border px-3 py-2 text-sm disabled:opacity-40",
   input = "w-full rounded-md border bg-background p-2";
 export function Chat() {
@@ -142,7 +142,7 @@ export function Chat() {
         {!groups.error &&
           groups.data?.map((g) => (
             <button
-              className={`${button} block w-full break-words text-left leading-relaxed ${selected === g.id ? "border-primary/30 bg-primary/5 font-medium text-primary" : "bg-card hover:bg-muted"}`}
+              className={`${button} block w-full break-words text-left leading-relaxed ${selected === g.id ? "border-foreground/20 bg-accent font-medium text-accent-foreground" : "border-transparent bg-card hover:bg-muted"}`}
               key={g.id}
               aria-pressed={selected === g.id}
               onClick={() => {
@@ -204,12 +204,12 @@ export function Chat() {
         </SheetContent>
       </Sheet>
       <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
-        <aside className="hidden min-h-0 flex-col overflow-hidden rounded-xl border bg-card lg:flex">
+        <aside className="hidden min-h-0 flex-col overflow-hidden rounded-lg border bg-card lg:flex">
           {groupList}
         </aside>
         <section className="flex min-h-0 min-w-0 flex-col overflow-hidden">
           {editing !== undefined ? (
-            <div className="min-h-0 overflow-y-auto rounded-xl border bg-card p-5">
+            <div className="min-h-0 overflow-y-auto rounded-lg border bg-card p-5">
               <GroupEditor
                 key={editing?.id ?? "new"}
                 group={editing}
@@ -241,7 +241,7 @@ export function Chat() {
               edit={setEditing}
             />
           ) : (
-            <div className="flex min-h-64 flex-1 flex-col items-center justify-center rounded-xl border border-dashed bg-card p-8 text-center">
+            <div className="flex min-h-64 flex-1 flex-col items-center justify-center rounded-lg border border-dashed bg-card p-8 text-center">
               <MessageSquare
                 className="mb-4 size-8 text-muted-foreground"
                 aria-hidden="true"
@@ -695,7 +695,7 @@ function Conversation({
   }
   return (
     <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]">
-      <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
+      <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-card">
         <header className="flex shrink-0 items-center justify-between gap-4 border-b px-5 py-4">
           <div className="min-w-0">
             <h2 className="truncate text-lg font-semibold" title={g.name}>
@@ -774,7 +774,7 @@ function Conversation({
             )}
             {visibleMessages.map((m) => (
               <article
-                className={`min-w-0 break-words rounded-xl border p-4 sm:p-5 ${m.author_id === actor ? "border-primary/15 bg-primary/[0.03]" : "bg-background/50"}`}
+                className={`min-w-0 break-words rounded-md border p-4 sm:p-5 ${m.author_id === actor ? "border-border bg-muted/35" : "border-transparent bg-card"}`}
                 key={m.id}
                 data-message-id={m.id}
                 data-sequence={m.sequence}
@@ -1049,7 +1049,7 @@ function Conversation({
           </div>
         </form>
       </div>
-      <aside className="hidden min-h-0 space-y-6 overflow-y-auto rounded-xl border bg-card p-5 xl:block">
+      <aside className="hidden min-h-0 space-y-6 overflow-y-auto rounded-lg border bg-card p-5 xl:block">
         {groupDetails()}
       </aside>
       <Sheet open={detailsOpen} onOpenChange={setDetailsOpen}>

@@ -111,6 +111,7 @@ export function Markdown({
                 alt={alt || "图片"}
                 width={800}
                 height={500}
+                referrerPolicy="no-referrer"
               />
             ) : (
               <span>图片不可用</span>

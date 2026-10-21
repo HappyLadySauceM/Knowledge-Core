@@ -5,6 +5,7 @@ import { api, message, organizationPath } from "@/lib/api/client";
 import { useOrganization } from "@/lib/api/queries";
 import type { Department, Invitation, Member, Page } from "@/lib/api/types";
 import { Button } from "../ui/button";
+import { Card, CardHeader, CardTitle, CardContent } from "../ui/card";
 import { AgentRoster } from "./agents";
 import { Users } from "lucide-react";
 const field =
@@ -70,7 +71,7 @@ export function OrganizationPage() {
   }
   if (!organization) return null;
   return (
-    <section className="max-w-5xl space-y-7 [&>section]:space-y-5 [&>section]:rounded-xl [&>section]:border [&>section]:bg-card [&>section]:p-6 sm:[&>section]:p-8">
+    <section className="max-w-5xl space-y-7 [&>section]:space-y-5 [&>section]:rounded-lg [&>section]:border [&>section]:bg-card [&>section]:p-6 [&>section>h2]:border-b [&>section>h2]:pb-4 sm:[&>section]:p-8">
       <h1 className="flex items-center gap-3 text-2xl font-semibold">
         <Users className="size-6 text-primary" aria-hidden="true" />
         组织管理
@@ -104,30 +105,37 @@ export function OrganizationPage() {
         ))}
       </nav>
       {admin && (
-        <form
-          className="flex flex-wrap gap-3"
-          key={organization.name}
-          onSubmit={(e) =>
-            form(e, async (data) => {
-              await api(root, {
-                method: "PATCH",
-                body: { name: data.get("name") },
-              });
-            })
-          }
-        >
-          <label>
-            组织名称
-            <input
-              className={field + " ml-2"}
-              name="name"
-              defaultValue={organization.name}
-              required
-              maxLength={160}
-            />
-          </label>
-          <Button disabled={busy}>保存组织名称</Button>
-        </form>
+        <Card>
+          <CardHeader>
+            <CardTitle>组织信息</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form
+              className="flex flex-wrap items-end gap-3"
+              key={organization.name}
+              onSubmit={(e) =>
+                form(e, async (data) => {
+                  await api(root, {
+                    method: "PATCH",
+                    body: { name: data.get("name") },
+                  });
+                })
+              }
+            >
+              <label>
+                组织名称
+                <input
+                  className={field + " ml-2"}
+                  name="name"
+                  defaultValue={organization.name}
+                  required
+                  maxLength={160}
+                />
+              </label>
+              <Button disabled={busy}>保存组织名称</Button>
+            </form>
+          </CardContent>
+        </Card>
       )}
       <section id="organization-members" className="scroll-mt-24">
         <h2 className="text-lg font-semibold">成员</h2>

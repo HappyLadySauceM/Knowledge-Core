@@ -8,7 +8,7 @@ test("human sourced candidate, delayed Skill review, feedback and append-only hi
 }) => {
   page.on("dialog", (dialog) => dialog.accept());
   await page.goto("/login");
-  await page.getByLabel("邮箱", { exact: true }).fill("owner@example.com");
+  await page.getByLabel("用户名或邮箱").fill("owner@example.com");
   await page
     .getByLabel("密码", { exact: true })
     .fill("Test-owner-password-2026!");
@@ -42,6 +42,42 @@ test("human sourced candidate, delayed Skill review, feedback and append-only hi
   });
   expect(sent.status()).toBe(200);
   await page.goto("/workspace/knowledge");
+  const navigation = page.getByRole("tablist", { name: "知识视图" });
+  await expect(navigation).toHaveAttribute("aria-orientation", "vertical");
+  await page.getByRole("tab", { name: "知识", exact: true }).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    page.getByRole("tab", { name: "候选审核", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowUp");
+  await expect(
+    page.getByRole("tab", { name: "知识", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await page.screenshot({
+    path: test.info().outputPath("desktop-knowledge-layout.png"),
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(navigation).toHaveAttribute("aria-orientation", "horizontal");
+  const tabs = await navigation.getByRole("tab").evaluateAll((elements) =>
+    elements.map((element) => {
+      const box = element.getBoundingClientRect();
+      return { left: box.left, right: box.right, width: box.width };
+    }),
+  );
+  tabs.forEach((box, index) => {
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    if (index) expect(box.left).toBeGreaterThanOrEqual(tabs[index - 1].right);
+  });
+  await page.getByRole("tab", { name: "提炼", exact: true }).click();
+  await expect(
+    page.getByRole("tab", { name: "提炼", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole("tab", { name: "领域设置", exact: true }).click();
   await page.getByRole("button", { name: "新建领域", exact: true }).click();
   await page.getByLabel("领域名称", { exact: true }).fill("浏览器知识领域");
