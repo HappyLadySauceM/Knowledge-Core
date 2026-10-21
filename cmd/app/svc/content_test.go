@@ -26,7 +26,7 @@ func TestContentStartupRejectsMultipleOrganizations(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = service.Close() })
-	owner, err := service.Identity.InitializeOwner(ctx, identity.InitializeCommand{Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"})
+	owner, err := service.Identity.InitializeOwner(ctx, identity.InitializeCommand{Username: "Owner", Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestContentStartupRejectsMultipleOrganizations(t *testing.T) {
 func TestArticlePublicationAndProposalConflicts(t *testing.T) {
 	service := sqliteService(t)
 	ctx := context.Background()
-	owner, err := service.Identity.InitializeOwner(ctx, identity.InitializeCommand{Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"})
+	owner, err := service.Identity.InitializeOwner(ctx, identity.InitializeCommand{Username: "Owner", Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestArticlePublicationAndProposalConflicts(t *testing.T) {
 func TestPrivateArticlesRejectOtherMembers(t *testing.T) {
 	service := sqliteService(t)
 	ctx := context.Background()
-	owner, err := service.Identity.InitializeOwner(ctx, identity.InitializeCommand{Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"})
+	owner, err := service.Identity.InitializeOwner(ctx, identity.InitializeCommand{Username: "Owner", Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"})
 	if err != nil {
 		t.Fatal(err)
 	}

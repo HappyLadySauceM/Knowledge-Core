@@ -23,6 +23,13 @@ func TestIdentityConfigRequiresSecureCompleteSettings(t *testing.T) {
 	}
 }
 
+func TestIdentityConfigAllowsWildcardWebOrigin(t *testing.T) {
+	cfg := IdentityConfig{Enabled: true, CookieSecure: true, SessionIdleTTL: time.Minute, SessionMaxTTL: time.Hour, WebBaseURL: "*"}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("wildcard web origin rejected: %v", err)
+	}
+}
+
 func TestIdentityConfigRejectsUnusableOriginsAndSubsecondSessions(t *testing.T) {
 	base := IdentityConfig{Enabled: true, CookieSecure: true, SessionIdleTTL: time.Minute, SessionMaxTTL: time.Hour, WebBaseURL: "https://example.com"}
 	for _, value := range []string{"ftp://localhost", "https://user:private-secret@example.com", "https://example.com?token=private-secret", "https://example.com/#fragment"} {

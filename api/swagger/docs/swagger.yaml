@@ -881,13 +881,16 @@ definitions:
     type: object
   v1.LoginRequest:
     properties:
-      email:
+      identifier:
+        description: |-
+          Identifier accepts either the normalized email address or the account username.
+          Identifier 接受规范化邮箱地址或账号用户名。
         maxLength: 254
         type: string
       password:
         type: string
     required:
-    - email
+    - identifier
     - password
     type: object
   v1.MemberRequest:

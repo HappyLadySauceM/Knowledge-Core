@@ -27,11 +27,11 @@ func TestContentReviewAndVersionHTTPContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer service.Close()
-	owner, err := service.Identity.InitializeOwner(context.Background(), identity.InitializeCommand{Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"})
+	owner, err := service.Identity.InitializeOwner(context.Background(), identity.InitializeCommand{Username: "Owner", Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	auth, err := service.Identity.Login(context.Background(), identity.LoginCommand{Email: "owner@example.com", Password: "Long!LocalOwner97"})
+	auth, err := service.Identity.Login(context.Background(), identity.LoginCommand{Identifier: "owner@example.com", Password: "Long!LocalOwner97"})
 	if err != nil {
 		t.Fatal(err)
 	}

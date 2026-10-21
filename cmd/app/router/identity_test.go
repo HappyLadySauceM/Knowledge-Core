@@ -28,7 +28,7 @@ func TestDefaultIdentityHTTPWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer service.Close()
-	if _, err := service.Identity.InitializeOwner(context.Background(), identity.InitializeCommand{Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"}); err != nil {
+	if _, err := service.Identity.InitializeOwner(context.Background(), identity.InitializeCommand{Username: "Owner", Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"}); err != nil {
 		t.Fatal(err)
 	}
 	router, err := New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), service)
@@ -57,7 +57,7 @@ func TestDefaultIdentityHTTPWorkflow(t *testing.T) {
 	if err := json.Unmarshal(csrf.Body.Bytes(), &result); err != nil || csrf.Code != 200 || result.Data.Token == "" {
 		t.Fatal("CSRF bootstrap failed", err)
 	}
-	body := `{"email":"owner@example.com","password":"Long!LocalOwner97"}`
+	body := `{"identifier":"owner@example.com","password":"Long!LocalOwner97"}`
 	for _, test := range []struct {
 		token, origin string
 		expected      int
@@ -69,7 +69,7 @@ func TestDefaultIdentityHTTPWorkflow(t *testing.T) {
 			t.Fatal("unsafe login admitted or set cookies", response.Code)
 		}
 	}
-	invalid := call(context.Background(), "POST", "/api/v1/auth/login", `{"email":"owner@example.com","password":"incorrect"}`, result.Data.Token, cfg.Identity.WebBaseURL, csrf.Result().Cookies())
+	invalid := call(context.Background(), "POST", "/api/v1/auth/login", `{"identifier":"owner@example.com","password":"incorrect"}`, result.Data.Token, cfg.Identity.WebBaseURL, csrf.Result().Cookies())
 	if invalid.Code != 401 || len(invalid.Result().Cookies()) != 0 {
 		t.Fatal("invalid credentials set authentication cookies", invalid.Code)
 	}

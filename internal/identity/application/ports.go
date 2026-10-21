@@ -14,9 +14,10 @@ import (
 // User and Session are application results, independent of aggregate state.
 // User 和 Session 是应用结果，独立于聚合状态。
 type User struct {
-	ID, Email, DisplayName, Status string
-	EmailVerifiedAt                *int64
-	SecurityVersion                int64
+	ID, Username, Email, DisplayName, Status string
+	EmailVerifiedAt                          *int64
+	SecurityVersion                          int64
+	MustChangePassword                       bool
 }
 type Session struct {
 	ID, UserID                      string
@@ -28,8 +29,14 @@ type AuthenticationResult struct {
 	Session                 Session
 	SessionToken, CSRFToken string
 }
-type LoginCommand struct{ Email, Password, PreviousCookie string }
+type LoginCommand struct{ Identifier, Password, PreviousCookie string }
 type ChangePasswordCommand struct{ UserID, CurrentPassword, NewPassword string }
+type SetUsernameCommand struct {
+	UserID, Username string
+	// ExpectedVersion is the SecurityVersion observed by the caller for optimistic concurrency.
+	// ExpectedVersion 是调用方观察到的 SecurityVersion，用于乐观并发控制。
+	ExpectedVersion int64
+}
 type ConfirmRegistrationCommand struct{ Token, Password, DisplayName string }
 type ResetPasswordCommand struct{ Token, Password string }
 type ReauthenticateCommand struct{ UserID, SessionID, Password string }
@@ -55,6 +62,7 @@ type AccountRepository interface {
 	LockEmail(context.Context, string) error
 	Account(context.Context, string, bool) (domain.Account, error)
 	AccountByEmail(context.Context, string) (domain.Account, error)
+	AccountByUsername(context.Context, string) (domain.Account, error)
 	AccountByExternal(context.Context, string) (domain.Account, error)
 	InsertAccount(context.Context, domain.Account) error
 	SaveAccount(context.Context, domain.Account) error
@@ -83,6 +91,16 @@ type FlowStore interface {
 	ConsumeOAuthFlow(context.Context, string) (OAuthFlow, error)
 }
 
+// AuditRecord carries the neutral identifiers of a completed identity action.
+// AuditRecord 携带已完成的身份操作的中立标识。
+type AuditRecord struct{ ActorID, Action, TargetID string }
+
+// AuditWriter appends completed identity actions inside the caller's transaction.
+// AuditWriter 在调用方事务内追加已完成的身份操作记录。
+type AuditWriter interface {
+	Record(context.Context, AuditRecord) error
+}
+
 // Transaction contains repositories and queue adapters bound to one transaction.
 // Transaction 包含绑定同一事务的仓储与队列适配器。
 type Transaction struct {
@@ -91,6 +109,9 @@ type Transaction struct {
 	Sessions            SessionRepository
 	Tokens              TokenRepository
 	Emails              notification.EmailQueue
+	// Audit is optional; identity actions that need traceability record through it when present.
+	// Audit 可选；需要追溯的身份操作在其存在时通过它记录。
+	Audit AuditWriter
 }
 type UnitOfWork interface {
 	Within(context.Context, func(Transaction) error) error

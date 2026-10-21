@@ -59,7 +59,7 @@ func New(deps Dependencies, webURL string, idle, max time.Duration) (*Service, e
 }
 func userResult(a domain.Account) User {
 	v := a.Snapshot()
-	return User{ID: string(v.ID), Email: string(v.Email), DisplayName: v.DisplayName, Status: string(v.Status), EmailVerifiedAt: v.VerifiedAt, SecurityVersion: v.SecurityVersion}
+	return User{ID: string(v.ID), Username: v.Username, Email: string(v.Email), DisplayName: v.DisplayName, Status: string(v.Status), EmailVerifiedAt: v.VerifiedAt, SecurityVersion: v.SecurityVersion, MustChangePassword: v.MustChangePassword}
 }
 func sessionResult(s domain.Session) Session {
 	v := s.Snapshot()
@@ -263,7 +263,7 @@ func (s *Service) ConfirmRegistration(ctx context.Context, in ConfirmRegistratio
 		if err := t.Consume(domain.EmailVerification, now); err != nil {
 			return err
 		}
-		a, err := domain.NewAccount(domain.AccountID(id), t.Snapshot().Email, name, hash, "", "", now)
+		a, err := domain.NewAccount(domain.AccountID(id), t.Snapshot().Email, "", name, hash, "", "", false, now)
 		if err != nil {
 			return err
 		}
@@ -338,14 +338,65 @@ func (s *Service) ResetPassword(ctx context.Context, in ResetPasswordCommand) (r
 	})
 	return dependencyError("reset password", err)
 }
+
+// SetUsername assigns or replaces the optional sign-in username under optimistic concurrency.
+// The security version advances so existing sessions re-authenticate; the username never touches
+// credentials and duplicate names are rejected by the global unique index.
+// SetUsername 在乐观并发下设置或替换可选的用户名。安全版本递增使既有会话重新认证；
+// 用户名不触碰凭据，重复名称由全局唯一索引拒绝。
+func (s *Service) SetUsername(ctx context.Context, in SetUsernameCommand) (returnedUser User, retErr error) {
+	ctx, finish := s.startTrace(ctx, "SetUsername")
+	defer func() { finish(retErr) }()
+	if !domain.ValidID(in.UserID) {
+		return User{}, domain.ErrNotFound
+	}
+	if _, err := domain.ValidateChosenUsername(in.Username); err != nil {
+		return User{}, err
+	}
+	var result User
+	err := s.deps.Work.Within(ctx, func(tx Transaction) error {
+		a, err := tx.Accounts.Account(ctx, in.UserID, true)
+		if err != nil {
+			return err
+		}
+		if err := a.ChangeUsername(in.ExpectedVersion, in.Username); err != nil {
+			return err
+		}
+		if err := tx.Accounts.SaveAccount(ctx, a); err != nil {
+			return err
+		}
+		result = userResult(a)
+		if tx.Audit == nil {
+			return nil
+		}
+		return tx.Audit.Record(ctx, AuditRecord{ActorID: in.UserID, Action: "identity.username.changed", TargetID: in.UserID})
+	})
+	if err != nil {
+		return User{}, err
+	}
+	return result, nil
+}
 func (s *Service) Login(ctx context.Context, cmd LoginCommand) (authenticationResult AuthenticationResult, retErr error) {
 	ctx, finish := s.startTrace(ctx, "Login")
 	defer func() { finish(retErr) }()
-	email, err := domain.NormalizeEmail(cmd.Email)
-	if err != nil {
-		return AuthenticationResult{}, domain.ErrInvalidCredentials
+	identifier := strings.TrimSpace(cmd.Identifier)
+	var (
+		a   domain.Account
+		err error
+	)
+	if strings.Contains(identifier, "@") {
+		var email string
+		if email, err = domain.NormalizeEmail(identifier); err != nil {
+			return AuthenticationResult{}, domain.ErrInvalidCredentials
+		}
+		a, err = s.deps.Accounts.AccountByEmail(ctx, email)
+	} else {
+		var username string
+		if username, err = domain.NormalizeUsername(identifier); err != nil {
+			return AuthenticationResult{}, domain.ErrInvalidCredentials
+		}
+		a, err = s.deps.Accounts.AccountByUsername(ctx, username)
 	}
-	a, err := s.deps.Accounts.AccountByEmail(ctx, email)
 	if err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return AuthenticationResult{}, dependencyError("lookup login", err)
 	}
@@ -802,7 +853,7 @@ func (s *Service) registerGitHubAccount(ctx context.Context, p GitHubProfile, se
 	if domain.ValidateDisplayName(name) != nil {
 		name = p.Email
 	}
-	a, err := domain.NewAccount(domain.AccountID(id), domain.Email(p.Email), name, "", p.Subject, p.Email, seed.now)
+	a, err := domain.NewAccount(domain.AccountID(id), domain.Email(p.Email), "", name, "", p.Subject, p.Email, false, seed.now)
 	if err != nil {
 		return AuthenticationResult{}, err
 	}

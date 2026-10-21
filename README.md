@@ -50,11 +50,11 @@ pnpm dev
 要求安装 Go 1.26。默认无需 Docker，可直接启动：
 
 ```powershell
-go run ./cmd init --email owner@example.com --name Owner --organization Blog
+go run ./cmd init --organization Blog
 go run ./cmd
 ```
 
-初始化命令交互读取密码，不将密码写入命令行或日志。自动化环境可使用 `--password-stdin` 从标准输入读取。每个部署只允许创建一个组织。只有空账号库允许初始化；所有者账号、组织、成员和审计在同一事务中提交，失败时全部回滚。
+默认初始化使用公开默认凭据创建所有者：用户名 `KnowledgeCore`（也可用登录邮箱 `KnowledgeCore@knowledge-core.local`）、密码 `KnowledgeCore`（显示名 `KnowledgeCore`）。该账号首次登录后强制修改密码，修改前仅能读取个人资料、修改密码和退出登录。登录接口同时接受用户名和邮箱。初始化命令也接受显式密码：交互终端输入，或自动化环境使用 `--password-stdin` 从标准输入读取；显式密码须满足 8–128 字符策略，且不触发强制改密。密码不写入命令行或日志。每个部署只允许创建一个组织。只有空账号库允许初始化；所有者账号、组织、成员和审计在同一事务中提交，失败时全部回滚。
 
 本地初始化的 `--password-stdin` 读取一个密码，可带单个 LF 或 CRLF 结束符，其他空格和字符原样保留。
 密码超过领域长度上限时明确拒绝，不截断输入；成功建立账号与组织后不能重复初始化。

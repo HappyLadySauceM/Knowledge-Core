@@ -12,6 +12,7 @@ var (
 	ErrInvalidCredentials       = domain.ErrInvalidCredentials
 	ErrInvalidToken             = domain.ErrInvalidToken
 	ErrInvalidEmail             = domain.ErrInvalidEmail
+	ErrInvalidUsername          = domain.ErrInvalidUsername
 	ErrInvalidPassword          = domain.ErrInvalidPassword
 	ErrCommonPassword           = domain.ErrCommonPassword
 	ErrInvalidDisplayName       = domain.ErrInvalidDisplayName

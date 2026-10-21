@@ -38,8 +38,16 @@ func (w *IdentityWork) Within(ctx context.Context, fn func(identity.Transaction)
 	}
 	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		store := identityinfra.NewStore(tx, nil)
-		return fn(identity.Transaction{InitialOrganization: initialOrganization{NewOrganizationWork(tx, w.telemetry).ports(tx)}, Accounts: store, Sessions: store, Tokens: store, Emails: bindQueue(notificationinfra.NewStore(tx), w.telemetry)})
+		return fn(identity.Transaction{InitialOrganization: initialOrganization{NewOrganizationWork(tx, w.telemetry).ports(tx)}, Accounts: store, Sessions: store, Tokens: store, Emails: bindQueue(notificationinfra.NewStore(tx), w.telemetry), Audit: identityAudit{audit.NewStore(tx)}})
 	})
+}
+
+type identityAudit struct{ store *audit.Store }
+
+func (a identityAudit) Record(ctx context.Context, v identity.AuditRecord) error {
+	// Identity actions are organization-independent; audit rows persist with a NULL organization.
+	// 身份动作与组织无关；审计行以 NULL 组织持久化。
+	return a.store.Append(ctx, audit.Entry{ActorID: v.ActorID, Action: v.Action, TargetID: v.TargetID})
 }
 
 type OrganizationWork struct {

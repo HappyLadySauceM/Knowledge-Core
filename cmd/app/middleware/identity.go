@@ -28,6 +28,24 @@ const (
 	OAuthFlowCookie = "__Host-kc_oauth_flow"
 )
 
+// Authenticated identity endpoint paths shared by route registration and the forced-password
+// gate, so the whitelist cannot silently drift from the routes it permits.
+// 由路由注册与强制改密门禁共享的认证身份端点路径，使白名单不会与其放行的路由静默漂移。
+const (
+	IdentityAPIPrefix      = "/api/v1"
+	IdentityPathMe         = IdentityAPIPrefix + "/users/me"
+	IdentityPathMePassword = IdentityAPIPrefix + "/users/me/password"
+	IdentityPathMeUsername = IdentityAPIPrefix + "/users/me/username"
+	IdentityPathLogout     = IdentityAPIPrefix + "/auth/logout"
+	IdentityPathLogoutAll  = IdentityAPIPrefix + "/auth/logout-all"
+)
+
+// IdentityRoute converts a full identity endpoint path into its group-relative gin route.
+// IdentityRoute 将完整身份端点路径转换为 gin 组内的相对路由。
+func IdentityRoute(path string) string {
+	return strings.TrimPrefix(path, IdentityAPIPrefix)
+}
+
 type Principal struct {
 	UserID, Email, DisplayName, SessionID string
 	AuthTime                              int64
@@ -63,7 +81,9 @@ func NoStore() gin.HandlerFunc {
 }
 
 // IdentityAuth authenticates the opaque host-only session cookie and rejects stale sessions.
+// Accounts flagged with MustChangePassword may only read their profile, change the password, or sign out.
 // IdentityAuth 校验不透明的 host-only 会话 Cookie，并拒绝已失效的会话。
+// 标记强制改密的账号只能读取个人资料、修改密码或退出登录。
 func IdentityAuth(service Authenticator) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		cookie, err := c.Cookie(SessionCookie)
@@ -86,21 +106,42 @@ func IdentityAuth(service Authenticator) gin.HandlerFunc {
 			c.Abort()
 			return
 		}
+		if user.MustChangePassword && !passwordChangeAllowed(c.Request.Method, c.Request.URL.Path) {
+			common.Fail(c, common.NewForbidden("password change required before further access", nil))
+			c.Abort()
+			return
+		}
 		c.Set(PrincipalKey, Principal{UserID: user.ID, Email: user.Email, DisplayName: user.DisplayName, SessionID: session.ID, AuthTime: session.AuthTime, CSRFHash: session.CSRFHash})
 		c.Next()
 	}
 }
 
+// passwordChangeAllowed lists the authenticated endpoints usable before the forced password change.
+// passwordChangeAllowed 列出强制改密前仍可使用的认证端点。
+func passwordChangeAllowed(method, path string) bool {
+	switch path {
+	case IdentityPathMe:
+		return method == http.MethodGet
+	case IdentityPathMePassword, IdentityPathLogout, IdentityPathLogoutAll:
+		return method == http.MethodPost
+	default:
+		return false
+	}
+}
+
 // SameOriginCSRF requires an exact configured origin and a same-site double-submit token.
 // SameOriginCSRF 要求来源与配置的站点 origin 完全相同，并校验双提交令牌。
+// A webBaseURL of "*" allows any Origin for local development while keeping the double-submit token check.
+// webBaseURL 为 "*" 时供本地开发放行任意来源，双提交令牌校验保持不变。
 func SameOriginCSRF(webBaseURL string) gin.HandlerFunc {
+	allowAll := strings.TrimSpace(webBaseURL) == "*"
 	allowed := origin(webBaseURL)
 	return func(c *gin.Context) {
 		if !unsafeMethod(c.Request.Method) {
 			c.Next()
 			return
 		}
-		if allowed == "" || origin(c.GetHeader("Origin")) != allowed {
+		if !allowAll && (allowed == "" || origin(c.GetHeader("Origin")) != allowed) {
 			common.Fail(c, common.NewForbidden("request origin is not allowed", nil))
 			c.Abort()
 			return
@@ -215,7 +256,8 @@ func RateLimitIdentity(cache ephemeral.Store, prefix string, ipLimit, accountLim
 		}
 		c.Request.Body = io.NopCloser(bytes.NewReader(body))
 		var request struct {
-			Email string `json:"email"`
+			Email      string `json:"email"`
+			Identifier string `json:"identifier"`
 		}
 		if err := json.Unmarshal(body, &request); err != nil {
 			common.Fail(c, common.NewBadRequest("invalid request body", err))
@@ -223,7 +265,14 @@ func RateLimitIdentity(cache ephemeral.Store, prefix string, ipLimit, accountLim
 			return
 		}
 		counters := []ephemeral.Counter{{Key: rateKey(prefix, "ip", c.ClientIP()), Limit: ipLimit, Window: ipWindow}}
+		// Login sends identifier while the remaining credential endpoints keep email; either
+		// non-empty value feeds the per-account counters so brute-force bounds hold everywhere.
+		// 登录发送 identifier，其余凭据端点仍用 email；任一非空值都参与账号维度计数，
+		// 使爆破防护在所有端点保持有效。
 		account := strings.ToLower(strings.TrimSpace(request.Email))
+		if account == "" {
+			account = strings.ToLower(strings.TrimSpace(request.Identifier))
+		}
 		if account != "" {
 			counters = append(counters, ephemeral.Counter{Key: rateKey(prefix, "account", account), Limit: accountLimit, Window: accountWindow})
 			if minimumInterval > 0 {

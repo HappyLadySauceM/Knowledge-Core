@@ -33,11 +33,17 @@ func NewStore(db *gorm.DB) *Store { return &Store{db: db} }
 
 // Append records a successful business fact without storing request or token bodies.
 // Append 记录成功业务事实，不存储请求正文或令牌内容。
+// An empty organization persists as NULL for organization-independent actions such as identity.
+// 空组织在身份等与组织无关的动作中持久化为 NULL。
 func (s *Store) Append(ctx context.Context, v Entry) error {
 	id, err := cryptoutil.NewID()
 	if err != nil {
 		return err
 	}
 	traceID, spanID := observability.IDs(ctx)
-	return s.db.WithContext(ctx).Create(&row{ID: id, OrganizationID: &v.OrganizationID, ActorUserID: &v.ActorID, Action: v.Action, TargetID: v.TargetID, Result: "success", RequestID: observability.RequestID(ctx), TraceID: traceID, SpanID: spanID, CreatedAt: time.Now().UTC()}).Error
+	var organization *string
+	if v.OrganizationID != "" {
+		organization = &v.OrganizationID
+	}
+	return s.db.WithContext(ctx).Create(&row{ID: id, OrganizationID: organization, ActorUserID: &v.ActorID, Action: v.Action, TargetID: v.TargetID, Result: "success", RequestID: observability.RequestID(ctx), TraceID: traceID, SpanID: spanID, CreatedAt: time.Now().UTC()}).Error
 }

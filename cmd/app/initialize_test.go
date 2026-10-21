@@ -63,6 +63,43 @@ func (passwordReadFailure) Read(p []byte) (int, error) {
 	return copy(p, "private-partial-password"), io.ErrUnexpectedEOF
 }
 
+// TestInitializeDefaultCredentialCannotRepeat protects the default site initialization contract.
+// TestInitializeDefaultCredentialCannotRepeat 保护默认站点初始化契约。
+func TestInitializeDefaultCredentialCannotRepeat(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "core.db")
+	command := newInitializeCommand()
+	var output bytes.Buffer
+	command.SetOut(&output)
+	command.SetErr(&output)
+	command.SetArgs([]string{"--sqlite-path", path, "--organization", "Blog"})
+	command.SetIn(strings.NewReader(""))
+	if err := command.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), "KnowledgeCore/KnowledgeCore") {
+		t.Fatal("default credential notice missing", output.String())
+	}
+	repeat := newInitializeCommand()
+	repeat.SetArgs([]string{"--sqlite-path", path, "--organization", "Blog"})
+	repeat.SetIn(strings.NewReader(""))
+	if err := repeat.Execute(); !errors.Is(err, identity.ErrConflict) {
+		t.Fatal("default initialization repeated", err)
+	}
+	cfg := appoptions.NewOptions().RuntimeConfig()
+	cfg.Database.Path = path
+	service, err := svc.NewServiceContext(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	if _, err := service.Identity.Login(context.Background(), identity.LoginCommand{Identifier: "knowledgecore@knowledge-core.local", Password: "KnowledgeCore"}); err != nil {
+		t.Fatal("default credential did not authenticate", err)
+	}
+	if _, err := service.Identity.Login(context.Background(), identity.LoginCommand{Identifier: "KnowledgeCore", Password: "KnowledgeCore"}); err != nil {
+		t.Fatal("default username did not authenticate", err)
+	}
+}
+
 func TestInitializeCommandUsesExactPasswordAndCannotRepeat(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "core.db")
 	password := " leading secure passphrase "
@@ -92,10 +129,10 @@ func TestInitializeCommandUsesExactPasswordAndCannotRepeat(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer service.Close()
-	if _, err := service.Identity.Login(context.Background(), identity.LoginCommand{Email: "owner@example.com", Password: password}); err != nil {
+	if _, err := service.Identity.Login(context.Background(), identity.LoginCommand{Identifier: "owner@example.com", Password: password}); err != nil {
 		t.Fatal("exact password did not authenticate", err)
 	}
-	if _, err := service.Identity.Login(context.Background(), identity.LoginCommand{Email: "owner@example.com", Password: strings.TrimSpace(password)}); !errors.Is(err, identity.ErrInvalidCredentials) {
+	if _, err := service.Identity.Login(context.Background(), identity.LoginCommand{Identifier: "owner@example.com", Password: strings.TrimSpace(password)}); !errors.Is(err, identity.ErrInvalidCredentials) {
 		t.Fatal("trimmed password authenticated", err)
 	}
 }

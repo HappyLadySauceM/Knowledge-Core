@@ -68,7 +68,7 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 			return
 		}
 		old := optionalCookie(c, middleware.SessionCookie)
-		result, err := service.Login(c.Request.Context(), identity.LoginCommand{Email: in.Email, Password: in.Password, PreviousCookie: old})
+		result, err := service.Login(c.Request.Context(), identity.LoginCommand{Identifier: in.Identifier, Password: in.Password, PreviousCookie: old})
 		if err != nil {
 			fail(c, err)
 			return
@@ -149,7 +149,7 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 
 	auth := api.Group("")
 	auth.Use(middleware.NoStore(), middleware.IdentityAuth(service), middleware.SameOriginCSRF(cfg.WebBaseURL))
-	auth.GET("/users/me", func(c *gin.Context) {
+	auth.GET(middleware.IdentityRoute(middleware.IdentityPathMe), func(c *gin.Context) {
 		p, ok := middleware.RequirePrincipal(c)
 		if !ok {
 			return
@@ -188,7 +188,7 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		}
 		common.Success(c, v1.MessageResponse{Status: "session revoked"})
 	})
-	auth.POST("/auth/logout", func(c *gin.Context) {
+	auth.POST(middleware.IdentityRoute(middleware.IdentityPathLogout), func(c *gin.Context) {
 		p, ok := middleware.RequirePrincipal(c)
 		if !ok {
 			return
@@ -200,7 +200,7 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		clearCookies(c, cfg)
 		common.Success(c, v1.MessageResponse{Status: "signed out"})
 	})
-	auth.POST("/auth/logout-all", func(c *gin.Context) {
+	auth.POST(middleware.IdentityRoute(middleware.IdentityPathLogoutAll), func(c *gin.Context) {
 		p, ok := middleware.RequirePrincipal(c)
 		if !ok {
 			return
@@ -212,7 +212,23 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		clearCookies(c, cfg)
 		common.Success(c, v1.MessageResponse{Status: "all sessions revoked"})
 	})
-	auth.POST("/users/me/password", limiter.RateLimit("identity-password-change", 10, 15*time.Minute, nil), func(c *gin.Context) {
+	auth.POST(middleware.IdentityRoute(middleware.IdentityPathMeUsername), limiter.RateLimit("identity-username-change", 10, 15*time.Minute, nil), func(c *gin.Context) {
+		p, ok := middleware.RequirePrincipal(c)
+		if !ok {
+			return
+		}
+		var in v1.SetUsernameRequest
+		if !common.DecodeJSON(c, &in) {
+			return
+		}
+		u, err := service.SetUsername(c.Request.Context(), identity.SetUsernameCommand{UserID: p.UserID, Username: in.Username, ExpectedVersion: in.ExpectedVersion})
+		if err != nil {
+			fail(c, err)
+			return
+		}
+		common.Success(c, userResponse(u))
+	})
+	auth.POST(middleware.IdentityRoute(middleware.IdentityPathMePassword), limiter.RateLimit("identity-password-change", 10, 15*time.Minute, nil), func(c *gin.Context) {
 		p, ok := middleware.RequirePrincipal(c)
 		if !ok {
 			return
@@ -335,7 +351,7 @@ func setCookie(c *gin.Context, cfg config.IdentityConfig, name, value string, ma
 	c.Writer.Header().Add("Set-Cookie", cookie.String())
 }
 func userResponse(u identity.User) v1.UserResponse {
-	return v1.UserResponse{ID: u.ID, Email: u.Email, DisplayName: u.DisplayName}
+	return v1.UserResponse{ID: u.ID, Username: u.Username, Email: u.Email, DisplayName: u.DisplayName, MustChangePassword: u.MustChangePassword}
 }
 func fail(c *gin.Context, err error) {
 	if common.FailCommon(c, err) {
@@ -344,7 +360,7 @@ func fail(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, identity.ErrInvalidCredentials), errors.Is(err, identity.ErrInvalidToken):
 		common.Fail(c, common.NewUnauthorized("credentials are invalid or expired", err))
-	case errors.Is(err, identity.ErrInvalidEmail), errors.Is(err, identity.ErrInvalidPassword), errors.Is(err, identity.ErrCommonPassword), errors.Is(err, identity.ErrInvalidDisplayName):
+	case errors.Is(err, identity.ErrInvalidEmail), errors.Is(err, identity.ErrInvalidPassword), errors.Is(err, identity.ErrCommonPassword), errors.Is(err, identity.ErrInvalidDisplayName), errors.Is(err, identity.ErrInvalidUsername):
 		common.Fail(c, common.NewBadRequest(err.Error(), err))
 	case errors.Is(err, identity.ErrReauthenticationRequired):
 		common.Fail(c, common.NewForbidden("recent authentication is required", err))

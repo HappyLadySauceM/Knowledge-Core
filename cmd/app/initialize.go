@@ -14,10 +14,13 @@ import (
 )
 
 // newInitializeCommand provisions only an empty deployment; passwords never enter flags or logs.
+// Without an explicit password the deployment starts with the public default credential and
+// forces a password change at first login.
 // newInitializeCommand 只初始化空部署；密码不进入命令行参数或日志。
+// 未显式提供密码时，部署以公开默认凭据启动，并在首次登录时强制修改密码。
 func newInitializeCommand() *cobra.Command {
 	options := appoptions.NewOptions()
-	var email, name, organization string
+	var email, username, name, organization string
 	var stdin bool
 	command := &cobra.Command{Use: "init", Short: "Initialize the local owner and organization", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) (resultErr error) {
 		cfg, _, err := options.Load(cmd)
@@ -28,44 +31,49 @@ func newInitializeCommand() *cobra.Command {
 			return errors.New("identity must be enabled for initialization")
 		}
 		var password []byte
+		defaultCredentials := false
 		defer func() { clear(password) }()
-		if stdin {
+		switch {
+		case stdin:
 			password, err = readOwnerPassword(cmd.InOrStdin())
 			if err != nil {
 				return err
 			}
-		} else {
-			if !term.IsTerminal(int(os.Stdin.Fd())) {
-				return errors.New("use --password-stdin when no interactive terminal is available")
-			}
-			fmt.Fprint(cmd.ErrOrStderr(), "Owner password: ")
+		case term.IsTerminal(int(os.Stdin.Fd())):
+			fmt.Fprint(cmd.ErrOrStderr(), "Owner password (press Enter to start with the default credential): ")
 			password, err = term.ReadPassword(int(os.Stdin.Fd()))
 			fmt.Fprintln(cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
+			defaultCredentials = len(password) == 0
+		default:
+			defaultCredentials = true
 		}
 		service, err := svc.NewServiceContext(cmd.Context(), cfg)
 		if err != nil {
 			return err
 		}
 		defer func() { resultErr = errors.Join(resultErr, service.Close()) }()
-		result, err := service.Identity.InitializeOwner(cmd.Context(), identity.InitializeCommand{Email: email, Password: string(password), DisplayName: name, OrganizationName: organization})
+		result, err := service.Identity.InitializeOwner(cmd.Context(), identity.InitializeCommand{Email: email, Username: username, Password: string(password), DisplayName: name, OrganizationName: organization})
 		if err != nil {
+			return err
+		}
+		if defaultCredentials {
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Initialized owner %s and organization %s with the public default credential KnowledgeCore/KnowledgeCore; the password must be changed at first login\n", result.UserID, result.OrganizationID)
 			return err
 		}
 		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Initialized owner %s and organization %s\n", result.UserID, result.OrganizationID)
 		return err
 	}}
 	options.AddFlags(command)
-	command.Flags().StringVar(&email, "email", "", "Owner email")
-	command.Flags().StringVar(&name, "name", "", "Owner display name")
+	command.Flags().StringVar(&email, "email", "KnowledgeCore@knowledge-core.local", "Owner email")
+	command.Flags().StringVar(&username, "username", "KnowledgeCore", "Owner sign-in username")
+	command.Flags().StringVar(&name, "name", "KnowledgeCore", "Owner display name")
 	command.Flags().StringVar(&organization, "organization", "", "Organization name")
 	command.Flags().BoolVar(&stdin, "password-stdin", false, "Read the owner password from standard input")
-	for _, flag := range []string{"email", "name", "organization"} {
-		if err := command.MarkFlagRequired(flag); err != nil {
-			panic(err)
-		}
+	if err := command.MarkFlagRequired("organization"); err != nil {
+		panic(err)
 	}
 	return command
 }

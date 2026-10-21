@@ -35,6 +35,9 @@ func (c IdentityConfig) Validate() error {
 	}
 	if strings.TrimSpace(c.WebBaseURL) == "" {
 		errs = append(errs, errors.New("identity.web-base-url is required"))
+	} else if c.WebBaseURL == "*" {
+		// "*" skips the configured-origin check in SameOriginCSRF for local development.
+		// "*" 供本地开发跳过 SameOriginCSRF 的配置来源检查。
 	} else if parsed, err := url.Parse(c.WebBaseURL); err != nil || parsed.Hostname() == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || (parsed.Scheme != "https" && !(parsed.Scheme == "http" && (parsed.Hostname() == "localhost" || parsed.Hostname() == "127.0.0.1"))) {
 		errs = append(errs, errors.New("identity.web-base-url must be HTTPS without credentials, query or fragment; HTTP is allowed only for localhost"))
 	}

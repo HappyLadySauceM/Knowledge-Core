@@ -47,11 +47,13 @@ func NewDigest(value string) (Digest, error) {
 type AccountState struct {
 	ID                                       AccountID
 	Email                                    Email
+	Username                                 string
 	DisplayName                              string
 	Status                                   AccountStatus
 	VerifiedAt                               *int64
 	SecurityVersion                          int64
 	PasswordHash, GitHubSubject, GitHubEmail string
+	MustChangePassword                       bool
 }
 
 // Account owns credentials and security-version transitions.
@@ -80,14 +82,24 @@ func RestoreAccount(v AccountState) (Account, error) {
 	if v.PasswordHash == "" && v.GitHubSubject == "" {
 		return Account{}, ErrConflict
 	}
+	if v.MustChangePassword && v.PasswordHash == "" {
+		return Account{}, ErrConflict
+	}
+	if v.Username != "" {
+		if _, err := NormalizeUsername(v.Username); err != nil || v.Username == string(v.Email) {
+			return Account{}, ErrInvalidUsername
+		}
+	}
 	return Account{state: cloneAccount(v), loadedSecurityVersion: v.SecurityVersion}, nil
 }
 
 // NewAccount creates a verified account after its registration or external verification flow succeeded.
+// Accounts provisioned with preset credentials must set mustChangePassword to force a first-login change.
 // NewAccount 在注册验证或外部验证流程成功后创建已验证账号。
-func NewAccount(id AccountID, email Email, name, password, subject, externalEmail string, now time.Time) (Account, error) {
+// 以预设凭据开通的账号必须设置 mustChangePassword，强制首次登录修改密码。
+func NewAccount(id AccountID, email Email, username, name, password, subject, externalEmail string, mustChangePassword bool, now time.Time) (Account, error) {
 	verified := now.Unix()
-	return RestoreAccount(AccountState{ID: id, Email: email, DisplayName: name, Status: AccountActive, VerifiedAt: &verified, SecurityVersion: 1, PasswordHash: password, GitHubSubject: subject, GitHubEmail: externalEmail})
+	return RestoreAccount(AccountState{ID: id, Email: email, Username: username, DisplayName: name, Status: AccountActive, VerifiedAt: &verified, SecurityVersion: 1, PasswordHash: password, GitHubSubject: subject, GitHubEmail: externalEmail, MustChangePassword: mustChangePassword})
 }
 
 func cloneAccount(v AccountState) AccountState {
@@ -114,6 +126,26 @@ func (a *Account) bumpVersion() error {
 	return nil
 }
 
+// ChangeUsername changes credentials only after the application verified the expected snapshot.
+// ChangeUsername 在应用确认预期快照后更新可选的用户名。
+// The username is a sign-in identifier, so the security version advances and existing sessions
+// are invalidated; credentials and password state are untouched.
+// 用户名是登录标识，因此递增安全版本并使既有会话失效；凭据与密码状态不受影响。
+func (a *Account) ChangeUsername(expectedVersion int64, username string) error {
+	if !a.CanAuthenticate() || a.state.SecurityVersion != expectedVersion {
+		return ErrConflict
+	}
+	normalized, err := NormalizeUsername(username)
+	if err != nil {
+		return err
+	}
+	if normalized == string(a.state.Email) {
+		return ErrInvalidUsername
+	}
+	a.state.Username = normalized
+	return a.bumpVersion()
+}
+
 // ChangePassword changes credentials only after the application verified the expected snapshot.
 // ChangePassword 仅在应用确认预期快照后修改凭据。
 func (a *Account) ChangePassword(expectedVersion int64, expectedHash, next string) error {
@@ -127,6 +159,7 @@ func (a *Account) ChangePassword(expectedVersion int64, expectedHash, next strin
 		return err
 	}
 	a.state.PasswordHash = next
+	a.state.MustChangePassword = false
 	return nil
 }
 
@@ -140,6 +173,7 @@ func (a *Account) ResetPassword(next string) error {
 		return err
 	}
 	a.state.PasswordHash = next
+	a.state.MustChangePassword = false
 	return nil
 }
 

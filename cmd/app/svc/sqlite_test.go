@@ -93,7 +93,7 @@ func TestSQLiteDefaultWorkflow(t *testing.T) {
 	if err := service.CheckReady(ctx); err != nil {
 		t.Fatal(err)
 	}
-	in := identity.InitializeCommand{Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"}
+	in := identity.InitializeCommand{Username: "Owner", Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"}
 	in.OrganizationName = ""
 	if _, err := service.Identity.InitializeOwner(ctx, in); err == nil {
 		t.Fatal("invalid organization initialized")
@@ -113,7 +113,7 @@ func TestSQLiteDefaultWorkflow(t *testing.T) {
 	if _, err = service.Identity.InitializeOwner(ctx, in); !errors.Is(err, identity.ErrConflict) {
 		t.Fatal("reinitialization accepted", err)
 	}
-	auth, err := service.Identity.Login(ctx, identity.LoginCommand{Email: in.Email, Password: in.Password})
+	auth, err := service.Identity.Login(ctx, identity.LoginCommand{Identifier: in.Email, Password: in.Password})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func TestSQLiteConcurrentInitialization(t *testing.T) {
 	results := make(chan error, 2)
 	for _, email := range []string{"first@example.com", "second@example.com"} {
 		group.Go(func() {
-			_, err := service.Identity.InitializeOwner(context.Background(), identity.InitializeCommand{Email: email, Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"})
+			_, err := service.Identity.InitializeOwner(context.Background(), identity.InitializeCommand{Username: "Owner", Email: email, Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"})
 			results <- err
 		})
 	}
@@ -201,12 +201,12 @@ func TestSQLiteConcurrentInitialization(t *testing.T) {
 func TestSQLiteSnapshotRestoresIdentityAndMigrationGuards(t *testing.T) {
 	service := sqliteService(t)
 	ctx := context.Background()
-	in := identity.InitializeCommand{Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"}
+	in := identity.InitializeCommand{Username: "Owner", Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"}
 	initialized, err := service.Identity.InitializeOwner(ctx, in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	auth, err := service.Identity.Login(ctx, identity.LoginCommand{Email: in.Email, Password: in.Password})
+	auth, err := service.Identity.Login(ctx, identity.LoginCommand{Identifier: in.Email, Password: in.Password})
 	if err != nil {
 		t.Fatal(err)
 	}

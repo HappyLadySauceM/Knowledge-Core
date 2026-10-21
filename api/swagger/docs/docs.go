@@ -9974,11 +9974,12 @@ const docTemplate = `{
         "v1.LoginRequest": {
             "type": "object",
             "required": [
-                "email",
+                "identifier",
                 "password"
             ],
             "properties": {
-                "email": {
+                "identifier": {
+                    "description": "Identifier accepts either the normalized email address or the account username.\nIdentifier 接受规范化邮箱地址或账号用户名。",
                     "type": "string",
                     "maxLength": 254
                 },

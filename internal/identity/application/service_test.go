@@ -11,6 +11,7 @@ import (
 
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
 	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/contracts"
+	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/contracts"
 )
 
 // authStore records aggregate changes and port calls without claiming database rollback guarantees.
@@ -20,8 +21,14 @@ type authStore struct {
 	accounts     map[string]domain.Account
 	sessions     map[string]domain.Session
 	flows        map[string]OAuthFlow
+	auditRecords []AuditRecord
 	failure      error
 	transactions int
+}
+
+func (r *authStore) Record(_ context.Context, v AuditRecord) error {
+	r.auditRecords = append(r.auditRecords, v)
+	return nil
 }
 
 func (r *authStore) Account(_ context.Context, id string, _ bool) (domain.Account, error) {
@@ -34,6 +41,14 @@ func (r *authStore) Account(_ context.Context, id string, _ bool) (domain.Accoun
 func (r *authStore) AccountByEmail(_ context.Context, email string) (domain.Account, error) {
 	for _, a := range r.accounts {
 		if string(a.Snapshot().Email) == email {
+			return a, nil
+		}
+	}
+	return domain.Account{}, domain.ErrNotFound
+}
+func (r *authStore) AccountByUsername(_ context.Context, username string) (domain.Account, error) {
+	for _, a := range r.accounts {
+		if a.Snapshot().Username == username {
 			return a, nil
 		}
 	}
@@ -91,7 +106,7 @@ func (r *authStore) SaveSession(ctx context.Context, v domain.Session) error {
 }
 func (r *authStore) Within(_ context.Context, fn func(Transaction) error) error {
 	r.transactions++
-	return fn(Transaction{Accounts: r, Sessions: r, Tokens: r.registrationStoreStub, Emails: r.registrationStoreStub})
+	return fn(Transaction{Accounts: r, Sessions: r, Tokens: r.registrationStoreStub, Emails: r.registrationStoreStub, Audit: r})
 }
 func (r *authStore) SaveOAuthFlow(_ context.Context, key string, v OAuthFlow) error {
 	r.flows[key] = v
@@ -129,7 +144,7 @@ func (g authGitHub) Exchange(context.Context, string, string, string) (GitHubPro
 }
 func authFixture(t *testing.T) (*Service, *authStore, string) {
 	t.Helper()
-	a, err := domain.NewAccount("00000000-0000-4000-8000-000000000001", "alice@example.com", "Alice", "hash", "", "", time.Now())
+	a, err := domain.NewAccount("00000000-0000-4000-8000-000000000001", "alice@example.com", "", "Alice", "hash", "", "", false, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +167,7 @@ func TestIdentitySessionTTLsMatchTimestampPrecision(t *testing.T) {
 }
 func authLogin(t *testing.T, s *Service) AuthenticationResult {
 	t.Helper()
-	v, err := s.Login(context.Background(), LoginCommand{Email: "alice@example.com", Password: "correct password"})
+	v, err := s.Login(context.Background(), LoginCommand{Identifier: "alice@example.com", Password: "correct password"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +198,7 @@ func TestLoginCredentialsAndAdmission(t *testing.T) {
 				want = context.Canceled
 				s.deps.Passwords = authPasswords{failure: want}
 			}
-			v, err := s.Login(context.Background(), LoginCommand{Email: "alice@example.com", Password: "wrong"})
+			v, err := s.Login(context.Background(), LoginCommand{Identifier: "alice@example.com", Password: "wrong"})
 			if !errors.Is(err, want) || v.SessionToken != "" || r.transactions != 0 {
 				t.Fatalf("unexpected login: %+v %v", v, err)
 			}
@@ -191,7 +206,7 @@ func TestLoginCredentialsAndAdmission(t *testing.T) {
 	}
 	s, r, id := authFixture(t)
 	first := authLogin(t, s)
-	second, err := s.Login(context.Background(), LoginCommand{Email: "alice@example.com", Password: "correct", PreviousCookie: first.SessionToken})
+	second, err := s.Login(context.Background(), LoginCommand{Identifier: "alice@example.com", Password: "correct", PreviousCookie: first.SessionToken})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -432,9 +447,11 @@ type registrationStoreStub struct {
 	SessionRepository
 	TokenRepository
 	FlowStore
-	token   domain.ActionToken
-	mail    notification.PreparedEmail
-	account domain.Account
+	token    domain.ActionToken
+	mail     notification.PreparedEmail
+	account  domain.Account
+	hasUser  bool
+	inserted int
 }
 
 func (s *registrationStoreStub) AccountByEmail(context.Context, string) (domain.Account, error) {
@@ -447,6 +464,14 @@ func (s *registrationStoreStub) Account(context.Context, string, bool) (domain.A
 	return s.account, nil
 }
 func (s *registrationStoreStub) LockEmail(context.Context, string) error { return nil }
+func (s *registrationStoreStub) HasAccounts(context.Context) (bool, error) {
+	return s.hasUser, nil
+}
+func (s *registrationStoreStub) InsertAccount(_ context.Context, a domain.Account) error {
+	s.inserted++
+	s.account = a
+	return nil
+}
 func (s *registrationStoreStub) InvalidateTokens(context.Context, string, domain.TokenPurpose, time.Time) error {
 	return nil
 }
@@ -459,7 +484,13 @@ func (s *registrationStoreStub) Enqueue(_ context.Context, v notification.Prepar
 	return nil
 }
 func (s *registrationStoreStub) Within(ctx context.Context, fn func(Transaction) error) error {
-	return fn(Transaction{Accounts: s, Sessions: s, Tokens: s, Emails: s})
+	return fn(Transaction{InitialOrganization: organizationInitializerStub{}, Accounts: s, Sessions: s, Tokens: s, Emails: s})
+}
+
+type organizationInitializerStub struct{}
+
+func (organizationInitializerStub) Initialize(context.Context, organization.InitializationCommand) (organization.InitialOrganization, error) {
+	return organization.InitialOrganization{ID: "org-id", Name: "Blog"}, nil
 }
 
 type testPasswords struct{}
@@ -506,7 +537,7 @@ func TestRegistrationPreparesVerificationNotification(t *testing.T) {
 // TestPasswordResetPreparesResetNotification protects the reset-token notification contract.
 // TestPasswordResetPreparesResetNotification 保护重置令牌通知契约。
 func TestPasswordResetPreparesResetNotification(t *testing.T) {
-	a, e := domain.NewAccount("00000000-0000-4000-8000-000000000001", "alice@example.com", "Alice", "hash", "", "", time.Now())
+	a, e := domain.NewAccount("00000000-0000-4000-8000-000000000001", "alice@example.com", "", "Alice", "hash", "", "", false, time.Now())
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -588,5 +619,69 @@ func TestCSRFRotationFailureReturnsNoSecret(t *testing.T) {
 	}
 	if r.sessions[old.Session.ID].Snapshot().CSRFHash != domain.Digest(old.Session.CSRFHash) {
 		t.Fatal("failed rotation changed CSRF state")
+	}
+}
+
+// TestLoginAcceptsUsernameOrEmailIdentifier protects the dual sign-in identifier paths.
+// TestLoginAcceptsUsernameOrEmailIdentifier 保护用户名与邮箱双登录路径。
+func TestLoginAcceptsUsernameOrEmailIdentifier(t *testing.T) {
+	s, r, _ := authFixture(t)
+	usernamed, err := domain.NewAccount("00000000-0000-4000-8000-000000000002", "bob@example.com", "bob.k", "Bob", "hash", "", "", false, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.accounts[string(usernamed.Snapshot().ID)] = usernamed
+	if _, err := s.Login(context.Background(), LoginCommand{Identifier: "  Bob.K  ", Password: "any"}); err != nil {
+		t.Fatal("username sign-in rejected", err)
+	}
+	if _, err := s.Login(context.Background(), LoginCommand{Identifier: "bob@example.com", Password: "any"}); err != nil {
+		t.Fatal("email sign-in rejected", err)
+	}
+	if _, err := s.Login(context.Background(), LoginCommand{Identifier: "alice", Password: "any"}); !errors.Is(err, domain.ErrInvalidCredentials) {
+		t.Fatal("unknown username accepted", err)
+	}
+	if _, err := s.Login(context.Background(), LoginCommand{Identifier: "invalid name!", Password: "any"}); !errors.Is(err, domain.ErrInvalidCredentials) {
+		t.Fatal("malformed identifier accepted", err)
+	}
+}
+
+// TestInitializeOwnerDefaultCredentialForcesFirstLoginChange protects the default site initialization contract.
+// TestInitializeOwnerDefaultCredentialForcesFirstLoginChange 保护默认站点初始化契约。
+func TestInitializeOwnerDefaultCredentialForcesFirstLoginChange(t *testing.T) {
+	r := &registrationStoreStub{}
+	s := testService(t, r, &emailPreparerStub{}, nil)
+	result, err := s.InitializeOwner(context.Background(), InitializeCommand{Username: "Owner", Email: "KnowledgeCore@knowledge-core.local", DisplayName: "KnowledgeCore", OrganizationName: "Blog"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.UserID == "" || result.OrganizationID != "org-id" || r.inserted != 1 {
+		t.Fatal("default initialization result", result, r.inserted)
+	}
+	if !r.account.Snapshot().MustChangePassword {
+		t.Fatal("default credential account missed the forced change flag")
+	}
+	if r.account.Snapshot().PasswordHash == "" {
+		t.Fatal("default credential account missed its credential")
+	}
+
+	repeat := &registrationStoreStub{hasUser: true}
+	again := testService(t, repeat, &emailPreparerStub{}, nil)
+	if _, err := again.InitializeOwner(context.Background(), InitializeCommand{Username: "Owner", Email: "owner@example.com", Password: "a-very-long-passphrase", DisplayName: "Owner", OrganizationName: "Blog"}); !errors.Is(err, domain.ErrConflict) {
+		t.Fatal("initialization repeated", err)
+	}
+
+	explicit := &registrationStoreStub{}
+	service := testService(t, explicit, &emailPreparerStub{}, nil)
+	if _, err := service.InitializeOwner(context.Background(), InitializeCommand{Username: "Owner", Email: "owner@example.com", Password: "a-very-long-passphrase", DisplayName: "Owner", OrganizationName: "Blog"}); err != nil {
+		t.Fatal(err)
+	}
+	if explicit.account.Snapshot().MustChangePassword {
+		t.Fatal("explicit password forced a change")
+	}
+	if _, err := service.InitializeOwner(context.Background(), InitializeCommand{Username: "Owner", Email: "owner2@example.com", Password: "short", DisplayName: "Owner", OrganizationName: "Blog"}); !errors.Is(err, domain.ErrInvalidPassword) {
+		t.Fatal("weak explicit password accepted", err)
+	}
+	if explicit.inserted != 1 {
+		t.Fatal("rejected password inserted an account", explicit.inserted)
 	}
 }

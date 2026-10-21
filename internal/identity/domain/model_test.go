@@ -26,7 +26,7 @@ func TestNormalizeEmailCanonicalizesCaseAndOuterSpace(t *testing.T) {
 // TestValidatePasswordEnforcesBoundariesAndCommonPasswordRejection protects password policy limits.
 // TestValidatePasswordEnforcesBoundariesAndCommonPasswordRejection 验证密码边界并拒绝常见弱口令。
 func TestValidatePasswordEnforcesBoundariesAndCommonPasswordRejection(t *testing.T) {
-	for _, password := range []string{"short", string(make([]byte, 513)), string(make([]byte, 14))} {
+	for _, password := range []string{"short", string(make([]byte, 513)), string(make([]byte, 7))} {
 		if err := ValidatePassword(password); !errors.Is(err, ErrInvalidPassword) {
 			t.Errorf("ValidatePassword(%d bytes) error = %v", len(password), err)
 		}
@@ -34,7 +34,10 @@ func TestValidatePasswordEnforcesBoundariesAndCommonPasswordRejection(t *testing
 	if err := ValidatePassword("correct horse battery staple"); err != nil {
 		t.Fatalf("valid passphrase rejected: %v", err)
 	}
-	for _, password := range []string{"passwordpassword", "1234567890123456", "aaaaaaaaaaaaaaaa"} {
+	if err := ValidatePassword("aa1aa1aa1"); err != nil {
+		t.Fatalf("mixed eight-character password rejected: %v", err)
+	}
+	for _, password := range []string{"passwordpassword", "1234567890123456", "aaaaaaaaaaaaaaaa", "12345678", "aaaaaaaa"} {
 		if err := ValidatePassword(password); !errors.Is(err, ErrCommonPassword) {
 			t.Errorf("common password %q error = %v", password, err)
 		}
@@ -56,7 +59,7 @@ func TestValidateDisplayNameAcceptsUnicodeAndRejectsControls(t *testing.T) {
 // TestSessionCurrentForEnforcesSecurityVersionAndIdleExpiry 确保领域会话校验安全版本与闲置期限。
 func TestSessionCurrentForEnforcesSecurityVersionAndIdleExpiry(t *testing.T) {
 	now := time.Now().UTC()
-	a, e := NewAccount("00000000-0000-4000-8000-000000000001", "user@example.com", "Example", "hash", "", "", now)
+	a, e := NewAccount("00000000-0000-4000-8000-000000000001", "user@example.com", "", "Example", "hash", "", "", false, now)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -86,7 +89,7 @@ func TestSessionCurrentForEnforcesSecurityVersionAndIdleExpiry(t *testing.T) {
 }
 func TestAccountSnapshotAndCredentialInvariants(t *testing.T) {
 	now := time.Now()
-	a, e := NewAccount("00000000-0000-4000-8000-000000000001", "user@example.com", "Example", "", "subject", "", now)
+	a, e := NewAccount("00000000-0000-4000-8000-000000000001", "user@example.com", "", "Example", "", "subject", "", false, now)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -146,5 +149,51 @@ func TestAdmissionUsesStableCreationOrder(t *testing.T) {
 	}
 	if items[0].ID != "10" {
 		t.Fatal("policy mutated input")
+	}
+}
+
+// TestNormalizeUsernameCanonicalizesSignInKey verifies username sign-in normalization.
+// TestNormalizeUsernameCanonicalizesSignInKey 验证用户名登录唯一键规范化。
+func TestNormalizeUsernameCanonicalizesSignInKey(t *testing.T) {
+	got, err := NormalizeUsername("  Knowledge.Core_1 ")
+	if err != nil || got != "knowledge.core_1" {
+		t.Fatalf("NormalizeUsername() = %q, %v", got, err)
+	}
+	for _, value := range []string{"", "ab", "..", "-abc", "abc-", "under_score ending ", "user@name", "用户名", strings.Repeat("a", 65)} {
+		if _, err := NormalizeUsername(value); !errors.Is(err, ErrInvalidUsername) {
+			t.Fatalf("NormalizeUsername(%q) error = %v", value, err)
+		}
+	}
+}
+
+// TestAccountMustChangePasswordLifecycle protects the forced first-login password change.
+// TestAccountMustChangePasswordLifecycle 保护强制首次登录改密的生命周期。
+func TestAccountMustChangePasswordLifecycle(t *testing.T) {
+	now := time.Now()
+	a, e := NewAccount("00000000-0000-4000-8000-000000000001", "user@example.com", "", "Example", "hash", "", "", true, now)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if !a.Snapshot().MustChangePassword {
+		t.Fatal("preset credential lost the forced change flag")
+	}
+	if _, e := NewAccount("00000000-0000-4000-8000-000000000001", "user@example.com", "", "Example", "", "subject", "", true, now); !errors.Is(e, ErrConflict) {
+		t.Fatal("external-only account accepted a forced password change", e)
+	}
+	if e := a.ChangePassword(1, "hash", "next"); e != nil {
+		t.Fatal(e)
+	}
+	if a.Snapshot().MustChangePassword {
+		t.Fatal("password change kept the forced change flag")
+	}
+	restored, e := NewAccount("00000000-0000-4000-8000-000000000001", "user@example.com", "", "Example", "hash", "", "", true, now)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e := restored.ResetPassword("next"); e != nil {
+		t.Fatal(e)
+	}
+	if restored.Snapshot().MustChangePassword {
+		t.Fatal("password reset kept the forced change flag")
 	}
 }

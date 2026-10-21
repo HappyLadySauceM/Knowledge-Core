@@ -18,14 +18,17 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type authStub struct{ token string }
+type authStub struct {
+	token              string
+	mustChangePassword bool
+}
 
 func (a authStub) Authenticate(_ context.Context, token string) (identity.User, identity.Session, error) {
 	if token != a.token {
 		return identity.User{}, identity.Session{}, errors.New("invalid session")
 	}
 	sum := sha256.Sum256([]byte("csrf-value"))
-	return identity.User{ID: "user-id", Email: "user@example.com"}, identity.Session{ID: "session-id", CSRFHash: hex.EncodeToString(sum[:])}, nil
+	return identity.User{ID: "user-id", Email: "user@example.com", MustChangePassword: a.mustChangePassword}, identity.Session{ID: "session-id", CSRFHash: hex.EncodeToString(sum[:])}, nil
 }
 func (authStub) VerifyCSRF(session identity.Session, token string) bool {
 	sum := sha256.Sum256([]byte(token))
@@ -64,6 +67,61 @@ func TestIdentityAuthAndOriginBoundCSRF(t *testing.T) {
 	engine.ServeHTTP(response, request)
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("missing CSRF token status = %d", response.Code)
+	}
+}
+
+// TestIdentityAuthEnforcesForcedPasswordChange protects the pre-change endpoint whitelist.
+// TestIdentityAuthEnforcesForcedPasswordChange 保护强制改密前的端点白名单。
+func TestIdentityAuthEnforcesForcedPasswordChange(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	service := authStub{token: "opaque-session", mustChangePassword: true}
+	engine := gin.New()
+	engine.POST("/api/v1/organizations/org/tasks", IdentityAuth(service), func(c *gin.Context) { common.Success(c, nil) })
+	engine.GET("/api/v1/users/me", IdentityAuth(service), func(c *gin.Context) { common.Success(c, nil) })
+	engine.POST("/api/v1/users/me/password", IdentityAuth(service), func(c *gin.Context) { common.Success(c, nil) })
+	engine.POST("/api/v1/auth/logout", IdentityAuth(service), func(c *gin.Context) { common.Success(c, nil) })
+	request := func(method, path string) int {
+		r := httptest.NewRequest(method, path, nil)
+		r.AddCookie(&http.Cookie{Name: SessionCookie, Value: service.token})
+		response := httptest.NewRecorder()
+		engine.ServeHTTP(response, r)
+		return response.Code
+	}
+	if code := request(http.MethodPost, "/api/v1/organizations/org/tasks"); code != http.StatusForbidden {
+		t.Fatal("forced password change did not block a business endpoint", code)
+	}
+	for _, probe := range []struct{ method, path string }{
+		{http.MethodGet, "/api/v1/users/me"},
+		{http.MethodPost, "/api/v1/users/me/password"},
+		{http.MethodPost, "/api/v1/auth/logout"},
+	} {
+		if code := request(probe.method, probe.path); code != http.StatusOK {
+			t.Fatal("forced password change blocked an allowed endpoint", probe.path, code)
+		}
+	}
+}
+
+func TestWildcardOriginKeepsDoubleSubmitToken(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	engine.POST("/", SameOriginCSRF("*"), func(c *gin.Context) { c.Status(204) })
+	request := httptest.NewRequest(http.MethodPost, "/", nil)
+	request.Header.Set("Origin", "http://localhost:3000")
+	request.Header.Set("X-CSRF-Token", "csrf")
+	request.AddCookie(&http.Cookie{Name: CSRFCookie, Value: "csrf"})
+	response := httptest.NewRecorder()
+	engine.ServeHTTP(response, request)
+	if response.Code != http.StatusNoContent {
+		t.Fatal("wildcard origin rejected a valid token", response.Code)
+	}
+	request = httptest.NewRequest(http.MethodPost, "/", nil)
+	request.Header.Set("Origin", "https://attacker.example")
+	request.Header.Set("X-CSRF-Token", "mismatch")
+	request.AddCookie(&http.Cookie{Name: CSRFCookie, Value: "csrf"})
+	response = httptest.NewRecorder()
+	engine.ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatal("wildcard origin accepted a mismatched token", response.Code)
 	}
 }
 
@@ -132,6 +190,41 @@ func TestAnonymousCSRFAndSessionBinding(t *testing.T) {
 		}
 		if response.Code != want {
 			t.Fatal("CSRF session binding", response.Code)
+		}
+	}
+}
+
+// TestRateLimitIdentityCountsIdentifierAccounts proves login requests carrying the identifier
+// field are still bounded per account, not only per source IP.
+// TestRateLimitIdentityCountsIdentifierAccounts 证明携带 identifier 字段的登录请求仍受
+// 账号维度限流约束，而不只是按来源 IP 限制。
+func TestRateLimitIdentityCountsIdentifierAccounts(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, body := range []string{`{"identifier":"user@example.com"}`, `{"email":"user@example.com"}`} {
+		store := ephemeral.NewMemory(64)
+		defer store.Close()
+		engine := gin.New()
+		engine.POST("/", RateLimitIdentity(store, "identifier-test", 100, 1, time.Minute, time.Minute, 0), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+		first := httptest.NewRecorder()
+		engine.ServeHTTP(first, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
+		if first.Code != http.StatusNoContent {
+			t.Fatalf("first request rejected for %s: %d", body, first.Code)
+		}
+		second := httptest.NewRecorder()
+		engine.ServeHTTP(second, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
+		if second.Code != http.StatusTooManyRequests {
+			t.Fatalf("second account attempt was not counted for %s: %d", body, second.Code)
+		}
+		// A different account from the same source IP keeps its own budget.
+		// 同一来源 IP 的不同账号保持独立额度。
+		other := `{"identifier":"other@example.com"}`
+		if body == `{"email":"user@example.com"}` {
+			other = `{"email":"other@example.com"}`
+		}
+		third := httptest.NewRecorder()
+		engine.ServeHTTP(third, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(other)))
+		if third.Code != http.StatusNoContent {
+			t.Fatalf("other account was throttled by the first account's budget for %s: %d", body, third.Code)
 		}
 	}
 }

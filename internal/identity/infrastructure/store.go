@@ -35,15 +35,17 @@ func (s *Store) LockEmail(ctx context.Context, email string) error {
 }
 
 type userRow struct {
-	ID              string `gorm:"primaryKey;type:uuid"`
-	Email           string
-	NormalizedEmail string `gorm:"uniqueIndex;size:254"`
-	DisplayName     string
-	Status          string
-	EmailVerifiedAt *time.Time
-	SecurityVersion int64
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	ID                 string `gorm:"primaryKey;type:uuid"`
+	Email              string
+	Username           *string
+	NormalizedEmail    string `gorm:"uniqueIndex;size:254"`
+	DisplayName        string
+	Status             string
+	EmailVerifiedAt    *time.Time
+	SecurityVersion    int64
+	MustChangePassword bool
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 func (userRow) TableName() string { return "users" }
@@ -113,6 +115,13 @@ func (s *Store) AccountByEmail(ctx context.Context, email string) (domain.Accoun
 	}
 	return s.restoreAccount(ctx, r)
 }
+func (s *Store) AccountByUsername(ctx context.Context, username string) (domain.Account, error) {
+	var r userRow
+	if err := s.db.WithContext(ctx).First(&r, "username=?", username).Error; err != nil {
+		return domain.Account{}, missing(err)
+	}
+	return s.restoreAccount(ctx, r)
+}
 func (s *Store) AccountByExternal(ctx context.Context, subject string) (domain.Account, error) {
 	var r identityRow
 	if err := s.db.WithContext(ctx).First(&r, "provider='github' AND subject=?", subject).Error; err != nil {
@@ -134,7 +143,11 @@ func (s *Store) restoreAccount(ctx context.Context, r userRow) (domain.Account, 
 		n := r.EmailVerifiedAt.Unix()
 		verified = &n
 	}
-	return domain.RestoreAccount(domain.AccountState{ID: domain.AccountID(r.ID), Email: domain.Email(r.NormalizedEmail), DisplayName: r.DisplayName, Status: domain.AccountStatus(r.Status), VerifiedAt: verified, SecurityVersion: r.SecurityVersion, PasswordHash: c.PasswordHash, GitHubSubject: ext.Subject, GitHubEmail: ext.Email})
+	var username string
+	if r.Username != nil {
+		username = *r.Username
+	}
+	return domain.RestoreAccount(domain.AccountState{ID: domain.AccountID(r.ID), Email: domain.Email(r.NormalizedEmail), Username: username, DisplayName: r.DisplayName, Status: domain.AccountStatus(r.Status), VerifiedAt: verified, SecurityVersion: r.SecurityVersion, PasswordHash: c.PasswordHash, GitHubSubject: ext.Subject, GitHubEmail: ext.Email, MustChangePassword: r.MustChangePassword})
 }
 func (s *Store) InsertAccount(ctx context.Context, a domain.Account) error {
 	v := a.Snapshot()
@@ -144,7 +157,11 @@ func (s *Store) InsertAccount(ctx context.Context, a domain.Account) error {
 		n := time.Unix(*v.VerifiedAt, 0).UTC()
 		verified = &n
 	}
-	r := userRow{ID: string(v.ID), Email: string(v.Email), NormalizedEmail: string(v.Email), DisplayName: v.DisplayName, Status: string(v.Status), EmailVerifiedAt: verified, SecurityVersion: v.SecurityVersion, CreatedAt: now, UpdatedAt: now}
+	var username *string
+	if v.Username != "" {
+		username = &v.Username
+	}
+	r := userRow{ID: string(v.ID), Email: string(v.Email), Username: username, NormalizedEmail: string(v.Email), DisplayName: v.DisplayName, Status: string(v.Status), EmailVerifiedAt: verified, SecurityVersion: v.SecurityVersion, MustChangePassword: v.MustChangePassword, CreatedAt: now, UpdatedAt: now}
 	if err := s.db.WithContext(ctx).Create(&r).Error; err != nil {
 		return conflict(err)
 	}
@@ -156,7 +173,13 @@ func (s *Store) InsertAccount(ctx context.Context, a domain.Account) error {
 func (s *Store) SaveAccount(ctx context.Context, a domain.Account) error {
 	v := a.Snapshot()
 	now := time.Now().UTC()
-	r := s.db.WithContext(ctx).Model(&userRow{}).Where("id=? AND security_version=?", v.ID, a.LoadedSecurityVersion()).Updates(map[string]any{"security_version": v.SecurityVersion, "status": v.Status, "updated_at": now})
+	// An empty username persists as NULL so the optional uniqueness contract stays stable.
+	// 空用户名持久化为 NULL，保持可选唯一契约稳定。
+	var username any
+	if v.Username != "" {
+		username = v.Username
+	}
+	r := s.db.WithContext(ctx).Model(&userRow{}).Where("id=? AND security_version=?", v.ID, a.LoadedSecurityVersion()).Updates(map[string]any{"security_version": v.SecurityVersion, "status": v.Status, "must_change_password": v.MustChangePassword, "username": username, "updated_at": now})
 	if r.Error != nil {
 		return conflict(r.Error)
 	}

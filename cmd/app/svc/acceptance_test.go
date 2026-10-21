@@ -24,9 +24,9 @@ func TestSQLiteDeploymentAcceptance(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	owner, err := service.Identity.InitializeOwner(ctx, identity.InitializeCommand{Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"})
+	owner, err := service.Identity.InitializeOwner(ctx, identity.InitializeCommand{Username: "Owner", Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"})
 	require(err)
-	auth, err := service.Identity.Login(ctx, identity.LoginCommand{Email: "owner@example.com", Password: "Long!LocalOwner97"})
+	auth, err := service.Identity.Login(ctx, identity.LoginCommand{Identifier: "owner@example.com", Password: "Long!LocalOwner97"})
 	require(err)
 	query := organization.OrganizationQuery{UserID: owner.UserID, OrganizationID: owner.OrganizationID}
 	require(service.Organization.CreateDepartment(ctx, organization.DepartmentCommand{ActorID: owner.UserID, OrganizationID: owner.OrganizationID, Name: "Editorial"}))
