@@ -1,12 +1,15 @@
-FROM alpine:3.22
-ARG APP_VERSION=unknown
-LABEL org.opencontainers.image.version="${APP_VERSION}"
+FROM golang:1.26-alpine AS build
+ARG HTTP_PROXY
+ARG HTTPS_PROXY
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/knowledge-core ./cmd
 
-RUN apk add --no-cache ca-certificates \
-    && addgroup -S -g 10001 knowledge-core \
-    && adduser -S -D -H -u 10001 -G knowledge-core knowledge-core
-COPY bin/knowledge-core /usr/local/bin/knowledge-core
-RUN chmod 0555 /usr/local/bin/knowledge-core
+FROM alpine:3.22
+RUN addgroup -S -g 10001 knowledge-core && adduser -S -D -H -u 10001 -G knowledge-core knowledge-core
+COPY --from=build /out/knowledge-core /usr/local/bin/knowledge-core
 USER 10001:10001
 EXPOSE 8081
 ENTRYPOINT ["/usr/local/bin/knowledge-core"]
