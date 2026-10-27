@@ -1,9 +1,4 @@
 .git
-.env
+node_modules
+web/node_modules
 data
-configs/config.yaml
-bin/*
-!bin/knowledge-core
-coverage.out
-coverage.html
-*.log
