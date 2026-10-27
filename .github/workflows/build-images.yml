@@ -48,7 +48,7 @@ jobs:
           rm -rf .runtime
           mkdir -p .runtime
           cp package.json pnpm-lock.yaml .runtime/
-          pnpm install --prod --frozen-lockfile --dir .runtime
+          pnpm install --prod --frozen-lockfile --dir .runtime --config.node-linker=hoisted
 
       - name: 编译二进制
         run: |
