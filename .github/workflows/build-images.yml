@@ -41,6 +41,15 @@ jobs:
           pnpm test
           pnpm build
 
+      - name: 准备生产依赖
+        working-directory: web
+        run: |
+          set -euo pipefail
+          rm -rf .runtime
+          mkdir -p .runtime
+          cp package.json pnpm-lock.yaml .runtime/
+          pnpm install --prod --frozen-lockfile --dir .runtime
+
       - name: 编译二进制
         run: |
           set -euo pipefail
@@ -59,6 +68,7 @@ jobs:
             web/.next/standalone
             web/.next/static
             web/public
+            web/.runtime
 
   build:
     needs: verify
