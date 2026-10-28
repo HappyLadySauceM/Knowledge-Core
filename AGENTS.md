@@ -18,3 +18,10 @@
 每次完成编码相关任务后，先执行 `just api` 生成 API 文档，再执行 `just verify`。
 `just verify` 自身也会先生成 API 文档，然后依次运行 `go mod tidy`、`go vet ./...`、
 `go test ./...` 和 `go fmt ./...`。
+
+## 功能修改提交前审查
+
+当待提交或待推送内容涉及代码功能修改时，执行 commit、push、创建 PR 或推送 PR 更新前，
+必须先读取并完整执行 [review 技能](.agents/skills/review/SKILL.md)。该技能要求独立
+subagent 审查、事实核实与修复复审，并在审查通过后执行本地功能测试及必要的前后端页面
+联调；未通过审查和功能测试不得提交或推送。纯文档等非功能性修改不强制触发。
