@@ -17,12 +17,15 @@ env:
   ZOT: zot.infra-registry.svc.cluster.local:5000
   PROJECT: knowledge-core
   CGO_ENABLED: "0"
+  # docker/build-push-action 默认每个矩阵任务上传一个 build record artifact，
+  # 这里关掉，Artifacts 只保留工作流自己上传的 Knowledge-Core-api / Knowledge-Core-web。
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
 
 jobs:
   verify:
     runs-on: hls-builder
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Go 校验
         run: |
@@ -55,14 +58,14 @@ jobs:
           set -euo pipefail
           go build -trimpath -ldflags="-s -w" -o bin/knowledge-core ./cmd
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: kc-api
+          name: Knowledge-Core-api
           path: bin/knowledge-core
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: kc-web
+          name: Knowledge-Core-web
           include-hidden-files: true
           path: |
             web/.next/standalone
@@ -71,6 +74,7 @@ jobs:
             web/.runtime
 
   build:
+    name: Build Knowledge-Core-${{ matrix.name }}
     needs: verify
     runs-on: hls-builder
     permissions:
@@ -87,42 +91,44 @@ jobs:
             context: web
             dockerfile: web/Dockerfile
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # tag 用 7 位提交前缀，与 Argo CD Image Updater 的 allowTags 正则一致。
       - name: 计算镜像 tag
         run: echo "SHORT_SHA=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
-          name: kc-${{ matrix.name }}
+          name: Knowledge-Core-${{ matrix.name }}
           path: ${{ matrix.name == 'api' && 'bin' || 'web' }}
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
         with:
           buildkitd-config-inline: |
             [registry."zot.infra-registry.svc.cluster.local:5000"]
               insecure = true
 
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         with:
           registry: ${{ env.ZOT }}
           username: ${{ secrets.ZOT_USERNAME }}
           password: ${{ secrets.ZOT_PASSWORD }}
 
-      - name: Build and push
+      - name: Build and push Knowledge-Core-${{ matrix.name }}
         id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
           push: true
+          cache-from: type=gha,scope=knowledge-core-${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=knowledge-core-${{ matrix.name }}
           tags: |
             ghcr.io/happyladysaucem/${{ env.PROJECT }}-${{ matrix.name }}:${{ env.SHORT_SHA }}
             ${{ env.ZOT }}/${{ env.PROJECT }}/${{ matrix.name }}:${{ env.SHORT_SHA }}
