@@ -46,7 +46,7 @@ func NewRootCommand() *cobra.Command {
 	appOptions := appoptions.NewOptions()
 	cmd := &cobra.Command{
 		Use:           "knowledge-core",
-		Short:         "Start the Knowledge-Core API server",
+		Short:         "Start the KnowledgeCore API server",
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,

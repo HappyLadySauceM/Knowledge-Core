@@ -5,12 +5,7 @@ export function Brand({ compact = false }: { compact?: boolean }) {
       <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
         <BookOpen className="size-4" strokeWidth={2.2} />
       </span>
-      {!compact && (
-        <span>
-          Knowledge
-          <span className="font-normal text-muted-foreground"> / </span>Core
-        </span>
-      )}
+      {!compact && <span>KnowledgeCore</span>}
     </span>
   );
 }

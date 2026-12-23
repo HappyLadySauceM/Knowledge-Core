@@ -28,5 +28,5 @@ type Info struct {
 // It takes no arguments and returns the binary's linker-injected version, commit, date, and Go runtime.
 // 无需参数；返回二进制版本、提交号、构建日期和 Go 运行时版本。
 func Current() Info {
-	return Info{Name: "Knowledge-Core", Version: Version, Commit: Commit, BuildDate: BuildDate, GoVersion: runtime.Version()}
+	return Info{Name: "KnowledgeCore", Version: Version, Commit: Commit, BuildDate: BuildDate, GoVersion: runtime.Version()}
 }
