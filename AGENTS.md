@@ -21,5 +21,5 @@
 
 需要本地后端时执行 `just run`（前台运行 API，默认监听 `127.0.0.1:8081`，配置默认
 `configs/config.yaml`）。需要前端时在 `web/` 执行 `pnpm dev`（默认 `http://localhost:3000`）。
-本次任务拉起且不再需要的进程要停掉。启动前已经在跑的服务不要停。不得执行
+本次任务拉起且不再需要的进程要停掉。不得执行
 `docker compose down -v`，也不得删除 `data/`。
