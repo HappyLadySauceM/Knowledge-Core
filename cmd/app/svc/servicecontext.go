@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	agentapp "github.com/HappyLadySauceM/Knowledge-Core/internal/agent/application"
 	content "github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
 	contentinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/content/infrastructure"
 	notificationcontracts "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/contracts"
@@ -42,6 +43,8 @@ import (
 // ServiceContext groups dependencies shared by handlers and health probes.
 // ServiceContext 聚合处理器与健康检查共用的依赖。
 type ServiceContext struct {
+	AI               *agentapp.Service
+	MCP              idapp.MCPAccess
 	Observability    *observability.Runtime
 	DB               *gorm.DB
 	Cache            ephemeral.Store
@@ -229,12 +232,13 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 			github = idinfra.NewGitHubClient(cfg.Identity.GitHubClientID, cfg.Identity.GitHubSecret, cfg.Identity.GitHubCallback, telemetry.HTTPTransport(nil))
 		}
 		identityStore := idinfra.NewStore(db, cache)
-		identityService, err := idapp.New(idapp.Dependencies{Tracer: telemetry.Scope("identity"), Accounts: identityStore, Sessions: identityStore, Tokens: identityStore, Flows: identityStore, Work: assembly.NewIdentityWork(db, telemetry), Passwords: idinfra.NewPasswords(), EmailPreparer: preparer, GitHub: github}, cfg.Identity.WebBaseURL, cfg.Identity.SessionIdleTTL, cfg.Identity.SessionMaxTTL)
+		identityService, err := idapp.New(idapp.Dependencies{Profiles: identityStore, Tracer: telemetry.Scope("identity"), Accounts: identityStore, Sessions: identityStore, Tokens: identityStore, Flows: identityStore, Work: assembly.NewIdentityWork(db, telemetry), Passwords: idinfra.NewPasswords(), EmailPreparer: preparer, GitHub: github}, cfg.Identity.WebBaseURL, cfg.Identity.SessionIdleTTL, cfg.Identity.SessionMaxTTL)
 		if err != nil {
 			return nil, fmt.Errorf("configure identity services: %w", err)
 		}
 		organizationStore := orginfra.NewStore(db)
 		service.Identity, service.Organization = identityService, orgapp.New(organizationStore)
+		service.configureAgent()
 	}
 	return service, nil
 }

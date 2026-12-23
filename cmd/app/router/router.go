@@ -4,6 +4,7 @@ package router
 
 import (
 	"errors"
+	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/agent"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/content"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/media"
 	"log/slog"
@@ -83,7 +84,8 @@ func New(cfg config.Config, log *slog.Logger, service *svc.ServiceContext) (*Ser
 	media.Register(engine, service.Media, service.Identity, cfg.Identity, service.Organization)
 	if cfg.Identity.Enabled {
 		limiter := middleware.NewIdentityLimiter(service.Cache)
-		user.Register(engine, service.Identity, limiter, cfg.Identity, service.Organization)
+		user.Register(engine, service.Identity, limiter, cfg.Identity, service.Organization, service.Content)
+		agent.Services{AI: service.AI, MCP: service.MCP, Content: service.Content, Media: service.Media}.Register(engine, cfg.Identity.WebBaseURL, service.Organization, limiter)
 	}
 	engine.NoRoute(func(c *gin.Context) {
 		common.Fail(c, common.NewNotFound("route not found", nil))

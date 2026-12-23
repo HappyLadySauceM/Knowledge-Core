@@ -20,7 +20,7 @@ type Service struct {
 func New(work UnitOfWork, public PublicReader) *Service { return &Service{work: work, public: public} }
 func view(a domain.Article) ArticleView {
 	s := a.Snapshot()
-	return ArticleView{Autosave: s.Autosave, Cover: s.Cover, Summary: s.Summary, Properties: s.Properties, CoverPosition: s.CoverPosition, Featured: s.Featured, Closed: s.Closed, PublishedAt: s.PublishedAt, ID: string(s.ID), OrganizationID: string(s.OrganizationID), OwnerID: string(s.OwnerID), EditorID: string(s.EditorID), Title: s.Title, Slug: s.Slug, Body: s.Body, Category: s.Category, Tags: s.Tags, Visibility: s.Visibility, Revision: s.Revision, PublishedRevision: s.PublishedRevision, Version: s.Version}
+	return ArticleView{Autosave: s.Autosave, Cover: s.Cover, Summary: s.Summary, Properties: s.Properties, SEOTitle: s.SEOTitle, SEODescription: s.SEODescription, NoIndex: s.NoIndex, CoverPosition: s.CoverPosition, Featured: s.Featured, Closed: s.Closed, PublishedAt: s.PublishedAt, ID: string(s.ID), OrganizationID: string(s.OrganizationID), OwnerID: string(s.OwnerID), EditorID: string(s.EditorID), Title: s.Title, Slug: s.Slug, Body: s.Body, Category: s.Category, Tags: s.Tags, Visibility: s.Visibility, Revision: s.Revision, PublishedRevision: s.PublishedRevision, Version: s.Version}
 }
 func membership(ctx context.Context, tx Transaction, org, actor string) (string, error) {
 	if !domain.ValidArticleID(org) || !domain.ValidArticleID(actor) {
@@ -63,6 +63,9 @@ func (s *Service) Create(ctx context.Context, in ArticleCommand) (ArticleView, e
 	}
 	a, err := domain.NewArticle(domain.ArticleState{Autosave: in.Autosave, ID: domain.ArticleID(id), OrganizationID: domain.OrganizationID(in.OrganizationID), OwnerID: domain.PrincipalID(in.ActorID), EditorID: domain.PrincipalID(in.ActorID), Title: strings.TrimSpace(in.Title), Slug: in.Slug, Body: in.Body, Category: in.Category, Tags: in.Tags, Visibility: in.Visibility})
 	if err != nil {
+		return ArticleView{}, err
+	}
+	if err = a.SetSearch(in.SEOTitle, in.SEODescription, in.NoIndex); err != nil {
 		return ArticleView{}, err
 	}
 	if err = a.SetProperties(in.Properties); err != nil {
@@ -160,6 +163,9 @@ func (s *Service) Revise(ctx context.Context, in ArticleCommand) (ArticleView, e
 		}
 		old := a.Snapshot()
 		if err = a.Revise(domain.PrincipalID(in.ActorID), in.ExpectedRevision, in.Title, in.Slug, in.Body, in.Category, in.Tags, in.Visibility, in.Autosave); err != nil {
+			return err
+		}
+		if err = a.SetSearch(in.SEOTitle, in.SEODescription, in.NoIndex); err != nil {
 			return err
 		}
 		if err = a.SetProperties(in.Properties); err != nil {
@@ -321,6 +327,20 @@ func (s *Service) Delete(ctx context.Context, in PublishCommand) error {
 // SaveSite permits only the active organization owner to update settings.
 // SaveSite 只允许活跃的组织所有者更新设置。
 func (s *Service) SaveSite(ctx context.Context, actor, org string, in Site) error {
+	if len(in.SocialLinks) > 24 {
+		return ErrInvalid
+	}
+	for _, link := range in.SocialLinks {
+		if !domain.ValidSocial(link.Platform, link.Label, link.URL) {
+			return ErrInvalid
+		}
+	}
+	if len(in.FooterLinks) > 41 || !domain.ValidSitePages(in.FoundedOn, in.IcpNumber, in.PoliceNumber, in.Copyright, "", "") {
+		return ErrInvalid
+	}
+	if err := in.validateLinks(); err != nil {
+		return err
+	}
 	if err := domain.ValidateSite(in.Title, in.Description); err != nil {
 		return err
 	}
@@ -344,6 +364,24 @@ func (s *Service) SaveSite(ctx context.Context, actor, org string, in Site) erro
 		current, err := tx.Articles.Site(ctx)
 		if err != nil {
 			return err
+		}
+		if in.Discovery == nil {
+			in.Discovery = current.Discovery
+		}
+		if in.Discovery == nil {
+			in.Discovery = &Discovery{}
+		}
+		if !in.Discovery.valid() {
+			return ErrInvalid
+		}
+		for _, id := range in.bindings() {
+			st, e := tx.Articles.PageState(ctx, org, id, true)
+			if e != nil {
+				return e
+			}
+			if st.PublishedRevision == 0 && !current.bound(id) {
+				return ErrInvalid
+			}
 		}
 		if in.Version < 1 || in.Version != current.Version {
 			return ErrConflict

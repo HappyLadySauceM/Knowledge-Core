@@ -32,6 +32,10 @@ func ValidArticleID(value string) bool {
 }
 
 type ArticleState struct {
+	SEOTitle       string
+	SEODescription string
+	NoIndex        bool
+
 	Autosave       bool
 	Cover, Summary string
 	Properties     string
@@ -217,6 +221,24 @@ func (a Article) CheckRevisionDeletion(revision int64) error {
 	}
 	if revision > a.state.Revision {
 		return ErrNotFound
+	}
+	return nil
+}
+
+// SetSearch preserves omitted fields when older clients save a draft.
+// SetSearch 在旧客户端保存草稿时保留未传入的搜索设置。
+func (a *Article) SetSearch(title, description *string, noIndex *bool) error {
+	if title != nil && utf8.RuneCountInString(*title) > 200 || description != nil && utf8.RuneCountInString(*description) > 2000 {
+		return ErrInvalid
+	}
+	if title != nil {
+		a.state.SEOTitle = strings.TrimSpace(*title)
+	}
+	if description != nil {
+		a.state.SEODescription = strings.TrimSpace(*description)
+	}
+	if noIndex != nil {
+		a.state.NoIndex = *noIndex
 	}
 	return nil
 }

@@ -18,6 +18,7 @@ type Term struct {
 	Name     string `json:"name"`
 }
 type Comment struct {
+	AuthorID  string    `json:"-"`
 	Title     string    `json:"title,omitempty" gorm:"->"`
 	ID        string    `json:"id"`
 	ArticleID string    `json:"article_id"`
@@ -28,6 +29,11 @@ type Comment struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 type BlogRepository interface {
+	FriendLinks(context.Context, string) ([]FriendLink, error)
+	CreateFriend(context.Context, FriendLink) error
+	UpdateFriend(context.Context, FriendLink) error
+	DeleteFriend(context.Context, string, int64) error
+	Friend(context.Context, string) (FriendLink, error)
 	Terms(context.Context) ([]Term, error)
 	SaveTerm(context.Context, Term, string) error
 	Comments(context.Context, string, int) ([]Comment, error)
@@ -53,6 +59,9 @@ func (s *Service) Comments(ctx context.Context, slug string, offset int) ([]Comm
 	return s.public.Comments(ctx, slug, offset)
 }
 func (s *Service) Submit(ctx context.Context, slug, name, body string) error {
+	return s.SubmitComment(ctx, slug, "", name, body)
+}
+func (s *Service) SubmitComment(ctx context.Context, slug, authorID, name, body string) error {
 	name = strings.TrimSpace(name)
 	body = strings.TrimSpace(body)
 	if name == "" || body == "" || utf8.RuneCountInString(name) > 32 || utf8.RuneCountInString(body) > 2000 || strings.ContainsAny(name, "\r\n") {
@@ -62,7 +71,7 @@ func (s *Service) Submit(ctx context.Context, slug, name, body string) error {
 	if err != nil {
 		return err
 	}
-	return s.public.AddComment(ctx, slug, Comment{ID: id, Nickname: name, Body: body, Status: "pending", CreatedAt: time.Now().UTC()})
+	return s.public.AddComment(ctx, slug, Comment{ID: id, AuthorID: authorID, Nickname: name, Body: body, Status: "pending", CreatedAt: time.Now().UTC()})
 }
 func (s *Service) Moderate(ctx context.Context, id, status, reply string) error {
 	if !domain.ValidArticleID(id) || (status != "approved" && status != "rejected" && status != "delete") || utf8.RuneCountInString(reply) > 2000 {
@@ -72,13 +81,14 @@ func (s *Service) Moderate(ctx context.Context, id, status, reply string) error 
 }
 
 type Dashboard struct {
-	Published  int64          `json:"published"`
-	Drafts     int64          `json:"drafts"`
-	Pending    int64          `json:"pending"`
-	Media      int64          `json:"media"`
-	Trend      map[string]int `json:"trend"`
-	Categories map[string]int `json:"categories"`
-	Tags       map[string]int `json:"tags"`
+	PendingLinks int64          `json:"pending_links"`
+	Published    int64          `json:"published"`
+	Drafts       int64          `json:"drafts"`
+	Pending      int64          `json:"pending"`
+	Media        int64          `json:"media"`
+	Trend        map[string]int `json:"trend"`
+	Categories   map[string]int `json:"categories"`
+	Tags         map[string]int `json:"tags"`
 }
 
 func (s *Service) Dashboard(ctx context.Context, org string) (Dashboard, error) {

@@ -12,16 +12,20 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app"
 )
 
-// @title       Knowledge-Core API
+// @title       KnowledgeCore API
 // @version     1.0
-// @description Knowledge-Core versioned REST API.
-// @description Knowledge-Core 版本化 REST API。
+// @description KnowledgeCore versioned REST API.
+// @description KnowledgeCore 版本化 REST API。
 // @BasePath    /
 // @schemes     http https
 // @securityDefinitions.apikey SessionCookie
 // @in header
 // @name Cookie
 // @description Send the host-only __Host-kc_session cookie.
+// @securityDefinitions.apikey MCPBearer
+// @in header
+// @name Authorization
+// @description Bearer token issued by the site owner.
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

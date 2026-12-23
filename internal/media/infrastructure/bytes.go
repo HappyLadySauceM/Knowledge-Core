@@ -60,17 +60,29 @@ func (r *observedReader) info(name string) application.ObjectInfo {
 		kind = "archive"
 	}
 	ext := strings.ToLower(path.Ext(name))
-	if (ext == ".docx" || ext == ".xlsx") && len(r.prefix) >= 4 && string(r.prefix[:4]) == "PK\x03\x04" {
-		kind = "document"
-		if ext == ".docx" {
-			mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-		} else {
-			mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	switch ext {
+	case ".doc", ".dot", ".xls", ".xlt", ".ppt", ".pps", ".pot", ".wps", ".et", ".dps", ".rtf", ".pdf", ".txt", ".md", ".markdown", ".mdx", ".csv", ".tsv", ".tex", ".log", ".rst", ".org":
+		if kind == "other" {
+			kind = "document"
+		}
+	case ".docx", ".docm", ".dotx", ".dotm", ".xlsx", ".xlsm", ".xlsb", ".xltx", ".xltm", ".pptx", ".pptm", ".ppsx", ".ppsm", ".potx", ".potm", ".odt", ".ods", ".odp", ".odg", ".ott", ".ots", ".otp", ".epub", ".pages", ".numbers", ".key":
+		if kind == "other" || mime == "application/zip" {
+			kind = "document"
+		}
+	case ".zip", ".zipx", ".rar", ".7z", ".tar", ".gz", ".gzip", ".tgz", ".bz", ".bz2", ".tbz", ".tbz2", ".xz", ".txz", ".zst", ".tzst", ".lz", ".lzma", ".lz4", ".cab", ".arj", ".tarball":
+		if kind == "other" {
+			kind = "archive"
 		}
 	}
-	if (ext == ".txt" || ext == ".md") && strings.HasPrefix(mime, "text/plain") {
-		kind = "document"
-		mime = "text/plain; charset=utf-8"
+	if mime == "application/zip" {
+		switch ext {
+		case ".docx":
+			mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+		case ".xlsx":
+			mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+		case ".pptx":
+			mime = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+		}
 	}
 	return application.ObjectInfo{Size: r.count, Digest: hex.EncodeToString(r.hash.Sum(nil)), MIME: mime, Kind: kind}
 }

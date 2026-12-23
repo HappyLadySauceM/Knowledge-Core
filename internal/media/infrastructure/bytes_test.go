@@ -70,3 +70,32 @@ func TestLocalBytesSniffKindDigestAndSize(t *testing.T) {
 		t.Fatal("markdown sniffing", text)
 	}
 }
+
+// TestOfficeCategories checks library filters without granting inline image access.
+// TestOfficeCategories 验证文档归类不会改变图片识别及二进制文件的实际类型。
+func TestOfficeCategories(t *testing.T) {
+	for _, tc := range []struct{ name, prefix, kind string }{
+		{"接收函.DOC", "\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "document"},
+		{"表格.xls", "\xd0\xcf\x11\xe0", "document"},
+		{"演示.pptx", "PK\x03\x04", "document"},
+		{"统计.csv", "a,b", "document"},
+		{"电子书.epub", "PK\x03\x04", "document"},
+		{"工作簿.XLSM", "PK\x03\x04", "document"},
+		{"笔记.markdown", "hello", "document"},
+		{"归档.7Z", "7z\xbc\xaf\x27\x1c", "archive"},
+		{"备份.tar.xz", "\xfd7zXZ", "archive"},
+		{"备份.tar.zst", "\x28\xb5\x2f\xfd", "archive"},
+		{"图像.rar", "\x89PNG\r\n\x1a\n", "image"},
+		{"普通.zip", "PK\x03\x04", "archive"},
+		{"图片.doc", "\x89PNG\r\n\x1a\n", "image"},
+		{"未知.bin", "\xd0\xcf\x11\xe0", "other"},
+	} {
+		r := observe(context.Background(), strings.NewReader(tc.prefix), int64(len(tc.prefix)))
+		if _, err := io.Copy(io.Discard, r); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.info(tc.name).Kind; got != tc.kind {
+			t.Errorf("%s: got %s, want %s", tc.name, got, tc.kind)
+		}
+	}
+}

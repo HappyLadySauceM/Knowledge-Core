@@ -1,0 +1,311 @@
+// Package agent exposes owner settings, public answers and scoped MCP tools.
+// Package agent 提供站主设置、公开问答与按权限开放的 MCP 工具。
+package agent
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/middleware"
+	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
+	ai "github.com/HappyLadySauceM/Knowledge-Core/internal/agent/application"
+	content "github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
+	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
+	media "github.com/HappyLadySauceM/Knowledge-Core/internal/media/application"
+	org "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
+	"github.com/gin-gonic/gin"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+type Services struct {
+	AI      *ai.Service
+	MCP     identity.MCPAccess
+	Content *content.Service
+	Media   *media.Service
+}
+
+func respond(c *gin.Context, v any, e error) {
+	switch {
+	case e == nil:
+		common.Success(c, v)
+	case errors.Is(e, ai.Invalid), errors.Is(e, identity.ErrMCP):
+		common.Fail(c, common.NewBadRequest("请检查参数、模型地址和密钥配置", nil))
+	case errors.Is(e, ai.Conflict):
+		common.Fail(c, common.NewConflict("设置已更新，请重新打开", nil))
+	case errors.Is(e, ai.Limited):
+		common.Fail(c, common.NewTooManyRequests("调用已达上限，请稍后重试", nil))
+	default:
+		common.Fail(c, common.NewUnavailable("服务暂不可用，请检查配置或稍后重试", nil))
+	}
+}
+
+func endpoint[T any](fn func(context.Context, T) (any, error)) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var in T
+		if common.DecodeJSON(c, &in) {
+			v, e := fn(c.Request.Context(), in)
+			respond(c, v, e)
+		}
+	}
+}
+
+func actor(c *gin.Context) string { p, _ := middleware.CurrentPrincipal(c); return p.UserID }
+
+func (s Services) Register(engine *gin.Engine, origin string, owners *org.Service, limiter *middleware.IdentityLimiter) {
+	if s.AI == nil || s.MCP.Auth == nil {
+		return
+	}
+	admin := engine.Group("/api/v1/admin", middleware.NoStore(), middleware.IdentityAuth(s.MCP.Auth), middleware.SiteOwner(owners), middleware.SameOriginCSRF(origin))
+	admin.GET("/ai/settings", func(c *gin.Context) { v, e := s.AI.Config(c.Request.Context()); respond(c, v, e) })
+	admin.GET("/ai/usage", func(c *gin.Context) { v, e := s.AI.Usage(c.Request.Context()); respond(c, v, e) })
+	admin.PUT("/ai/settings", endpoint(func(ctx context.Context, in ai.Input) (any, error) { return nil, s.AI.Save(ctx, in) }))
+	admin.POST("/ai/test", endpoint(func(ctx context.Context, in ai.Input) (any, error) {
+		now := time.Now()
+		e := s.AI.Test(ctx, in)
+		return time.Since(now).Milliseconds(), e
+	}))
+	admin.POST("/ai/summary", endpoint(func(ctx context.Context, in ai.Draft) (any, error) { return s.AI.Summarize(ctx, in) }))
+	st := s.MCP.Store
+	admin.GET("/mcp/tokens", func(c *gin.Context) {
+		ctx := c.Request.Context()
+		v, e := st.Enabled(ctx)
+		if e != nil {
+			respond(c, nil, e)
+			return
+		}
+		rows, e := st.Tokens(ctx, actor(c))
+		respond(c, gin.H{"enabled": v, "tokens": rows, "scopes": identity.MCPScopeNames}, e)
+	})
+	admin.PUT("/mcp", endpoint(func(ctx context.Context, in Switch) (any, error) {
+		return nil, st.Switch(ctx, in.Enabled)
+	}))
+	grant := func(c *gin.Context) {
+		var in identity.Grant
+		if common.DecodeJSON(c, &in) {
+			v, e := s.MCP.Issue(c.Request.Context(), actor(c), c.Param("id"), in)
+			respond(c, v, e)
+		}
+	}
+	admin.POST("/mcp/tokens", grant)
+	admin.PUT("/mcp/tokens/:id", grant)
+	admin.DELETE("/mcp/tokens/:id", func(c *gin.Context) { respond(c, nil, st.Revoke(c.Request.Context(), actor(c), c.Param("id"))) })
+	admin.GET("/mcp/logs", func(c *gin.Context) { rows, e := st.Logs(c.Request.Context()); respond(c, rows, e) })
+	engine.GET("/api/v1/blog/ai/config", middleware.NoStore(), func(c *gin.Context) {
+		v, e := s.AI.Config(c.Request.Context())
+		common.Success(c, gin.H{"enabled": e == nil && v.Ready && v.Chat && v.HasKey})
+	})
+	engine.POST("/api/v1/blog/ai/chat", middleware.NoStore(), middleware.SameOriginCSRF(origin), limiter.RateLimit("chat-source", 120, time.Minute, nil), s.chat)
+	group := engine.Group("/api/v1/mcp", middleware.NoStore(), limiter.RateLimit("mcp-source", 300, time.Minute, nil), func(c *gin.Context) {
+		if o := c.GetHeader("Origin"); o != "" && o != strings.TrimRight(origin, "/") {
+			c.AbortWithStatus(403)
+			return
+		}
+		raw, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
+		if !ok {
+			c.AbortWithStatus(401)
+			return
+		}
+		t, e := s.MCP.Verify(c.Request.Context(), raw)
+		if e != nil {
+			c.AbortWithStatus(401)
+			return
+		}
+		c.Set(middleware.PrincipalKey, middleware.Principal{UserID: t.Actor})
+		c.Set("grant", t)
+	}, middleware.SiteOwner(owners))
+	serve := func(c *gin.Context) {
+		access := &access{Services: s, t: c.MustGet("grant").(identity.MCPToken), site: c.GetString("site")}
+		handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return access.server() }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+		handler.ServeHTTP(c.Writer, c.Request)
+	}
+	group.POST("", serve)
+	group.GET("", serve)
+	group.PUT("/uploads/:id/bytes", func(c *gin.Context) {
+		a := access{Services: s, t: c.MustGet("grant").(identity.MCPToken), site: c.GetString("site")}
+		if !a.t.Allows("media") || !a.validUpload(c.Param("id"), c.GetHeader("X-Upload-Proof")) {
+			c.AbortWithStatus(403)
+			return
+		}
+		v, e := s.Media.UploadBytes(c.Request.Context(), a.t.Actor, a.site, c.Param("id"), c.Request.Body)
+		a.audit(c.Request.Context(), "upload_bytes", c.Param("id"), e)
+		respond(c, v, e)
+	})
+}
+
+func (s Services) chat(c *gin.Context) {
+	var q ai.Question
+	if !common.DecodeJSON(c, &q) {
+		return
+	}
+	cookie, _ := c.Cookie("__Host-kc_visitor")
+	if len(cookie) != 26 {
+		cookie = rand.Text()
+		http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-kc_visitor", Value: cookie, Secure: true, HttpOnly: true, Path: "/", SameSite: http.SameSiteLaxMode, MaxAge: 86400})
+	}
+	visitor := fmt.Sprintf("%x", sha256.Sum256([]byte(cookie)))
+	send := func(v any) error {
+		b, e := json.Marshal(v)
+		if e != nil {
+			return e
+		}
+		c.Header("Content-Type", "text/event-stream")
+		c.Header("X-Accel-Buffering", "no")
+		_, e = fmt.Fprintf(c.Writer, "data: %s\n\n", b)
+		c.Writer.Flush()
+		return e
+	}
+	refs, e := s.AI.Chat(c.Request.Context(), q, visitor, func(t string) error { return send(gin.H{"text": t}) })
+	if e != nil {
+		if !c.Writer.Written() {
+			respond(c, nil, e)
+		} else {
+			_ = send(gin.H{"error": "回答中断，请重试"})
+		}
+		return
+	}
+	_ = send(gin.H{"sources": refs})
+}
+
+type Switch struct {
+	Enabled bool `json:"Enabled"`
+}
+
+// @Summary 读取脱敏模型配置
+// @Tags agent
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=ai.View}
+// @Router /api/v1/admin/ai/settings [get]
+func getAdminAiSettingsContract() {}
+
+// @Summary 更新模型配置
+// @Tags agent
+// @Security SessionCookie
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Param body body ai.Input true "请求参数"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/ai/settings [put]
+func putAdminAiSettingsContract() {}
+
+// @Summary 测试模型连接并返回毫秒数
+// @Tags agent
+// @Security SessionCookie
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Param body body ai.Input true "请求参数"
+// @Success 200 {object} common.BaseResponse{data=int}
+// @Router /api/v1/admin/ai/test [post]
+func postAdminAiTestContract() {}
+
+// @Summary 预览文章摘要
+// @Tags agent
+// @Security SessionCookie
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Param body body ai.Draft true "请求参数"
+// @Success 200 {object} common.BaseResponse{data=string}
+// @Router /api/v1/admin/ai/summary [post]
+func postAdminAiSummaryContract() {}
+
+// @Summary 查询模型用量
+// @Tags agent
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=[]ai.Usage}
+// @Router /api/v1/admin/ai/usage [get]
+func getAdminAiUsageContract() {}
+
+// @Summary 公开问答开关
+// @Tags agent
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/blog/ai/config [get]
+func getBlogAiConfigContract() {}
+
+// @Summary 流式站内问答，返回文本片段和文章出处
+// @Tags agent
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Param body body ai.Question true "请求参数"
+// @Produce text/event-stream
+// @Success 200 {string} string "SSE"
+// @Router /api/v1/blog/ai/chat [post]
+func postBlogAiChatContract() {}
+
+// @Summary 启用或关闭 MCP 服务
+// @Tags agent
+// @Security SessionCookie
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Param body body Switch true "请求参数"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/mcp [put]
+func putAdminMcpContract() {}
+
+// @Summary 列出访问令牌和权限
+// @Tags agent
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/mcp/tokens [get]
+func getAdminMcpTokensContract() {}
+
+// @Summary 签发访问令牌，仅返回一次
+// @Tags agent
+// @Security SessionCookie
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Param body body identity.Grant true "请求参数"
+// @Success 200 {object} common.BaseResponse{data=string}
+// @Router /api/v1/admin/mcp/tokens [post]
+func postAdminMcpTokensContract() {}
+
+// @Summary 修改权限或轮换令牌
+// @Tags agent
+// @Security SessionCookie
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Param id path string true "资源标识"
+// @Accept json
+// @Param body body identity.Grant true "请求参数"
+// @Success 200 {object} common.BaseResponse{data=string}
+// @Router /api/v1/admin/mcp/tokens/{id} [put]
+func putAdminMcpTokensContract() {}
+
+// @Summary 撤销令牌
+// @Tags agent
+// @Security SessionCookie
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Param id path string true "资源标识"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/mcp/tokens/{id} [delete]
+func deleteAdminMcpTokensContract() {}
+
+// @Summary 查询最近 MCP 调用记录
+// @Tags agent
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=[]identity.MCPLog}
+// @Router /api/v1/admin/mcp/logs [get]
+func getAdminMcpLogsContract() {}
+
+// @Summary MCP Streamable HTTP 无状态 JSON-RPC 调用
+// @Tags agent
+// @Security MCPBearer
+// @Accept json
+// @Param body body object true "请求参数"
+// @Success 200 {object} object "JSON-RPC"
+// @Router /api/v1/mcp [post]
+func postMcpContract() {}
+
+// @Summary 上传 MCP 文件原始字节
+// @Tags agent
+// @Security MCPBearer
+// @Param id path string true "资源标识"
+// @Param X-Upload-Proof header string true "上传凭证"
+// @Accept application/octet-stream
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/mcp/uploads/{id}/bytes [put]
+func putMcpUploadsBytesContract() {}

@@ -13,6 +13,14 @@ func ReadReference(ctx context.Context, tx Transaction, in contracts.ReferenceRe
 	if err != nil {
 		return contracts.ReferenceInfo{}, err
 	}
+	if in.Kind == "page" && role == "owner" {
+		st, e := tx.Articles.PageState(ctx, in.OrganizationID, in.ID, false)
+		if e != nil {
+			return contracts.ReferenceInfo{}, e
+		}
+		v, e := tx.Articles.PageVersion(ctx, in.ID, st.Revision)
+		return contracts.ReferenceInfo{Readable: e == nil, Title: v.Title}, e
+	}
 	if in.Kind == "site" {
 		site, e := tx.Articles.Site(ctx)
 		return contracts.ReferenceInfo{Readable: e == nil, Title: site.Title}, e

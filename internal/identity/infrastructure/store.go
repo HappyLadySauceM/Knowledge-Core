@@ -42,6 +42,7 @@ type userRow struct {
 	DisplayName        string
 	Status             string
 	EmailVerifiedAt    *time.Time
+	ReaderRegistration bool
 	SecurityVersion    int64
 	MustChangePassword bool
 	CreatedAt          time.Time
@@ -147,7 +148,7 @@ func (s *Store) restoreAccount(ctx context.Context, r userRow) (domain.Account, 
 	if r.Username != nil {
 		username = *r.Username
 	}
-	return domain.RestoreAccount(domain.AccountState{ID: domain.AccountID(r.ID), Email: domain.Email(r.NormalizedEmail), Username: username, DisplayName: r.DisplayName, Status: domain.AccountStatus(r.Status), VerifiedAt: verified, SecurityVersion: r.SecurityVersion, PasswordHash: c.PasswordHash, GitHubSubject: ext.Subject, GitHubEmail: ext.Email, MustChangePassword: r.MustChangePassword})
+	return domain.RestoreAccount(domain.AccountState{ID: domain.AccountID(r.ID), Email: domain.Email(r.NormalizedEmail), Username: username, DisplayName: r.DisplayName, Status: domain.AccountStatus(r.Status), VerifiedAt: verified, ReaderRegistration: r.ReaderRegistration, SecurityVersion: r.SecurityVersion, PasswordHash: c.PasswordHash, GitHubSubject: ext.Subject, GitHubEmail: ext.Email, MustChangePassword: r.MustChangePassword})
 }
 func (s *Store) InsertAccount(ctx context.Context, a domain.Account) error {
 	v := a.Snapshot()
@@ -161,7 +162,7 @@ func (s *Store) InsertAccount(ctx context.Context, a domain.Account) error {
 	if v.Username != "" {
 		username = &v.Username
 	}
-	r := userRow{ID: string(v.ID), Email: string(v.Email), Username: username, NormalizedEmail: string(v.Email), DisplayName: v.DisplayName, Status: string(v.Status), EmailVerifiedAt: verified, SecurityVersion: v.SecurityVersion, MustChangePassword: v.MustChangePassword, CreatedAt: now, UpdatedAt: now}
+	r := userRow{ID: string(v.ID), Email: string(v.Email), Username: username, NormalizedEmail: string(v.Email), DisplayName: v.DisplayName, Status: string(v.Status), EmailVerifiedAt: verified, ReaderRegistration: v.ReaderRegistration, SecurityVersion: v.SecurityVersion, MustChangePassword: v.MustChangePassword, CreatedAt: now, UpdatedAt: now}
 	if err := s.db.WithContext(ctx).Create(&r).Error; err != nil {
 		return conflict(err)
 	}
@@ -180,12 +181,25 @@ func (s *Store) SaveAccount(ctx context.Context, a domain.Account) (notification
 	if v.Username != "" {
 		username = v.Username
 	}
-	r := s.db.WithContext(ctx).Model(&userRow{}).Where("id=? AND security_version=?", v.ID, a.LoadedSecurityVersion()).Updates(map[string]any{"security_version": v.SecurityVersion, "status": v.Status, "must_change_password": v.MustChangePassword, "username": username, "updated_at": now})
+	updates := map[string]any{"display_name": v.DisplayName, "security_version": v.SecurityVersion, "status": v.Status, "must_change_password": v.MustChangePassword, "username": username, "updated_at": now}
+	if v.ReaderRegistration {
+		updates["email"] = v.Email
+		updates["normalized_email"] = v.Email
+		if v.VerifiedAt == nil {
+			updates["email_verified_at"] = nil
+		}
+	}
+	r := s.db.WithContext(ctx).Model(&userRow{}).Where("id=? AND security_version=?", v.ID, a.LoadedSecurityVersion()).Updates(updates)
 	if r.Error != nil {
 		return conflict(r.Error)
 	}
 	if r.RowsAffected != 1 {
 		return domain.ErrConflict
+	}
+	// Profile edits leave the credential change timestamp untouched.
+	// 修改昵称不更新凭据变更时间。
+	if v.SecurityVersion == a.LoadedSecurityVersion() {
+		return nil
 	}
 	return s.saveCredentials(ctx, v, now)
 }

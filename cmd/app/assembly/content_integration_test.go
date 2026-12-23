@@ -125,8 +125,26 @@ func TestContentRollbackPermissionsAndVersionProtection(t *testing.T) {
 			if err := service.SaveSite(f.ctx, actor, org, content.Site{Title: "Not owner"}); !errors.Is(err, content.ErrForbidden) {
 				t.Fatal("member changed site", err)
 			}
-			if err := service.SaveSite(f.ctx, owner, org, content.Site{Title: "Site", Version: 1}); err != nil {
+			settings := content.Site{SocialLinks: []content.SocialLink{{Platform: "rss", Label: "订阅", URL: "/rss.xml", Enabled: true}}, Title: "Site", Version: 1, FoundedOn: "2020-01-02", IcpNumber: "备案", PoliceNumber: "公安备案", Copyright: "版权", Navigation: []content.FooterLink{{Label: "首页", URL: "/"}}, FooterLinks: []content.FooterLink{{Group: "导航", Label: "归档", URL: "/archives", Preview: true}}}
+			if err := service.SaveSite(f.ctx, owner, org, settings); err != nil {
 				t.Fatal(err)
+			}
+			stored, err := service.Site(f.ctx)
+			if err != nil || len(stored.SocialLinks) != 1 || stored.SocialLinks[0] != settings.SocialLinks[0] || stored.FoundedOn != settings.FoundedOn || len(stored.Navigation) != 1 || stored.IcpNumber != settings.IcpNumber || len(stored.FooterLinks) != 1 || stored.FooterLinks[0] != settings.FooterLinks[0] {
+				t.Fatalf("site pages: %+v %v", stored, err)
+			}
+			if err := service.SaveSite(f.ctx, owner, org, settings); !errors.Is(err, content.ErrConflict) {
+				t.Fatal("stale settings accepted", err)
+			}
+			stored.FooterLinks = nil
+			stored.SocialLinks = []content.SocialLink{}
+			stored.Navigation = []content.FooterLink{}
+			if err := service.SaveSite(f.ctx, owner, org, stored); err != nil {
+				t.Fatal(err)
+			}
+			cleared, err := service.Site(f.ctx)
+			if err != nil || cleared.SocialLinks == nil || len(cleared.SocialLinks) != 0 || len(cleared.FooterLinks) != 0 || cleared.Navigation == nil || len(cleared.Navigation) != 0 {
+				t.Fatal("site pages not cleared", err)
 			}
 			if err := service.Unpublish(f.ctx, content.PublishCommand{ActorID: owner, OrganizationID: org, ID: article.ID, ExpectedVersion: after.Version}); err != nil {
 				t.Fatal(err)
@@ -247,6 +265,133 @@ func TestBlogPublicationAndModeration(t *testing.T) {
 				t.Fatal(public)
 			}
 			check(s.Moderate(ctx, pending[0].ID, "delete", ""))
+		})
+	}
+}
+
+func TestFriendModeration(t *testing.T) {
+	for _, driver := range []string{"sqlite", "postgres"} {
+		t.Run(driver, func(t *testing.T) {
+			f := organizationFixture(t, driver)
+			ctx := f.ctx
+			s := content.New(assembly.NewContentWork(f.db, nil), contentinfra.NewStore(f.db))
+			input := content.FriendInput{Name: "山间", URL: "https://EXAMPLE.org/"}
+			row, err := s.AddFriend(ctx, input, "推荐", 10, true)
+			if err != nil || row.Status != "pending" || row.Priority != 0 || row.Category != "" {
+				t.Fatal(row, err)
+			}
+			input.URL = "https://example.org"
+			if _, err = s.AddFriend(ctx, input, "", 0, true); !errors.Is(err, content.ErrConflict) {
+				t.Fatal(err)
+			}
+			check := func(n int) {
+				t.Helper()
+				rows, err := s.FriendLinks(ctx, "approved")
+				if err != nil || len(rows) != n {
+					t.Fatal(rows, err)
+				}
+			}
+			check(0)
+			status := "approved"
+			if _, err = s.EditFriend(ctx, row.ID, content.FriendPatch{Version: 1, Status: &status}); err != nil {
+				t.Fatal(err)
+			}
+			check(1)
+			status = "paused"
+			if _, err = s.EditFriend(ctx, row.ID, content.FriendPatch{Version: 2, Status: &status}); err != nil {
+				t.Fatal(err)
+			}
+			check(0)
+			if err = s.DeleteFriend(ctx, row.ID, 2); !errors.Is(err, content.ErrConflict) {
+				t.Fatal(err)
+			}
+			if err = s.DeleteFriend(ctx, row.ID, 3); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestPagePublication(t *testing.T) {
+	for _, driver := range []string{"sqlite", "postgres"} {
+		t.Run(driver, func(t *testing.T) {
+			f := organizationFixture(t, driver)
+			org, actor := organizationOwner(t, f)
+			s := content.New(assembly.NewContentWork(f.db, nil), contentinfra.NewStore(f.db))
+			o := content.PageOwner{Org: org, Actor: actor}
+			input := content.PageInput{Title: "关于", Slug: "profile", Layout: "site", Format: "html", Source: "<h2>Hello</h2>"}
+			c := content.PageChange{}
+			change := func(action string) {
+				t.Helper()
+				v, e := s.ChangePage(f.ctx, o, action, c, input)
+				if e != nil {
+					t.Fatal(action, e)
+				}
+				c = content.PageChange{ID: v.ID, Version: v.Version, Revision: v.Revision}
+			}
+			change("create")
+			if _, e := s.PublicPages(f.ctx, "profile"); !errors.Is(e, content.ErrNotFound) {
+				t.Fatal(e)
+			}
+			change("publish")
+			site := content.Site{Version: 1, Title: "首页", AboutPageID: c.ID, FooterLinks: []content.FooterLink{{Label: "朋友", PageID: c.ID}}}
+			if e := s.SaveSite(f.ctx, actor, org, site); e != nil {
+				t.Fatal(e)
+			}
+			old := c
+			input.Source = "secret"
+			input.Slug = "intro"
+			change("update")
+			if _, e := s.ChangePage(f.ctx, o, "publish", old, input); !errors.Is(e, content.ErrConflict) {
+				t.Fatal(e)
+			}
+			v, e := s.PublicPages(f.ctx, "profile")
+			if e != nil || v[0].Source != "<h2>Hello</h2>" {
+				t.Fatal(v, e)
+			}
+			change("publish")
+			if _, e = s.PublicPages(f.ctx, "profile"); !errors.Is(e, content.ErrNotFound) {
+				t.Fatal(e)
+			}
+			c.Revision = 1
+			change("restore")
+			if v, e := s.Page(f.ctx, o, c.ID, 0); e != nil || v.Revision != 3 || v.Slug != "profile" {
+				t.Fatal(v, e)
+			}
+			change("unpublish")
+			if _, e = s.ChangePage(f.ctx, o, "delete", c, input); !errors.Is(e, content.ErrConflict) {
+				t.Fatal(e)
+			}
+			site.Version = 2
+			site.FooterLinks = nil
+			site.AboutPageID = ""
+			if e = s.SaveSite(f.ctx, actor, org, site); e != nil {
+				t.Fatal(e)
+			}
+			change("delete")
+			initial, err := s.Page(f.ctx, o, content.LinksPageID, 0)
+			if err != nil || initial.Slug != "_links" || initial.Version != 0 {
+				t.Fatal(initial, err)
+			}
+			c = content.PageChange{ID: initial.ID}
+			input = initial.PageInput
+			input.Title = "自定义朋友"
+			change("update")
+			change("publish")
+			change("reset")
+			live, err := s.PublicPages(f.ctx, "_links")
+			if err != nil || live[0].Title != input.Title {
+				t.Fatal(live, err)
+			}
+			change("publish")
+			live, err = s.PublicPages(f.ctx, "_links")
+			if err != nil || live[0].Title != initial.Title {
+				t.Fatal(live, err)
+			}
+			change("unpublish")
+			if _, err = s.ChangePage(f.ctx, o, "delete", c, input); !errors.Is(err, content.ErrConflict) {
+				t.Fatal(err)
+			}
 		})
 	}
 }

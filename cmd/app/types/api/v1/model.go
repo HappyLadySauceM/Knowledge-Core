@@ -40,6 +40,7 @@ type CSRFResponse struct {
 	Token string `json:"token"`
 }
 type UserResponse struct {
+	IsOwner            bool   `json:"is_owner"`
 	SecurityVersion    int64  `json:"security_version"`
 	ID                 string `json:"id"`
 	Username           string `json:"username"`
@@ -48,6 +49,7 @@ type UserResponse struct {
 	MustChangePassword bool   `json:"must_change_password"`
 }
 type SessionResponse struct {
+	Current    bool   `json:"current"`
 	ID         string `json:"id"`
 	AuthTime   int64  `json:"auth_time"`
 	LastSeenAt int64  `json:"last_seen_at"`
@@ -58,4 +60,13 @@ type GitHubStartResponse struct {
 }
 type MessageResponse struct {
 	Status string `json:"status"`
+}
+
+type ReaderRegistrationRequest struct {
+	Username string `json:"username"`
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+type ProfileRequest struct {
+	DisplayName string `json:"display_name"`
 }

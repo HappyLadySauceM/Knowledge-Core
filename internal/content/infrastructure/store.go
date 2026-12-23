@@ -19,6 +19,10 @@ type Store struct{ db *gorm.DB }
 func NewStore(db *gorm.DB) *Store { return &Store{db: db} }
 
 type articleRow struct {
+	SEOTitle       string
+	SEODescription string
+	NoIndex        bool
+
 	Autosave       bool
 	Cover, Summary string
 	Properties     string
@@ -37,6 +41,10 @@ type articleRow struct {
 func (articleRow) TableName() string { return "content_articles" }
 
 type revisionRow struct {
+	SEOTitle       string
+	SEODescription string
+	NoIndex        bool
+
 	Cover, Summary string
 	Properties     string
 	CoverPosition  string
@@ -53,14 +61,25 @@ type revisionRow struct {
 func (revisionRow) TableName() string { return "content_revisions" }
 
 type siteRow struct {
-	Avatar       string `json:"avatar"`
-	Nickname     string `json:"nickname"`
-	Bio          string `json:"bio"`
-	Slogan       string `json:"slogan"`
-	Subtitle     string `json:"subtitle"`
-	Announcement string `json:"announcement"`
-	Github       string `json:"github"`
-	Website      string `json:"website"`
+	Discovery          *application.Discovery `gorm:"serializer:json"`
+	FoundedOn          string                 `json:"founded_on"`
+	RegistrationClosed bool                   `json:"registration_closed"`
+	IcpNumber          string                 `json:"icp_number"`
+	PoliceNumber       string                 `json:"police_number"`
+	Copyright          string                 `json:"copyright"`
+	AboutPageID        string
+	Navigation         []application.FooterLink `gorm:"serializer:json"`
+	BottomLinks        []application.FooterLink `gorm:"serializer:json"`
+	SocialLinks        []application.SocialLink `gorm:"serializer:json"`
+	FooterLinks        []application.FooterLink `gorm:"serializer:json"`
+	Avatar             string                   `json:"avatar"`
+	Nickname           string                   `json:"nickname"`
+	Bio                string                   `json:"bio"`
+	Slogan             string                   `json:"slogan"`
+	Subtitle           string                   `json:"subtitle"`
+	Announcement       string                   `json:"announcement"`
+	Github             string                   `json:"github"`
+	Website            string                   `json:"website"`
 
 	Closed bool
 	Icon   string
@@ -85,7 +104,7 @@ func restore(r articleRow) (domain.Article, error) {
 	if err := json.Unmarshal([]byte(r.Tags), &tags); err != nil {
 		return domain.Article{}, err
 	}
-	return domain.RestoreArticle(domain.ArticleState{Autosave: r.Autosave, Cover: r.Cover, Summary: r.Summary, Properties: r.Properties, CoverPosition: r.CoverPosition, Featured: r.Featured, Closed: r.Closed, PublishedAt: r.PublishedAt, ID: domain.ArticleID(r.ID), OrganizationID: domain.OrganizationID(r.OrganizationID), OwnerID: domain.PrincipalID(r.OwnerID), EditorID: domain.PrincipalID(r.EditorID), Title: r.Title, Slug: r.Slug, Body: r.Body, Category: r.Category, Tags: tags, Visibility: r.Visibility, Revision: r.Revision, PublishedRevision: r.PublishedRevision, Version: r.Version})
+	return domain.RestoreArticle(domain.ArticleState{Autosave: r.Autosave, Cover: r.Cover, Summary: r.Summary, Properties: r.Properties, SEOTitle: r.SEOTitle, SEODescription: r.SEODescription, NoIndex: r.NoIndex, CoverPosition: r.CoverPosition, Featured: r.Featured, Closed: r.Closed, PublishedAt: r.PublishedAt, ID: domain.ArticleID(r.ID), OrganizationID: domain.OrganizationID(r.OrganizationID), OwnerID: domain.PrincipalID(r.OwnerID), EditorID: domain.PrincipalID(r.EditorID), Title: r.Title, Slug: r.Slug, Body: r.Body, Category: r.Category, Tags: tags, Visibility: r.Visibility, Revision: r.Revision, PublishedRevision: r.PublishedRevision, Version: r.Version})
 }
 func (s *Store) Load(ctx context.Context, org, id string) (domain.Article, error) {
 	var r articleRow
@@ -108,10 +127,10 @@ func (s *Store) Inspect(ctx context.Context, org, id string) (domain.Article, er
 func row(a domain.Article) articleRow {
 	v := a.Snapshot()
 	tags, _ := json.Marshal(v.Tags)
-	return articleRow{Autosave: v.Autosave, Cover: v.Cover, Summary: v.Summary, Properties: v.Properties, CoverPosition: v.CoverPosition, Featured: v.Featured, Closed: v.Closed, PublishedAt: v.PublishedAt, ID: string(v.ID), OrganizationID: string(v.OrganizationID), OwnerID: string(v.OwnerID), EditorID: string(v.EditorID), Title: v.Title, Slug: v.Slug, Body: v.Body, Category: v.Category, Tags: string(tags), Visibility: v.Visibility, Revision: v.Revision, PublishedRevision: v.PublishedRevision, Version: v.Version}
+	return articleRow{Autosave: v.Autosave, Cover: v.Cover, Summary: v.Summary, Properties: v.Properties, SEOTitle: v.SEOTitle, SEODescription: v.SEODescription, NoIndex: v.NoIndex, CoverPosition: v.CoverPosition, Featured: v.Featured, Closed: v.Closed, PublishedAt: v.PublishedAt, ID: string(v.ID), OrganizationID: string(v.OrganizationID), OwnerID: string(v.OwnerID), EditorID: string(v.EditorID), Title: v.Title, Slug: v.Slug, Body: v.Body, Category: v.Category, Tags: string(tags), Visibility: v.Visibility, Revision: v.Revision, PublishedRevision: v.PublishedRevision, Version: v.Version}
 }
 func (s *Store) revision(ctx context.Context, r articleRow) error {
-	return translate(s.db.WithContext(ctx).Create(&revisionRow{Cover: r.Cover, Summary: r.Summary, Properties: r.Properties, CoverPosition: r.CoverPosition, Featured: r.Featured, Closed: r.Closed, PublishedAt: r.PublishedAt, ArticleID: r.ID, OrganizationID: r.OrganizationID, OwnerID: r.OwnerID, EditorID: r.EditorID, Title: r.Title, Slug: r.Slug, Body: r.Body, Category: r.Category, Tags: r.Tags, Visibility: r.Visibility, Revision: r.Revision, CreatedAt: time.Now().UTC()}).Error)
+	return translate(s.db.WithContext(ctx).Create(&revisionRow{Cover: r.Cover, Summary: r.Summary, Properties: r.Properties, SEOTitle: r.SEOTitle, SEODescription: r.SEODescription, NoIndex: r.NoIndex, CoverPosition: r.CoverPosition, Featured: r.Featured, Closed: r.Closed, PublishedAt: r.PublishedAt, ArticleID: r.ID, OrganizationID: r.OrganizationID, OwnerID: r.OwnerID, EditorID: r.EditorID, Title: r.Title, Slug: r.Slug, Body: r.Body, Category: r.Category, Tags: r.Tags, Visibility: r.Visibility, Revision: r.Revision, CreatedAt: time.Now().UTC()}).Error)
 }
 func (s *Store) Insert(ctx context.Context, a domain.Article) error {
 	r := row(a)
@@ -126,7 +145,7 @@ func (s *Store) Save(ctx context.Context, a domain.Article, previous domain.Arti
 	expected := previous.Version
 	revision := a.Snapshot().Revision != previous.Revision
 	r := row(a)
-	updates := map[string]any{"autosave": r.Autosave, "cover": r.Cover, "summary": r.Summary, "properties": r.Properties, "cover_position": r.CoverPosition, "featured": r.Featured, "closed": r.Closed, "editor_id": r.EditorID, "title": r.Title, "slug": r.Slug, "body": r.Body, "category": r.Category, "tags": r.Tags, "visibility": r.Visibility, "revision": r.Revision, "published_revision": r.PublishedRevision, "version": r.Version, "updated_at": time.Now().UTC()}
+	updates := map[string]any{"autosave": r.Autosave, "cover": r.Cover, "summary": r.Summary, "properties": r.Properties, "seo_title": r.SEOTitle, "seo_description": r.SEODescription, "no_index": r.NoIndex, "cover_position": r.CoverPosition, "featured": r.Featured, "closed": r.Closed, "editor_id": r.EditorID, "title": r.Title, "slug": r.Slug, "body": r.Body, "category": r.Category, "tags": r.Tags, "visibility": r.Visibility, "revision": r.Revision, "published_revision": r.PublishedRevision, "version": r.Version, "updated_at": time.Now().UTC()}
 	if !revision {
 		if r.PublishedRevision == 0 {
 			updates["public_slug"] = nil
@@ -170,7 +189,7 @@ func articleView(r articleRow) (application.ArticleView, error) {
 		return application.ArticleView{}, err
 	}
 	v := a.Snapshot()
-	return application.ArticleView{Autosave: v.Autosave, Cover: v.Cover, Summary: v.Summary, Properties: v.Properties, CoverPosition: v.CoverPosition, Featured: v.Featured, Closed: v.Closed, PublishedAt: v.PublishedAt, ID: string(v.ID), OrganizationID: string(v.OrganizationID), OwnerID: string(v.OwnerID), EditorID: string(v.EditorID), Title: v.Title, Slug: v.Slug, Body: v.Body, Category: v.Category, Tags: v.Tags, Visibility: v.Visibility, Revision: v.Revision, PublishedRevision: v.PublishedRevision, Version: v.Version}, nil
+	return application.ArticleView{Autosave: v.Autosave, Cover: v.Cover, Summary: v.Summary, Properties: v.Properties, SEOTitle: v.SEOTitle, SEODescription: v.SEODescription, NoIndex: v.NoIndex, CoverPosition: v.CoverPosition, Featured: v.Featured, Closed: v.Closed, PublishedAt: v.PublishedAt, ID: string(v.ID), OrganizationID: string(v.OrganizationID), OwnerID: string(v.OwnerID), EditorID: string(v.EditorID), Title: v.Title, Slug: v.Slug, Body: v.Body, Category: v.Category, Tags: v.Tags, Visibility: v.Visibility, Revision: v.Revision, PublishedRevision: v.PublishedRevision, Version: v.Version}, nil
 }
 func (s *Store) articles(ctx context.Context, in application.ArticleQuery) *gorm.DB {
 	q := s.db.WithContext(ctx).Where("organization_id=?", in.OrganizationID)
@@ -237,11 +256,15 @@ func revisionView(r revisionRow) (application.ArticleView, error) {
 	if err := json.Unmarshal([]byte(r.Tags), &tags); err != nil {
 		return application.ArticleView{}, err
 	}
-	return application.ArticleView{Cover: r.Cover, Summary: r.Summary, Properties: r.Properties, CoverPosition: r.CoverPosition, Featured: r.Featured, Closed: r.Closed, PublishedAt: r.PublishedAt, ID: r.ArticleID, OrganizationID: r.OrganizationID, OwnerID: r.OwnerID, EditorID: r.EditorID, Title: r.Title, Slug: r.Slug, Body: r.Body, Category: r.Category, Tags: tags, Visibility: r.Visibility, Revision: r.Revision}, nil
+	return application.ArticleView{Cover: r.Cover, Summary: r.Summary, Properties: r.Properties, SEOTitle: r.SEOTitle, SEODescription: r.SEODescription, NoIndex: r.NoIndex, CoverPosition: r.CoverPosition, Featured: r.Featured, Closed: r.Closed, PublishedAt: r.PublishedAt, ID: r.ArticleID, OrganizationID: r.OrganizationID, OwnerID: r.OwnerID, EditorID: r.EditorID, Title: r.Title, Slug: r.Slug, Body: r.Body, Category: r.Category, Tags: tags, Visibility: r.Visibility, Revision: r.Revision}, nil
 }
 func (s *Store) Revisions(ctx context.Context, in application.ArticleQuery) ([]application.ArticleView, error) {
 	var rows []revisionRow
-	if err := s.db.WithContext(ctx).Where("organization_id=? AND article_id=?", in.OrganizationID, in.ID).Order("revision DESC").Offset(in.Offset).Limit(in.Limit).Find(&rows).Error; err != nil {
+	q := s.db.WithContext(ctx).Where("organization_id=? AND article_id=?", in.OrganizationID, in.ID)
+	if in.Revision != 0 {
+		q = q.Where("revision=?", in.Revision)
+	}
+	if err := q.Order("revision DESC").Offset(in.Offset).Limit(in.Limit).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := []application.ArticleView{}
@@ -309,12 +332,33 @@ func (s *Store) Site(ctx context.Context) (application.Site, error) {
 	var r siteRow
 	err := s.db.WithContext(ctx).First(&r, "id=1").Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return application.Site{Title: "Knowledge-Core", BrandColor: "#425aef", Theme: "system", Version: 1}, nil
+		return application.Site{Discovery: &application.Discovery{}, Title: "KnowledgeCore", BrandColor: "#425aef", Theme: "system", Version: 1}, nil
 	}
-	return application.Site{Avatar: r.Avatar, Nickname: r.Nickname, Bio: r.Bio, Slogan: r.Slogan, Subtitle: r.Subtitle, Announcement: r.Announcement, Github: r.Github, Website: r.Website, Closed: r.Closed, Icon: r.Icon, Title: r.Title, Description: r.Description, LogoAssetID: r.LogoAssetID, BrandColor: r.BrandColor, Theme: r.Theme, SEOTitle: r.SEOTitle, SEODescription: r.SEODescription, ShareImageAssetID: r.ShareImageAssetID, Version: r.Version}, err
+	return application.Site{
+		Discovery: r.Discovery, FoundedOn: r.FoundedOn,
+		RegistrationClosed: r.RegistrationClosed,
+		IcpNumber:          r.IcpNumber,
+		PoliceNumber:       r.PoliceNumber,
+		Copyright:          r.Copyright,
+		AboutPageID:        r.AboutPageID, Navigation: r.Navigation, BottomLinks: r.BottomLinks,
+		SocialLinks: r.SocialLinks,
+		FooterLinks: r.FooterLinks,
+		Avatar:      r.Avatar, Nickname: r.Nickname, Bio: r.Bio, Slogan: r.Slogan, Subtitle: r.Subtitle, Announcement: r.Announcement, Github: r.Github, Website: r.Website, Closed: r.Closed, Icon: r.Icon, Title: r.Title, Description: r.Description, LogoAssetID: r.LogoAssetID, BrandColor: r.BrandColor, Theme: r.Theme, SEOTitle: r.SEOTitle, SEODescription: r.SEODescription, ShareImageAssetID: r.ShareImageAssetID, Version: r.Version}, err
 }
 func (s *Store) SaveSite(ctx context.Context, in application.Site) error {
-	r := s.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"avatar", "nickname", "bio", "slogan", "subtitle", "announcement", "github", "website", "closed", "icon", "title", "description", "logo_asset_id", "brand_color", "theme", "seo_title", "seo_description", "share_image_asset_id", "version"}), Where: clause.Where{Exprs: []clause.Expression{clause.Eq{Column: clause.Column{Table: "content_site", Name: "version"}, Value: in.Version}}}}).Create(&siteRow{Avatar: in.Avatar, Nickname: in.Nickname, Bio: in.Bio, Slogan: in.Slogan, Subtitle: in.Subtitle, Announcement: in.Announcement, Github: in.Github, Website: in.Website, Closed: in.Closed, Icon: in.Icon, ID: 1, Title: in.Title, Description: in.Description, LogoAssetID: in.LogoAssetID, BrandColor: in.BrandColor, Theme: in.Theme, SEOTitle: in.SEOTitle, SEODescription: in.SEODescription, ShareImageAssetID: in.ShareImageAssetID, Version: in.Version + 1})
+	if in.FooterLinks == nil {
+		in.FooterLinks = []application.FooterLink{}
+	}
+	r := s.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"discovery", "registration_closed", "founded_on", "icp_number", "police_number", "copyright", "about_page_id", "navigation", "bottom_links", "footer_links", "social_links", "avatar", "nickname", "bio", "slogan", "subtitle", "announcement", "github", "website", "closed", "icon", "title", "description", "logo_asset_id", "brand_color", "theme", "seo_title", "seo_description", "share_image_asset_id", "version"}), Where: clause.Where{Exprs: []clause.Expression{clause.Eq{Column: clause.Column{Table: "content_site", Name: "version"}, Value: in.Version}}}}).Create(&siteRow{
+		Discovery: in.Discovery, FoundedOn: in.FoundedOn,
+		RegistrationClosed: in.RegistrationClosed,
+		IcpNumber:          in.IcpNumber,
+		PoliceNumber:       in.PoliceNumber,
+		Copyright:          in.Copyright,
+		AboutPageID:        in.AboutPageID, Navigation: in.Navigation, BottomLinks: in.BottomLinks,
+		SocialLinks: in.SocialLinks,
+		FooterLinks: in.FooterLinks,
+		Avatar:      in.Avatar, Nickname: in.Nickname, Bio: in.Bio, Slogan: in.Slogan, Subtitle: in.Subtitle, Announcement: in.Announcement, Github: in.Github, Website: in.Website, Closed: in.Closed, Icon: in.Icon, ID: 1, Title: in.Title, Description: in.Description, LogoAssetID: in.LogoAssetID, BrandColor: in.BrandColor, Theme: in.Theme, SEOTitle: in.SEOTitle, SEODescription: in.SEODescription, ShareImageAssetID: in.ShareImageAssetID, Version: in.Version + 1})
 	if r.Error != nil {
 		return translate(r.Error)
 	}

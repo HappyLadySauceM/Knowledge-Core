@@ -46,3 +46,24 @@ func TestPrivateNoteProperties(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicSitePages(t *testing.T) {
+	for _, date := range []string{"2025-02-29", "9999-01-01", "0000-01-01"} {
+		if ValidSitePages(date, "", "", "", "", "") {
+			t.Errorf("accepted %s", date)
+		}
+	}
+	if !ValidSitePages("2024-02-29", "", "", "", "", "简介") || ValidSitePages("", "", "", "", "", strings.Repeat("文", 20001)) {
+		t.Error("site page bounds")
+	}
+	for _, href := range []string{"javascript:alert(1)", "//example.org", "/\\example.org", "https://user@example.org", "http://example.org"} {
+		if ValidFooterLink("导航", "链接", href) {
+			t.Errorf("accepted %s", href)
+		}
+	}
+	for _, href := range []string{"/archives#2026-01", "https://example.org/info"} {
+		if !ValidFooterLink("导航", "链接", href) {
+			t.Errorf("rejected %s", href)
+		}
+	}
+}

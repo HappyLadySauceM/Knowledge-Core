@@ -188,12 +188,18 @@ const IdentityBodyLimit int64 = 64 << 10
 // DecodeJSON reads exactly one JSON command, rejecting unknown fields and oversized bodies.
 // DecodeJSON 读取且只读取一个 JSON 命令，拒绝未知字段和超大正文。
 func DecodeJSON(c *gin.Context, target any) bool {
+	return DecodeBoundedJSON(c, target, IdentityBodyLimit)
+}
+
+// DecodeBoundedJSON applies the same strict decoder with an endpoint-specific limit.
+// DecodeBoundedJSON 为独立大小限制的接口复用严格解码规则。
+func DecodeBoundedJSON(c *gin.Context, target any, limit int64) bool {
 	mediaType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		Fail(c, NewBadRequest("JSON content type is required", err))
 		return false
 	}
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, IdentityBodyLimit)
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
 	decoder := json.NewDecoder(c.Request.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {

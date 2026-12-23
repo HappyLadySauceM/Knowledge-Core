@@ -37,7 +37,7 @@ func (w *IdentityWork) Within(ctx context.Context, fn func(identity.Transaction)
 	}
 	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		store := identityinfra.NewStore(tx, nil)
-		return fn(identity.Transaction{InitialOrganization: initialOrganization{NewOrganizationWork(tx, w.telemetry).ports(tx)}, Accounts: store, Sessions: store, Tokens: store, Emails: bindQueue(notificationinfra.NewStore(tx), w.telemetry), Audit: identityAudit{audit.NewStore(tx)}})
+		return fn(identity.Transaction{Profiles: store, InitialOrganization: initialOrganization{NewOrganizationWork(tx, w.telemetry).ports(tx)}, Accounts: store, Sessions: store, Tokens: store, Emails: bindQueue(notificationinfra.NewStore(tx), w.telemetry), Audit: identityAudit{audit.NewStore(tx)}})
 	})
 }
 

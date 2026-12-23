@@ -19,7 +19,9 @@ import (
 const module = "github.com/HappyLadySauceM/Knowledge-Core/"
 
 var owners = map[string]string{
-	"content_terms": "content", "content_comments": "content",
+	"identity_mcp_state": "identity", "identity_mcp_tokens": "identity", "identity_mcp_logs": "identity", "agent_ai_settings": "agent", "agent_ai_limits": "agent", "agent_ai_usage": "agent",
+	"content_pages": "content", "content_page_revisions": "content",
+	"content_friend_links": "content", "content_terms": "content", "content_comments": "content",
 	"knowledge_extraction_configuration": "knowledge", "knowledge_quiet_windows": "knowledge", "knowledge_extractions": "knowledge", "knowledge_extraction_cursors": "knowledge", "knowledge_feedback": "knowledge", "knowledge_catalog": "knowledge", "knowledge_domains": "knowledge", "knowledge_aliases": "knowledge", "knowledge_entries": "knowledge", "knowledge_versions": "knowledge", "knowledge_skills": "knowledge", "knowledge_skill_versions": "knowledge", "knowledge_candidates": "knowledge", "knowledge_sources": "knowledge", "knowledge_provenance": "knowledge",
 	"users": "identity", "password_credentials": "identity", "external_identities": "identity", "sessions": "identity", "action_tokens": "identity",
 	"organizations": "organization", "memberships": "organization", "departments": "organization", "membership_departments": "organization", "organization_invitations": "organization", "organization_topologies": "organization",
@@ -32,7 +34,7 @@ var owners = map[string]string{
 var sqlTables = regexp.MustCompile(`(?i)\b(?:from|join|update|into|references|truncate(?:\s+table)?|alter\s+table)\s+(?:(?:[a-z_][a-z0-9_]*|"[a-z_][a-z0-9_]*")\.)?("?[a-z_][a-z0-9_]*"?)`)
 var sqlComments = regexp.MustCompile(`(?s)/\*.*?\*/|--[^\r\n]*`)
 var sqlCTEs = regexp.MustCompile(`(?i)(?:\bwith(?:\s+recursive)?|,)\s+("?[a-z_][a-z0-9_]*"?)\s+as\s*\(`)
-var snapshotTypes = map[string]bool{"ExtractionConfigurationState": true, "QuietWindowState": true, "ExtractionState": true, "FeedbackState": true, "DomainState": true, "SourceState": true, "ContentState": true, "FragmentState": true, "EntryState": true, "VersionState": true, "BaseState": true, "AppliedState": true, "CandidateState": true, "AutomaticChecks": true, "KnowledgePinState": true, "SkillState": true, "GroupState": true, "MessageState": true, "Participant": true, "ReferenceState": true, "TaskState": true, "DelegationState": true, "RunState": true, "ScheduleState": true, "TimingState": true, "ConnectionState": true, "AgentState": true, "AssetState": true, "ArticleState": true, "AccountState": true, "SessionState": true, "TokenState": true, "OrganizationState": true, "MembershipState": true, "DepartmentState": true, "InvitationState": true, "DeliverySnapshot": true, "Event": true, "EmailCommand": true}
+var snapshotTypes = map[string]bool{"ExtractionConfigurationState": true, "QuietWindowState": true, "ExtractionState": true, "FeedbackState": true, "DomainState": true, "SourceState": true, "ContentState": true, "FragmentState": true, "EntryState": true, "VersionState": true, "BaseState": true, "AppliedState": true, "CandidateState": true, "AutomaticChecks": true, "KnowledgePinState": true, "SkillState": true, "GroupState": true, "MessageState": true, "Participant": true, "ReferenceState": true, "TaskState": true, "DelegationState": true, "RunState": true, "ScheduleState": true, "TimingState": true, "ConnectionState": true, "AgentState": true, "AssetState": true, "PageState": true, "PageRevisionState": true, "ArticleState": true, "AccountState": true, "SessionState": true, "TokenState": true, "OrganizationState": true, "MembershipState": true, "DepartmentState": true, "InvitationState": true, "DeliverySnapshot": true, "Event": true, "EmailCommand": true}
 var adapterTags = regexp.MustCompile(`(?:gorm|json|binding):`)
 var assemblyPackages = map[string]bool{module + "cmd/app/svc": true, module + "cmd/app/assembly": true}
 

@@ -328,3 +328,10 @@ func deleteRevisionContract() {}
 // @Failure 400,403,404,409,504 {object} common.BaseResponse
 // @Router /api/v1/admin/articles/{id}/revisions [delete]
 func deleteRevisionsContract(_ v1.DeleteRevisionsRequest) {}
+
+// @Summary 读取完整站点设置，包含未显示的社交媒体
+// @Tags content
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=v1.SiteResponse}
+// @Router /api/v1/admin/site [get]
+func ownerSiteContract() {}
