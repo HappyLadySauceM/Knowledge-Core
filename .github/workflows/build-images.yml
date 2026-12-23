@@ -222,7 +222,8 @@ jobs:
           mkdir -p .runtime
           cp package.json pnpm-lock.yaml .runtime/
           pnpm install --prod --frozen-lockfile --dir .runtime --config.node-linker=hoisted
-          tar czf "$RUNNER_TEMP/web.tar.gz" .next/standalone .next/static public .runtime/node_modules
+          tar czf "$RUNNER_TEMP/web.tar.gz" --exclude=.next/standalone/node_modules \
+            .next/standalone .next/static public .runtime/node_modules
       - uses: actions/upload-artifact@v7
         if: *web
         with:
