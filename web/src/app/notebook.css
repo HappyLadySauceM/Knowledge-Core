@@ -574,8 +574,8 @@ body select,
     border-color 0.16s,
     box-shadow 0.16s;
 }
-body select:hover {
-  border-color: var(--muted-foreground);
+body select:not(:disabled):hover {
+  border-color: var(--primary);
 }
 body select:focus-visible {
   outline: 2px solid var(--ring);
@@ -602,9 +602,12 @@ body select:focus-visible {
     font-size: 14px;
     cursor: pointer;
   }
-  select option:is(:hover, :checked, :focus-visible) {
+  select option:is(:hover, :focus-visible) {
     background: var(--muted);
-    color: var(--foreground);
+  }
+  select option:checked {
+    background: color-mix(in srgb, var(--primary) 12%, var(--card));
+    font-weight: 600;
   }
   select::picker-icon {
     color: var(--muted-foreground);

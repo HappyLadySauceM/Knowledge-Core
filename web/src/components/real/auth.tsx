@@ -108,10 +108,7 @@ export function Login({ destination = "/admin" }: { destination?: string }) {
           </Button>
         </form>
 
-        <SafeLink
-          href="/"
-          className="text-sm text-primary underline underline-offset-4"
-        >
+        <SafeLink href="/" className="text-sm text-primary action-link">
           返回博客首页
         </SafeLink>
       </section>

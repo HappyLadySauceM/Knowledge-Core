@@ -1,8 +1,40 @@
-.desk,
-.auth-shell,
-[role="dialog"] {
-  --primary: var(--foreground);
-  --primary-foreground: var(--background);
+:is(.desk, .auth-shell, [role="dialog"], [data-slot="dropdown-menu-content"]) {
+  --primary: #08796e;
+  --primary-foreground: white;
+  --background: #f5f8fa;
+  --foreground: #182839;
+  --muted: #eff4f6;
+  --muted-foreground: #576a79;
+  --border: #e0e8ec;
+  --input: #cedbe1;
+  --sidebar: var(--card);
+  --accent: color-mix(in srgb, var(--primary) 10%, var(--card));
+  --accent-foreground: var(--primary);
+  --ring: var(--primary);
+  --radius: 8px;
+  --blue: #3867ce;
+  --violet: #7951c6;
+  --amber: #a85b08;
+}
+.dark
+  :is(
+    .desk,
+    .auth-shell,
+    [role="dialog"],
+    [data-slot="dropdown-menu-content"]
+  ) {
+  --background: #10181f;
+  --foreground: #eaf2f6;
+  --card: #18232c;
+  --primary: #5ee0ca;
+  --primary-foreground: #062c29;
+  --muted: #22313c;
+  --muted-foreground: #a5b8c5;
+  --border: #2b3c47;
+  --input: #41545f;
+  --blue: #91b5ff;
+  --violet: #c0a4ff;
+  --amber: #f9bc61;
 }
 .desk {
   grid-template-columns: 240px minmax(0, 1fr);
@@ -32,7 +64,7 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  border-radius: 7px;
+  border-radius: 9px;
 }
 .sidebar a,
 .commands a {
@@ -48,10 +80,14 @@
   background: var(--muted);
 }
 .sidebar a[aria-current],
-.desk-brand svg,
 .monogram:is(.desk *, .sidebar *) {
-  background: var(--foreground);
-  color: var(--background);
+  background: var(--accent);
+  color: var(--primary);
+  font-weight: 650;
+}
+.desk-brand svg {
+  background: linear-gradient(135deg, #10a995, #08685f);
+  color: white;
 }
 .sidebar .desk-brand {
   font-weight: 700;
@@ -80,6 +116,12 @@
 }
 .identity i {
   margin: 0;
+}
+.sidebar nav svg {
+  transition: translate 0.2s;
+}
+.sidebar nav a:hover svg {
+  translate: 2px 0;
 }
 .sidebar svg,
 .sidebar i {
@@ -131,7 +173,8 @@
   letter-spacing: -0.3px;
 }
 .desk .panel {
-  box-shadow: 0 2px 4px #00000006;
+  border-radius: 14px;
+  box-shadow: 0 3px 12px #20384905;
 }
 .desk .stats {
   margin: 24px 0 18px;
@@ -140,14 +183,13 @@
 .overview > .panel {
   margin: 0;
 }
-.stats .row svg,
-.overview .row a,
 .overview .line svg {
   color: var(--muted-foreground);
 }
 .stats .panel:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 6px 14px #0001;
+  translate: 0 -2px;
+  border-color: color-mix(in srgb, var(--tone) 40%, var(--border));
+  box-shadow: 0 6px 18px #1a464d10;
 }
 .stats strong {
   font-variant-numeric: tabular-nums;
@@ -168,7 +210,9 @@
 .plot {
   display: block;
   width: 100%;
-  height: 180px;
+  color: var(--primary);
+  cursor: crosshair;
+  height: clamp(180px, 14vw, 260px);
   margin-top: 10px;
 }
 .distribution {
@@ -178,6 +222,7 @@
   margin-top: 30px;
 }
 .ring {
+  box-shadow: none;
   display: grid;
   place-items: center;
   width: min(43%, 178px);
@@ -213,58 +258,105 @@
 .overview .empty {
   padding: 45px 0;
 }
-.overview a.line:hover,
-.desk a:not(.solid, .panel):hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+.stats .panel {
+  --tone: var(--primary);
+  background: linear-gradient(
+    115deg,
+    var(--card) 40%,
+    color-mix(in srgb, var(--tone) 6%, var(--card))
+  );
+}
+.stats .panel:nth-child(2) {
+  --tone: var(--blue);
+}
+.stats .panel:nth-child(3) {
+  --tone: var(--amber);
+}
+.stats .panel:nth-child(4) {
+  --tone: var(--violet);
+}
+.stats .row {
+  font-weight: 550;
+  color: var(--muted-foreground);
+}
+.stats .row svg {
+  color: var(--tone);
+  width: 38px;
+  height: 38px;
+  padding: 9px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tone) 11%, var(--card));
+}
+.overview .row a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--primary);
+}
+.overview .line {
+  flex-wrap: nowrap;
+}
+.overview .line svg,
+.overview .row a svg {
+  transition: translate 0.18s;
+}
+.overview a:hover svg {
+  translate: 2px -2px;
+  color: var(--primary);
+}
+.overview a.line {
+  padding-inline: 10px;
+  margin-inline: -10px;
+}
+.overview a.line:hover {
+  background: var(--accent);
+  color: var(--primary);
+  border-radius: 9px;
+}
+.overview .line:nth-child(odd) .monogram {
+  background: color-mix(in srgb, var(--violet) 12%, var(--card));
+  color: var(--violet);
+}
+.distribution .grow {
+  min-width: 0;
+}
+.distribution .row {
+  flex-wrap: nowrap;
+}
+.distribution .row i {
+  flex: none;
 }
 .stage {
   font-size: 12px;
-  background: var(--muted);
+  color: var(--blue);
+  background: color-mix(in srgb, currentColor 10%, var(--card));
   padding: 4px 10px;
   border-radius: 20px;
   white-space: nowrap;
 }
-.stage.online:before {
+.stage.online {
+  color: var(--primary);
+}
+.stage.updated {
+  color: var(--amber);
+}
+.stage:before {
   content: "";
   display: inline-block;
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #12a56b;
+  background: currentColor;
   margin-right: 6px;
   vertical-align: 2px;
 }
-.desk :is(button, a),
-.auth-shell button {
-  transition:
-    box-shadow 0.18s,
-    transform 0.18s,
-    background 0.18s,
-    opacity 0.18s;
-}
 .solid,
 .desk .solid {
-  background: var(--foreground);
-  color: var(--background);
-  padding: 9px 15px;
-}
-.solid:hover,
-.auth-shell form button:hover {
-  opacity: 0.85;
-  box-shadow: 0 3px 8px #12121216;
-}
-button:active,
-.solid:active {
-  transform: scale(0.97);
-}
-.desk :is(select, input, textarea) {
-  accent-color: var(--foreground);
-}
-.desk :is(input, select, textarea):focus,
-.auth-shell input:focus {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border: none;
+  padding: 10px 16px;
 }
 .desk .bar input[type="color"] {
   padding: 3px;
@@ -286,8 +378,8 @@ button:active,
   font-size: 13px;
   padding-block: 12px;
 }
-.records .line:hover {
-  background: var(--muted);
+.records tbody .line:is(:hover, :has(input:checked)) {
+  background: var(--accent);
 }
 .records b {
   font-size: 14px;
@@ -504,5 +596,21 @@ button:active,
   }
   .writer > .bar:first-child small {
     margin-left: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .stats .row svg {
+    width: 30px;
+    height: 30px;
+    padding: 6px;
+  }
+}
+@supports (appearance: base-select) {
+  .fields select {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
   }
 }

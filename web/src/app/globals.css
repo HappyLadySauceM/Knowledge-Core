@@ -517,7 +517,7 @@
 }
 .desk-body > main {
   width: 94%;
-  max-width: 1540px;
+  max-width: 1740px;
   margin: 28px auto;
 }
 .desk h1 {
@@ -792,4 +792,154 @@
 
 .reading > p {
   white-space: pre-wrap;
+}
+
+:where(
+  button,
+  .solid,
+  .action-link,
+  .chips a,
+  .desk a,
+  .journal nav a,
+  label:has(input[type="file"]),
+  [data-slot="button"]
+) {
+  transition:
+    background-color 0.18s,
+    color 0.18s,
+    border-color 0.18s,
+    box-shadow 0.2s,
+    translate 0.2s,
+    scale 0.15s;
+}
+:where(button:not(:disabled), .solid):active {
+  scale: 0.97;
+}
+:is(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+:where(
+    .bar,
+    .fields,
+    .lookup,
+    .auth-shell,
+    .discussion,
+    .workspace-content,
+    [role="dialog"]
+  )
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]),
+    textarea,
+    select
+  ):focus-visible {
+  border-color: var(--primary);
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 12%, transparent);
+}
+:is(.bar, .fields, .lookup)
+  :is(
+    select,
+    input:not([type="checkbox"], [type="radio"], [type="file"]),
+    button
+  ) {
+  min-height: 40px;
+}
+button.solid:disabled,
+label:has(input[type="file"]:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.action-link {
+  color: var(--primary);
+  border-radius: 6px;
+}
+:where(.desk-body > header, .journal header)
+  > :is(button:not(.command), a[title]),
+[data-slot="sheet-content"] > button.absolute {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 50%;
+}
+:is(.desk-body > header, .journal header, [data-slot="sheet-content"])
+  > :is(button, a)
+  svg {
+  transition: scale 0.18s;
+}
+@media (hover: hover) {
+  :is(
+      .solid,
+      [data-slot="button"][data-variant="default"],
+      label.bg-primary:has(input[type="file"])
+    ):not(:disabled):hover {
+    translate: 0 -1px;
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 22%, transparent);
+    background-color: color-mix(in srgb, var(--primary) 92%, black);
+    color: var(--primary-foreground);
+  }
+  :is(.action-link, .overview .row a):hover {
+    background: color-mix(in srgb, var(--primary) 9%, transparent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 9%, transparent);
+  }
+  :is(.desk-body > header, .journal header)
+    > :is(button:not(.command), a[title]):hover,
+  [data-slot="sheet-content"] > button.absolute:hover,
+  :is(.bar, .line, .sheet-actions) button:not(.solid, :disabled, .danger):hover,
+  [data-slot="button"][data-variant="outline"]:not(:disabled):hover,
+  .sidebar nav a:hover,
+  .commands a:hover {
+    color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 10%, var(--card));
+  }
+  :is(.desk-body > header, .journal header, [data-slot="sheet-content"])
+    > :is(button, a):hover
+    svg {
+    scale: 1.08;
+  }
+  :is(.desk, [role="dialog"])
+    button:is(.danger, .text-destructive):not(:disabled):hover {
+    color: var(--destructive);
+    background: color-mix(in srgb, var(--destructive) 10%, var(--card));
+    border-color: currentColor;
+  }
+}
+[data-slot="dropdown-menu-content"] {
+  padding: 6px;
+  border-radius: 12px;
+  box-shadow: 0 10px 34px #152e451a;
+}
+[data-slot="dropdown-menu-item"] {
+  border-radius: 7px;
+  padding: 8px 12px;
+  gap: 10px;
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(
+    button,
+    a,
+    label,
+    select,
+    svg,
+    .stats strong,
+    [data-slot],
+    [role="dialog"],
+    [role="menu"]
+  ),
+  :is(button, a, [role="dialog"]) * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  .sidebar nav a:hover svg,
+  :is(.stats .panel, .solid, button, a svg, button svg, label.bg-primary):is(
+    :hover,
+    :active
+  ) {
+    translate: none !important;
+    scale: none !important;
+  }
 }
