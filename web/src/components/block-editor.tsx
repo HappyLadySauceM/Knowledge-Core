@@ -18,6 +18,9 @@ import {
   type Block,
 } from "@blocknote/core";
 import {
+  useExtensionState,
+  useExtension,
+  useBlockNoteEditor,
   createReactBlockSpec,
   SideMenuController,
   FormattingToolbarController,
@@ -35,14 +38,16 @@ import { zh } from "@blocknote/core/locales";
 import { BlockNoteView } from "@blocknote/shadcn";
 import { useTheme } from "next-themes";
 import { fromMarkdown } from "mdast-util-from-markdown";
-import { uploadNoteAsset } from "@/lib/notebook";
-import { message } from "@/lib/api/client";
+import { FilePanelExtension } from "@blocknote/core/extensions";
+import { UploadWindow, type UploadKind } from "./real/upload-window";
+import { Button } from "./ui/button";
 import type { Asset } from "@/lib/api/types";
 import "@blocknote/shadcn/style.css";
 
 export type BlockHandle = {
   jump: (offset: number) => void;
   insert: (asset: Asset) => void;
+  insertMany: (assets: Asset[], files: File[]) => void;
 };
 type Props = {
   initial: string;
@@ -50,7 +55,7 @@ type Props = {
   onChange: (s: string) => void;
   onSave: () => void;
   onUpload: (delta: number) => void;
-  onError: (msg: string) => void;
+  onFiles: (files: FileList) => void;
 };
 const lowlight = createLowlight(common);
 const highlight = createParser(lowlight);
@@ -241,7 +246,7 @@ function markdown(editor: BlockNoteEditor, blocks: Block[]) {
 
 // Keep source slices for unchanged blocks, including Obsidian syntax and list markers.
 // 未改动的块沿用原文，保留 Obsidian 语法及列表标记。
-function createDocument({ initial, onUpload, onError }: Props) {
+function createDocument({ initial }: Props) {
   const editor = BlockNoteEditor.create({
     dictionary: zh,
     schema,
@@ -264,17 +269,6 @@ function createDocument({ initial, onUpload, onError }: Props) {
         assetURL.test(href) || defaultUrlTransform(href) !== "",
     },
     resolveFileUrl: async (url) => resolve(url),
-    uploadFile: async (file) => {
-      onUpload(1);
-      try {
-        return "asset:" + (await uploadNoteAsset(file)).id;
-      } catch (err) {
-        onError(message(err));
-        throw err;
-      } finally {
-        onUpload(-1);
-      }
-    },
   });
   const groups = new Map<
     string,
@@ -478,6 +472,77 @@ function insertReference(
     editor.insertInlineContent([{ type: "link", href: url, content: name }]);
   editor.focus();
 }
+
+function mediaBlock(asset: Asset, type: UploadKind) {
+  return { type, props: { name: asset.name, url: "asset:" + asset.id } };
+}
+function BlockUpload({ onUpload }: Pick<Props, "onUpload">) {
+  const editor = useBlockNoteEditor();
+  const panel = useExtension(FilePanelExtension);
+  const id = useExtensionState(FilePanelExtension);
+  const block = id && editor.getBlock(id);
+  if (!id || !block || !("url" in block.props)) return null;
+  const type = block.type;
+  if (
+    type !== "audio" &&
+    type !== "image" &&
+    type !== "video" &&
+    type !== "file"
+  )
+    return null;
+  return (
+    <UploadWindow
+      key={id}
+      kind={type}
+      single={!!block.props.url}
+      onBusy={(busy) => onUpload(busy ? 1 : -1)}
+      onClose={() => panel.closeMenu()}
+      onSaved={(assets) => {
+        if (!editor.getBlock(id)) return;
+        editor.updateBlock(id, mediaBlock(assets[0], type));
+        if (assets.length > 1)
+          editor.insertBlocks(
+            assets.slice(1).map((a) => mediaBlock(a, type)),
+            id,
+            "after",
+          );
+      }}
+    >
+      <form
+        className="flex gap-2 border-t pt-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const url = new URL(String(new FormData(e.currentTarget).get("url")));
+          if (
+            !["https:", "http:"].includes(url.protocol) ||
+            !editor.getBlock(id)
+          )
+            return;
+          editor.updateBlock(id, {
+            props: {
+              url: url.href,
+              name: url.pathname.split("/").pop() || url.hostname,
+            },
+          });
+          panel.closeMenu();
+        }}
+      >
+        <input
+          name="url"
+          type="url"
+          required
+          pattern="https?://.+"
+          aria-label="嵌入链接"
+          placeholder="https://"
+          className="min-w-0 flex-1 rounded-lg border px-3 text-sm"
+        />
+        <Button variant="outline" type="submit">
+          嵌入链接
+        </Button>
+      </form>
+    </UploadWindow>
+  );
+}
 export default function BlockEditor(props: Props) {
   const { resolvedTheme } = useTheme();
   const [doc] = useState(() => {
@@ -502,6 +567,30 @@ export default function BlockEditor(props: Props) {
           ?.querySelector('[data-id="' + id + '"]')
           ?.scrollIntoView({ block: "center" });
       },
+      insertMany(assets, files) {
+        if (!editor) return;
+        const current = editor.getTextCursorPosition().block;
+        const items = assets.map((a, index) => {
+          const mime = files[index].type || a.mime;
+          return mediaBlock(
+            a,
+            a.kind === "image"
+              ? "image"
+              : mime.startsWith("audio/")
+                ? "audio"
+                : mime.startsWith("video/")
+                  ? "video"
+                  : "file",
+          );
+        });
+        if (
+          current.type === "paragraph" &&
+          !current.content.length &&
+          !current.children.length
+        )
+          editor.replaceBlocks([current], [...items, { type: "paragraph" }]);
+        else editor.insertBlocks(items, current, "after");
+      },
       insert(asset) {
         if (!editor) return;
         insertReference(
@@ -523,9 +612,25 @@ export default function BlockEditor(props: Props) {
   return (
     <div
       className="block-paper"
+      onDropCapture={(e) => {
+        if (
+          !e.dataTransfer.files.length ||
+          !(e.target instanceof Element && e.target.closest(".bn-editor"))
+        )
+          return;
+        e.preventDefault();
+        e.stopPropagation();
+        props.onFiles(e.dataTransfer.files);
+      }}
       onPasteCapture={(e) => {
         if (!(e.target instanceof Element && e.target.closest(".bn-editor")))
           return;
+        if (e.clipboardData.files.length) {
+          e.preventDefault();
+          e.stopPropagation();
+          props.onFiles(e.clipboardData.files);
+          return;
+        }
         const match = /^(!?)\[([^\]\r\n]*)\]\((asset:[\w-]+)\)$/.exec(
           e.clipboardData.getData("text/plain").trim(),
         );
@@ -545,10 +650,12 @@ export default function BlockEditor(props: Props) {
       <BlockNoteView
         editor={editor}
         theme={resolvedTheme === "dark" ? "dark" : "light"}
+        filePanel={false}
         sideMenu={false}
         formattingToolbar={false}
         onChange={() => props.onChange(doc.serialize())}
       >
+        <BlockUpload onUpload={props.onUpload} />
         <SideMenuController
           floatingUIOptions={{
             useFloatingOptions: {
@@ -557,21 +664,35 @@ export default function BlockEditor(props: Props) {
                   name: "firstLine",
                   fn({ elements, rects, y, x }) {
                     const el = elements.reference;
-                    const line = (
-                      el instanceof Element ? el : el.contextElement
-                    )?.querySelector(".bn-inline-content");
-                    if (!line) return {};
-                    const height = parseFloat(
-                      getComputedStyle(line).lineHeight,
-                    );
-                    if (!height) return {};
+                    const root = el instanceof Element ? el : el.contextElement;
+                    const body = root?.matches(".bn-block-content")
+                      ? root
+                      : root?.querySelector(".bn-block-content");
+                    if (!body) return {};
+                    // Align controls to the first text line or the visible non-text control.
+                    // 文本块对齐首行，媒体、表格和分隔线对齐实际控件。
+                    const target =
+                      body.querySelector(
+                        ".bn-add-file-button, .bn-file-name-with-icon, audio, tr, .bn-inline-content, pre, hr",
+                      ) ?? body;
+                    const box = target.getBoundingClientRect();
+                    const style = getComputedStyle(target);
+                    const line = parseFloat(style.lineHeight);
+                    const text =
+                      target.matches(".bn-inline-content,pre") && line;
+                    const center = text
+                      ? parseFloat(style.paddingTop) +
+                        parseFloat(style.borderTopWidth) +
+                        line / 2
+                      : Math.min(box.height / 2, 32);
                     return {
                       x: x - 5,
                       y:
                         y +
-                        line.getBoundingClientRect().top -
+                        box.top -
                         el.getBoundingClientRect().top +
-                        (height - rects.floating.height) / 2,
+                        center -
+                        rects.floating.height / 2,
                     };
                   },
                 },

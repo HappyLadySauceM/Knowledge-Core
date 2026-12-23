@@ -1,4 +1,5 @@
 "use client";
+import { UploadWindow } from "./upload-window";
 import { ReferenceCard } from "../reference-card";
 import { ask } from "../desk-data";
 import Image from "next/image";
@@ -11,6 +12,7 @@ import { Button } from "../ui/button";
 import { Card, CardContent } from "../ui/card";
 import { Badge } from "../ui/badge";
 import {
+  CheckCircle2,
   ZoomIn,
   ArrowUpRight,
   Globe,
@@ -178,26 +180,22 @@ export function Files() {
     [visibility, setVisibility] = useState(""),
     [selected, setSelected] = useState<string[]>([]),
     [preview, setPreview] = useState<Asset>(),
-    [edit, setEdit] = useState<{ asset?: Asset; text: string }>(),
+    [edit, setEdit] = useState<{ asset: Asset; text: string }>(),
     [rename, setRename] = useState<Asset>(),
     [error, setError] = useState(""),
     [status, setStatus] = useState(""),
-    [busy, setBusy] = useState(false),
-    [transferring, setTransferring] = useState(false),
-    [progress, setProgress] = useState(0);
+    [queue, setQueue] = useState<File[]>(),
+    [replacement, replace] = useState<Asset>(),
+    [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!status) return;
+    const timer = setTimeout(() => setStatus(""), 3500);
+    return () => clearTimeout(timer);
+  }, [status]);
   const clickTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
   useEffect(() => () => clearTimeout(clickTimer.current), []);
-  const active = useRef<
-    { controller: AbortController; id?: string; path: string } | undefined
-  >(undefined);
-  useEffect(
-    () => () => {
-      active.current?.controller.abort();
-    },
-    [],
-  );
   useEffect(() => {
     guard.setDirty(busy);
     return () => guard.setDirty(false);
@@ -238,85 +236,6 @@ export function Files() {
       setBusy(false);
     }
   }
-  async function transfer(
-    file: Blob,
-    name: string,
-    asset?: Asset,
-    textEdit = false,
-  ) {
-    const controller = new AbortController();
-    active.current = { controller, path };
-    setTransferring(true);
-    setProgress(0);
-    let upload: Upload | undefined;
-    try {
-      upload = await api<Upload>(path + "/uploads", {
-        method: "POST",
-        body: {
-          name,
-          size: file.size,
-          asset_id: asset?.id,
-          expected_generation: asset?.generation,
-          confirm_public_replacement: asset?.visibility === "public",
-          text_edit: textEdit,
-        },
-        signal: controller.signal,
-      });
-      active.current.id = upload.id;
-      const result = await uploadBytes<Asset>(
-        path + "/uploads/" + upload.id + "/bytes",
-        file,
-        controller.signal,
-        setProgress,
-      );
-      upload = undefined;
-      return result;
-    } finally {
-      setTransferring(false);
-      if (upload)
-        await api(path + "/uploads/" + upload.id, { method: "DELETE" }).catch(
-          () => {},
-        );
-      active.current = undefined;
-    }
-  }
-  function cancel() {
-    active.current?.controller.abort();
-    if (active.current?.id)
-      void api(active.current.path + "/uploads/" + active.current.id, {
-        method: "DELETE",
-      }).catch(() => {});
-  }
-  async function upload(files: FileList | null, asset?: Asset) {
-    if (!files?.length) return;
-    const all = Array.from(files);
-    if (
-      all.length > 30 ||
-      all.some((f) => f.size > 20 * MiB) ||
-      all.reduce((s, f) => s + f.size, 0) > 100 * MiB
-    ) {
-      setError("每批最多 30 个文件，每文件 20 MiB，总计 100 MiB。");
-      return;
-    }
-    if (
-      asset?.visibility === "public" &&
-      !(await ask("替换公开附件将立即影响所有公开引用，是否确认？"))
-    )
-      return;
-    await action(async () => {
-      const results: string[] = [];
-      for (const f of all) {
-        try {
-          await transfer(f, asset?.name ?? f.name, asset);
-          results.push(f.name + "：已保存");
-        } catch (e) {
-          results.push(f.name + "：" + message(e));
-          if (e instanceof DOMException && e.name === "AbortError") break;
-        }
-      }
-      setStatus(results.join("\n"));
-    });
-  }
   async function batch(operation: "public" | "private" | "delete") {
     if (!selected.length) return;
     if (
@@ -337,11 +256,16 @@ export function Files() {
           },
         },
       );
-      setStatus(
-        results
+      const failed = results.filter((r) => r.error);
+      if (failed.length < results.length)
+        setStatus(results.length - failed.length + " 个文件处理成功");
+      setError(
+        failed
           .map(
             (r) =>
-              `${query.data?.find((a) => a.id === r.id)?.name ?? r.id}：${r.error ?? "已完成"}`,
+              (query.data?.find((a) => a.id === r.id)?.name ?? r.id) +
+              "：" +
+              r.error,
           )
           .join("\n"),
       );
@@ -371,7 +295,18 @@ export function Files() {
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
-        if (!busy) void upload(e.dataTransfer.files);
+        if (
+          !queue &&
+          !busy &&
+          !detail &&
+          !edit &&
+          !preview &&
+          !rename &&
+          e.dataTransfer.files.length
+        ) {
+          setError("");
+          setQueue(Array.from(e.dataTransfer.files));
+        }
       }}
     >
       <button className="float-right solid" onClick={() => view(!grid)}>
@@ -382,7 +317,7 @@ export function Files() {
         媒体库
       </h1>
       <p className="text-sm text-muted-foreground">
-        拖入文件即可上传。单个文件最多 20 MiB，每批最多 30 个、共 100
+        拖入文件后确认上传。单个文件最多 20 MiB，每批最多 30 个、共 100
         MiB。重传后所有引用同步更新，不保留旧版。
       </p>
       <Card className="lg:grid lg:grid-cols-[190px_minmax(0,1fr)]">
@@ -416,22 +351,15 @@ export function Files() {
         <div className="min-w-0">
           <CardContent className="space-y-5">
             <div className="flex flex-wrap items-center gap-3 border-b pb-5">
-              <label className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border bg-primary px-4 py-2 text-sm font-medium text-primary-foreground focus-within:ring-2 focus-within:ring-ring">
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  setError("");
+                  setQueue([]);
+                }}
+              >
+                <UploadCloud />
                 上传文件
-                <input
-                  aria-label="上传文件"
-                  className="sr-only"
-                  type="file"
-                  multiple
-                  disabled={busy}
-                  onChange={(e) => {
-                    void upload(e.target.files);
-                    e.currentTarget.value = "";
-                  }}
-                />
-              </label>
-              <Button disabled={busy} onClick={() => setEdit({ text: "" })}>
-                新建文本
               </Button>
               <input
                 aria-label="搜索文件"
@@ -476,34 +404,10 @@ export function Files() {
                 <option value="private">私有</option>
               </select>
             </div>
-            {transferring && (
-              <div className="space-y-3 rounded-xl border bg-card p-5">
-                <p role="status">
-                  正在处理 · 字节传输 {progress}%{" "}
-                  <Button variant="outline" onClick={cancel}>
-                    中止上传
-                  </Button>
-                </p>
-                <progress
-                  className="h-2 w-full accent-primary"
-                  value={progress}
-                  max={100}
-                  aria-label="上传字节进度"
-                />
-              </div>
-            )}
-            {error && <p role="alert">{error}</p>}
-            {status && (
-              <div
-                role="status"
-                className="space-y-2 rounded-xl border bg-muted/20 p-5 text-sm leading-7"
-              >
-                {status.split("\n").map((line, index) => (
-                  <p className="break-words" key={index}>
-                    {line}
-                  </p>
-                ))}
-              </div>
+            {error && !queue && !detail && (
+              <p className="whitespace-pre-wrap break-all" role="alert">
+                {error}
+              </p>
             )}
             {selected.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
@@ -669,8 +573,8 @@ export function Files() {
                               />
                             </button>
                           )}
-                          {error && <p role="alert">{error}</p>}
-                          {status && <p role="status">{status}</p>}
+                          {error && !queue && <p role="alert">{error}</p>}
+
                           <div className="flex flex-wrap gap-2">
                             <Button
                               variant="secondary"
@@ -764,20 +668,18 @@ export function Files() {
                                 编辑文本
                               </Button>
                             )}
-                            <label className="inline-flex gap-2 min-h-10 cursor-pointer items-center rounded-lg border px-4 py-2 text-sm focus-within:ring-2 focus-within:ring-ring">
+                            <Button
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() => {
+                                setError("");
+                                replace(a);
+                                setQueue([]);
+                              }}
+                            >
                               <UploadCloud size={16} />
                               重传
-                              <input
-                                className="sr-only"
-                                aria-label={"重传 " + a.name}
-                                type="file"
-                                disabled={busy}
-                                onChange={(e) => {
-                                  void upload(e.target.files, a);
-                                  e.currentTarget.value = "";
-                                }}
-                              />
-                            </label>
+                            </Button>
                             <Button
                               variant="outline"
                               disabled={busy}
@@ -793,6 +695,7 @@ export function Files() {
                                       expected_generation: a.generation,
                                     },
                                   });
+                                  setStatus("可见性保存成功");
                                 })
                               }
                             >
@@ -854,6 +757,30 @@ export function Files() {
           </CardContent>
         </div>
       </Card>
+      {status && (
+        <div
+          role="status"
+          className="pointer-events-none fixed right-4 bottom-5 z-[200] flex max-w-[90vw] items-center gap-3 rounded-xl border bg-card px-5 py-4 text-sm font-medium text-card-foreground shadow-lg animate-in slide-in-from-bottom-2"
+        >
+          <CheckCircle2 size={19} className="text-primary" />
+          {status}
+        </div>
+      )}
+      {queue && (
+        <UploadWindow
+          initial={queue}
+          replacement={replacement}
+          onBusy={setBusy}
+          onClose={() => {
+            setQueue(undefined);
+            replace(undefined);
+          }}
+          onSaved={(assets) => {
+            setSelected([]);
+            setStatus(assets.length + " 个文件保存成功");
+          }}
+        />
+      )}
       {preview && (
         <FilePreview
           key={preview.id + ":" + preview.generation}
@@ -868,6 +795,7 @@ export function Files() {
           initial={edit}
           onClose={() => setEdit(undefined)}
           onSaved={() => {
+            setStatus("文本保存成功");
             setEdit(undefined);
             void refresh();
           }}
@@ -890,6 +818,7 @@ export function Files() {
                   method: "PATCH",
                   body: { name, expected_generation: rename.generation },
                 });
+                setStatus("名称保存成功");
                 setRename(undefined);
               });
             }}
@@ -954,7 +883,15 @@ function References({ asset }: { asset: Asset }) {
                   title={r.title}
                   articleId={r.kind === "article" ? r.id : undefined}
                 >
-                  {r.slot === "appearance" ? (
+                  {r.kind === "page" ? (
+                    <Badge variant="secondary">
+                      {r.public
+                        ? "公开页面"
+                        : "页面修订 " + r.slot.split(":")[1]}
+                    </Badge>
+                  ) : r.slot === "about" ? (
+                    <Badge variant="secondary">关于页面</Badge>
+                  ) : r.slot === "appearance" ? (
                     <Badge variant="secondary">站点外观</Badge>
                   ) : (
                     <>
@@ -989,17 +926,16 @@ function TextEditor({
   onClose,
   onSaved,
 }: {
-  initial: { asset?: Asset; text: string };
+  initial: { asset: Asset; text: string };
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [text, setText] = useState(initial.text),
-    [name, setName] = useState(initial.asset?.name ?? "未命名.md"),
+    [name, setName] = useState(initial.asset.name),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     guard = useGuard();
-  const dirty =
-    text !== initial.text || name !== (initial.asset?.name ?? "未命名.md");
+  const dirty = text !== initial.text || name !== initial.asset.name;
   useEffect(() => {
     guard.setDirty(dirty || busy);
     return () => guard.setDirty(false);
@@ -1012,7 +948,7 @@ function TextEditor({
       return;
     }
     if (
-      initial.asset?.visibility === "public" &&
+      initial.asset.visibility === "public" &&
       !(await ask("保存将替换全部公开引用的内容，是否确认？"))
     )
       return;
@@ -1027,9 +963,9 @@ function TextEditor({
         body: {
           name,
           size: file.size,
-          asset_id: initial.asset?.id,
-          expected_generation: initial.asset?.generation,
-          confirm_public_replacement: initial.asset?.visibility === "public",
+          asset_id: initial.asset.id,
+          expected_generation: initial.asset.generation,
+          confirm_public_replacement: initial.asset.visibility === "public",
           text_edit: true,
         },
       });
@@ -1056,7 +992,7 @@ function TextEditor({
     <Modal
       open
       wide
-      title={initial.asset ? "编辑文本" : "新建文本"}
+      title="编辑文本"
       description="仅 UTF-8 txt/md；保存采用写入代次校验，不会覆盖并发修改。"
       onClose={async () => {
         if (!busy && (!dirty || (await ask("放弃未保存文本？")))) onClose();

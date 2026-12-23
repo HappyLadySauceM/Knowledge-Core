@@ -13,6 +13,7 @@ import {
 } from "./ui/sheet";
 import { Popover } from "radix-ui";
 import Image from "next/image";
+import { UploadWindow } from "./real/upload-window";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, message } from "@/lib/api/client";
@@ -36,7 +37,6 @@ import {
   type Note,
   exportNote,
   publishAssets,
-  uploadNoteAsset,
 } from "@/lib/notebook";
 import { colorFor } from "@/lib/headings";
 import {
@@ -107,7 +107,10 @@ function Editor({ initial }: { initial?: Article }) {
   }, []);
   const router = useRouter();
   const client = useQueryClient();
-  const coverInput = useRef<HTMLInputElement>(null);
+  const [pendingFiles, openUpload] = useState<{
+    files: File[];
+    cover: boolean;
+  }>();
   const blocks = useRef<BlockHandle>(null);
   const [generation, reset] = useState(0);
   const [uploads, uploading] = useState(0);
@@ -211,27 +214,8 @@ function Editor({ initial }: { initial?: Article }) {
     const t = setTimeout(() => void save(false, true), 15_000);
     return () => clearTimeout(t);
   }, [dirty, busy, save, value.title, hint]);
-  async function paste(file: File, cover = false) {
-    if (lock.current) return;
-    lock.current = true;
-    wait(true);
-    try {
-      const a = await uploadNoteAsset(file);
-      if (cover) change({ cover: a.id });
-      else
-        ref.current?.insert(
-          (a.kind === "image" ? "![" : "[") +
-            a.name.replaceAll("[", "").replaceAll("]", "") +
-            "](asset:" +
-            a.id +
-            ")",
-        );
-    } catch (e) {
-      notify(message(e));
-    } finally {
-      lock.current = false;
-      wait(false);
-    }
+  function addFiles(files: FileList, cover = false) {
+    if (!busy && files.length) openUpload({ files: Array.from(files), cover });
   }
   const [tab, choose] = useState("大纲"),
     [side, rail] = useState(true),
@@ -499,12 +483,11 @@ function Editor({ initial }: { initial?: Article }) {
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
-                const f = e.dataTransfer.files[0];
-                if (f?.type.startsWith("image/")) void paste(f, true);
+                addFiles(e.dataTransfer.files, true);
               }}
               onPaste={(e) => {
-                const f = e.clipboardData.files[0];
-                if (f?.type.startsWith("image/")) void paste(f, true);
+                if (e.clipboardData.files.length) e.preventDefault();
+                addFiles(e.clipboardData.files, true);
               }}
             >
               {value.cover ? (
@@ -529,18 +512,6 @@ function Editor({ initial }: { initial?: Article }) {
               ) : (
                 <small className="cover-tip">拖放或粘贴图片到这里</small>
               )}
-              <input
-                ref={coverInput}
-                hidden
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                disabled={busy}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) void paste(file, true);
-                  e.target.value = "";
-                }}
-              />
               <Popover.Root>
                 <Popover.Trigger className="cover-trigger" disabled={busy}>
                   {value.cover ? <Pencil size={15} /> : <ImagePlus size={16} />}
@@ -558,7 +529,9 @@ function Editor({ initial }: { initial?: Article }) {
                       <ImagePlus size={16} />
                       从媒体库选择
                     </Popover.Close>
-                    <Popover.Close onClick={() => coverInput.current?.click()}>
+                    <Popover.Close
+                      onClick={() => openUpload({ files: [], cover: true })}
+                    >
                       <Upload size={16} />
                       上传本地图片
                     </Popover.Close>
@@ -834,7 +807,7 @@ function Editor({ initial }: { initial?: Article }) {
                 key={generation}
                 initial={value.body}
                 editorRef={blocks}
-                onError={notify}
+                onFiles={addFiles}
                 onUpload={(delta) => uploading((n) => n + delta)}
                 onChange={(body) => change({ body })}
                 onSave={() => save()}
@@ -845,17 +818,15 @@ function Editor({ initial }: { initial?: Article }) {
                 className={"note-columns " + mode}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
-                  const f = e.dataTransfer.files[0];
-                  if (f) {
+                  if (e.dataTransfer.files.length) {
                     e.preventDefault();
-                    void paste(f);
+                    addFiles(e.dataTransfer.files);
                   }
                 }}
                 onPasteCapture={(e) => {
-                  const f = e.clipboardData.files[0];
-                  if (f) {
+                  if (e.clipboardData.files.length) {
                     e.preventDefault();
-                    void paste(f);
+                    addFiles(e.clipboardData.files);
                   }
                 }}
               >
@@ -992,6 +963,34 @@ function Editor({ initial }: { initial?: Article }) {
         />
       )}
 
+      {pendingFiles && (
+        <UploadWindow
+          initial={pendingFiles.files}
+          single={pendingFiles.cover}
+          kind={pendingFiles.cover ? "image" : "file"}
+          onBusy={(b) => uploading(b ? 1 : 0)}
+          onClose={() => openUpload(undefined)}
+          onSaved={(assets, files) => {
+            if (pendingFiles.cover) change({ cover: assets[0].id });
+            else if (mode === "blocks")
+              blocks.current?.insertMany(assets, files);
+            else
+              ref.current?.insert(
+                assets
+                  .map(
+                    (a) =>
+                      (a.kind === "image" ? "!" : "") +
+                      "[" +
+                      a.name.replace(/[[\]]/g, "") +
+                      "](asset:" +
+                      a.id +
+                      ")",
+                  )
+                  .join("\n\n"),
+              );
+          }}
+        />
+      )}
       {picker && (
         <AssetPicker
           publicImage={picker === "cover"}

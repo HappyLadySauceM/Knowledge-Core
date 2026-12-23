@@ -169,13 +169,13 @@ test("旧链接、媒体私有保护、封面、搜索与删除", async ({ page:
   });
   expect(response.status()).toBe(308);
   expect((await p.request.get("/api/v1/admin/articles")).status()).toBe(401);
+  expect((await p.request.get("/api/v1/auth/register")).status()).toBe(405);
   for (const path of [
     "admin/file-folders",
     "organizations",
     "agent",
     "execution",
     "knowledge",
-    "auth/register",
   ])
     expect((await p.request.get("/api/v1/" + path)).status()).toBe(404);
   await login(p);
@@ -183,14 +183,45 @@ test("旧链接、媒体私有保护、封面、搜索与删除", async ({ page:
   const resp = p.waitForResponse(
     (r) => r.request().method() === "PUT" && r.url().includes("/uploads/"),
   );
-  await p.locator('input[aria-label="上传文件"]').setInputFiles({
-    name: "cover.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-      "base64",
-    ),
+  await expect(p.getByText("新建文本")).toHaveCount(0);
+  await p.getByRole("button", { name: "上传文件" }).click();
+  const drop = p.getByRole("group", { name: "文件拖放区" });
+  await drop.evaluate((el) => {
+    const files = new DataTransfer();
+    const png = Uint8Array.from(
+      atob(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      ),
+      (c) => c.charCodeAt(0),
+    );
+    files.items.add(new File([png], "cover.png", { type: "image/png" }));
+    files.items.add(
+      new File(
+        [new Uint8Array([208, 207, 17, 224, 161, 177, 26, 225])],
+        "接收函.DOC",
+      ),
+    );
+    el.dispatchEvent(
+      new DragEvent("drop", { bubbles: true, dataTransfer: files }),
+    );
   });
+  await drop.evaluate((el) => {
+    const files = new DataTransfer();
+    files.items.add(new File(["test"], "移除.txt"));
+    el.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, clipboardData: files }),
+    );
+  });
+  await p.getByRole("button", { name: "移除 移除.txt" }).click();
+  await p.getByRole("button", { name: "开始上传" }).click();
+  const tip = p.getByText("2 个文件保存成功");
+  await expect(tip).toHaveCSS("position", "fixed");
+  await p.getByRole("button", { name: "文档", exact: true }).click();
+  await expect(p.getByText("接收函.DOC", { exact: true })).toBeVisible();
+  await p.getByRole("button", { name: "其他", exact: true }).click();
+  await expect(p.getByText("接收函.DOC", { exact: true })).toHaveCount(0);
+  await p.getByRole("button", { name: "所有附件", exact: true }).click();
+  await expect(tip).toBeHidden();
   const asset = (await (await resp).json()).data;
   const url = "/api/v1/files/" + asset.id + "/bytes";
   expect((await p.request.get(url)).status()).toBe(404);
@@ -529,6 +560,9 @@ test("整库导入还原路径、共享图片和双向链接", async ({ page: p 
 
 test("BlockNote 快捷菜单、源码、阅读和草稿重载", async ({ page: p }) => {
   await login(p);
+  await test.step("媒体块共用上传窗口，快捷栏与占位按钮对齐", () =>
+    mediaBlocks(p));
+  await p.goto("/admin/posts/new");
   await p.locator(".bn-editor").click();
   await p.keyboard.type("/");
   await p.getByText("二级标题", { exact: true }).click();
@@ -724,3 +758,66 @@ test("代码块语言与深浅主题在编辑和阅读中保持一致", async ({
   await theme("浅色");
   await expect(snippet).toHaveCSS("background-color", "rgb(251, 251, 253)");
 });
+
+async function mediaBlocks(p: Page) {
+  await p.getByText("添加封面").click();
+  await p.getByText("上传本地图片").click();
+  await expect(p.getByRole("group", { name: "文件拖放区" })).toBeVisible();
+  await p.keyboard.press("Escape");
+  for (const kind of ["图片", "音频", "视频", "文件"]) {
+    await p.goto("/admin/posts/new");
+    await p.locator(".bn-editor").click();
+    await p.keyboard.type("/");
+    await p
+      .locator(".bn-suggestion-menu")
+      .getByText(kind, { exact: true })
+      .click();
+    const dialog = p.getByRole("dialog", { name: "上传" + kind });
+    await expect(
+      dialog.getByRole("group", { name: "文件拖放区" }),
+    ).toBeVisible();
+    await p.keyboard.press("Escape");
+    const target = p.locator(".bn-add-file-button").first();
+    await target.hover();
+    await expect
+      .poll(() =>
+        target.evaluate((el) => {
+          const menu = document
+            .querySelector(".bn-side-menu")
+            ?.getBoundingClientRect();
+          const box = el.getBoundingClientRect();
+          return menu
+            ? Math.abs(menu.top + menu.height / 2 - box.top - box.height / 2)
+            : Infinity;
+        }),
+      )
+      .toBeLessThan(2);
+    if (kind === "文件") {
+      await target.click();
+      await dialog.getByRole("group", { name: "文件拖放区" }).evaluate((el) => {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File(["sample"], "example.7z"));
+        dataTransfer.items.add(new File(["example"], "example.markdown"));
+        el.dispatchEvent(
+          new DragEvent("drop", { bubbles: true, dataTransfer }),
+        );
+      });
+      await dialog.getByRole("button", { name: "开始上传" }).click();
+      await expect(dialog).toHaveCount(0);
+      await p.getByRole("button", { name: "Markdown 源码" }).click();
+      await expect(p.locator(".cm-content")).toContainText(
+        "[example.7z](asset:",
+      );
+      await expect(p.locator(".cm-content")).toContainText(
+        "[example.markdown](asset:",
+      );
+      await p.goto("/admin/media");
+      await p.getByRole("button", { name: "压缩包", exact: true }).click();
+      await expect(p.getByText("example.7z", { exact: true })).toBeVisible();
+      await p.getByRole("button", { name: "文档", exact: true }).click();
+      await expect(
+        p.getByText("example.markdown", { exact: true }),
+      ).toBeVisible();
+    }
+  }
+}
