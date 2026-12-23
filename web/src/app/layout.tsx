@@ -7,8 +7,8 @@ import "./notebook.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "Knowledge Core",
-    template: "%s · Knowledge Core",
+    default: "KnowledgeCore",
+    template: "%s · KnowledgeCore",
   },
   description: "个人博客。",
   robots: { index: false, follow: false },
