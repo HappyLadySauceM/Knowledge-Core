@@ -8,6 +8,8 @@ import {
   ChevronRight,
   Tags,
   Clock3,
+  FileText,
+  Type,
   CalendarDays,
   Rss,
   Globe,
@@ -134,6 +136,14 @@ export function Rail({ site, all, names }: Info) {
     const month = date(a).slice(0, 7);
     months.set(month, (months.get(month) || 0) + 1);
   }
+  const since = site.founded_on || all.map(date).filter(Boolean).sort()[0];
+  const days = since
+    ? Math.max(
+        0,
+        Math.floor((new Date().getTime() - Date.parse(since)) / 86400000) + 1,
+      )
+    : 0;
+  const words = all.reduce((n, a) => n + (a.word_count ?? 0), 0);
   const author = site.nickname || site.title;
   return (
     <aside className="rail">
@@ -227,6 +237,37 @@ export function Rail({ site, all, names }: Info) {
           </section>
         </>
       )}
+      <section aria-label="站点统计">
+        <dl className="site-counts">
+          <div>
+            <dt>
+              <FileText />
+              文章总数
+            </dt>
+            <dd>{all.length.toLocaleString("zh-CN")}</dd>
+          </div>
+          <div>
+            <dt>
+              <Clock3 />
+              建站天数
+            </dt>
+            <dd title={since}>{days.toLocaleString("zh-CN")} 天</dd>
+          </div>
+          <div>
+            <dt>
+              <Type />
+              全站字数
+            </dt>
+            <dd title={words.toLocaleString("zh-CN") + " 字"}>
+              {all.some((a) => a.word_count == null)
+                ? "—"
+                : words >= 1000
+                  ? (words / 1000).toFixed(1) + "k"
+                  : words}
+            </dd>
+          </div>
+        </dl>
+      </section>
     </aside>
   );
 }

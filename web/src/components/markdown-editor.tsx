@@ -1,4 +1,5 @@
 "use client";
+import { html } from "@codemirror/lang-html";
 import { useEffect, useRef, useImperativeHandle, type Ref } from "react";
 import { Annotation, Transaction, EditorState } from "@codemirror/state";
 import {
@@ -25,12 +26,14 @@ export default function MarkdownEditor({
   onChange,
   onSave,
   editorRef,
+  language = "markdown",
   onCursor,
 }: {
   value: string;
   onChange: (value: string) => void;
   onSave: () => void;
   onCursor?: (line: number, col: number, selected: boolean) => void;
+  language?: "markdown" | "html";
   editorRef: Ref<EditorHandle>;
 }) {
   const initial = useRef(value);
@@ -96,7 +99,7 @@ export default function MarkdownEditor({
           lineNumbers(),
           history(),
           highlightActiveLine(),
-          markdown(),
+          language === "html" ? html() : markdown(),
           syntaxHighlighting(
             HighlightStyle.define([
               { tag: tags.heading, class: "cm-token-heading" },
@@ -109,7 +112,7 @@ export default function MarkdownEditor({
           ),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({
-            "aria-label": "Markdown 正文",
+            "aria-label": language === "html" ? "HTML 源码" : "Markdown 正文",
             role: "textbox",
             "aria-multiline": "true",
             tabindex: "0",
@@ -122,24 +125,26 @@ export default function MarkdownEditor({
                 return true;
               },
             },
-            ...["**", "*", "`"].map((token, i) => ({
-              key: ["Mod-b", "Mod-i", "Mod-e"][i],
-              run: (v: EditorView) => {
-                const { from, to } = v.state.selection.main;
-                v.dispatch({
-                  changes: {
-                    from,
-                    to,
-                    insert: token + v.state.sliceDoc(from, to) + token,
-                  },
-                  selection: {
-                    anchor: from + token.length,
-                    head: to + token.length,
-                  },
-                });
-                return true;
-              },
-            })),
+            ...(language === "html" ? [] : ["**", "*", "`"]).map(
+              (token, i) => ({
+                key: ["Mod-b", "Mod-i", "Mod-e"][i],
+                run: (v: EditorView) => {
+                  const { from, to } = v.state.selection.main;
+                  v.dispatch({
+                    changes: {
+                      from,
+                      to,
+                      insert: token + v.state.sliceDoc(from, to) + token,
+                    },
+                    selection: {
+                      anchor: from + token.length,
+                      head: to + token.length,
+                    },
+                  });
+                  return true;
+                },
+              }),
+            ),
             ...defaultKeymap,
             ...historyKeymap,
           ]),
@@ -176,7 +181,7 @@ export default function MarkdownEditor({
       editor.destroy();
       view.current = null;
     };
-  }, []);
+  }, [language]);
   useEffect(() => {
     const editor = view.current;
     if (editor && editor.state.doc.toString() !== value) {
@@ -185,6 +190,6 @@ export default function MarkdownEditor({
         changes: { from: 0, to: editor.state.doc.length, insert: value },
       });
     }
-  }, [value]);
+  }, [value, language]);
   return <div ref={host} className="min-h-0 min-w-0 flex-1" />;
 }

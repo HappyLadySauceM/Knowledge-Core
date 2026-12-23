@@ -13,14 +13,16 @@ export default async function Page({
   const { path = [] } = await params;
   if (
     path.length > 2 ||
-    (path[1] && path[0] !== "posts") ||
+    (path[1] && path[0] !== "posts" && path[0] !== "pages") ||
     (path[0] &&
       ![
         "posts",
+        "pages",
         "categories",
         "tags",
         "comments",
         "media",
+        "links",
         "users",
         "settings",
         "ai",

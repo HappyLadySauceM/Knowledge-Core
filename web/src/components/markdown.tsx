@@ -232,10 +232,12 @@ function InlineImage({ src, alt }: { src: string; alt: string }) {
 export function Markdown({
   source,
   publicOnly = false,
+  friendBlock,
   posts = [],
 }: {
   source: string;
   publicOnly?: boolean;
+  friendBlock?: ReactNode;
   posts?: { title: string; slug: string }[];
 }) {
   const { outline, refs } = inspectNote(source);
@@ -245,6 +247,16 @@ export function Markdown({
     if (dest && !r.image) return resourceLink(r, dest);
   });
   const titles: Components = {};
+  if (friendBlock)
+    titles.p = ({ children, node, ...attrs }) => {
+      if (
+        node?.children.length === 1 &&
+        node.children[0].type === "text" &&
+        node.children[0].value.trim() === "{{friends}}"
+      )
+        return <>{friendBlock}</>;
+      return <p {...attrs}>{children}</p>;
+    };
   for (const Tag of ["h1", "h2", "h3", "h4", "h5", "h6"] as const) {
     titles[Tag] = ({ node, children, ...attrs }) => (
       <Tag

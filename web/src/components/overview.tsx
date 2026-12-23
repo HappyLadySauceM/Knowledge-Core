@@ -188,6 +188,11 @@ export function Overview() {
           <h1>控制台</h1>
           <small>内容概览与近期动态</small>
         </div>
+        {d.pending_links > 0 && (
+          <Link href="/admin/links" className="text-sm text-primary">
+            {d.pending_links} 条友链待审核 ↗
+          </Link>
+        )}
         <NewPost />
       </div>
       <div className="stats">

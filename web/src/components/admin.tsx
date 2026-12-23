@@ -2,10 +2,14 @@
 import { Avatar } from "./profile-card";
 import { ProfileHover, usePublicProfile } from "./profile-hover";
 import { ReaderAdmin } from "./reader-admin";
-import { AgentSettings } from "./agent-settings";
-import { Users, Sparkles, Cable } from "lucide-react";
+import { Users, Link2 } from "lucide-react";
+import { FriendAdmin } from "./friends";
+import { SocialEditor, FooterEditor, BottomEditor } from "./footer-editor";
+import type { Friend } from "@/lib/api/types";
 import { useState, useEffect, useRef } from "react";
 import {
+  Sparkles,
+  Cable,
   LayoutGrid,
   FileText,
   PenLine,
@@ -25,15 +29,29 @@ import type { Article, Site } from "@/lib/api/types";
 import { SafeLink as Link, useGuard } from "./providers";
 import { ThemeToggle } from "./theme-toggle";
 import { Files, AssetPicker } from "./real/files";
+import { SiteFooter } from "./site-footer";
+import { SiteNavigation } from "./site-navigation";
+import { PageAdmin } from "./page-admin";
+import {
+  publishedSite,
+  layoutTabs,
+  type LayoutTab,
+  sitePayload,
+} from "@/lib/pages";
+import type { PageSummary } from "@/lib/api/types";
+import { NavigationEditor } from "./footer-editor";
 import { Writer } from "./writer";
+import { AgentSettings } from "./agent-settings";
 const nav = [
   ["", "控制台", LayoutGrid],
   ["posts", "全部文章", FileText],
   ["posts/new", "写文章", PenLine],
+  ["pages", "页面管理", Layers],
   ["categories", "分类管理", Folder],
   ["tags", "标签管理", Tags],
   ["comments", "评论管理", MessageSquare],
   ["media", "媒体库", Images],
+  ["links", "友链管理", Link2],
   ["users", "用户管理", Users],
   ["settings", "站点设置", SettingsIcon],
   ["ai", "AI 设置", Sparkles],
@@ -58,7 +76,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { file } from "./blog-home";
 import { brandForeground } from "@/lib/brand";
-type Preferences = "settings" | "account" | "ai" | "mcp";
+type Preferences = LayoutTab | "settings" | "account" | "ai" | "mcp";
 type OpenPreferences = (page: Preferences) => void;
 function Commands({ show }: { show: OpenPreferences }) {
   const [open, set] = useState(false),
@@ -168,9 +186,17 @@ export function Admin({ section, id }: { section: string; id?: string }) {
     display(null);
     if (direct) router.replace("/admin");
   }
-  const key = direct ? "" : id === "new" ? "posts/new" : section;
+  const key = direct
+    ? ""
+    : section === "posts" && id === "new"
+      ? "posts/new"
+      : section;
   const title =
-    id && id !== "new" ? "编辑文章" : nav.find((n) => n[0] === key)?.[1];
+    section === "pages" && id
+      ? "编辑页面"
+      : id && id !== "new"
+        ? "编辑文章"
+        : nav.find((n) => n[0] === key)?.[1];
   useEffect(() => {
     const expire = () =>
       location.replace("/login?next=" + encodeURIComponent(location.pathname));
@@ -206,8 +232,8 @@ export function Admin({ section, id }: { section: string; id?: string }) {
       <nav>
         {nav.map(([path, name, Icon], i) => (
           <div key={path}>
-            {[0, 1, 8].includes(i) && (
-              <p>{{ 0: "工作台", 1: "内容管理", 8: "系统设置" }[i]}</p>
+            {[0, 1, 10].includes(i) && (
+              <p>{{ 0: "工作台", 1: "内容管理", 10: "系统设置" }[i]}</p>
             )}
             <Link
               title={name}
@@ -298,8 +324,12 @@ export function Admin({ section, id }: { section: string; id?: string }) {
         </header>
         <main className="workspace-content">
           {error && <p role="alert">{error}</p>}
-          {section === "users" ? (
+          {section === "pages" ? (
+            <PageAdmin id={id} layout={show} />
+          ) : section === "users" ? (
             <ReaderAdmin />
+          ) : section === "links" ? (
+            <FriendAdmin />
           ) : section === "media" ? (
             <Files />
           ) : section === "posts" ? (
@@ -348,7 +378,11 @@ function PreferencesDrawer({
   restore: () => void;
 }) {
   const agent = page === "ai" || page === "mcp";
-  const site = page === "settings";
+  const layout =
+    page === "navigation" || page === "footer" || page === "social"
+      ? page
+      : undefined;
+  const site = page === "settings" || !!layout;
   const [dirty, mark] = useState(false);
   const guard = useGuard();
   useEffect(() => {
@@ -380,21 +414,25 @@ function PreferencesDrawer({
         }}
       >
         <header>
-          <SheetTitle>{nav.find((n) => n[0] === page)?.[1]}</SheetTitle>
+          <SheetTitle>
+            {layout ? "全站布局" : nav.find((n) => n[0] === page)?.[1]}
+          </SheetTitle>
           <SheetDescription>
             {agent
               ? page === "ai"
                 ? "连接模型服务，控制生成与问答用量"
                 : "为外部助手分配管理权限"
-              : site
-                ? "管理博客信息、外观与分享内容"
-                : "管理登录信息与活跃会话"}
+              : layout
+                ? "调整栏目、页面链接与展示顺序"
+                : site
+                  ? "管理博客信息、外观与分享内容"
+                  : "管理登录信息与活跃会话"}
           </SheetDescription>
         </header>
         {agent ? (
           <AgentSettings page={page} mark={mark} />
         ) : site ? (
-          <SettingsPage mark={mark} dismiss={dismiss} />
+          <SettingsPage layout={layout} mark={mark} dismiss={dismiss} />
         ) : (
           <div className="sheet-scroll">
             <Account mark={mark} />
@@ -405,14 +443,26 @@ function PreferencesDrawer({
   );
 }
 const defaultBrand = "#425aef";
-type SettingsControls = { mark: MarkChanged; dismiss: () => void };
+type SettingsControls = {
+  layout?: LayoutTab;
+  mark: MarkChanged;
+  dismiss: () => void;
+};
 function SettingsPage(props: SettingsControls) {
-  const site = useData<Site>("/blog/site");
+  const site = useData<Site>("/admin/site");
   if (!site.data) return site.error ? message(site.error) : "加载中…";
   return <Settings {...props} site={site.data} />;
 }
-function Settings({ site, mark, dismiss }: SettingsControls & { site: Site }) {
-  const [tab, set] = useState(0);
+function Settings({
+  site,
+  mark,
+  dismiss,
+  layout,
+}: SettingsControls & { site: Site }) {
+  const pages = useData<PageSummary[]>("/blog/pages", !!layout);
+  const [tab, set] = useState(
+    layout ? { navigation: 6, footer: 4, social: 5 }[layout] : 0,
+  );
   const [draft, update] = useState<{ base: Site; value: Site } | null>(null);
   const v = draft?.value ?? site;
   const { busy, run, notice } = useAction();
@@ -432,6 +482,7 @@ function Settings({ site, mark, dismiss }: SettingsControls & { site: Site }) {
       ["announcement", "公告"],
       ["slogan", "首页标语"],
       ["subtitle", "副标题"],
+      ["founded_on", "建站日期"],
     ],
     [
       ["nickname", "昵称"],
@@ -444,15 +495,35 @@ function Settings({ site, mark, dismiss }: SettingsControls & { site: Site }) {
       ["seo_title", "SEO 标题"],
       ["seo_description", "SEO 描述"],
     ],
+    [
+      ["icp_number", "ICP 备案号"],
+      ["police_number", "公安备案号"],
+      ["copyright", "版权声明"],
+    ],
+    [],
+    [],
+    [],
+    [],
   ] as const;
   return (
     <>
       <div className="bar">
-        {["基本信息", "站主资料", "外观", "搜索与分享"].map((label, i) => (
-          <button key={label} aria-pressed={tab === i} onClick={() => set(i)}>
-            {label}
-          </button>
-        ))}
+        {(layout ? [6, 4, 5] : [0, 1, 2, 3]).map((i) => {
+          const label = [
+            "基本信息",
+            "站主资料",
+            "外观",
+            "搜索与分享",
+            layoutTabs.footer,
+            layoutTabs.social,
+            layoutTabs.navigation,
+          ][i];
+          return (
+            <button key={label} aria-pressed={tab === i} onClick={() => set(i)}>
+              {label}
+            </button>
+          );
+        })}
       </div>
       <div className="sheet-scroll settings-layout">
         <form
@@ -463,152 +534,226 @@ function Settings({ site, mark, dismiss }: SettingsControls & { site: Site }) {
             const page = groups.findIndex((group) =>
               group.some(([field]) => field === node.name),
             );
-            if (page >= 0) set(page);
+            if (node.closest("[data-settings-tab]"))
+              set(
+                Number(
+                  node.closest<HTMLElement>("[data-settings-tab]")?.dataset
+                    .settingsTab,
+                ),
+              );
+            else if (node.closest(".footer-editor,.bottom-editor")) set(4);
+            else if (node.closest(".social-editor")) set(5);
+            else if (node.closest(".navigation-editor")) set(6);
+            else if (page >= 0) set(page);
             requestAnimationFrame(() => node.focus());
           }}
           onSubmit={(e) => {
             e.preventDefault();
-            const d = Object.fromEntries(new FormData(e.currentTarget));
             run(async () => {
-              await api("/admin/site", {
-                method: "PUT",
-                body: {
-                  ...d,
-                  closed: !!d.closed,
-                  expected_version: v.version,
-                },
-              });
+              await api("/admin/site", { method: "PUT", body: sitePayload(v) });
               update(null);
               mark(false);
             });
           }}
         >
-          {groups.map((fields, i) => (
-            <fieldset
-              key={i}
-              className="w-full space-y-4"
-              disabled={busy}
-              hidden={tab !== i}
-            >
-              {fields.map(([k, n]) => (
-                <label key={k}>
-                  {n}
-                  <input
-                    type={k === "website" || k === "github" ? "url" : "text"}
-                    placeholder={
-                      k === "website" || k === "github"
-                        ? "https://…"
-                        : undefined
-                    }
-                    required={k === "title"}
-                    pattern={
-                      k === "website" || k === "github"
-                        ? "https://.+"
-                        : undefined
-                    }
-                    name={k}
-                    value={v[k]}
-                    onChange={(e) => change({ [k]: e.target.value })}
-                  />
-                </label>
-              ))}
-              {i === 0 && (
-                <>
-                  <label>
-                    <input
-                      type="checkbox"
-                      name="closed"
-                      checked={v.closed}
-                      onChange={(e) => change({ closed: e.target.checked })}
-                    />{" "}
-                    关闭全站评论
-                  </label>
-                  <Link className="action-link" href="/admin/categories">
-                    配置首页推荐分类 ↗
-                  </Link>
-                </>
-              )}
-              {i === 1 && (
-                <ImageField
-                  set={(avatar) => change({ avatar })}
-                  name="avatar"
-                  title="站主头像"
-                  value={v.avatar}
-                />
-              )}
-              {i === 2 && (
-                <>
-                  <div>
-                    <label htmlFor="site-brand">主题色</label>
-                    <div className="brand-control">
+          {groups.map(
+            (fields, i) =>
+              !!layout === (i >= 4 && i <= 6) && (
+                <fieldset
+                  key={i}
+                  className="w-full space-y-4"
+                  disabled={busy}
+                  hidden={tab !== i}
+                >
+                  {fields.map(([k, n]) => (
+                    <label key={k}>
+                      {n}
                       <input
-                        id="site-brand"
-                        name="brand_color"
-                        type="color"
-                        value={v.brand_color}
-                        onChange={(e) =>
-                          change({ brand_color: e.target.value })
+                        type={
+                          k === "founded_on"
+                            ? "date"
+                            : k === "website" || k === "github"
+                              ? "url"
+                              : "text"
                         }
+                        max={
+                          k === "founded_on"
+                            ? new Date().toISOString().slice(0, 10)
+                            : undefined
+                        }
+                        maxLength={
+                          k === "copyright"
+                            ? 240
+                            : k === "icp_number" || k === "police_number"
+                              ? 80
+                              : undefined
+                        }
+                        placeholder={
+                          k === "website" || k === "github"
+                            ? "https://…"
+                            : undefined
+                        }
+                        required={k === "title"}
+                        pattern={
+                          k === "website" || k === "github"
+                            ? "https://.+"
+                            : undefined
+                        }
+                        name={k}
+                        value={v[k] ?? ""}
+                        onChange={(e) => change({ [k]: e.target.value })}
                       />
-                      <code>{v.brand_color.toUpperCase()}</code>
-                      <button
-                        type="button"
-                        className="action-link"
-                        disabled={v.brand_color.toLowerCase() === defaultBrand}
-                        onClick={() => change({ brand_color: defaultBrand })}
-                      >
-                        <RotateCcw size={14} />
-                        重置为默认色
-                      </button>
+                    </label>
+                  ))}
+                  {i === 0 && (
+                    <>
+                      <small>
+                        建站日期留空时按最早公开文章计算，首日计 1 天（UTC）。
+                      </small>
+                      <label>
+                        <input
+                          type="checkbox"
+                          name="closed"
+                          checked={v.closed}
+                          onChange={(e) => change({ closed: e.target.checked })}
+                        />{" "}
+                        关闭全站评论
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!v.registration_closed}
+                          onChange={(e) =>
+                            change({ registration_closed: !e.target.checked })
+                          }
+                        />{" "}
+                        允许用户注册
+                      </label>
+                      <Link className="action-link" href="/admin/categories">
+                        配置首页推荐分类 ↗
+                      </Link>
+                    </>
+                  )}
+                  {i === 1 && (
+                    <ImageField
+                      set={(avatar) => change({ avatar })}
+                      name="avatar"
+                      title="站主头像"
+                      value={v.avatar}
+                    />
+                  )}
+                  {i === 2 && (
+                    <>
+                      <div>
+                        <label htmlFor="site-brand">主题色</label>
+                        <div className="brand-control">
+                          <input
+                            id="site-brand"
+                            name="brand_color"
+                            type="color"
+                            value={v.brand_color}
+                            onChange={(e) =>
+                              change({ brand_color: e.target.value })
+                            }
+                          />
+                          <code>{v.brand_color.toUpperCase()}</code>
+                          <button
+                            type="button"
+                            className="action-link"
+                            disabled={
+                              v.brand_color.toLowerCase() === defaultBrand
+                            }
+                            onClick={() =>
+                              change({ brand_color: defaultBrand })
+                            }
+                          >
+                            <RotateCcw size={14} />
+                            重置为默认色
+                          </button>
+                        </div>
+                      </div>
+                      <label>
+                        显示模式
+                        <select
+                          name="theme"
+                          value={v.theme}
+                          onChange={(e) =>
+                            change({ theme: e.target.value as Site["theme"] })
+                          }
+                        >
+                          <option value="system">跟随系统</option>
+                          <option value="light">浅色</option>
+                          <option value="dark">深色</option>
+                        </select>
+                      </label>
+                      <ImageField
+                        set={(logo_asset_id) => change({ logo_asset_id })}
+                        name="logo_asset_id"
+                        value={v.logo_asset_id}
+                        title="Logo"
+                      />
+                      <ImageField
+                        set={(icon) => change({ icon })}
+                        name="icon"
+                        value={v.icon}
+                        title="站点图标"
+                      />
+                    </>
+                  )}
+                  {i === 3 && (
+                    <div>
+                      <ImageField
+                        set={(share_image_asset_id) =>
+                          change({ share_image_asset_id })
+                        }
+                        name="share_image_asset_id"
+                        value={v.share_image_asset_id}
+                        title="分享图片"
+                      />
+                      <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                        分享网站链接时，支持链接预览的平台会读取这张默认配图。文章优先使用自己的封面，没有封面时使用这张图。
+                      </p>
                     </div>
-                  </div>
-                  <label>
-                    显示模式
-                    <select
-                      name="theme"
-                      value={v.theme}
-                      onChange={(e) =>
-                        change({ theme: e.target.value as Site["theme"] })
-                      }
-                    >
-                      <option value="system">跟随系统</option>
-                      <option value="light">浅色</option>
-                      <option value="dark">深色</option>
-                    </select>
-                  </label>
-                  <ImageField
-                    set={(logo_asset_id) => change({ logo_asset_id })}
-                    name="logo_asset_id"
-                    value={v.logo_asset_id}
-                    title="Logo"
-                  />
-                  <ImageField
-                    set={(icon) => change({ icon })}
-                    name="icon"
-                    value={v.icon}
-                    title="站点图标"
-                  />
-                </>
-              )}
-              {i === 3 && (
-                <div>
-                  <ImageField
-                    set={(share_image_asset_id) =>
-                      change({ share_image_asset_id })
-                    }
-                    name="share_image_asset_id"
-                    value={v.share_image_asset_id}
-                    title="分享图片"
-                  />
-                  <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                    分享网站链接时，支持链接预览的平台会读取这张默认配图。文章优先使用自己的封面，没有封面时使用这张图。
-                  </p>
-                </div>
-              )}
-            </fieldset>
-          ))}
+                  )}
+                  {i === 4 && (
+                    <>
+                      <small>
+                        填写完整备案号后，页脚会显示对应的查询链接。备案号留空可隐藏，版权声明留空时自动显示年份和站点名称。
+                      </small>
+                      <FooterEditor
+                        pages={pages.data ?? []}
+                        links={v.footer_links ?? []}
+                        onChange={(footer_links) => change({ footer_links })}
+                      />
+                      <BottomEditor
+                        site={v}
+                        pages={pages.data ?? []}
+                        change={change}
+                      />
+                    </>
+                  )}
+                  {i === 5 && (
+                    <SocialEditor
+                      site={v}
+                      onChange={(social_links) => change({ social_links })}
+                    />
+                  )}
+                  {i === 6 && (
+                    <NavigationEditor
+                      site={v}
+                      pages={pages.data ?? []}
+                      change={change}
+                    />
+                  )}
+                </fieldset>
+              ),
+          )}
         </form>
-        <SitePreview site={v} tab={tab} />
+        <SitePreview
+          site={publishedSite(v, pages.data ?? [])}
+          pages={pages.data ?? []}
+          tab={tab}
+        />
       </div>
       <footer>
         {draft && site.version !== v.version ? (
@@ -632,12 +777,50 @@ function Settings({ site, mark, dismiss }: SettingsControls & { site: Site }) {
     </>
   );
 }
-function SitePreview({ site, tab }: { site: Site; tab: number }) {
+function SitePreview({
+  site,
+  tab,
+  pages,
+}: {
+  site: Site;
+  tab: number;
+  pages: PageSummary[];
+}) {
   const title = site.seo_title || site.title;
   const brand = {
     background: site.brand_color,
     color: brandForeground(site.brand_color),
   };
+  const terms = useData<import("@/lib/api/types").Term[]>(
+    "/blog/terms",
+    tab === 4 || tab === 5,
+  );
+  const articles = useData<Article[]>(
+    "/blog/articles?limit=3",
+    tab === 4 || tab === 5,
+  );
+  const friends = useData<Friend[]>("/blog/links", tab === 4 || tab === 5);
+  if (tab === 4 || tab === 5)
+    return (
+      <section className="panel self-start site-preview">
+        <h2>页脚预览</h2>
+        <SiteFooter
+          site={site}
+          friends={friends.data}
+          pages={pages}
+          terms={terms.data}
+          articles={articles.data}
+          preview
+        />
+      </section>
+    );
+  if (tab === 6)
+    return (
+      <section className="panel self-start site-preview">
+        <h2>顶部导航预览</h2>
+        <SiteNavigation links={site.navigation ?? []} current="" preview />
+      </section>
+    );
   if (tab === 3)
     return (
       <section className="panel self-start site-preview">

@@ -1,0 +1,192 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  House,
+  FileText,
+  Folder,
+  Tags,
+  Archive,
+  Info,
+  Link2,
+  Search,
+  User,
+  Star,
+  BookOpen,
+  Rss,
+  ChevronDown,
+} from "lucide-react";
+import type { SiteLink } from "@/lib/api/types";
+import { navigationGroups } from "@/lib/pages";
+
+const icons = {
+  home: House,
+  file: FileText,
+  folder: Folder,
+  tags: Tags,
+  archive: Archive,
+  info: Info,
+  link: Link2,
+  search: Search,
+  user: User,
+  star: Star,
+  book: BookOpen,
+  rss: Rss,
+};
+const auto: Record<string, keyof typeof icons> = {
+  "/": "home",
+  "/categories": "folder",
+  "/tags": "tags",
+  "/archives": "archive",
+  "/about": "info",
+  "/links": "link",
+  "/search": "search",
+  "/rss.xml": "rss",
+};
+
+export function PageIcon({
+  url,
+  icon,
+  size = 16,
+}: {
+  url: string;
+  icon?: string;
+  size?: number;
+}) {
+  const Icon = icons[(icon as keyof typeof icons) || auto[url]];
+  return Icon ? <Icon size={size} /> : null;
+}
+
+export function SiteNavigation({
+  links,
+  current,
+  preview = false,
+}: {
+  links: SiteLink[];
+  current: string;
+  preview?: boolean;
+}) {
+  const [open, set] = useState("");
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    function outside(e: PointerEvent) {
+      if (!nav.current?.contains(e.target as Node)) set("");
+    }
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const menu = nav.current?.querySelector<HTMLElement>(".menu-pop");
+    if (!menu) return;
+    function align() {
+      if (!menu) return;
+      menu.style.marginLeft = "";
+      if (matchMedia("(max-width:760px)").matches) return;
+      const bounds = menu.getBoundingClientRect();
+      const dx = Math.max(
+        12 - bounds.left,
+        Math.min(0, document.documentElement.clientWidth - 12 - bounds.right),
+      );
+      menu.style.marginLeft = dx + "px";
+    }
+    align();
+    const observer = new ResizeObserver(align);
+    observer.observe(menu);
+    window.addEventListener("resize", align);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", align);
+    };
+  }, [open]);
+  function item(l: SiteLink, i: number) {
+    const body = (
+      <>
+        <PageIcon url={l.url} icon={l.icon} />
+        {l.label}
+      </>
+    );
+    return preview ? (
+      <span className="menu-item" key={i}>
+        {body}
+      </span>
+    ) : (
+      <Link
+        className="menu-item"
+        key={i}
+        href={l.url}
+        aria-current={current === l.url ? "page" : undefined}
+        onClick={() => set("")}
+      >
+        {body}
+      </Link>
+    );
+  }
+  return (
+    <nav
+      ref={nav}
+      className="site-menu"
+      aria-label="主导航"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) set("");
+      }}
+      onMouseLeave={() => set("")}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && open) {
+          e.stopPropagation();
+          nav.current
+            ?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')
+            ?.focus();
+          set("");
+        }
+      }}
+    >
+      {navigationGroups(links).map((row, i) => {
+        const name = row[0].group;
+        if (!name) return item(row[0], i);
+        const active = row.some((l) => l.url === current);
+        return (
+          <div
+            className="menu-group"
+            key={name}
+            onPointerEnter={(e) => {
+              if (
+                e.pointerType === "mouse" &&
+                matchMedia("(min-width:761px)").matches
+              )
+                set(name);
+            }}
+            onPointerLeave={(e) => {
+              if (
+                e.pointerType === "mouse" &&
+                matchMedia("(min-width:761px)").matches
+              )
+                set("");
+            }}
+          >
+            <button
+              type="button"
+              aria-expanded={open === name}
+              data-active={active}
+              onClick={(e) =>
+                set(
+                  open === name &&
+                    (!e.detail ||
+                      !matchMedia("(hover:hover) and (min-width:761px)")
+                        .matches)
+                    ? ""
+                    : name,
+                )
+              }
+            >
+              {name}
+              <ChevronDown size={14} />
+            </button>
+            {open === name && <div className="menu-pop">{row.map(item)}</div>}
+          </div>
+        );
+      })}
+    </nav>
+  );
+}

@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { backendOrigin } from "./upstream";
-import type { Article, Site } from "./types";
+import type { Article, Site, Friend, PageSummary, PageData } from "./types";
 
 export class PublicAPIError extends Error {
   constructor(public status: number) {
@@ -38,4 +38,24 @@ export const catalog = cache(async (search = "") => {
   }
 });
 export const origin = () =>
-  process.env.KNOWLEDGE_CORE_WEB_ORIGIN || "https://localhost:3000";
+  new URL(process.env.KNOWLEDGE_CORE_WEB_ORIGIN || "https://localhost:3000")
+    .origin;
+
+export async function friendLinks() {
+  try {
+    return await read<Friend[]>("/links");
+  } catch (error) {
+    if (error instanceof PublicAPIError && error.status === 404) return [];
+    throw error;
+  }
+}
+export async function pages() {
+  try {
+    return await read<PageSummary[]>("/pages");
+  } catch (error) {
+    if (error instanceof PublicAPIError && error.status === 404) return [];
+    throw error;
+  }
+}
+export const publicPage = (slug: string) =>
+  read<PageData>("/pages/" + encodeURIComponent(slug));
