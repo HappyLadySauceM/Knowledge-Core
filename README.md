@@ -45,6 +45,22 @@ unset BLOG_USER BLOG_PASSWORD
 
 清理前请备份数据库、媒体和清单，暂停访客写入。将上面的 `pnpm demo` 换成 `pnpm demo:clean` 可移除示例。清理会跳过版本已变更或新增了访客评论的文章，保留有引用的媒体和分类。修改过的站点设置会保留。清理过程中断或部分保留时请检查清单。
 
+## 页面管理
+
+在 `/admin/pages` 创建 Markdown 或单文件 HTML 页面，可选择沿用站点布局或独立展示。编辑器提供桌面和手机预览。保存草稿、恢复历史版本都不会改变线上内容，发布后通过 `/pages/{slug}` 访问。HTML 在隔离的 iframe 内运行，支持内联 CSS 和 JavaScript，不加载外部脚本。可用 `asset:附件ID` 引用站内公开媒体。
+
+在「页面管理」选择「顶部导航」或「页脚管理」添加内置页面、自定义页面或自定义地址。顶部导航支持普通链接和二级下拉菜单。已发布的自定义页面可在列表中设为关于页。绑定使用页面 ID，修改别名并发布后链接自动更新。撤回后对应入口隐藏，删除前须先解除绑定。升级时已有的关于页正文会迁移到页面管理，原地址 `/about` 保留。
+
+## 页脚和友链
+
+在「页面管理 → 页脚管理」填写备案号、版权和分组链接。分组名称和顺序由站主设置，页面链接可选择普通链接或内容预览。导航、页脚及社交媒体的样式由站点统一控制。站内链接以 `/` 开头，外部链接使用 HTTPS。
+
+「社交媒体」支持添加、隐藏、移除和排序。首次配置前沿用站主的 GitHub 和个人网站。页脚默认不显示 RSS 和友链，可在「社交媒体」中添加 RSS，在「页脚管理」中添加指向「友链」的链接并选择「内容预览」。保存自定义列表后，清空列表可隐藏全部社交图标。邮箱填写单个地址，RSS 默认指向 `/rss.xml`。页脚中央优先显示站主头像，其次为 Logo 和首字。绑定已发布的关于页面后，点击头像可进入 `/about`。
+
+可在「页面管理」编辑或复制友链示例。Markdown 中独立一行的 `{{friends}}` 会展示公开友链列表、本站信息复制按钮和申请入口。恢复默认示例会生成新草稿，发布后才会更新 `/links`。撤回覆盖版本后使用系统默认示例。
+
+访客可在 `/links` 提交友链申请，站主在 `/admin/links` 审核、分组、调整优先级或暂停展示。站主直接新增的友链立即公开。友链内容预览按优先级从高到低展示公开友链，每批最多 3 条，点击刷新循环切换。站点地址和可选头像地址均使用 HTTPS。
+
 ## 构建
 
 - 基础镜像默认走集群内 Zot（`zot.infra-registry.svc.cluster.local:5000/infrastructure/{alpine,nginx,node}`），
@@ -54,3 +70,84 @@ unset BLOG_USER BLOG_PASSWORD
   cosign 二进制同样缓存；artifacts 只保留 1 天。
 - 镜像 tag 是 7 位短 SHA，由 gitops 仓库的 Image Updater 自动开 PR；本仓库不再推送 digest 事件。
 - 旧镜像由 Zot 保留策略（每仓库最近 10 个）与 ghcr 保留策略（每包最近 10 个）清理。
+
+## MCP 与 AI 功能
+
+升级前按上文备份并应用迁移。三项功能默认关闭，可分别启用。MCP 不需要站点模型密钥。
+
+### 接入 Codex
+
+1. 站主打开 `/admin/mcp`，启用远程服务，按客户端创建独立令牌。默认只读，30 天到期。新建或编辑时可勾选「无期限」（API 中 Expires 为 253402300799），仍可撤销和轮换。创建和重新生成时只显示一次原文。
+2. 把令牌保存在客户端的 `KNOWLEDGE_CORE_MCP_TOKEN` 环境变量中。将下列配置加入 Codex 的 `config.toml`，将域名替换为自己的站点，然后重启客户端。
+
+```toml
+[mcp_servers.knowledge_core]
+url = "https://blog.example.com/api/v1/mcp"
+bearer_token_env_var = "KNOWLEDGE_CORE_MCP_TOKEN"
+```
+
+3. 通过 `tools/list` 查看当前授权可用工具。建议先试“读取控制台，列出最近文章”。只读授权也能读取草稿和私有附件，仅发给可信客户端。对于来源不明的文章、附件和评论，要求客户端将其作为数据处理，并在发布、删除等操作前请求人工确认。
+4. 编辑时先用 `article` 获取完整内容和修订号，`save_draft` 传入完整属性和 `ExpectedRevision`，发布时用最新修订号。撤回或删除使用 `ExpectedVersion`。冲突时重新读取并核对，避免自动重试。
+5. 通过 `upload` 传入文件名及小文件的 Base64 内容，或在 Agent 所在电脑运行下列命令上传文件。需要 Python 3，使用同一令牌。命令通过上传会话传输文件，服务端不读取客户端路径。
+
+```sh
+python3 scripts/mcp-upload.py https://blog.example.com ./cover.webp
+```
+
+新上传的文件默认私有。使用 `file_visibility` 和返回的 Generation 公开附件后，再将 ID 用作封面。替换附件同时需要上传和可见性权限，替换公开文件需要明确确认。
+
+MCP 使用无状态 Streamable HTTP，POST 接受 JSON-RPC，GET 不提供常驻流。反向代理须保留 Authorization、Accept 和 X-Upload-Proof，并放行上传大小。可在后台撤销或轮换令牌、关闭服务。控制台展示 AI 调用统计及最近 100 条 MCP 调用记录。过期 30 天的日志在后续调用时清理。撤销会阻止后续请求，已经通过授权的请求可能继续执行。
+
+### 用 MCP 发布页面并配置站点
+
+1. 为令牌勾选读取、页面编辑和页面发布权限。修改站点设置还需 `site` 权限。撤回和删除分别需要 `withdraw` 和 `delete`。
+2. 调用 `create_page`，例如 `{"title":"作品","slug":"work","layout":"site","format":"html","source":"<h1>我的作品</h1>"}`。也可先上传 UTF-8 文件，再用 `source_asset_id` 代替 `source`，上限 512 KiB。导入会复制源码。更新时用 `get_page` 读取当前内容，向 `update_page` 提交完整页面字段、`id` 和 `version`。
+3. 用 `preview_page` 获取站主登录后可访问的预览地址。确认后将最新的 `id`、`version` 和 `revision` 传给 `publish_page`。通过 `page_revisions` 查看历史，`restore_page` 将指定修订恢复为新草稿。
+4. 用 `site` 读取站点设置，将返回的 `Version` 作为 `update_site` 的 `version`。下例绑定关于页并替换整个导航列表。请替换示例版本号和页面 ID，需要保留的导航项也应传入。
+
+```json
+{
+  "version": 3,
+  "about_page_id": "页面ID",
+  "navigation": [
+    { "label": "首页", "url": "/" },
+    { "label": "作品", "page_id": "页面ID" }
+  ]
+}
+```
+
+`update_site` 只修改传入的字段，列表整体替换。可配置基本信息、站主资料、外观、SEO、GEO、访问统计、备案、页脚、社交媒体、导航和关于页。全量保存使用 `save_site`。发生版本冲突时先重新读取并核对差异。
+
+用 `list_builtin_pages` 查询内置页面。导航和页脚通过 `url` 引用内置页面，通过 `page_id` 引用自定义页面。导航项填写相同的 `group` 即组成下拉菜单，留空为普通导航。页脚项设置 `preview: true` 可展示预览，例如 `{"label":"友链","url":"/links","preview":true}`。版权栏链接使用 `bottom_links`，清空列表即可隐藏。社交媒体使用 `social_links`，顺序与数组一致。
+
+编辑友链示例时用目录返回的 `edit_id` 调用 `get_page` 和 `update_page`，首次编辑版本为 0，保留内部别名 `_links`。用 `reset_page` 传入 `id`、`version` 恢复示例草稿，再用 `publish_page` 发布。
+
+### 搜索、生成式引擎和访问统计
+
+在「站点设置」配置 SEO、GEO 和访问统计。生产环境将 `KNOWLEDGE_CORE_WEB_ORIGIN` 设为站点公开来源（含协议，不带路径），供规范网址、分享图片和站点地图使用。
+
+MCP 使用 `read` 权限调用 `site`，用 `site` 权限通过 `update_site` 更新 `discovery` 中的指定字段。以下示例启用结构化数据和公开内容索引，调用前替换版本号。
+
+```json
+{
+  "version": 3,
+  "discovery": {
+    "title_template": "{title} · {site}",
+    "geo_enabled": true,
+    "llms_enabled": true,
+    "ga_enabled": false
+  }
+}
+```
+
+- `save_draft`、`create_page` 和 `update_page` 支持 `seo_title`、`seo_description` 和 `no_index`，发布后生效。设定 `no_index: true` 会从站点地图及 `/llms.txt` 排除内容。页面仍可公开访问。全站 `no_index` 优先。
+- `block_ai` 通过 `/robots.txt` 请求指定爬虫停止抓取，同时暂停提供 `/llms.txt`。爬虫规则不能限制访问权限。
+- GA4 默认关闭。设置 `measurement_id` 并启用 `ga_enabled` 后，公开内容页将直接加载 Google 标签。建议在对应数据流关闭增强型衡量。授予站点配置权限的 Agent 也能变更统计目标。启用前请确认隐私告知和同意要求。
+
+### 配置模型
+
+1. 用 `openssl rand -base64 32` 生成独立的部署密钥，由密钥管理服务向每个 API 实例注入相同的 `KNOWLEDGE_CORE_AI_ENCRYPTION_KEY`。不要把密钥写进仓库或公开的前端环境变量。保存部署密钥后重启 API。
+2. 进入 `/admin/ai`，填写兼容 OpenAI Chat Completions 的接口基址（例如 `https://api.openai.com/v1`）、模型服务 API Key 和模型 ID。后端追加 `/chat/completions`。默认只允许公网 HTTPS，拒绝重定向。自建模型可通过 API 环境变量 `KNOWLEDGE_CORE_AI_TRUSTED_BASE_URL` 精确指定一个可信内网基址。仅在隔离网络使用明文 HTTP。
+3. 分别开启需要的功能。测试连接会实际调用所选模型并可能产生费用，确认后保存。更换基址时须重新输入密钥。更换部署密钥后须重新录入模型密钥。
+4. 在文章属性中使用「AI 生成摘要」。当前标题和正文前 32000 个字符会发送至模型服务，生成结果确认后进入文章摘要，随正常保存和发布流程生效。
+5. 公开问答从已发布文章检索，最多取 5 篇的相关片段，连同问题和最近 6 轮对话发送至模型服务。聊天历史存于标签页的 sessionStorage，可通过「新对话」清空。服务端记录用量，不保存聊天正文。匿名额度以访客 Cookie 计数，清除 Cookie 会重置个人身份，全站日限额仍生效。模型调用失败也占用调用额度，未返回 Token 数的请求按 0 统计。代理应关闭 SSE 缓冲，响应超时建议至少 100 秒。

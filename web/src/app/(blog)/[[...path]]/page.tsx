@@ -1,3 +1,5 @@
+import { graph, searchTitle } from "@/lib/discovery";
+import { PageAnalytics } from "@/components/page-analytics";
 import { cookies } from "next/headers";
 import { PageContent } from "@/components/page-content";
 import { publishedSite } from "@/lib/pages";
@@ -67,32 +69,102 @@ async function loadPage(part: string, slug: string | undefined, about: string) {
     throw e;
   }
 }
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const [part, slug] = (await params).path || [],
+function canonical(path: string[], page: string | undefined, about: boolean) {
+  const base = about ? "/about" : "/" + path.map(encodeURIComponent).join("/");
+  return (
+    origin() +
+    base +
+    (page &&
+    /^[0-9]{1,6}$/.test(page) &&
+    Number(page) > 1 &&
+    (!path.length || ["tags", "categories", "archives"].includes(path[0]))
+      ? "?page=" + Number(page)
+      : "")
+  );
+}
+export async function generateMetadata({
+  params,
+  searchParams,
+}: Props): Promise<Metadata> {
+  const path = (await params).path || [],
+    [part, slug] = path,
     site = await publicSite(),
-    a = part === "posts" && slug ? await post(slug) : null;
+    d = site.discovery;
+  const a = part === "posts" && slug ? await post(slug) : null;
   const page = await loadPage(part, slug, site.about_page_id);
   const title =
-      page?.seo_title ||
-      page?.title ||
-      a?.title ||
-      labels[part] ||
-      site.seo_title ||
-      site.title,
-    description =
-      page?.seo_description ||
-      a?.summary ||
-      site.seo_description ||
-      site.description,
-    image = a?.cover || site.share_image_asset_id;
+    page?.seo_title ||
+    page?.title ||
+    a?.seo_title ||
+    a?.title ||
+    labels[part] ||
+    site.seo_title ||
+    site.title;
+  const full = part ? searchTitle(site, title) : title;
+  const description =
+    page?.seo_description ||
+    a?.seo_description ||
+    a?.summary ||
+    site.seo_description ||
+    site.description;
+  const image = a?.cover || site.share_image_asset_id;
+  const images = image ? [origin() + file(image)] : [];
+  const url = canonical(
+    path,
+    (await searchParams).page,
+    !!page && page.id === site.about_page_id && part === "pages",
+  );
   return {
     metadataBase: new URL(origin()),
-    title: { absolute: part ? title + " · " + site.title : title },
+    title: { absolute: full },
     description,
-    robots: { index: part !== "search" && !page?.no_index, follow: true },
-    openGraph: { title, description, images: image ? [file(image)] : [] },
+    robots: {
+      index: !(
+        part === "search" ||
+        d?.no_index ||
+        page?.no_index ||
+        a?.no_index
+      ),
+      follow: true,
+    },
+    openGraph: {
+      title: full,
+      description,
+      images,
+      url,
+      siteName: site.title,
+      ...(a
+        ? ({
+            type: "article",
+            publishedTime: a.published_at || undefined,
+            tags: a.tags || [],
+          } as const)
+        : ({ type: "website" } as const)),
+    },
+    twitter: {
+      card: image ? "summary_large_image" : "summary",
+      title: full,
+      description,
+      images,
+    },
     icons: site.icon ? { icon: file(site.icon) } : undefined,
-    alternates: { types: { "application/rss+xml": "/rss.xml" } },
+    alternates: {
+      canonical: part === "search" ? undefined : url,
+      types: { "application/rss+xml": "/rss.xml" },
+    },
+    verification: part
+      ? undefined
+      : {
+          google: d?.google_verification || undefined,
+          other: {
+            ...(d?.bing_verification
+              ? { "msvalidate.01": d.bing_verification }
+              : {}),
+            ...(d?.baidu_verification
+              ? { "baidu-site-verification": d.baidu_verification }
+              : {}),
+          },
+        },
   };
 }
 export default async function Blog({ params, searchParams }: Props) {
@@ -179,7 +251,48 @@ export default async function Blog({ params, searchParams }: Props) {
   );
   const a = part === "posts" ? await post(slug) : null,
     index = all.findIndex((v) => v.id === a?.id);
-  if (custom?.layout === "standalone") return content;
+  const d = site.discovery;
+  const url = canonical(
+    path,
+    query.page,
+    !!custom && custom.id === site.about_page_id && part === "pages",
+  );
+  const image = a?.cover || site.share_image_asset_id;
+  const metadata = part !== "search" && (
+    <>
+      {d?.ga_enabled && d.measurement_id && (
+        <PageAnalytics id={d.measurement_id} />
+      )}
+      {d?.geo_enabled && !d.no_index && !custom?.no_index && !a?.no_index && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(
+              graph(
+                site,
+                origin(),
+                url,
+                custom?.title || a?.title || labels[part] || site.title,
+                custom?.seo_description ||
+                  a?.seo_description ||
+                  site.seo_description ||
+                  site.description,
+                a,
+                image ? origin() + file(image) : undefined,
+              ),
+            ).replaceAll("<", "\\u003c"),
+          }}
+        />
+      )}
+    </>
+  );
+  if (custom?.layout === "standalone")
+    return (
+      <>
+        {metadata}
+        {content}
+      </>
+    );
   const counts = new Map<string, number>();
   for (const v of all)
     for (const k of part === "tags" ? v.tags || [] : [v.category])
@@ -188,6 +301,7 @@ export default async function Blog({ params, searchParams }: Props) {
     "?" + new URLSearchParams({ page: String(n), ...(q ? { q } : {}) });
   return (
     <div className="journal">
+      {metadata}
       <header>
         <Link className="wordmark" href="/">
           {!site.logo_asset_id && <Layers />}

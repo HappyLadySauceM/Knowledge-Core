@@ -29,6 +29,11 @@ import type { Article, Site } from "@/lib/api/types";
 import { SafeLink as Link, useGuard } from "./providers";
 import { ThemeToggle } from "./theme-toggle";
 import { Files, AssetPicker } from "./real/files";
+import {
+  DiscoveryFields,
+  DiscoveryPreview,
+  SearchPreview,
+} from "./discovery-settings";
 import { SiteFooter } from "./site-footer";
 import { SiteNavigation } from "./site-navigation";
 import { PageAdmin } from "./page-admin";
@@ -508,15 +513,17 @@ function Settings({
   return (
     <>
       <div className="bar">
-        {(layout ? [6, 4, 5] : [0, 1, 2, 3]).map((i) => {
+        {(layout ? [6, 4, 5] : [0, 1, 2, 3, 7, 8]).map((i) => {
           const label = [
             "基本信息",
             "站主资料",
             "外观",
-            "搜索与分享",
+            "SEO 优化",
             layoutTabs.footer,
             layoutTabs.social,
             layoutTabs.navigation,
+            "GEO 优化",
+            "访问统计",
           ][i];
           return (
             <button key={label} aria-pressed={tab === i} onClick={() => set(i)}>
@@ -700,6 +707,13 @@ function Settings({
                       />
                     </>
                   )}
+                  {[3, 7, 8].includes(i) && (
+                    <DiscoveryFields
+                      tab={i}
+                      value={v.discovery ?? {}}
+                      change={(discovery) => change({ discovery })}
+                    />
+                  )}
                   {i === 3 && (
                     <div>
                       <ImageField
@@ -821,9 +835,15 @@ function SitePreview({
         <SiteNavigation links={site.navigation ?? []} current="" preview />
       </section>
     );
+  if (tab === 7 || tab === 8) return <DiscoveryPreview tab={tab} site={site} />;
   if (tab === 3)
     return (
       <section className="panel self-start site-preview">
+        <SearchPreview
+          title={title}
+          description={site.seo_description || site.description}
+          hidden={site.discovery?.no_index}
+        />
         <h2>分享卡片预览</h2>
         <div className="share-card">
           {site.share_image_asset_id && (

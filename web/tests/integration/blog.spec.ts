@@ -1,3 +1,4 @@
+import { agentFlow } from "./ai-flow";
 import { test, expect, type Page } from "@playwright/test";
 async function login(p: Page, identifier = "owner@example.com") {
   await p.goto("/admin/posts/new");
@@ -22,6 +23,9 @@ test("站主发布、读者留言、审核与撤回", async ({ page: p, browser 
   await p.getByPlaceholder("文章标题").fill("测试文章");
   await p.getByRole("button", { name: "文章属性" }).click();
   await p.getByLabel("永久链接").fill("demo");
+  await p.getByText("SEO 设置", { exact: true }).click();
+  await p.getByLabel("SEO 标题").fill("测试文章搜索标题");
+  await p.getByLabel("允许搜索引擎收录").uncheck();
   await p.getByLabel("精选顺序").selectOption("1");
   await p.getByRole("button", { name: "完成", exact: true }).click();
   await p.getByRole("button", { name: "Markdown 源码" }).click();
@@ -46,6 +50,14 @@ test("站主发布、读者留言、审核与撤回", async ({ page: p, browser 
   await guest.locator(".features a").first().click();
   await expect(guest.locator(".reading").getByText("第一版")).toBeVisible();
   await expect(guest.getByText("私有草稿")).toHaveCount(0);
+  await expect(guest).toHaveTitle(/测试文章搜索标题/);
+  await expect(guest.locator('meta[name="robots"]')).toHaveAttribute(
+    "content",
+    /noindex/,
+  );
+  expect(await (await guest.request.get("/sitemap.xml")).text()).not.toContain(
+    "/posts/demo",
+  );
   await expect(guest.locator(".footer-base a")).toHaveCount(0);
   await expect(guest.locator(".footer-base")).toHaveCSS("text-align", "center");
   await guest.getByLabel("昵称").fill("访客");
@@ -111,6 +123,7 @@ test("站主发布、读者留言、审核与撤回", async ({ page: p, browser 
   await guest.reload();
   await expect(guest.getByText("这里没有这篇文章")).toBeVisible();
   await guest.close();
+  await test.step("MCP 发布与 AI 摘要、站内问答", () => agentFlow(p));
 });
 test("分类、标签、设置与响应式导航", async ({ page: p }) => {
   await login(p);
@@ -161,6 +174,24 @@ test("分类、标签、设置与响应式导航", async ({ page: p }) => {
   await p.goto("/admin/settings");
   await expect(p.getByLabel("站点名称")).toHaveValue("KnowledgeCore");
   await p.getByLabel("站点名称").fill("编辑部");
+  await p.getByRole("button", { name: "SEO 优化" }).click();
+  await p.getByLabel("子页标题模板").fill("{title} · {site}");
+  await p.getByRole("button", { name: "GEO 优化" }).click();
+  await p.getByRole("switch", { name: "结构化数据" }).click();
+  await p.getByLabel("作者名称").fill("站主示例");
+  await expect(p.locator(".site-preview pre")).toContainText("站主示例");
+  await p.getByRole("button", { name: "访问统计" }).click();
+  const analytics = p.getByRole("switch", { name: "Google Analytics 4" });
+  await expect(analytics).not.toBeChecked();
+  const track = analytics.locator(":scope > span");
+  await expect(track).toHaveCSS("height", "24px");
+  await expect(track).toHaveCSS("width", "44px");
+  await analytics.click();
+  await expect(analytics).toBeChecked();
+  await expect(track).toHaveCSS("height", "24px");
+  await analytics.press("Space");
+  await expect(analytics).not.toBeChecked();
+  await p.getByLabel("衡量 ID").fill("G-TEST123456");
   await p.getByRole("button", { name: "外观", exact: true }).click();
   const color = p.getByLabel("主题色", { exact: true });
   await color.fill("#bb6622");
@@ -321,7 +352,7 @@ test("旧链接、媒体私有保护、封面、搜索与删除", async ({ page:
     ["分享图片", "分享图片预览"],
   ]) {
     if (name === "分享图片")
-      await p.getByRole("button", { name: "搜索与分享" }).click();
+      await p.getByRole("button", { name: "SEO 优化" }).click();
     await p.getByRole("button", { name: "选择" + name }).click();
     await p.getByRole("button", { name: /^cover-new.png/ }).click();
     await expect(p.getByAltText(alt, { exact: true })).toHaveAttribute(
