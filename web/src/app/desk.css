@@ -626,12 +626,12 @@ a.reference-card:hover svg:last-child {
   --sheet-max: 440px;
 }
 .adaptive-sheet.account-settings {
-  --sheet-min: 440px;
-  --sheet-max: 560px;
+  --sheet-min: clamp(580px, 48vw, 720px);
+  --sheet-max: 800px;
 }
 .adaptive-sheet.site-settings {
-  --sheet-min: clamp(640px, 60vw, 900px);
-  --sheet-max: 960px;
+  --sheet-min: clamp(760px, 70vw, 1100px);
+  --sheet-max: 1180px;
 }
 .adaptive-sheet.media-detail {
   --sheet-min: clamp(480px, 40vw, 600px);
@@ -988,5 +988,297 @@ a.reference-card:is(:hover, :focus-visible) {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+  }
+}
+.adaptive-sheet.agent-settings {
+  --sheet-min: clamp(660px, 57vw, 840px);
+  --sheet-max: 920px;
+}
+.agent-fields {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.agent-fields .panel,
+.agent-item,
+.summary-ai {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.agent-fields .panel {
+  padding: clamp(15px, 2vw, 23px);
+}
+.agent-fields h2,
+.agent-row,
+.agent-fields label:has(input[type="checkbox"]),
+.summary-ai button {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.agent-fields h2 > svg {
+  width: 19px;
+  color: var(--primary);
+}
+.agent-fields label {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  font-size: 14px;
+}
+.agent-fields input:not([type="checkbox"]),
+.agent-fields textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  line-height: 1.5;
+  background: var(--card);
+  border: 1px solid var(--input);
+  border-radius: 9px;
+  transition:
+    border-color 0.18s,
+    box-shadow 0.18s;
+}
+.agent-fields :is(input:not([type="checkbox"]), textarea):focus {
+  outline: 0;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent);
+}
+.agent-fields label:has(input[type="checkbox"]) {
+  cursor: pointer;
+  font-weight: 500;
+}
+.agent-fields h2 input[type="checkbox"] {
+  appearance: none;
+  cursor: pointer;
+  width: 38px;
+  height: 22px;
+  padding: 3px;
+  background: var(--input);
+  border-radius: 20px;
+  transition: background-color 0.18s;
+}
+.agent-fields h2 input[type="checkbox"]:before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px #1334432e;
+  transition: transform 0.18s;
+}
+.agent-fields h2 input[type="checkbox"]:checked {
+  background: var(--primary);
+}
+.agent-fields h2 input[type="checkbox"]:checked:before {
+  transform: translateX(16px);
+}
+.agent-fields :is(button:not(.solid), summary):hover {
+  color: var(--primary);
+  background: var(--muted);
+}
+.agent-fields input:disabled {
+  opacity: 0.6;
+}
+.agent-fields input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--primary);
+}
+.agent-fields small,
+.summary-ai small {
+  display: block;
+  line-height: 1.65;
+  color: var(--muted-foreground);
+}
+.agent-fields pre,
+.agent-fields code,
+.summary-ai {
+  white-space: pre-wrap;
+  background: var(--muted);
+  padding: 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.agent-fields pre {
+  margin: 10px 0;
+}
+.agent-fields summary {
+  cursor: pointer;
+  color: var(--primary);
+}
+.agent-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+  gap: 13px;
+}
+.agent-grid.mcp-scopes {
+  grid-template-columns: repeat(auto-fit, minmax(min(10.5rem, 100%), 1fr));
+}
+.agent-fields .agent-grid.mcp-scopes label {
+  flex-wrap: nowrap;
+  min-height: 30px;
+}
+.mcp-scopes input {
+  flex-shrink: 0;
+}
+.agent-item {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  gap: 8px;
+}
+.agent-fields button:not(.solid),
+.summary-ai button:not(.solid) {
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--card);
+}
+.agent-fields button[aria-pressed="true"] {
+  color: var(--primary);
+  border-color: currentColor;
+}
+.agent-row code {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+@media (max-width: 640px) {
+  .adaptive-sheet.agent-settings {
+    --sheet-min: 100vw;
+    --sheet-max: 100vw;
+  }
+}
+.expiry-row {
+  display: flex;
+  align-items: center;
+  gap: 14px 24px;
+  flex-wrap: wrap;
+}
+.expiry-row label:has(input[type="datetime-local"]) {
+  flex: 1 1 240px;
+}
+.activity {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.activity .row,
+.activity h2 {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.activity h2 {
+  display: flex;
+  align-items: center;
+}
+.activity h2 svg,
+.activity .ok {
+  color: var(--primary);
+}
+.activity .row button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+.activity .row button:hover {
+  background: var(--muted);
+  color: var(--primary);
+}
+.usage-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+.usage-summary > div,
+.mcp-event span {
+  --tone: var(--primary);
+  padding: 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tone) 8%, var(--card));
+}
+.usage-summary > div:nth-child(2) {
+  --tone: #6889ed;
+}
+.usage-summary > div:last-child,
+.mcp-event .failed {
+  --tone: var(--destructive);
+}
+.usage-summary strong {
+  display: block;
+  font-size: clamp(16px, 1.5vw, 22px);
+  overflow-wrap: anywhere;
+}
+.activity-list {
+  max-height: 240px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.activity-list table {
+  width: 100%;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.activity-list :is(th, td) {
+  text-align: right;
+  padding: 10px 8px;
+}
+.activity-list :is(th, td):nth-child(-n + 2) {
+  text-align: left;
+}
+.activity-list th {
+  position: sticky;
+  top: 0;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+.activity-list td,
+.mcp-event + .mcp-event {
+  border-top: 1px solid var(--border);
+}
+.mcp-history {
+  max-height: 330px;
+}
+.mcp-event {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 6px 12px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.mcp-event small {
+  display: block;
+  margin-top: 4px;
+}
+.mcp-event span {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  color: var(--tone);
+}
+@media (max-width: 520px) {
+  .usage-summary {
+    gap: 5px;
+  }
+  .usage-summary > div {
+    padding: 8px;
+  }
+  .usage-summary small {
+    font-size: 11px;
   }
 }

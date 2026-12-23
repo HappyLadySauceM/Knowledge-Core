@@ -2,7 +2,8 @@
 import { Avatar } from "./profile-card";
 import { ProfileHover, usePublicProfile } from "./profile-hover";
 import { ReaderAdmin } from "./reader-admin";
-import { Users } from "lucide-react";
+import { AgentSettings } from "./agent-settings";
+import { Users, Sparkles, Cable } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import {
   LayoutGrid,
@@ -35,6 +36,8 @@ const nav = [
   ["media", "媒体库", Images],
   ["users", "用户管理", Users],
   ["settings", "站点设置", SettingsIcon],
+  ["ai", "AI 设置", Sparkles],
+  ["mcp", "MCP 接入", Cable],
   ["account", "个人设置", UserRound],
 ] as const;
 import { Overview } from "./overview";
@@ -55,7 +58,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { file } from "./blog-home";
 import { brandForeground } from "@/lib/brand";
-type Preferences = "settings" | "account";
+type Preferences = "settings" | "account" | "ai" | "mcp";
 type OpenPreferences = (page: Preferences) => void;
 function Commands({ show }: { show: OpenPreferences }) {
   const [open, set] = useState(false),
@@ -108,7 +111,12 @@ function Commands({ show }: { show: OpenPreferences }) {
               <Link
                 onClick={(event) => {
                   set(false);
-                  if (path === "account" || path === "settings") {
+                  if (
+                    path === "ai" ||
+                    path === "mcp" ||
+                    path === "account" ||
+                    path === "settings"
+                  ) {
                     event.preventDefault();
                     show(path);
                   }
@@ -141,7 +149,11 @@ export function Admin({ section, id }: { section: string; id?: string }) {
     [error, fail] = useState(""),
     session = useSession(),
     guard = useGuard();
-  const direct = section === "settings" || section === "account";
+  const direct =
+    section === "ai" ||
+    section === "mcp" ||
+    section === "settings" ||
+    section === "account";
   const [drawer, display] = useState<Preferences | null>(
     direct ? section : null,
   );
@@ -203,7 +215,12 @@ export function Admin({ section, id }: { section: string; id?: string }) {
               href={"/admin" + (path ? "/" + path : "")}
               onClick={(event) => {
                 set(false);
-                if (path === "account" || path === "settings") {
+                if (
+                  path === "ai" ||
+                  path === "mcp" ||
+                  path === "account" ||
+                  path === "settings"
+                ) {
                   event.preventDefault();
                   show(path);
                 }
@@ -330,6 +347,7 @@ function PreferencesDrawer({
   close: () => void;
   restore: () => void;
 }) {
+  const agent = page === "ai" || page === "mcp";
   const site = page === "settings";
   const [dirty, mark] = useState(false);
   const guard = useGuard();
@@ -350,7 +368,11 @@ function PreferencesDrawer({
     >
       <SheetContent
         className={
-          site ? "preferences site-settings" : "preferences account-settings"
+          agent
+            ? "preferences agent-settings"
+            : site
+              ? "preferences site-settings"
+              : "preferences account-settings"
         }
         onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -358,12 +380,20 @@ function PreferencesDrawer({
         }}
       >
         <header>
-          <SheetTitle>{site ? "站点设置" : "个人设置"}</SheetTitle>
+          <SheetTitle>{nav.find((n) => n[0] === page)?.[1]}</SheetTitle>
           <SheetDescription>
-            {site ? "管理博客信息、外观与分享内容" : "管理登录信息与活跃会话"}
+            {agent
+              ? page === "ai"
+                ? "连接模型服务，控制生成与问答用量"
+                : "为外部助手分配管理权限"
+              : site
+                ? "管理博客信息、外观与分享内容"
+                : "管理登录信息与活跃会话"}
           </SheetDescription>
         </header>
-        {site ? (
+        {agent ? (
+          <AgentSettings page={page} mark={mark} />
+        ) : site ? (
           <SettingsPage mark={mark} dismiss={dismiss} />
         ) : (
           <div className="sheet-scroll">

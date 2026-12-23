@@ -7,6 +7,9 @@ import {
   Images,
   ArrowUpRight,
   Plus,
+  Sparkles,
+  Cable,
+  RefreshCcw,
 } from "lucide-react";
 import { SafeLink as Link } from "./providers";
 import type { Article, Comment } from "@/lib/api/types";
@@ -276,7 +279,159 @@ export function Overview() {
             ? message(comments.error)
             : !d.pending && <p className="empty">没有待审核的评论</p>}
         </section>
+        <AgentActivity />
       </div>
+    </>
+  );
+}
+
+type Usage = {
+  Day: string;
+  Kind: string;
+  Calls: number;
+  Tokens: number;
+  Failures: number;
+};
+type Entry = {
+  ID: string;
+  Name: string;
+  Operation: string;
+  Target: string;
+  Created: number;
+  Success: boolean;
+};
+const kindNames: Record<string, string> = {
+  chat: "站内问答",
+  summary: "文章摘要",
+  test: "连接测试",
+};
+function AgentActivity() {
+  const usage = useData<Usage[]>("/admin/ai/usage");
+  const logs = useData<Entry[]>("/admin/mcp/logs");
+  const [days, period] = useState(30);
+  const since = new Date(usage.dataUpdatedAt - (days - 1) * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const rows = usage.data?.filter((row) => row.Day >= since) ?? [];
+  const total = (key: "Calls" | "Tokens" | "Failures") =>
+    rows.reduce((sum, row) => sum + row[key], 0).toLocaleString();
+  return (
+    <>
+      <section className="panel activity">
+        <div className="row">
+          <h2>
+            <Sparkles size={18} />
+            AI 调用统计
+          </h2>
+          <div className="flex items-center gap-2">
+            <select
+              aria-label="AI 统计周期"
+              value={days}
+              onChange={(e) => period(Number(e.target.value))}
+            >
+              <option value={1}>今天</option>
+              <option value={7}>近 7 天</option>
+              <option value={30}>近 30 天</option>
+            </select>
+            <button
+              aria-label="刷新 AI 统计"
+              disabled={usage.isFetching}
+              onClick={() => void usage.refetch()}
+            >
+              <RefreshCcw size={15} />
+            </button>
+          </div>
+        </div>
+        {usage.error ? (
+          <p role="alert">{message(usage.error)}</p>
+        ) : !usage.data ? (
+          <p className="empty">正在加载…</p>
+        ) : (
+          <>
+            <div className="usage-summary">
+              {(
+                [
+                  ["调用次数", "Calls"],
+                  ["Token 消耗", "Tokens"],
+                  ["失败次数", "Failures"],
+                ] as const
+              ).map(([label, key]) => (
+                <div key={key}>
+                  <small>{label}</small>
+                  <strong>{total(key)}</strong>
+                </div>
+              ))}
+            </div>
+            {rows.length ? (
+              <div className="activity-list">
+                <table aria-label="AI 调用明细">
+                  <thead>
+                    <tr>
+                      <th>日期 (UTC)</th>
+                      <th>功能</th>
+                      <th>调用</th>
+                      <th>Token</th>
+                      <th>失败</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => (
+                      <tr key={r.Day + r.Kind}>
+                        <td>{r.Day}</td>
+                        <td>{kindNames[r.Kind] ?? r.Kind}</td>
+                        <td>{r.Calls}</td>
+                        <td>{r.Tokens.toLocaleString()}</td>
+                        <td>{r.Failures}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="empty">该时段暂无 AI 调用</p>
+            )}
+          </>
+        )}
+      </section>
+      <section className="panel activity">
+        <div className="row">
+          <h2>
+            <Cable size={18} />
+            MCP 最近调用
+          </h2>
+          <button
+            aria-label="刷新调用记录"
+            disabled={logs.isFetching}
+            onClick={() => void logs.refetch()}
+          >
+            <RefreshCcw size={15} />
+          </button>
+        </div>
+        {logs.error ? (
+          <p role="alert">{message(logs.error)}</p>
+        ) : !logs.data?.length ? (
+          <p className="empty">
+            {logs.data ? "暂无 MCP 调用记录" : "正在加载…"}
+          </p>
+        ) : (
+          <div className="activity-list mcp-history">
+            {logs.data.map((l) => (
+              <div key={l.ID} className="mcp-event">
+                <div className="min-w-0">
+                  <strong>{l.Operation}</strong>
+                  <small>
+                    {l.Name} · {new Date(l.Created * 1000).toLocaleString()}
+                  </small>
+                  {l.Target && <small>{l.Target}</small>}
+                </div>
+                <span className={l.Success ? "ok" : "failed"}>
+                  {l.Success ? "成功" : "失败"}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </>
   );
 }

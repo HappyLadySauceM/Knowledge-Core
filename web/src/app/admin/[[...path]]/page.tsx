@@ -23,6 +23,8 @@ export default async function Page({
         "media",
         "users",
         "settings",
+        "ai",
+        "mcp",
         "account",
       ].includes(path[0]))
   )

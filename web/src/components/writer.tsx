@@ -18,6 +18,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, message } from "@/lib/api/client";
 import type { Article, Term } from "@/lib/api/types";
+import { Summary } from "./agent-settings";
 import MarkdownEditor, { type EditorHandle } from "./markdown-editor";
 import { Markdown } from "./markdown";
 import { AssetPicker } from "./real/files";
@@ -706,6 +707,12 @@ function Editor({ initial }: { initial?: Article }) {
                       />
                       <small>{value.summary.length}/500</small>
                     </label>
+                    <Summary
+                      title={value.title}
+                      body={value.body}
+                      current={value.summary}
+                      apply={(summary) => change({ summary })}
+                    />
                     <div className="extras">
                       <label>
                         永久链接
