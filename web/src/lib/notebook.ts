@@ -15,6 +15,9 @@ export const blank = {
   tags: [] as string[],
   cover: "",
   summary: "",
+  seo_title: "",
+  seo_description: "",
+  no_index: false,
   slug: "",
   featured: 0,
   closed: false,
@@ -29,6 +32,9 @@ export const draft = (a: Article): Note => ({
   tags: a.tags || [],
   cover: a.cover,
   summary: a.summary,
+  seo_title: a.seo_title || "",
+  seo_description: a.seo_description || "",
+  no_index: !!a.no_index,
   slug: a.slug,
   featured: a.featured,
   closed: a.closed,
@@ -139,6 +145,9 @@ export function parseNote(text: string, filename: string) {
       : "",
     featured: [1, 2, 3].includes(+field("featured")) ? +field("featured") : 0,
     closed: meta.closed === true,
+    seo_title: field("seo_title"),
+    seo_description: field("seo_description"),
+    no_index: meta.no_index === true,
   };
   for (const k of [
     "title",
@@ -150,6 +159,9 @@ export function parseNote(text: string, filename: string) {
     "cover_position",
     "featured",
     "closed",
+    "seo_title",
+    "seo_description",
+    "no_index",
   ])
     delete meta[k];
   delete meta.__kcVault;
@@ -281,6 +293,9 @@ export function serializeNote(
     cover_position: note.cover_position,
     featured: note.featured,
     closed: note.closed,
+    seo_title: note.seo_title,
+    seo_description: note.seo_description,
+    no_index: note.no_index,
   };
   return "---\n" + stringify(meta) + "---\n" + body;
 }

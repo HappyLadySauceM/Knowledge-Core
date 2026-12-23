@@ -2,6 +2,7 @@
 import dynamic from "next/dynamic";
 import type { BlockHandle } from "./block-editor";
 import { useRouter } from "next/navigation";
+import { ArticleSearch } from "./discovery-settings";
 import { ask } from "./desk-data";
 import {
   Sheet,
@@ -713,6 +714,7 @@ function Editor({ initial }: { initial?: Article }) {
                       current={value.summary}
                       apply={(summary) => change({ summary })}
                     />
+                    <ArticleSearch value={value} change={change} />
                     <div className="extras">
                       <label>
                         永久链接
