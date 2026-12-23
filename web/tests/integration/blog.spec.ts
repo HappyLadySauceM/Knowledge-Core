@@ -46,6 +46,8 @@ test("站主发布、读者留言、审核与撤回", async ({ page: p, browser 
   await guest.locator(".features a").first().click();
   await expect(guest.locator(".reading").getByText("第一版")).toBeVisible();
   await expect(guest.getByText("私有草稿")).toHaveCount(0);
+  await expect(guest.locator(".footer-base a")).toHaveCount(0);
+  await expect(guest.locator(".footer-base")).toHaveCSS("text-align", "center");
   await guest.getByLabel("昵称").fill("访客");
   await guest.getByLabel("评论正文").fill("这是一条留言");
   await guest.getByText("提交评论").click();
@@ -59,7 +61,49 @@ test("站主发布、读者留言、审核与撤回", async ({ page: p, browser 
   await p.getByText("确认回复").click();
   await expect(p.getByText("已保存")).toBeVisible();
   await guest.reload();
-  await expect(guest.getByText("谢谢")).toBeVisible();
+  await expect(guest.locator(".owner-reply").getByText("谢谢")).toBeVisible();
+  await guest.locator(".owner-reply .comment-avatar").hover();
+  await expect(guest.locator(".public-profile-card strong")).toBeVisible();
+  const article = guest.url();
+  await guest.goto("/register");
+  await guest.locator("input[autocomplete=username]").fill("riverbank");
+  await guest.getByLabel("邮箱").fill("riverbank@example.org");
+  await guest
+    .locator("input[type=password]")
+    .first()
+    .fill("Riverbank-demo#2026!");
+  await guest.getByLabel("确认密码").fill("Riverbank-demo#2026!");
+  await guest.getByRole("button", { name: "注册并登录" }).click();
+  await expect(guest.getByRole("button", { name: /个人菜单/ })).toBeVisible();
+  await guest.goto("/account");
+  await guest.getByLabel("网站地址").fill("https://example.net");
+  await guest.getByLabel("网站可见范围").selectOption("public");
+  await guest.getByRole("button", { name: "保存个人资料" }).click();
+  await expect(guest.getByText("个人资料已保存")).toBeVisible();
+  await guest.goto(article);
+  await guest.getByLabel("评论正文").fill("注册读者留言");
+  await guest.getByText("提交评论").click();
+  await expect(guest.getByText(/已提交/)).toBeVisible();
+  await p.reload();
+  const review = p.locator(".review-card").filter({ hasText: "注册读者留言" });
+  await expect(review.locator(".author-site")).toHaveAttribute(
+    "href",
+    "https://example.net",
+  );
+  await review.getByRole("button", { name: "通过", exact: true }).click();
+  await expect(review).toHaveCount(0);
+  await guest.reload();
+  const comment = guest
+    .locator(".discussion article")
+    .filter({ hasText: "注册读者留言" });
+  await expect(comment.locator(".author-site")).toHaveText("example.net");
+  await comment.locator(".comment-avatar").hover();
+  await expect(guest.locator(".public-profile-card")).toContainText(
+    "@riverbank",
+  );
+  await expect(
+    guest.locator(".public-profile-card .author-site"),
+  ).toHaveAttribute("href", "https://example.net");
   await p.goto("/admin/posts");
   await p.getByText("撤回", { exact: true }).click();
   await p.getByRole("button", { name: "确认", exact: true }).click();
@@ -115,6 +159,7 @@ test("分类、标签、设置与响应式导航", async ({ page: p }) => {
   await reference.click();
   await expect(p.getByPlaceholder("文章标题")).toHaveValue("引用跳转测试");
   await p.goto("/admin/settings");
+  await expect(p.getByLabel("站点名称")).toHaveValue("KnowledgeCore");
   await p.getByLabel("站点名称").fill("编辑部");
   await p.getByRole("button", { name: "外观", exact: true }).click();
   const color = p.getByLabel("主题色", { exact: true });
@@ -427,7 +472,7 @@ test("站主资料、搜索、批量发布和移动导航", async ({ page: p }) 
   await p.getByLabel("永久链接").fill("batch");
   await p.getByRole("button", { name: "完成", exact: true }).click();
   await p.getByRole("button", { name: "Markdown 源码" }).click();
-  await p.locator(".cm-content").fill("一篇可筛选的草稿");
+  await p.locator(".cm-content").fill("一篇可筛选的草稿".repeat(20));
   await p.getByRole("button", { name: "阅读模式" }).click();
   await expect(p.locator(".reading")).toContainText("一篇可筛选的草稿");
   await p.getByText("保存草稿", { exact: true }).click();
@@ -441,27 +486,231 @@ test("站主资料、搜索、批量发布和移动导航", async ({ page: p }) 
   await p.getByText("批量发布", { exact: true }).click();
   await p.getByRole("button", { name: "确认", exact: true }).click();
   await expect(p.getByText("已保存")).toBeVisible();
+  await p.goto("/admin/pages");
+  await p.getByText("编辑示例", { exact: true }).click();
+  await expect(p.getByLabel("访问别名")).toHaveValue("/links");
+  await expect(p.locator(".friend-page")).toBeVisible();
+  await p.getByLabel("页面标题").fill("友邻社区");
+  await p.getByRole("button", { name: "保存草稿", exact: true }).click();
+  await p.getByRole("button", { name: "发布页面", exact: true }).click();
+  await expect(
+    p.getByRole("button", { name: "已发布", exact: true }),
+  ).toBeVisible();
+  await p.getByRole("button", { name: "恢复默认示例" }).click();
+  await p.getByRole("button", { name: "确认", exact: true }).click();
+  await expect(p.getByLabel("页面标题")).toHaveValue("友链");
+  await p.getByRole("button", { name: "发布页面", exact: true }).click();
+  await expect(
+    p.getByRole("button", { name: "已发布", exact: true }),
+  ).toBeVisible();
+  await p.goto("/admin/pages/new");
+  await p.getByLabel("页面标题").fill("关于林间");
+  await p.getByLabel("访问别名").fill("profile");
+  await p.locator(".cm-content").fill("这里记录 **春日与山林**。");
+  await p.getByRole("button", { name: "保存草稿", exact: true }).click();
+  await expect(p).toHaveURL(/admin\/pages\/[a-f0-9-]{36}$/);
+  const pageId = new URL(p.url()).pathname.split("/").at(-1)!;
+  await p.getByRole("button", { name: "发布页面", exact: true }).click();
+  await expect(
+    p.getByRole("button", { name: "已发布", exact: true }),
+  ).toBeVisible();
   await p.goto("/admin");
-  await p.getByLabel("统计周期").selectOption("7");
+  await p.getByLabel("统计周期", { exact: true }).selectOption("7");
+  await expect(p.getByLabel("AI 统计周期")).toHaveValue("30");
   await p.getByRole("link", { name: "站点设置" }).click();
   await p.getByLabel("首页标语").fill("未保存");
   await p.keyboard.press("Escape");
   await p.getByRole("button", { name: "确认", exact: true }).click();
-  await expect(p.getByLabel("统计周期")).toHaveValue("7");
+  await expect(p.getByLabel("统计周期", { exact: true })).toHaveValue("7");
   await p.keyboard.press("Control+k");
   await p.getByPlaceholder("搜索…").fill("站点设置");
   await p.getByRole("dialog").getByText("站点设置").click();
   await p.getByLabel("首页标语").fill("春日手记");
+  await p
+    .getByLabel("建站日期", { exact: true })
+    .fill(new Date(Date.now() - 86400000).toISOString().slice(0, 10));
+  await expect(p.getByText("备案与页脚")).toHaveCount(0);
   await p.getByText("站主资料", { exact: true }).click();
   await p.getByLabel("昵称", { exact: true }).fill("林间");
   await p.getByText("保存设置").click();
   await expect(p.getByText("已保存")).toBeVisible();
+  await p.keyboard.press("Escape");
+  await p.goto("/admin/pages");
+  await p.getByRole("button", { name: "设为关于页" }).click();
+  await p.getByRole("button", { name: "确认", exact: true }).click();
+  await expect(p.getByText("解除关于页绑定")).toBeVisible();
+  await p.getByRole("button", { name: "页脚管理" }).click();
+  await expect(p.getByText("动态友链")).toHaveCount(0);
+  await expect(p.locator(".site-end .friend-rotation")).toHaveCount(0);
+  await expect(p.locator('.site-end a[aria-label="RSS"]')).toHaveCount(0);
+  await p.getByLabel("ICP 备案号").fill("示例ICP备00000001号");
+  await p.getByLabel("公安备案号").fill("示例公网安备 1234567890 号");
+  await p.getByLabel("版权声明", { exact: true }).fill("© 林间笔记");
+  await p.getByRole("button", { name: "添加链接" }).click();
+  await p.getByLabel("分组", { exact: true }).fill("导航");
+  await p.locator(".footer-editor").getByLabel("链接名称").fill("往期文章");
+  await p.locator(".footer-editor").getByLabel("链接地址").fill("/archives");
+  await p.getByRole("button", { name: "在本组添加" }).click();
+  await p
+    .locator(".footer-editor")
+    .getByLabel("目标页面")
+    .last()
+    .selectOption("/links");
+  await expect(p.locator(".friend-rotation")).toHaveCount(0);
+  await p.getByLabel("展示方式").last().selectOption("preview");
+  await p
+    .locator(".bottom-editor")
+    .getByLabel("链接名称")
+    .last()
+    .fill("关于本站");
+  await expect(p.locator(".friend-rotation")).toBeVisible();
+  await p
+    .getByRole("dialog")
+    .getByRole("button", { name: "顶部导航", exact: true })
+    .click();
+  await p.getByText("新增下拉菜单").click();
+  await p.getByLabel("栏目名称").fill("文库");
+  await p
+    .locator(".navigation-editor")
+    .getByLabel("目标页面")
+    .last()
+    .selectOption("/archives");
+  await p.getByText("添加子菜单").click();
+  await p
+    .locator(".navigation-editor")
+    .getByLabel("目标页面")
+    .last()
+    .selectOption("/tags");
+  await p.getByText("新增导航").click();
+  await p
+    .locator(".navigation-editor")
+    .getByLabel("目标页面")
+    .last()
+    .selectOption(pageId);
+  await p
+    .locator(".navigation-editor")
+    .getByLabel("链接名称")
+    .last()
+    .fill("介绍");
+
+  await p
+    .getByRole("dialog")
+    .getByRole("button", { name: "社交媒体", exact: true })
+    .click();
+  await p.getByRole("button", { name: "添加社交媒体" }).click();
+  await p.locator(".social-editor select").last().selectOption("rss");
+  await p.getByRole("button", { name: "添加社交媒体" }).click();
+  await p.locator(".social-editor select").last().selectOption("email");
+  await p.getByLabel("邮箱地址").fill("hello@example.org");
+  await p.locator(".social-editor").getByLabel("上移").last().click();
+  await p.getByText("保存设置").click();
+  await expect(p.getByRole("dialog").getByText("已保存")).toBeVisible();
   await p.goto("/");
   await expect(p.locator(".slogan h1")).toHaveText("春日手记");
+  await p.getByRole("button", { name: "文库" }).hover();
+  await expect(p.locator("header .menu-pop a")).toHaveCount(2);
+  await expect(p.locator("header nav").getByText("介绍")).toHaveAttribute(
+    "href",
+    "/pages/profile",
+  );
   await expect(p.locator(".profile h2")).toHaveText("林间");
+  await expect(p.locator('footer a[href="/rss.xml"]')).toBeVisible();
+  await expect(p.locator('footer .footer-base a[href="/about"]')).toHaveText(
+    "关于本站",
+  );
+  await expect(
+    p.locator('footer a[href="/admin"], footer a[href="/sitemap.xml"]'),
+  ).toHaveCount(0);
+  await expect(p.locator("footer")).toContainText("© 林间笔记");
+  await expect(p.getByText("示例ICP备00000001号")).toHaveAttribute(
+    "href",
+    "https://beian.miit.gov.cn/",
+  );
+  await expect(p.getByText(/示例公网安备/)).toHaveAttribute(
+    "href",
+    /code=1234567890/,
+  );
+  await expect(p.getByText("往期文章")).toHaveAttribute("href", "/archives");
+  await expect(p.locator(".site-counts")).toContainText("2 天");
+  const posts = (
+    await (await p.request.get("/api/v1/blog/articles?limit=100")).json()
+  ).data;
+  const words = posts.reduce(
+    (n: number, a: { body: string }) => n + Array.from(a.body).length,
+    0,
+  );
+  await expect(p.locator(".site-counts dd").first()).toHaveText(
+    String(posts.length),
+  );
+  await expect(p.locator(".site-counts dd").last()).toHaveAttribute(
+    "title",
+    words.toLocaleString("zh-CN") + " 字",
+  );
   await expect(
     p.locator(".issue h2").filter({ hasText: "批量发布样本" }),
   ).toBeVisible();
+  await p.setViewportSize({ width: 320, height: 780 });
+  await p.getByRole("button", { name: "文库" }).click();
+  await expect(p.locator("header .menu-pop a")).toHaveCount(2);
+  await p.locator("header nav").getByText("关于", { exact: true }).click();
+  await expect(p.locator(".about-page h1")).toHaveText("关于林间");
+  await expect(p.locator(".about-page strong")).toContainText("春日与山林");
+  expect(
+    await p.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  await expect(p.locator("footer .social").first()).toHaveAttribute(
+    "href",
+    "mailto:hello@example.org",
+  );
+  const visitor = await p
+    .context()
+    .browser()!
+    .newPage({
+      baseURL: new URL(p.url()).origin,
+      ignoreHTTPSErrors: true,
+      viewport: { width: 320, height: 780 },
+    });
+  try {
+    await visitor.goto("/links");
+    await visitor.getByRole("button", { name: "申请友链" }).click();
+    await visitor.getByLabel("站点名称").fill("测试友邻");
+    await visitor.getByLabel("站点地址").fill("https://example.org");
+    await visitor.getByRole("button", { name: "提交申请" }).click();
+    await expect(visitor.getByText("申请已提交，等待站主审核。")).toBeVisible();
+    await visitor.reload();
+    await expect(visitor.getByText("测试友邻")).toHaveCount(0);
+  } finally {
+    await visitor.close();
+  }
+  await p.goto("/admin/links");
+  await p.getByRole("button", { name: "通过", exact: true }).click();
+  await expect(p.getByText(/已公开 · 未分组/)).toBeVisible();
+  await p.goto("/links");
+  await expect(p.locator(".friend-grid a")).toHaveAttribute(
+    "href",
+    "https://example.org",
+  );
+  await expect(p.locator(".rotation-list")).toContainText("测试友邻");
+  await p.goto("/admin/links");
+  await p.getByRole("button", { name: "暂停", exact: true }).click();
+  await expect(p.getByText(/已暂停 · 未分组/)).toBeVisible();
+  await p.goto("/links");
+  await expect(p.getByText("测试友邻")).toHaveCount(0);
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.goto("/admin/links");
+  for (let i = 1; i <= 4; i++) {
+    await p.getByRole("button", { name: "新增友链" }).click();
+    await p.getByLabel("站点名称").fill("邻居" + i);
+    await p.getByLabel("站点地址").fill("https://site" + i + ".example.org");
+    await p.getByRole("button", { name: "添加并公开" }).click();
+    await expect(p.getByText("邻居" + i + " ↗")).toBeVisible();
+  }
+  await p.goto("/links");
+  const batch = p.locator(".rotation-list a");
+  await expect(batch).toHaveCount(3);
+  const first = await batch.allTextContents();
+  await p.getByRole("button", { name: "换一批友链" }).click();
+  expect(new Set([...first, ...(await batch.allTextContents())]).size).toBe(4);
   await p.setViewportSize({ width: 320, height: 780 });
   await p.goto("/admin");
   await p.getByLabel("切换侧栏").click();

@@ -1,6 +1,9 @@
-import { Chat } from "@/components/chat";
 import { cookies } from "next/headers";
-import { ReaderMenu } from "@/components/reader";
+import { PageContent } from "@/components/page-content";
+import { publishedSite } from "@/lib/pages";
+import { pages, publicPage } from "@/lib/api/public";
+import { SiteNavigation } from "@/components/site-navigation";
+import { FriendPage } from "@/components/friends";
 import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
@@ -8,9 +11,11 @@ import { Search, ArrowUpRight } from "lucide-react";
 import { colorFor, headings } from "@/lib/headings";
 import { Markdown } from "@/components/markdown";
 import { Discussion } from "@/components/discussion";
+import { ReaderMenu } from "@/components/reader";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
   publicSite,
+  friendLinks,
   publicArticle,
   terms,
   catalog,
@@ -28,23 +33,35 @@ const labels: Record<string, string> = {
   categories: "分类",
   tags: "标签",
   archives: "归档",
+  about: "关于",
+  links: "友链",
   search: "搜索",
 };
 import { Mosaic, Rail, Cover, date, href, file } from "@/components/blog-home";
+import { SiteFooter } from "@/components/site-footer";
+import { Chat } from "@/components/chat";
 import { Opening, QuickSearch, ReadingTools } from "@/components/reading-tools";
-import {
-  Layers,
-  Megaphone,
-  CalendarDays,
-  Clock3,
-  House,
-  Folder,
-  Tags,
-  Archive,
-} from "lucide-react";
+import { Layers, Megaphone, CalendarDays, Clock3 } from "lucide-react";
 async function post(slug: string) {
   try {
     return await publicArticle(slug);
+  } catch (e) {
+    if (e instanceof PublicAPIError && e.status === 404) notFound();
+    throw e;
+  }
+}
+async function loadPage(part: string, slug: string | undefined, about: string) {
+  if (part === "links") {
+    if (!(await pages()).some((p) => p.slug === "_links")) return null;
+    return publicPage("_links");
+  }
+  if (part === "pages" && slug === "_links") notFound();
+  if (part !== "about" && part !== "pages") return null;
+  const key =
+    part === "about" ? (await pages()).find((p) => p.id === about)?.slug : slug;
+  if (!key) notFound();
+  try {
+    return await publicPage(key);
   } catch (e) {
     if (e instanceof PublicAPIError && e.status === 404) notFound();
     throw e;
@@ -54,14 +71,25 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const [part, slug] = (await params).path || [],
     site = await publicSite(),
     a = part === "posts" && slug ? await post(slug) : null;
-  const title = a?.title || labels[part] || site.seo_title || site.title,
-    description = a?.summary || site.seo_description || site.description,
+  const page = await loadPage(part, slug, site.about_page_id);
+  const title =
+      page?.seo_title ||
+      page?.title ||
+      a?.title ||
+      labels[part] ||
+      site.seo_title ||
+      site.title,
+    description =
+      page?.seo_description ||
+      a?.summary ||
+      site.seo_description ||
+      site.description,
     image = a?.cover || site.share_image_asset_id;
   return {
     metadataBase: new URL(origin()),
     title: { absolute: part ? title + " · " + site.title : title },
     description,
-    robots: { index: part !== "search", follow: true },
+    robots: { index: part !== "search" && !page?.no_index, follow: true },
     openGraph: { title, description, images: image ? [file(image)] : [] },
     icons: site.icon ? { icon: file(site.icon) } : undefined,
     alternates: { types: { "application/rss+xml": "/rss.xml" } },
@@ -74,26 +102,43 @@ export default async function Blog({ params, searchParams }: Props) {
     q = part === "search" ? String(query.q || "").slice(0, 60) : "";
   if (
     path.length > 2 ||
-    (part && !Object.hasOwn(labels, part) && part !== "posts") ||
-    (part === "posts" && !slug) ||
-    (slug && ["archives", "search"].includes(part))
+    (part &&
+      !Object.hasOwn(labels, part) &&
+      part !== "posts" &&
+      part !== "pages") ||
+    ((part === "pages" || part === "posts") && !slug) ||
+    (slug && ["archives", "search", "about", "links"].includes(part))
   )
     notFound();
-  const [site, all, names] = await Promise.all([
+  const [config, all, names, friends, directory] = await Promise.all([
     publicSite(),
     catalog(q),
     terms(),
+    friendLinks(),
+    pages(),
   ]);
+  const site = publishedSite(config, directory);
+  const custom = await loadPage(part, slug, site.about_page_id);
+  const content = custom ? (
+    <PageContent
+      page={custom}
+      posts={all.map(({ title, slug }) => ({ title, slug }))}
+      friendBlock={
+        <FriendPage embedded site={site} friends={friends} origin={origin()} />
+      }
+    />
+  ) : null;
+
   const signedIn = (await cookies()).has("__Host-kc_session");
   const name = (kind: string, key: string) =>
     names.find((v) => v.kind === kind && v.slug === key)?.name || key;
   const rows =
-    slug && part !== "posts"
+    slug && part !== "posts" && part !== "pages"
       ? all.filter((a) =>
           part === "tags" ? a.tags?.includes(slug) : a.category === slug,
         )
       : all;
-  if (slug && part !== "posts" && !rows.length) notFound();
+  if (slug && part !== "posts" && part !== "pages" && !rows.length) notFound();
   const page = Math.max(1, parseInt(query.page || "1") || 1),
     categories = names.filter(
       (t) => t.kind === "categories" && all.some((a) => a.category === t.slug),
@@ -134,6 +179,7 @@ export default async function Blog({ params, searchParams }: Props) {
   );
   const a = part === "posts" ? await post(slug) : null,
     index = all.findIndex((v) => v.id === a?.id);
+  if (custom?.layout === "standalone") return content;
   const counts = new Map<string, number>();
   for (const v of all)
     for (const k of part === "tags" ? v.tags || [] : [v.category])
@@ -156,26 +202,12 @@ export default async function Blog({ params, searchParams }: Props) {
           )}
           {site.title}
         </Link>
-        <nav>
-          {(
-            [
-              ["", "首页", House],
-              ["categories", "分类", Folder],
-              ["tags", "标签", Tags],
-              ["archives", "归档", Archive],
-            ] as const
-          ).map(([k, label, Icon]) => (
-            <Link
-              key={String(k)}
-              aria-current={(part || "") === k ? "page" : undefined}
-              href={"/" + k}
-            >
-              <Icon size={16} />
-              {String(label)}
-            </Link>
-          ))}
-        </nav>
-        <div className="flex items-center gap-4">
+        <SiteNavigation
+          key={path.join("/")}
+          links={site.navigation ?? []}
+          current={"/" + path.join("/")}
+        />
+        <div className="flex items-center gap-1 sm:gap-4">
           <ReaderMenu signedIn={signedIn} />
           <Chat slug={a?.slug} />
           <QuickSearch />
@@ -183,7 +215,18 @@ export default async function Blog({ params, searchParams }: Props) {
         </div>
       </header>
       <main>
-        {a ? (
+        {part === "links" && !custom ? (
+          <FriendPage site={site} friends={friends} origin={origin()} />
+        ) : custom ? (
+          part === "about" && custom.format === "markdown" ? (
+            <div className="feed">
+              {content}
+              <Rail site={site} all={all} names={names} />
+            </div>
+          ) : (
+            content
+          )
+        ) : a ? (
           <div className="story">
             <article>
               <small>
@@ -392,9 +435,21 @@ export default async function Blog({ params, searchParams }: Props) {
         )}
       </main>
       <footer>
-        © {new Date().getFullYear()} {site.title}
-        <Link href="/rss.xml">RSS</Link>
-        <Link href="/admin">管理后台</Link>
+        <SiteFooter
+          articles={(q &&
+          site.footer_links.some(
+            (l) => l.preview && (l.url === "/" || l.url === "/archives"),
+          )
+            ? await catalog()
+            : all
+          )
+            .slice(0, 3)
+            .map(({ slug, title }) => ({ slug, title }))}
+          terms={names}
+          pages={directory}
+          friends={friends.map(({ id, name, url }) => ({ id, name, url }))}
+          site={site}
+        />
       </footer>
     </div>
   );

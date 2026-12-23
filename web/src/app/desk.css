@@ -1282,3 +1282,8 @@ a.reference-card:is(:hover, :focus-visible) {
     font-size: 11px;
   }
 }
+.fields.page-properties {
+  max-width: none;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  width: 100%;
+}

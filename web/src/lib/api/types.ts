@@ -10,10 +10,14 @@ export type User = {
   must_change_password: boolean;
 };
 export type Article = {
+  seo_title?: string;
+  seo_description?: string;
+  no_index?: boolean;
   autosave?: boolean;
   properties?: string;
   cover_position: string;
   minutes?: number;
+  word_count: number;
   cover: string;
   summary: string;
   featured: number;
@@ -29,9 +33,35 @@ export type Article = {
   published_revision: number;
   version: number;
 };
+export type Discovery = {
+  no_index?: boolean;
+  title_template?: string;
+  google_verification?: string;
+  bing_verification?: string;
+  baidu_verification?: string;
+  geo_enabled?: boolean;
+  entity?: string;
+  author?: string;
+  expertise?: string;
+  introduction?: string;
+  same_as?: string[] | null;
+  block_ai?: boolean;
+  llms_enabled?: boolean;
+  ga_enabled?: boolean;
+  measurement_id?: string;
+};
 export type Site = {
+  discovery?: Discovery;
   registration_closed: boolean;
   social_links?: Social[] | null;
+  founded_on: string;
+  icp_number: string;
+  police_number: string;
+  copyright: string;
+  footer_links: SiteLink[];
+  navigation: SiteLink[] | null;
+  bottom_links?: SiteLink[] | null;
+  about_page_id: string;
   avatar: string;
   nickname: string;
   bio: string;
@@ -110,4 +140,45 @@ export type Social = {
   label: string;
   url: string;
   enabled: boolean;
+};
+export type Friend = {
+  id: string;
+  name: string;
+  url: string;
+  description?: string;
+  avatar?: string;
+  category: string;
+  priority: number;
+  status: "approved" | "pending" | "paused" | "rejected";
+  version: number;
+  created_at: string;
+};
+
+export type SiteLink = {
+  icon?: string;
+  preview?: boolean;
+  group: string;
+  label: string;
+  url: string;
+  page_id?: string;
+  hidden?: boolean;
+};
+export type PageInput = {
+  no_index?: boolean;
+  title: string;
+  slug: string;
+  format: "markdown" | "html";
+  layout: "site" | "standalone";
+  source: string;
+  seo_title?: string;
+  seo_description?: string;
+};
+export type PageSummary = Pick<
+  PageInput,
+  "slug" | "title" | "layout" | "format" | "seo_description" | "no_index"
+> & { id: string; revision: number; created_at: string };
+export type PageData = PageSummary & PageInput;
+export type ManagedPage = PageData & {
+  version: number;
+  published_revision?: number;
 };

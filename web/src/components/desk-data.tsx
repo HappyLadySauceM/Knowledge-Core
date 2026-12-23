@@ -19,6 +19,7 @@ export function useStats() {
     published: number;
     drafts: number;
     pending: number;
+    pending_links: number;
     media: number;
     trend: Record<string, number>;
     categories: Record<string, number>;
