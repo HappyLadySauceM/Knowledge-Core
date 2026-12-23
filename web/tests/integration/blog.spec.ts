@@ -181,6 +181,11 @@ test("旧链接、媒体私有保护、封面、搜索与删除", async ({ page:
   await expect(p.getByRole("status", { name: "保存状态" })).toHaveText(
     "已发布",
   );
+  await p.goto("/admin/media");
+  await p.getByText("cover-new.png", { exact: true }).click();
+  const reference = p.getByRole("link", { name: /封面测试/ }).first();
+  await expect(reference).toContainText("封面");
+  await expect(reference).toHaveAttribute("href", /\/admin\/posts\//);
   await p.goto("/docs/cover");
   await expect(p).toHaveURL(/posts\/cover/);
   await expect(p.locator(".story .hero-photo img")).toBeVisible();
@@ -396,7 +401,10 @@ test("整库导入还原路径、共享图片和双向链接", async ({ page: p 
   expect((await p.locator(".note-title").boundingBox())!.x).toEqual(x);
   await p.keyboard.press("Escape");
   await p.getByTitle("资源链接").click();
-  await expect(p.getByText("链接到当前笔记 · 1")).toBeVisible();
+  await expect(
+    p.getByRole("heading", { name: /链接到当前笔记.*1 篇/ }),
+  ).toBeVisible();
+  await expect(p.locator(".note-references a")).toHaveCount(1);
   await p.locator(".resource > button").first().click();
   await expect(p.getByText("打开笔记")).toBeVisible();
   await p.keyboard.press("Escape");

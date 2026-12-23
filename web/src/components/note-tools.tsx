@@ -15,6 +15,8 @@ import { draft, internal, userProperties, type Note } from "@/lib/notebook";
 import type { Article, Asset } from "@/lib/api/types";
 import { useData, ask } from "./desk-data";
 import { Markdown } from "./markdown";
+import { ReferenceCard } from "./reference-card";
+import { StateBadge } from "./overview";
 import { SafeLink } from "./providers";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "./ui/sheet";
 import { AssetPicker } from "./real/files";
@@ -509,16 +511,25 @@ export function NoteTools({
   if (tab === "资源链接")
     return (
       <>
-        <h3 className="ref-label">链接到当前笔记 · {backlinks.length}</h3>
-        {backlinks.map((p) => (
-          <SafeLink
-            className="resource"
-            key={p.id}
-            href={"/admin/posts/" + p.id}
-          >
-            {p.title}
-          </SafeLink>
-        ))}
+        <section className="references note-references">
+          <h3>
+            <span>链接到当前笔记</span>
+            <small>{backlinks.length} 篇</small>
+          </h3>
+          {backlinks.length ? (
+            <ul>
+              {backlinks.map((p) => (
+                <li key={p.id}>
+                  <ReferenceCard articleId={p.id} title={p.title}>
+                    <StateBadge a={p} />
+                  </ReferenceCard>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>暂无反向链接</p>
+          )}
+        </section>
         <h3 className="ref-label">正文链接与附件 · {refs.length}</h3>
         {!refs.length && "正文中尚无链接"}
         {refs.map((r) => (

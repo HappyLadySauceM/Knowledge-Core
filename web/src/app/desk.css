@@ -298,10 +298,12 @@
   flex-wrap: nowrap;
 }
 .overview .line svg,
-.overview .row a svg {
+.overview .row a svg,
+a.reference-card svg:last-child {
   transition: translate 0.18s;
 }
-.overview a:hover svg {
+.overview a:hover svg,
+a.reference-card:hover svg:last-child {
   translate: 2px -2px;
   color: var(--primary);
 }
@@ -607,6 +609,10 @@
   overflow-wrap: anywhere;
   box-shadow: -10px 0 40px #10273414;
 }
+.adaptive-sheet.media-detail {
+  --sheet-min: clamp(480px, 40vw, 600px);
+  --sheet-max: 720px;
+}
 .adaptive-sheet:is(.media-detail, .preferences) {
   --pad: clamp(16px, 2vw, 28px);
   padding: 0;
@@ -639,10 +645,123 @@
   justify-content: flex-end;
   gap: 16px;
 }
+.media-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.media-body > * {
+  flex: none;
+}
+.media-body [role="status"] {
+  color: var(--primary);
+}
+.file-address {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 5px 12px;
+  border: 1px solid var(--border);
+  background: var(--muted);
+  border-radius: 10px;
+  color: var(--muted-foreground);
+}
+.file-address input {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+.file-address :is(a, button) {
+  color: var(--primary);
+}
+.references {
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
+}
+.references h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.references small {
+  background: var(--accent);
+  color: var(--primary);
+  padding: 2px 8px;
+  border-radius: 12px;
+}
+.references p {
+  padding: 18px;
+  text-align: center;
+  color: var(--muted-foreground);
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+}
+.note-references {
+  border-top: 0;
+  padding-top: 12px;
+}
+.note-references .reference-card {
+  gap: 8px;
+  padding: 10px;
+  font-size: 13px;
+}
+.note-references .reference-card > svg:first-child {
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+}
+.references li + li {
+  margin-top: 8px;
+}
+.reference-card {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.reference-card > svg:first-child {
+  background: var(--accent);
+  color: var(--primary);
+  width: 38px;
+  height: 38px;
+  padding: 9px;
+  border-radius: 10px;
+}
+.reference-card strong {
+  font-weight: 550;
+}
+a.reference-card:is(:hover, :focus-visible) {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  background: color-mix(in srgb, var(--primary) 4%, var(--card));
+}
 @media (max-width: 640px) {
   .adaptive-sheet {
     min-width: 100%;
     max-width: 100%;
+  }
+  .media-detail footer :is(button, label),
+  .media-body > div.flex button,
+  .media-body > div.flex a {
+    padding-inline: 10px;
+  }
+  .media-detail footer > div {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .media-detail footer label {
+    justify-content: center;
+  }
+  .media-detail footer {
+    max-height: 35dvh;
+    overflow: auto;
   }
   .stats .row svg {
     width: 30px;

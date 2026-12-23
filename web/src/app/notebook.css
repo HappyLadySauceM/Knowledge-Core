@@ -466,9 +466,13 @@
 .media-grid li {
   position: relative;
   cursor: pointer;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
-.media-grid li:hover {
-  border-color: var(--foreground);
+.media-grid li:is(:hover, :has(input:checked)) {
+  border-color: var(--primary);
+  box-shadow: 0 3px 14px #1a464d10;
 }
 .media-grid .thumbnail img {
   object-fit: contain;
@@ -700,10 +704,23 @@ body select:focus-visible {
 .resource svg {
   flex: none;
 }
-a.resource:hover {
-  color: var(--primary-foreground);
-  background: var(--primary);
+.resource > button svg {
+  background: var(--accent);
+  color: var(--primary);
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  border-radius: 9px;
 }
+.resource small {
+  padding: 0 0 0 38px;
+}
+.resource {
+  transition:
+    background-color 0.18s,
+    border-color 0.18s;
+}
+
 @keyframes sheetIn {
   from {
     transform: translateX(var(--slide, 100%));
@@ -1070,8 +1087,9 @@ a.resource:hover {
   position: absolute;
   inset: 0;
 }
-.resource:has(button):hover {
-  background: var(--muted);
+.resource:has(button):is(:hover, :focus-within) {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  background: color-mix(in srgb, var(--primary) 4%, var(--card));
 }
 .picker-grid {
   display: grid;
