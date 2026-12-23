@@ -8,6 +8,8 @@
     "node": "24.x"
   },
   "scripts": {
+    "demo": "node scripts/demo.mjs",
+    "demo:clean": "node scripts/demo.mjs clean",
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build && node scripts/package-standalone.mjs",
     "start": "node .next/standalone/server.js",
