@@ -9,11 +9,13 @@ import {
 } from "react";
 import { ThemeProvider } from "next-themes";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ConfirmHost, ask } from "./desk-data";
 import Link from "next/link";
 import { SiteAppearance } from "./real/site-appearance";
 const GuardContext = createContext<{
   setDirty: (dirty: boolean, source?: string) => void;
   canLeave: () => boolean;
+  confirmLeave: () => Promise<boolean>;
 } | null>(null);
 export function Providers({ children }: { children: ReactNode }) {
   const [client] = useState(
@@ -35,14 +37,23 @@ export function Providers({ children }: { children: ReactNode }) {
       }
     };
     const traverse = (event: Event) => {
+      const nav = event as Event & {
+        navigationType: string;
+        destination: { url: string };
+      };
       if (
-        (event as Event & { navigationType: string }).navigationType ===
-          "traverse" &&
-        event.cancelable &&
-        dirty.current &&
-        !window.confirm("有未保存的修改，确定离开并放弃这些修改吗？")
+        nav.navigationType !== "traverse" ||
+        !event.cancelable ||
+        !dirty.current
       )
-        event.preventDefault();
+        return;
+      event.preventDefault();
+      void ask("有未保存的修改，确定离开并放弃这些修改吗？").then((ok) => {
+        if (ok) {
+          dirty.current = false;
+          location.assign(nav.destination.url);
+        }
+      });
     };
     const navigation = (window as Window & { navigation?: EventTarget })
       .navigation;
@@ -51,7 +62,6 @@ export function Providers({ children }: { children: ReactNode }) {
     return () => {
       window.removeEventListener("beforeunload", unload);
       navigation?.removeEventListener("navigate", traverse);
-      client.clear();
     };
   }, [client]);
   return (
@@ -63,6 +73,7 @@ export function Providers({ children }: { children: ReactNode }) {
     >
       <QueryClientProvider client={client}>
         <SiteAppearance />
+        <ConfirmHost />
         <GuardContext.Provider
           value={{
             setDirty: (value, source = "page") => {
@@ -70,9 +81,14 @@ export function Providers({ children }: { children: ReactNode }) {
               else dirtySources.current.delete(source);
               dirty.current = dirtySources.current.size > 0;
             },
-            canLeave: () =>
-              !dirty.current ||
-              window.confirm("有未保存的修改，确定离开并放弃这些修改吗？"),
+            canLeave: () => !dirty.current,
+            confirmLeave: async () => {
+              const ok = await ask(
+                "有未保存的修改，确定离开并放弃这些修改吗？",
+              );
+              if (ok) dirty.current = false;
+              return ok;
+            },
           }}
         >
           {children}
@@ -92,8 +108,12 @@ export function SafeLink(props: React.ComponentProps<typeof Link>) {
     <Link
       {...props}
       onNavigate={(event) => {
-        if (!guard.canLeave()) event.preventDefault();
-        else props.onNavigate?.(event);
+        if (!guard.canLeave()) {
+          event.preventDefault();
+          void guard.confirmLeave().then((ok) => {
+            if (ok) location.assign(String(props.href));
+          });
+        } else props.onNavigate?.(event);
       }}
     />
   );

@@ -14,6 +14,23 @@ afterEach(() => {
   clearCredentials();
   vi.unstubAllGlobals();
 });
+it("preserves cancellation while reading a response body and still reports malformed JSON", async () => {
+  const aborted = new DOMException("Read aborted", "AbortError");
+  const interrupted = new Response();
+  vi.spyOn(interrupted, "json").mockRejectedValueOnce(aborted);
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(interrupted)
+      .mockResolvedValueOnce(new Response("invalid JSON")),
+  );
+  await expect(api("/users/me")).rejects.toBe(aborted);
+  await expect(api("/users/me")).rejects.toMatchObject({
+    status: 200,
+    message: "服务器未返回可识别的响应",
+  });
+});
 it("shares CSRF bootstrap, rotates after login and never replays a failed mutation", async () => {
   const fetcher = vi
     .fn()
@@ -26,7 +43,7 @@ it("shares CSRF bootstrap, rotates after login and never replays a failed mutati
     body: { email: "actor@example.com", password: "secret" },
   });
   await expect(
-    api("/organizations/org/articles", {
+    api("/admin/articles", {
       method: "POST",
       body: { title: "draft" },
     }),

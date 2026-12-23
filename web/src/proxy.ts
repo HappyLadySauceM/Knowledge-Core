@@ -1,0 +1,61 @@
+import { NextRequest, NextResponse } from "next/server";
+import { backendOrigin } from "@/lib/api/upstream";
+import { authPath, destination } from "@/lib/auth-navigation";
+
+export const config = {
+  matcher: ["/admin/:path*", "/login", "/force-password-change"],
+};
+
+const headers = {
+  "Cache-Control": "private, no-store",
+  "Referrer-Policy": "no-referrer",
+};
+
+export async function proxy(request: NextRequest) {
+  const redirect = (location: string) =>
+    NextResponse.redirect(new URL(location, request.url), { headers });
+  const { pathname, search, searchParams } = request.nextUrl;
+  const login = pathname === "/login";
+  const change = pathname === "/force-password-change";
+  const target = destination(
+    login || change ? searchParams.get("next") : pathname + search,
+  );
+  const anonymous = () =>
+    login ? NextResponse.next() : redirect(authPath("/login", target));
+  const session = request.cookies.get("__Host-kc_session");
+  if (!session?.value) return anonymous();
+  try {
+    const response = await fetch(backendOrigin() + "/api/v1/users/me", {
+      headers: {
+        Cookie: session.name + "=" + encodeURIComponent(session.value),
+      },
+      cache: "no-store",
+      redirect: "manual",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (response.status === 401) return anonymous();
+    if (response.status === 403)
+      return new NextResponse("当前账号无权访问，请联系站主。", {
+        status: 403,
+        headers,
+      });
+    if (response.ok) {
+      const { data } = await response.json();
+      if (data?.id && typeof data.must_change_password === "boolean") {
+        if (data.must_change_password)
+          return change
+            ? NextResponse.next()
+            : redirect(authPath("/force-password-change", target));
+        if (login || change) return redirect(target);
+        return NextResponse.next();
+      }
+    }
+  } catch {
+    // Do not treat an unavailable identity service as an expired session.
+    // 身份服务不可用时保留当前会话。
+  }
+  return new NextResponse("暂时无法验证登录状态，请稍后刷新重试。", {
+    status: 503,
+    headers,
+  });
+}

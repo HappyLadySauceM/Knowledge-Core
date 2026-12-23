@@ -1,7 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useRef, useEffect, useState } from "react";
 import DOMPurify from "dompurify";
 import {
   parseOffice,
@@ -9,7 +9,7 @@ import {
   type OfficePreview,
 } from "@/lib/preview-runtime";
 import type { Asset } from "@/lib/api/types";
-import { organizationPath, assetBytes } from "@/lib/api/client";
+import { assetBytes } from "@/lib/api/client";
 import { Modal } from "../ui/modal";
 import { Button } from "../ui/button";
 import { Markdown } from "../markdown";
@@ -17,19 +17,17 @@ const PdfReader = dynamic(() => import("../workspace/pdf-reader"), {
   ssr: false,
   loading: () => <p role="status">正在加载 PDF…</p>,
 });
-export const fileBytes = (org: string, id: string) =>
-  "/api/v1" +
-  organizationPath(org) +
-  "/files/" +
-  encodeURIComponent(id) +
-  "/bytes";
+export const fileBytes = (id: string) =>
+  "/api/v1/admin/files/" + encodeURIComponent(id) + "/bytes";
 export function FilePreview({
   asset,
-  organization,
+  images = [],
+  navigate,
   onClose,
 }: {
   asset: Asset;
-  organization: string;
+  images?: Asset[];
+  navigate?: (a: Asset) => void;
   onClose: () => void;
 }) {
   const [content, setContent] = useState<{
@@ -43,6 +41,15 @@ export function FilePreview({
     [sheet, setSheet] = useState(0),
     [page, setPage] = useState(1),
     [zoom, setZoom] = useState(1);
+  const drag = useRef<{ x: number; y: number } | null>(null),
+    index = images.findIndex((a) => a.id === asset.id);
+  const [full, expand] = useState(false);
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const sync = () => expand(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
   const extension = asset.name.split(".").at(-1)?.toLowerCase() ?? "";
   useEffect(() => {
     const lease = previewLease();
@@ -51,7 +58,7 @@ export function FilePreview({
       if (asset.size > 20 * 1024 * 1024)
         throw new Error("文件超过 20 MiB 预览限额，请下载查看。");
       const file = await assetBytes(
-        fileBytes(organization, asset.id),
+        fileBytes(asset.id),
         20 * 1024 * 1024,
         lease.signal,
       );
@@ -111,7 +118,7 @@ export function FilePreview({
       lease.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [asset.id, asset.generation, asset.size, extension, organization]);
+  }, [asset.id, asset.generation, asset.size, extension]);
   const chosen = content?.office?.sheets?.[sheet];
   return (
     <Modal
@@ -127,8 +134,46 @@ export function FilePreview({
         ) : !content ? (
           <p role="status">正在读取文件…</p>
         ) : asset.kind === "image" ? (
-          <>
-            <div className="flex gap-2">
+          <div
+            ref={frame}
+            className={
+              full ? "fixed inset-0 z-50 flex flex-col bg-background p-4" : ""
+            }
+          >
+            <div className="flex flex-wrap gap-2 mb-2">
+              {index >= 0 && images.length > 1 && (
+                <>
+                  <Button
+                    onClick={() =>
+                      navigate?.(
+                        images[(index + images.length - 1) % images.length],
+                      )
+                    }
+                  >
+                    上一张
+                  </Button>
+                  <Button
+                    onClick={() =>
+                      navigate?.(images[(index + 1) % images.length])
+                    }
+                  >
+                    下一张
+                  </Button>
+                </>
+              )}
+              <Button
+                onClick={() => {
+                  if (document.fullscreenElement)
+                    void document.exitFullscreen();
+                  else if (frame.current?.requestFullscreen)
+                    void frame.current
+                      .requestFullscreen()
+                      .catch(() => expand(!full));
+                  else expand(!full);
+                }}
+              >
+                {full ? "退出全屏" : "全屏"}
+              </Button>
               <Button
                 disabled={zoom <= 0.5}
                 onClick={() => setZoom(zoom - 0.25)}
@@ -140,8 +185,32 @@ export function FilePreview({
               </Button>
               <Button onClick={() => setZoom(1)}>适应窗口</Button>
             </div>
-            <div className="max-h-[60dvh] overflow-auto">
+            <div
+              className={
+                (full ? "flex-1" : "max-h-[60dvh]") +
+                " overflow-auto cursor-grab touch-none active:cursor-grabbing"
+              }
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                drag.current = {
+                  x: e.clientX + e.currentTarget.scrollLeft,
+                  y: e.clientY + e.currentTarget.scrollTop,
+                };
+              }}
+              onPointerMove={(e) => {
+                if (drag.current)
+                  e.currentTarget.scrollTo(
+                    drag.current.x - e.clientX,
+                    drag.current.y - e.clientY,
+                  );
+              }}
+              onLostPointerCapture={() => {
+                drag.current = null;
+              }}
+            >
               <Image
+                draggable={false}
+                className="mx-auto"
                 unoptimized
                 src={content.url}
                 alt={asset.name}
@@ -154,12 +223,12 @@ export function FilePreview({
                 }}
               />
             </div>
-          </>
+          </div>
         ) : extension === "pdf" ? (
           <PdfReader file={content.file} signal={content.signal} />
         ) : content.text !== undefined ? (
           extension === "md" ? (
-            <Markdown source={content.text} organizationID={organization} />
+            <Markdown source={content.text} />
           ) : (
             <pre className="max-h-[60dvh] overflow-auto whitespace-pre-wrap break-words">
               {content.text}
@@ -223,7 +292,7 @@ export function FilePreview({
           <p>此格式不执行或解包，请下载查看。</p>
         )}
         <a
-          href={fileBytes(organization, asset.id)}
+          href={fileBytes(asset.id)}
           download={asset.name}
           className="underline"
         >

@@ -1,0 +1,30 @@
+import { Admin } from "@/components/admin";
+import { notFound } from "next/navigation";
+export const viewport = { interactiveWidget: "resizes-content" };
+export const metadata = {
+  title: "博客管理",
+  robots: { index: false, follow: false },
+};
+export default async function Page({
+  params,
+}: {
+  params: Promise<{ path?: string[] }>;
+}) {
+  const { path = [] } = await params;
+  if (
+    path.length > 2 ||
+    (path[1] && path[0] !== "posts") ||
+    (path[0] &&
+      ![
+        "posts",
+        "categories",
+        "tags",
+        "comments",
+        "media",
+        "settings",
+        "account",
+      ].includes(path[0]))
+  )
+    notFound();
+  return <Admin key={path.join("/")} section={path[0] || ""} id={path[1]} />;
+}

@@ -19,8 +19,23 @@ const read = cache(async <T>(path: string): Promise<T> => {
 export const publicSite = () => read<Site>("/site");
 export const publicArticle = (slug: string) =>
   read<Article>("/articles/" + encodeURIComponent(slug));
-export const publicArticles = (search: string, offset: number) =>
-  read<Article[]>(
-    "/articles?" +
-      new URLSearchParams({ q: search, offset: String(offset), limit: "20" }),
-  );
+import type { Term } from "./types";
+export const terms = () => read<Term[]>("/terms");
+export const catalog = cache(async (search = "") => {
+  const all: Article[] = [];
+  for (;;) {
+    const rows = await read<Article[]>(
+      "/articles?" +
+        new URLSearchParams({
+          q: search,
+          limit: "100",
+          offset: String(all.length),
+          compact: "1",
+        }),
+    );
+    all.push(...rows);
+    if (rows.length < 100) return all;
+  }
+});
+export const origin = () =>
+  process.env.KNOWLEDGE_CORE_WEB_ORIGIN || "https://localhost:3000";
