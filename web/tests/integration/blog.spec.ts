@@ -20,11 +20,12 @@ test("站主发布、读者留言、审核与撤回", async ({ page: p, browser 
   });
   await login(p);
   await p.getByPlaceholder("文章标题").fill("测试文章");
-  await p.getByText("更多属性", { exact: true }).click();
+  await p.getByRole("button", { name: "文章属性" }).click();
   await p.getByLabel("永久链接").fill("demo");
+  await p.getByLabel("精选顺序").selectOption("1");
+  await p.getByRole("button", { name: "完成", exact: true }).click();
   await p.getByRole("button", { name: "Markdown 源码" }).click();
   await p.locator(".cm-content").fill("## 内容\n\n第一版");
-  await p.getByLabel("精选顺序").selectOption("1");
   await p.getByRole("button", { name: "发布文章" }).click();
   await expect(p.getByRole("status", { name: "保存状态" })).toHaveText(
     "已发布",
@@ -153,8 +154,9 @@ test("旧链接、媒体私有保护、封面、搜索与删除", async ({ page:
   expect((await p.request.get(url)).ok()).toBeTruthy();
   await p.goto("/admin/posts/new");
   await p.getByPlaceholder("文章标题").fill("封面测试");
-  await p.getByText("更多属性", { exact: true }).click();
+  await p.getByRole("button", { name: "文章属性" }).click();
   await p.getByLabel("永久链接").fill("cover");
+  await p.getByRole("button", { name: "完成", exact: true }).click();
   await p.getByRole("button", { name: "Markdown 源码" }).click();
   await p.locator(".cm-content").fill("图文");
   await p.getByText("添加封面").click();
@@ -311,8 +313,9 @@ test("default owner 首次强制改密后回到媒体库", async ({ page: p }) =
 test("站主资料、搜索、批量发布和移动导航", async ({ page: p }) => {
   await login(p);
   await p.getByPlaceholder("文章标题").fill("批量发布样本");
-  await p.getByText("更多属性", { exact: true }).click();
+  await p.getByRole("button", { name: "文章属性" }).click();
   await p.getByLabel("永久链接").fill("batch");
+  await p.getByRole("button", { name: "完成", exact: true }).click();
   await p.getByRole("button", { name: "Markdown 源码" }).click();
   await p.locator(".cm-content").fill("一篇可筛选的草稿");
   await p.getByRole("button", { name: "阅读模式" }).click();
@@ -389,8 +392,9 @@ test("整库导入还原路径、共享图片和双向链接", async ({ page: p 
   expect(post.body).toContain("/posts/");
   await p.goto("/admin/posts/" + post.id);
   const x = (await p.locator(".note-title").boundingBox())!.x;
-  await p.getByText("更多属性", { exact: true }).click();
+  await p.getByRole("button", { name: "文章属性" }).click();
   expect((await p.locator(".note-title").boundingBox())!.x).toEqual(x);
+  await p.keyboard.press("Escape");
   await p.getByTitle("资源链接").click();
   await expect(p.getByText("链接到当前笔记 · 1")).toBeVisible();
   await p.locator(".resource > button").first().click();

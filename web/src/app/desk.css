@@ -599,7 +599,51 @@
   }
 }
 
+.adaptive-sheet {
+  width: fit-content;
+  min-width: min(100%, var(--sheet-min, 440px));
+  max-width: min(100%, var(--sheet-max, 600px));
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  box-shadow: -10px 0 40px #10273414;
+}
+.adaptive-sheet:is(.media-detail, .preferences) {
+  --pad: clamp(16px, 2vw, 28px);
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.adaptive-sheet > header {
+  padding: 20px 60px 18px var(--pad);
+  border-bottom: 1px solid var(--border);
+}
+.adaptive-sheet [data-slot="sheet-title"] {
+  font-size: 19px;
+  line-height: 1.45;
+}
+.adaptive-sheet header p {
+  margin-top: 6px;
+}
+.adaptive-sheet > footer {
+  padding: 16px var(--pad);
+  border-top: 1px solid var(--border);
+  background: var(--card);
+}
+.adaptive-sheet:is(.preferences, .media-detail) > .sheet-scroll {
+  padding: var(--pad);
+  scrollbar-gutter: auto;
+}
+.preferences footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+}
 @media (max-width: 640px) {
+  .adaptive-sheet {
+    min-width: 100%;
+    max-width: 100%;
+  }
   .stats .row svg {
     width: 30px;
     height: 30px;

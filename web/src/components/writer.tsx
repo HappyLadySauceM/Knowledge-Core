@@ -3,7 +3,14 @@ import dynamic from "next/dynamic";
 import type { BlockHandle } from "./block-editor";
 import { useRouter } from "next/navigation";
 import { ask } from "./desk-data";
-import { Sheet, SheetContent, SheetTitle, SheetDescription } from "./ui/sheet";
+import {
+  Sheet,
+  SheetTrigger,
+  SheetClose,
+  SheetContent,
+  SheetTitle,
+  SheetDescription,
+} from "./ui/sheet";
 import { Popover } from "radix-ui";
 import Image from "next/image";
 import { useState, useRef, useEffect, useCallback } from "react";
@@ -56,7 +63,7 @@ import {
   Pencil,
   Upload,
   Trash2,
-  ChevronDown,
+  SlidersHorizontal,
 } from "lucide-react";
 const BlockEditor = dynamic(() => import("./block-editor"), {
   ssr: false,
@@ -105,8 +112,7 @@ function Editor({ initial }: { initial?: Article }) {
   const [generation, reset] = useState(0);
   const [uploads, uploading] = useState(0);
   const [mode, view] = useState("blocks"),
-    [focus, expand] = useState(false),
-    [options, toggle] = useState(true);
+    [focus, expand] = useState(false);
   const [post, setPost] = useState(initial),
     [value, set] = useState(() => (initial ? draft(initial) : blank)),
     [base, saved] = useState(value),
@@ -604,174 +610,186 @@ function Editor({ initial }: { initial?: Article }) {
                 change({ title: e.target.value.replace(/[\r\n]+/g, " ") })
               }
             />
-            <button
-              className="property-switch"
-              aria-expanded={options}
-              onClick={() => toggle(!options)}
-            >
-              <ChevronDown size={15} />
-              文章属性
-            </button>
-            <section hidden={!options} className="note-props">
-              <div className="property-lines">
-                <label>
-                  <span>
-                    <Folder size={15} />
-                    分类
-                  </span>
-                  <select
-                    aria-label="分类"
-                    value={value.category}
-                    onChange={(e) => change({ category: e.target.value })}
-                  >
-                    <option value="">未分类</option>
-                    {terms.data
-                      ?.filter((t) => t.kind === "categories")
-                      .map((t) => (
-                        <option key={t.slug} value={t.slug}>
-                          {t.name}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                <div className="tag-property">
-                  <span>
-                    <Tags size={15} />
-                    标签
-                  </span>
-                  <div>
-                    {value.tags.map((key) => {
-                      const t = terms.data?.find(
-                        (t) => t.kind === "tags" && t.slug === key,
-                      );
-                      return (
-                        <button
-                          key={key}
-                          className="note-tag"
-                          style={{ color: colorFor(key, t?.color) }}
-                          onClick={() => toggleTag(key)}
-                        >
-                          {t?.name || key} ×
-                        </button>
-                      );
-                    })}
-                    <details className="note-menu">
-                      <summary>＋ 添加标签</summary>
-                      <div>
-                        <input
-                          placeholder="搜索或新建标签"
-                          maxLength={40}
-                          value={filter}
-                          onChange={(e) => search(e.target.value)}
-                        />
+            <Sheet>
+              <SheetTrigger className="property-switch">
+                <SlidersHorizontal size={15} />
+                文章属性
+              </SheetTrigger>
+              <SheetContent className="preferences article-settings">
+                <header>
+                  <SheetTitle>文章属性</SheetTitle>
+                  <SheetDescription>
+                    修改会同步到当前草稿，发布后对读者生效。
+                  </SheetDescription>
+                </header>
+                <div className="sheet-scroll">
+                  <div className="property-lines">
+                    <label>
+                      <span>
+                        <Folder size={15} />
+                        分类
+                      </span>
+                      <select
+                        aria-label="分类"
+                        value={value.category}
+                        onChange={(e) => change({ category: e.target.value })}
+                      >
+                        <option value="">未分类</option>
                         {terms.data
-                          ?.filter(
-                            (t) =>
-                              t.kind === "tags" &&
-                              t.name
-                                .toLowerCase()
-                                .includes(filter.toLowerCase()),
-                          )
+                          ?.filter((t) => t.kind === "categories")
                           .map((t) => (
-                            <button
-                              key={t.slug}
-                              aria-pressed={value.tags.includes(t.slug)}
-                              onClick={() => toggleTag(t.slug)}
-                            >
-                              {value.tags.includes(t.slug) ? "✓ " : ""}
+                            <option key={t.slug} value={t.slug}>
                               {t.name}
-                            </button>
+                            </option>
                           ))}
-                        {filter.trim() &&
-                          !terms.data?.some(
-                            (t) =>
-                              t.kind === "tags" && t.name === filter.trim(),
-                          ) && (
+                      </select>
+                    </label>
+                    <div className="tag-property">
+                      <span>
+                        <Tags size={15} />
+                        标签
+                      </span>
+                      <div>
+                        {value.tags.map((key) => {
+                          const t = terms.data?.find(
+                            (t) => t.kind === "tags" && t.slug === key,
+                          );
+                          return (
                             <button
-                              onClick={async () => {
-                                try {
-                                  const key = await createTerm(
-                                    "tags",
-                                    filter.trim(),
-                                  );
-                                  await terms.refetch();
-                                  toggleTag(key);
-                                  search("");
-                                } catch (e) {
-                                  notify(message(e));
-                                }
-                              }}
+                              key={key}
+                              className="note-tag"
+                              style={{ color: colorFor(key, t?.color) }}
+                              onClick={() => toggleTag(key)}
                             >
-                              创建「{filter}」
+                              {t?.name || key} ×
                             </button>
-                          )}
+                          );
+                        })}
+                        <details className="note-menu">
+                          <summary>＋ 添加标签</summary>
+                          <div>
+                            <input
+                              placeholder="搜索或新建标签"
+                              maxLength={40}
+                              value={filter}
+                              onChange={(e) => search(e.target.value)}
+                            />
+                            {terms.data
+                              ?.filter(
+                                (t) =>
+                                  t.kind === "tags" &&
+                                  t.name
+                                    .toLowerCase()
+                                    .includes(filter.toLowerCase()),
+                              )
+                              .map((t) => (
+                                <button
+                                  key={t.slug}
+                                  aria-pressed={value.tags.includes(t.slug)}
+                                  onClick={() => toggleTag(t.slug)}
+                                >
+                                  {value.tags.includes(t.slug) ? "✓ " : ""}
+                                  {t.name}
+                                </button>
+                              ))}
+                            {filter.trim() &&
+                              !terms.data?.some(
+                                (t) =>
+                                  t.kind === "tags" && t.name === filter.trim(),
+                              ) && (
+                                <button
+                                  onClick={async () => {
+                                    try {
+                                      const key = await createTerm(
+                                        "tags",
+                                        filter.trim(),
+                                      );
+                                      await terms.refetch();
+                                      toggleTag(key);
+                                      search("");
+                                    } catch (e) {
+                                      notify(message(e));
+                                    }
+                                  }}
+                                >
+                                  创建「{filter}」
+                                </button>
+                              )}
+                          </div>
+                        </details>
                       </div>
-                    </details>
+                    </div>
+                    <label>
+                      <span>
+                        <AlignLeft size={15} />
+                        摘要
+                      </span>
+                      <textarea
+                        placeholder="为读者写一段简短介绍…"
+                        rows={2}
+                        maxLength={500}
+                        value={value.summary}
+                        onChange={(e) => change({ summary: e.target.value })}
+                      />
+                      <small>{value.summary.length}/500</small>
+                    </label>
+                    <div className="extras">
+                      <label>
+                        永久链接
+                        <input
+                          value={value.slug}
+                          placeholder="自动生成"
+                          onChange={(e) => change({ slug: e.target.value })}
+                        />
+                      </label>
+                      <label>
+                        精选顺序
+                        <select
+                          value={value.featured}
+                          onChange={(e) =>
+                            change({ featured: +e.target.value })
+                          }
+                        >
+                          {["不精选", "第一位", "第二位", "第三位"].map(
+                            (t, i) => (
+                              <option key={i} value={i}>
+                                {t}
+                              </option>
+                            ),
+                          )}
+                        </select>
+                      </label>
+                      <label>
+                        关闭评论
+                        <input
+                          type="checkbox"
+                          checked={value.closed}
+                          onChange={(e) => change({ closed: e.target.checked })}
+                        />
+                      </label>
+                      <button
+                        onClick={() => {
+                          properties(
+                            JSON.stringify(
+                              userProperties(value.properties),
+                              null,
+                              2,
+                            ),
+                          );
+                          fail("");
+                          editMeta(true);
+                        }}
+                      >
+                        编辑自定义属性
+                      </button>
+                    </div>
                   </div>
                 </div>
-                <label>
-                  <span>
-                    <AlignLeft size={15} />
-                    摘要
-                  </span>
-                  <textarea
-                    placeholder="为读者写一段简短介绍…"
-                    rows={2}
-                    maxLength={500}
-                    value={value.summary}
-                    onChange={(e) => change({ summary: e.target.value })}
-                  />
-                  <small>{value.summary.length}/500</small>
-                </label>
-                <details className="extras">
-                  <summary>更多属性</summary>
-                  <label>
-                    永久链接
-                    <input
-                      value={value.slug}
-                      placeholder="自动生成"
-                      onChange={(e) => change({ slug: e.target.value })}
-                    />
-                  </label>
-                  <label>
-                    精选顺序
-                    <select
-                      value={value.featured}
-                      onChange={(e) => change({ featured: +e.target.value })}
-                    >
-                      {["不精选", "第一位", "第二位", "第三位"].map((t, i) => (
-                        <option key={i} value={i}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    关闭评论
-                    <input
-                      type="checkbox"
-                      checked={value.closed}
-                      onChange={(e) => change({ closed: e.target.checked })}
-                    />
-                  </label>
-                  <button
-                    onClick={() => {
-                      properties(
-                        JSON.stringify(
-                          userProperties(value.properties),
-                          null,
-                          2,
-                        ),
-                      );
-                      fail("");
-                      editMeta(true);
-                    }}
-                  >
-                    编辑自定义属性
-                  </button>
-                </details>
-              </div>
-            </section>
+                <footer>
+                  <SheetClose className="solid">完成</SheetClose>
+                </footer>
+              </SheetContent>
+            </Sheet>
             <div className="note-format">
               <div className="mode-switch" role="group" aria-label="编辑模式">
                 {(
