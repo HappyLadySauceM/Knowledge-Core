@@ -1,9 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
-async function login(p: Page) {
+async function login(p: Page, identifier = "owner@example.com") {
   await p.goto("/admin/posts/new");
   await expect(p).toHaveURL(/login\?next=/);
   await expect(p.getByText("控制台")).toHaveCount(0);
-  await p.getByLabel("用户名或邮箱").fill("owner@example.com");
+  await p.getByLabel("用户名或邮箱").fill(identifier);
   await p.getByLabel("密码", { exact: true }).fill("Test-owner-password-2026!");
   await p.getByRole("button", { name: "登录", exact: true }).click();
   await expect(p).toHaveURL(/admin\/posts\/new/);
@@ -388,7 +388,7 @@ test("Obsidian 笔记附件往返及发布", async ({ page: p }) => {
 });
 
 test("站主改名、注销和重新登录", async ({ page: p }) => {
-  await login(p);
+  await login(p, "KnowledgeCore");
   await p.goto("/admin/account");
   await p.getByLabel("用户名", { exact: true }).fill("blogowner");
   await p.getByText("保存用户名").click();

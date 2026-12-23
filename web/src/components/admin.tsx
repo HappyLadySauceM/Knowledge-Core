@@ -1,4 +1,8 @@
 "use client";
+import { Avatar } from "./profile-card";
+import { ProfileHover, usePublicProfile } from "./profile-hover";
+import { ReaderAdmin } from "./reader-admin";
+import { Users } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import {
   LayoutGrid,
@@ -29,6 +33,7 @@ const nav = [
   ["tags", "标签管理", Tags],
   ["comments", "评论管理", MessageSquare],
   ["media", "媒体库", Images],
+  ["users", "用户管理", Users],
   ["settings", "站点设置", SettingsIcon],
   ["account", "个人设置", UserRound],
 ] as const;
@@ -170,19 +175,27 @@ export function Admin({ section, id }: { section: string; id?: string }) {
     }
   }
   const username = session.data?.username || "站主";
+  const publicUser = usePublicProfile(session.data?.username).data;
+  const portrait = (
+    <Avatar
+      size={32}
+      name={publicUser?.display_name || username}
+      src={publicUser?.avatar}
+    />
+  );
   const sidebar = (
     <div className="sidebar">
       <Link href="/admin" className="desk-brand">
         <Layers />
         <span>
-          博客管理<small>Knowledge Core</small>
+          博客管理<small>KnowledgeCore</small>
         </span>
       </Link>
       <nav>
         {nav.map(([path, name, Icon], i) => (
           <div key={path}>
-            {[0, 1, 7].includes(i) && (
-              <p>{{ 0: "工作台", 1: "内容管理", 7: "系统设置" }[i]}</p>
+            {[0, 1, 8].includes(i) && (
+              <p>{{ 0: "工作台", 1: "内容管理", 8: "系统设置" }[i]}</p>
             )}
             <Link
               title={name}
@@ -202,20 +215,22 @@ export function Admin({ section, id }: { section: string; id?: string }) {
           </div>
         ))}
       </nav>
-      <Link
-        href="/admin/account"
-        onClick={(e) => {
-          e.preventDefault();
-          show("account");
-        }}
-        className="identity"
-      >
-        <i className="monogram">{username[0]}</i>
-        <span>
-          {username}
-          <small>站点管理员</small>
-        </span>
-      </Link>
+      <ProfileHover username={session.data?.username}>
+        <Link
+          href="/admin/account"
+          onClick={(e) => {
+            e.preventDefault();
+            show("account");
+          }}
+          className="identity"
+        >
+          {portrait}
+          <span>
+            {username}
+            <small>站点管理员</small>
+          </span>
+        </Link>
+      </ProfileHover>
     </div>
   );
   return (
@@ -247,23 +262,28 @@ export function Admin({ section, id }: { section: string; id?: string }) {
             <ArrowUpRight size={18} />
           </Link>
           <ThemeToggle />
-          <Link
-            href="/admin/account"
-            onClick={(e) => {
-              e.preventDefault();
-              show("account");
-            }}
-            title={username}
-          >
-            <i className="monogram">{username[0]}</i>
-          </Link>
+          <ProfileHover username={session.data?.username}>
+            <Link
+              href="/admin/account"
+              onClick={(e) => {
+                e.preventDefault();
+                show("account");
+              }}
+              aria-label={"个人设置 · " + username}
+              className="account-portrait"
+            >
+              {portrait}
+            </Link>
+          </ProfileHover>
           <button title="退出登录" onClick={logout}>
             <LogOut size={17} />
           </button>
         </header>
         <main className="workspace-content">
           {error && <p role="alert">{error}</p>}
-          {section === "media" ? (
+          {section === "users" ? (
+            <ReaderAdmin />
+          ) : section === "media" ? (
             <Files />
           ) : section === "posts" ? (
             id ? (
