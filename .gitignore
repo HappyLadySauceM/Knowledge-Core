@@ -6,7 +6,6 @@
 .pi/
 
 /configs/config.yaml
-/.review/
 /data/
 /bin/
 /coverage.out
