@@ -105,7 +105,6 @@ jobs:
         password: ${{ secrets.ZOT_PASSWORD }}
       options: >-
         --user 1001:1001
-        --tmpfs /ci-test-tmp:rw,exec,mode=1777,size=512m
         ${{ github.event_name == 'pull_request' && '--volume /opt/arc-runner/knowledge-core/cache/verify:/cache' || '' }}
       volumes: &toolchain
         - /opt/arc-runner/knowledge-core/toolchains/v1:/opt/knowledge-core-tools:ro
@@ -133,8 +132,7 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Go 校验
         env:
-          TMPDIR: /ci-test-tmp
-          GOTMPDIR: ${{ runner.temp }}
+          GOMAXPROCS: "2"
         run: |
           just verify
           git diff --exit-code
