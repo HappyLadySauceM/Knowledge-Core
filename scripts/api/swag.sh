@@ -12,6 +12,6 @@ cd "${REPO_ROOT}"
 
 go run github.com/swaggo/swag/cmd/swag@v1.16.6 init \
   -g main.go \
-  -d ./cmd,./pkg/version,./internal/content/application \
+  -d ./cmd,./pkg/version,./internal/content/application,./internal/agent/application,./internal/identity/application \
   -o api/swagger/docs \
   --parseInternal

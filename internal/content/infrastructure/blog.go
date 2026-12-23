@@ -151,6 +151,9 @@ func (s *Store) Overview(ctx context.Context, org string) (application.Dashboard
 				d.Trend[v.PublishedAt.UTC().Format("2006-01-02")]++
 			}
 		}
+		if err := tx.Table("content_friend_links").Where("status=?", "pending").Count(&d.PendingLinks).Error; err != nil {
+			return err
+		}
 		return store.comments(ctx, org, "pending").Count(&d.Pending).Error
 	})
 	return d, err

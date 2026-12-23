@@ -3,6 +3,7 @@ package user
 import (
 	v1 "github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/api/v1"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
+	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 )
 
 var _ common.BaseResponse
@@ -158,3 +159,111 @@ func reauthenticateContract(_ v1.ReauthenticateRequest) {}
 // @Success 200 {object} common.BaseResponse{data=v1.UserResponse}
 // @Router /api/v1/users/me/username [post]
 func setUsernameContract(_ v1.SetUsernameRequest) {}
+
+// @Summary 注册普通读者
+// @Tags identity
+// @Accept json
+// @Produce json
+// @Param body body v1.ReaderRegistrationRequest true "注册信息"
+// @Success 201 {object} common.BaseResponse
+// @Router /api/v1/auth/register [post]
+func registerReaderContract() {}
+
+// @Summary 修改个人昵称
+// @Tags identity
+// @Accept json
+// @Produce json
+// @Param body body v1.ProfileRequest true "昵称"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/users/me [patch]
+func profileContract() {}
+
+var _ identity.ProfileUpdate
+
+// @Summary 查询注册读者
+// @Tags identity
+// @Param q query string false "关键词"
+// @Param status query string false "active 或 disabled"
+// @Param sort query string false "oldest 或 newest"
+// @Param offset query int false "偏移量"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/users [get]
+func profileOperation0() {}
+
+// @Summary 查看读者
+// @Tags identity
+// @Param id path string true "用户标识"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/users/{id} [get]
+func profileOperation1() {}
+
+// @Summary 编辑读者
+// @Tags identity
+// @Param body body identity.ReaderEdit true "请求参数"
+// @Param id path string true "用户标识"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/users/{id} [patch]
+func profileOperation2() {}
+
+// @Summary 查看本人资料
+// @Tags identity
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/users/me/profile [get]
+func profileOperation3() {}
+
+// @Summary 设置资料与可见性
+// @Tags identity
+// @Param body body identity.ProfileUpdate true "请求参数"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/users/me/profile [put]
+func profileOperation4() {}
+
+// @Summary 更新头像
+// @Tags identity
+// @Param body body avatarRequest true "请求参数"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/users/me/avatar [post]
+func profileOperation5() {}
+
+// @Summary 查看个人主页
+// @Param view query string false "public 仅返回公开资料"
+// @Tags identity
+// @Param name path string true "用户标识"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/blog/users/{name} [get]
+func profileOperation6() {}
+
+// @Summary 查看头像
+// @Tags identity
+// @Param name path string true "用户标识"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/blog/users/{name}/avatar [get]
+func profileOperation7() {}
+
+// @Summary 禁用账号
+// @Tags identity
+// @Param id path string true "用户标识"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/users/{id}/disable [post]
+func profileOperation8() {}
+
+// @Summary 启用账号
+// @Tags identity
+// @Param id path string true "用户标识"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/users/{id}/enable [post]
+func profileOperation9() {}
+
+// @Summary 注销读者会话
+// @Tags identity
+// @Param id path string true "用户标识"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/users/{id}/logout-all [post]
+func profileOperation10() {}
+
+// @Summary 生成重置链接
+// @Tags identity
+// @Param id path string true "用户标识"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/users/{id}/reset-password [post]
+func profileOperation11() {}

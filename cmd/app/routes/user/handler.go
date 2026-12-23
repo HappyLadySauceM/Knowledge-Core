@@ -11,6 +11,7 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/middleware"
 	v1 "github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/api/v1"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
+	content "github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
 	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
 
@@ -20,7 +21,7 @@ import (
 
 // Register installs identity endpoints with explicit application and security dependencies.
 // Register 使用显式应用服务与安全依赖注册身份端点。
-func Register(engine *gin.Engine, service *identity.Service, limiter *middleware.IdentityLimiter, cfg config.IdentityConfig, owners *organization.Service) {
+func Register(engine *gin.Engine, service *identity.Service, limiter *middleware.IdentityLimiter, cfg config.IdentityConfig, owners *organization.Service, blog *content.Service) {
 	if engine == nil || service == nil {
 		return
 	}
@@ -28,6 +29,45 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 	api.GET("/auth/csrf", csrfHandler(service, cfg))
 	public := api.Group("")
 	public.Use(middleware.NoStore(), middleware.SameOriginCSRF(cfg.WebBaseURL))
+	public.POST("/auth/register", limiter.Limit("identity-register", 10, 5, time.Hour, time.Hour, 0), func(c *gin.Context) {
+		var in v1.ReaderRegistrationRequest
+		if !common.DecodeJSON(c, &in) {
+			return
+		}
+		if blog == nil {
+			c.AbortWithStatus(503)
+			return
+		}
+		site, err := blog.Site(c.Request.Context())
+		if err != nil {
+			fail(c, identity.ErrUnavailable)
+			return
+		}
+		if site.RegistrationClosed {
+			common.Fail(c, common.NewForbidden("registration closed", nil))
+			return
+		}
+		if err = service.RegisterReader(c.Request.Context(), in.Username, in.Email, in.Password); err != nil {
+			fail(c, err)
+			return
+		}
+		common.Response(c, http.StatusCreated, "registered", v1.MessageResponse{Status: "registered"})
+	})
+	respondUser := func(c *gin.Context, u identity.User, session *identity.AuthenticationResult) {
+		sites, err := owners.List(c.Request.Context(), u.ID)
+		if err != nil {
+			fail(c, identity.ErrUnavailable)
+			return
+		}
+		out := userResponse(u)
+		out.IsOwner = len(sites) == 1 && sites[0].Role == "owner"
+		if session != nil {
+			setSessionCookies(c, cfg, *session)
+			common.Success(c, gin.H{"user": out, "csrf_token": session.CSRFToken})
+			return
+		}
+		common.Success(c, out)
+	}
 	public.POST("/auth/login", limiter.Limit("identity-login", 30, 10, time.Minute, 15*time.Minute, 0), func(c *gin.Context) {
 		var in v1.LoginRequest
 		if !common.DecodeJSON(c, &in) {
@@ -39,9 +79,7 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 			fail(c, err)
 			return
 		}
-		setSessionCookies(c, cfg, result)
-
-		common.Success(c, gin.H{"user": userResponse(result.User), "csrf_token": result.CSRFToken})
+		respondUser(c, result.User, &result)
 	})
 	public.POST("/auth/password/forgot", limiter.Limit("identity-reset", 30, 5, time.Hour, time.Hour, time.Minute), func(c *gin.Context) {
 		var in v1.EmailRequest
@@ -67,7 +105,8 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		common.Success(c, v1.MessageResponse{Status: "password reset"})
 	})
 	auth := api.Group("")
-	auth.Use(middleware.NoStore(), middleware.IdentityAuth(service), middleware.SiteOwner(owners), middleware.SameOriginCSRF(cfg.WebBaseURL))
+	auth.Use(middleware.NoStore(), middleware.IdentityAuth(service), middleware.SameOriginCSRF(cfg.WebBaseURL))
+	profiles(api, auth, service, owners, limiter)
 	auth.GET(middleware.IdentityRoute(middleware.IdentityPathMe), func(c *gin.Context) {
 		p, ok := middleware.RequirePrincipal(c)
 		if !ok {
@@ -78,7 +117,22 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 			fail(c, err)
 			return
 		}
-		common.Success(c, userResponse(u))
+		respondUser(c, u, nil)
+	})
+	auth.PATCH("/users/me", limiter.RateLimit("identity-profile", 20, time.Minute, nil), func(c *gin.Context) {
+		p, ok := middleware.RequirePrincipal(c)
+		if !ok {
+			return
+		}
+		var in v1.ProfileRequest
+		if !common.DecodeJSON(c, &in) {
+			return
+		}
+		if err := service.Rename(c.Request.Context(), p.UserID, in.DisplayName); err != nil {
+			fail(c, err)
+			return
+		}
+		common.Success(c, v1.MessageResponse{Status: "updated"})
 	})
 	auth.GET("/users/me/sessions", func(c *gin.Context) {
 		p, ok := middleware.RequirePrincipal(c)
@@ -92,7 +146,7 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		}
 		out := make([]v1.SessionResponse, 0, len(sessions))
 		for _, v := range sessions {
-			out = append(out, v1.SessionResponse{ID: v.ID, AuthTime: v.AuthTime, LastSeenAt: v.LastSeenAt, ExpiresAt: v.ExpiresAt})
+			out = append(out, v1.SessionResponse{Current: v.ID == p.SessionID, ID: v.ID, AuthTime: v.AuthTime, LastSeenAt: v.LastSeenAt, ExpiresAt: v.ExpiresAt})
 		}
 		common.Success(c, out)
 	})
@@ -145,7 +199,7 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 			fail(c, err)
 			return
 		}
-		common.Success(c, userResponse(u))
+		respondUser(c, u, nil)
 	})
 	auth.POST(middleware.IdentityRoute(middleware.IdentityPathMePassword), limiter.RateLimit("identity-password-change", 10, 15*time.Minute, nil), func(c *gin.Context) {
 		p, ok := middleware.RequirePrincipal(c)

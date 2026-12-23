@@ -162,7 +162,7 @@ func (s *Service) requestToken(ctx context.Context, email string, purpose domain
 		return nil
 	}
 	if purpose == domain.PasswordReset {
-		if err != nil || !a.CanAuthenticate() {
+		if err != nil || !a.CanAuthenticate() || a.Snapshot().VerifiedAt == nil {
 			return nil
 		}
 		account = a
@@ -194,7 +194,7 @@ func (s *Service) requestToken(ctx context.Context, email string, purpose domain
 			if err != nil {
 				return err
 			}
-			if !locked.CanAuthenticate() {
+			if !locked.CanAuthenticate() || locked.Snapshot().VerifiedAt == nil {
 				return nil
 			}
 			account = locked
@@ -488,6 +488,11 @@ func (s *Service) withSession(ctx context.Context, expected domain.Account, seed
 			}
 			if err := tx.Accounts.SaveAccount(ctx, a); err != nil {
 				return err
+			}
+			if v.PasswordHash != a.Snapshot().PasswordHash {
+				if err := tx.Tokens.InvalidateTokens(ctx, string(v.Email), domain.PasswordReset, seed.now); err != nil {
+					return err
+				}
 			}
 		}
 		result, err = s.issue(ctx, tx, a, seed, oldID)
@@ -1011,4 +1016,54 @@ func (s *Service) revokeCurrentSession(ctx context.Context, tx Transaction, acco
 	}
 	current.Revoke(now)
 	return tx.Sessions.SaveSession(ctx, current)
+}
+
+// RegisterReader does not provision any organization membership.
+// RegisterReader 不为读者创建组织成员关系。
+func (s *Service) RegisterReader(ctx context.Context, username, email, password string) error {
+	initialized, err := s.deps.Accounts.HasAccounts(ctx)
+	if err != nil || !initialized {
+		return ErrUnavailable
+	}
+	address, err := domain.NewEmail(email)
+	if err != nil {
+		return err
+	}
+	if _, err = domain.ValidateChosenUsername(username); err != nil {
+		return err
+	}
+	if err = domain.ValidatePassword(password); err != nil {
+		return err
+	}
+	hash, err := s.deps.Passwords.Hash(ctx, password)
+	if err != nil {
+		return err
+	}
+	id, err := security.NewID()
+	if err != nil {
+		return err
+	}
+	a, err := domain.NewReader(domain.AccountID(id), address, username, hash)
+	if err != nil {
+		return err
+	}
+	return s.deps.Work.Within(ctx, func(tx Transaction) error {
+		if err := tx.Accounts.LockEmail(ctx, string(address)); err != nil {
+			return err
+		}
+		return tx.Accounts.InsertAccount(ctx, a)
+	})
+}
+
+func (s *Service) Rename(ctx context.Context, userID, name string) error {
+	return s.deps.Work.Within(ctx, func(tx Transaction) error {
+		a, err := tx.Accounts.Account(ctx, userID, true)
+		if err != nil {
+			return err
+		}
+		if err = a.Rename(name); err != nil {
+			return err
+		}
+		return tx.Accounts.SaveAccount(ctx, a)
+	})
 }

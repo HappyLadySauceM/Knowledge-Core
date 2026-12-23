@@ -14,6 +14,7 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
 	"github.com/gin-gonic/gin"
 	"strconv"
+	"unicode/utf8"
 )
 
 type handler struct{ service *application.Service }
@@ -30,7 +31,7 @@ func Register(engine *gin.Engine, service *application.Service, auth *identity.S
 	public.GET("/articles/:slug", h.publishedOne)
 	public.GET("/site", h.site)
 	if !cfg.Enabled || auth == nil {
-		blogRoutes(public, nil, h.service, limiter, cfg.WebBaseURL)
+		blogRoutes(public, nil, h.service, limiter, cfg.WebBaseURL, auth)
 		return
 	}
 	private := engine.Group("/api/v1/admin", middleware.NoStore(), middleware.IdentityAuth(auth), middleware.SiteOwner(owners), middleware.SameOriginCSRF(cfg.WebBaseURL))
@@ -44,9 +45,10 @@ func Register(engine *gin.Engine, service *application.Service, auth *identity.S
 	private.GET("/articles/:id/revisions", h.revisions)
 	private.DELETE("/articles/:id/revisions/:revision", h.deleteRevision)
 	private.DELETE("/articles/:id/revisions", h.deleteRevisions)
+	private.GET("/site", h.site)
 	private.PUT("/site", h.saveSite)
 	dashboardRoutes(private, h.service, assets)
-	blogRoutes(public, private, h.service, limiter, cfg.WebBaseURL)
+	blogRoutes(public, private, h.service, limiter, cfg.WebBaseURL, auth)
 }
 func fail(c *gin.Context, err error) {
 	if common.FailCommon(c, err) {
@@ -66,7 +68,8 @@ func fail(c *gin.Context, err error) {
 	}
 }
 func article(v application.ArticleView) v1.ArticleResponse {
-	return v1.ArticleResponse{Autosave: v.Autosave, Minutes: max(1, (len([]rune(v.Body))+449)/450), Cover: v.Cover, Summary: v.Summary, Properties: v.Properties, CoverPosition: v.CoverPosition, Featured: v.Featured, Closed: v.Closed, PublishedAt: v.PublishedAt, ID: v.ID, Title: v.Title, Slug: v.Slug, Body: v.Body, Category: v.Category, Tags: v.Tags, Revision: v.Revision, PublishedRevision: v.PublishedRevision, Version: v.Version}
+	count := utf8.RuneCountInString(v.Body)
+	return v1.ArticleResponse{WordCount: count, Autosave: v.Autosave, Minutes: max(1, (count+449)/450), Cover: v.Cover, Summary: v.Summary, Properties: v.Properties, SEOTitle: v.SEOTitle, SEODescription: v.SEODescription, NoIndex: v.NoIndex, CoverPosition: v.CoverPosition, Featured: v.Featured, Closed: v.Closed, PublishedAt: v.PublishedAt, ID: v.ID, Title: v.Title, Slug: v.Slug, Body: v.Body, Category: v.Category, Tags: v.Tags, Revision: v.Revision, PublishedRevision: v.PublishedRevision, Version: v.Version}
 }
 func articles(rows []application.ArticleView) []v1.ArticleResponse {
 	out := make([]v1.ArticleResponse, 0, len(rows))
@@ -136,14 +139,83 @@ func (h handler) site(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	common.Success(c, v1.SiteResponse{Avatar: v.Avatar, Nickname: v.Nickname, Bio: v.Bio, Slogan: v.Slogan, Subtitle: v.Subtitle, Announcement: v.Announcement, Github: v.Github, Website: v.Website, Closed: v.Closed, Icon: v.Icon, Title: v.Title, Description: v.Description, LogoAssetID: v.LogoAssetID, BrandColor: v.BrandColor, Theme: v.Theme, SEOTitle: v.SEOTitle, SEODescription: v.SEODescription, ShareImageAssetID: v.ShareImageAssetID, Version: v.Version})
+	if c.GetString("site") == "" && v.Discovery != nil && !v.Discovery.GAEnabled {
+		public := *v.Discovery
+		public.MeasurementID = ""
+		v.Discovery = &public
+	}
+	var socials []v1.SocialLink
+	if v.SocialLinks != nil {
+		socials = make([]v1.SocialLink, 0, len(v.SocialLinks))
+		for _, item := range v.SocialLinks {
+			if item.Enabled || c.GetString("site") != "" {
+				socials = append(socials, v1.SocialLink(item))
+			}
+		}
+	}
+	toLinks := func(items []application.FooterLink) []v1.FooterLink {
+		if items == nil {
+			return nil
+		}
+		out := make([]v1.FooterLink, 0, len(items))
+		for _, l := range items {
+			if !l.Hidden || c.GetString("site") != "" {
+				out = append(out, v1.FooterLink(l))
+			}
+		}
+		return out
+	}
+	navigation, links := toLinks(v.Navigation), toLinks(v.FooterLinks)
+	if links == nil {
+		links = []v1.FooterLink{}
+	}
+	common.Success(c, v1.SiteResponse{Discovery: (*v1.Discovery)(v.Discovery),
+		FoundedOn:          v.FoundedOn,
+		RegistrationClosed: v.RegistrationClosed,
+		IcpNumber:          v.IcpNumber,
+		PoliceNumber:       v.PoliceNumber,
+		Copyright:          v.Copyright,
+		AboutPageID:        v.AboutPageID, Navigation: navigation, BottomLinks: toLinks(v.BottomLinks),
+		SocialLinks: socials,
+		FooterLinks: links,
+		Avatar:      v.Avatar, Nickname: v.Nickname, Bio: v.Bio, Slogan: v.Slogan, Subtitle: v.Subtitle, Announcement: v.Announcement, Github: v.Github, Website: v.Website, Closed: v.Closed, Icon: v.Icon, Title: v.Title, Description: v.Description, LogoAssetID: v.LogoAssetID, BrandColor: v.BrandColor, Theme: v.Theme, SEOTitle: v.SEOTitle, SEODescription: v.SEODescription, ShareImageAssetID: v.ShareImageAssetID, Version: v.Version})
 }
 func (h handler) saveSite(c *gin.Context) {
 	var in v1.SiteRequest
 	if !common.DecodeJSON(c, &in) {
 		return
 	}
-	err := h.service.SaveSite(c.Request.Context(), actor(c), c.GetString("site"), application.Site{Avatar: in.Avatar, Nickname: in.Nickname, Bio: in.Bio, Slogan: in.Slogan, Subtitle: in.Subtitle, Announcement: in.Announcement, Github: in.Github, Website: in.Website, Closed: in.Closed, Icon: in.Icon, Title: in.Title, Description: in.Description, LogoAssetID: in.LogoAssetID, BrandColor: in.BrandColor, Theme: in.Theme, SEOTitle: in.SEOTitle, SEODescription: in.SEODescription, ShareImageAssetID: in.ShareImageAssetID, Version: in.ExpectedVersion})
+	var socials []application.SocialLink
+	if in.SocialLinks != nil {
+		socials = make([]application.SocialLink, len(in.SocialLinks))
+		for i, item := range in.SocialLinks {
+			socials[i] = application.SocialLink(item)
+		}
+	}
+	fromLinks := func(items []v1.FooterLink) []application.FooterLink {
+		if items == nil {
+			return nil
+		}
+		rows := make([]application.FooterLink, len(items))
+		for i, l := range items {
+			rows[i] = application.FooterLink(l)
+		}
+		return rows
+	}
+	links := make([]application.FooterLink, len(in.FooterLinks))
+	for i, link := range in.FooterLinks {
+		links[i] = application.FooterLink(link)
+	}
+	err := h.service.SaveSite(c.Request.Context(), actor(c), c.GetString("site"), application.Site{Discovery: (*application.Discovery)(in.Discovery),
+		FoundedOn:          in.FoundedOn,
+		RegistrationClosed: in.RegistrationClosed,
+		IcpNumber:          in.IcpNumber,
+		PoliceNumber:       in.PoliceNumber,
+		Copyright:          in.Copyright,
+		AboutPageID:        in.AboutPageID, Navigation: fromLinks(in.Navigation), BottomLinks: fromLinks(in.BottomLinks),
+		SocialLinks: socials,
+		FooterLinks: links,
+		Avatar:      in.Avatar, Nickname: in.Nickname, Bio: in.Bio, Slogan: in.Slogan, Subtitle: in.Subtitle, Announcement: in.Announcement, Github: in.Github, Website: in.Website, Closed: in.Closed, Icon: in.Icon, Title: in.Title, Description: in.Description, LogoAssetID: in.LogoAssetID, BrandColor: in.BrandColor, Theme: in.Theme, SEOTitle: in.SEOTitle, SEODescription: in.SEODescription, ShareImageAssetID: in.ShareImageAssetID, Version: in.ExpectedVersion})
 	if err != nil {
 		fail(c, err)
 		return
@@ -186,7 +258,7 @@ func (h handler) get(c *gin.Context) {
 	common.Success(c, article(v))
 }
 func command(c *gin.Context, in v1.ArticleRequest) application.ArticleCommand {
-	return application.ArticleCommand{Autosave: in.Autosave, Cover: in.Cover, Summary: in.Summary, Properties: in.Properties, CoverPosition: in.CoverPosition, Featured: in.Featured, Closed: in.Closed, ActorID: actor(c), OrganizationID: c.GetString("site"), ID: c.Param("id"), Title: in.Title, Slug: in.Slug, Body: in.Body, Category: in.Category, Tags: in.Tags, Visibility: "private", ExpectedRevision: in.ExpectedRevision}
+	return application.ArticleCommand{Autosave: in.Autosave, Cover: in.Cover, Summary: in.Summary, Properties: in.Properties, SEOTitle: in.SEOTitle, SEODescription: in.SEODescription, NoIndex: in.NoIndex, CoverPosition: in.CoverPosition, Featured: in.Featured, Closed: in.Closed, ActorID: actor(c), OrganizationID: c.GetString("site"), ID: c.Param("id"), Title: in.Title, Slug: in.Slug, Body: in.Body, Category: in.Category, Tags: in.Tags, Visibility: "private", ExpectedRevision: in.ExpectedRevision}
 }
 func (h handler) create(c *gin.Context) {
 	var in v1.ArticleRequest

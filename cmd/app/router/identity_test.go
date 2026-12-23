@@ -15,6 +15,7 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/middleware"
 	appoptions "github.com/HappyLadySauceM/Knowledge-Core/cmd/app/options"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/svc"
+	content "github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
 	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 )
 
@@ -28,7 +29,8 @@ func TestDefaultIdentityHTTPWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer service.Close()
-	if _, err := service.Identity.InitializeOwner(context.Background(), identity.InitializeCommand{Username: "Owner", Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"}); err != nil {
+	owner, err := service.Identity.InitializeOwner(context.Background(), identity.InitializeCommand{Username: "Owner", Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"})
+	if err != nil {
 		t.Fatal(err)
 	}
 	router, err := New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), service)
@@ -57,6 +59,74 @@ func TestDefaultIdentityHTTPWorkflow(t *testing.T) {
 	if err := json.Unmarshal(csrf.Body.Bytes(), &result); err != nil || csrf.Code != 200 || result.Data.Token == "" {
 		t.Fatal("CSRF bootstrap failed", err)
 	}
+	t.Run("reader", func(t *testing.T) {
+		request := func(method, path, body, token string, cookies []*http.Cookie, want int) *httptest.ResponseRecorder {
+			t.Helper()
+			response := call(context.Background(), method, "/api/v1/"+path, body, token, cfg.Identity.WebBaseURL, cookies)
+			if response.Code != want {
+				t.Fatalf("%s %s: got %d want %d: %s", method, path, response.Code, want, response.Body)
+			}
+			return response
+		}
+		register := `{"username":"reader01","email":"reader01@example.com","password":"Read!articles98"}`
+		for _, status := range []int{201, 409} {
+			request("POST", "auth/register", register, result.Data.Token, csrf.Result().Cookies(), status)
+		}
+		ctx := context.Background()
+		site, err := service.Content.Site(ctx)
+		if err != nil || site.Title != "KnowledgeCore" {
+			t.Fatal(err, site.Title)
+		}
+		site.RegistrationClosed = true
+		if err := service.Content.SaveSite(ctx, owner.UserID, owner.OrganizationID, site); err != nil {
+			t.Fatal(err)
+		}
+		request("POST", "auth/register", register, result.Data.Token, csrf.Result().Cookies(), 403)
+		article, err := service.Content.Create(ctx, content.ArticleCommand{ActorID: owner.UserID, OrganizationID: owner.OrganizationID, Title: "读者", Body: "正文", Slug: "reader-post"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = service.Content.Publish(ctx, content.PublishCommand{ActorID: owner.UserID, OrganizationID: owner.OrganizationID, ID: article.ID, ExpectedRevision: article.Revision}); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []string{"reader01", "reader01@example.com"} {
+			login := request("POST", "auth/login", `{"identifier":"`+id+`","password":"Read!articles98"}`, result.Data.Token, csrf.Result().Cookies(), 200)
+			cookies := login.Result().Cookies()
+			var token string
+			for _, cookie := range cookies {
+				if cookie.Name == middleware.CSRFCookie {
+					token = cookie.Value
+				}
+			}
+			request("PATCH", "users/me", `{"display_name":"小读者"}`, token, cookies, 200)
+			me := request("GET", "users/me", "", "", cookies, 200)
+			if !strings.Contains(me.Body.String(), `"is_owner":false`) || !strings.Contains(me.Body.String(), "小读者") {
+				t.Fatal(me.Body)
+			}
+			if id == "reader01" {
+				request("POST", "blog/articles/reader-post/comments", `{"nickname":"伪造昵称","body":"留言测试"}`, token, cookies, 200)
+				var count int64
+				if err := service.DB.Table("content_comments").Joins("JOIN users ON users.id=content_comments.author_id").Where("users.username=? AND content_comments.nickname=? AND content_comments.status=? AND users.email_verified_at IS NULL", id, "小读者", "pending").Count(&count).Error; err != nil || count != 1 {
+					t.Fatal("comment identity", err, count)
+				}
+				request("PUT", "users/me/profile", `{"version":1,"info":{"bio_visibility":"private","website":"https://example.org","website_name":"小站","website_visibility":"public","links":[]}}`, token, cookies, 200)
+				var commentID string
+				if err := service.DB.Table("content_comments").Select("id").Where("nickname=?", "小读者").Row().Scan(&commentID); err != nil {
+					t.Fatal(err)
+				}
+				if err := service.Content.Moderate(ctx, commentID, "approved", "谢谢"); err != nil {
+					t.Fatal(err)
+				}
+				comments := request("GET", "blog/articles/reader-post/comments", "", "", nil, 200).Body.String()
+				if !strings.Contains(comments, "小站") || !strings.Contains(comments, "https://example.org") || strings.Contains(comments, "author_id") || strings.Contains(comments, "reader01@") {
+					t.Fatal(comments)
+				}
+
+			}
+			request("GET", "admin/articles", "", "", cookies, 403)
+			request("POST", "auth/logout", "", token, cookies, 200)
+		}
+	})
 	body := `{"identifier":"owner@example.com","password":"Long!LocalOwner97"}`
 	for _, test := range []struct {
 		token, origin string

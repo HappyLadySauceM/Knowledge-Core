@@ -104,6 +104,7 @@ type AuditWriter interface {
 // Transaction contains repositories and queue adapters bound to one transaction.
 // Transaction 包含绑定同一事务的仓储与队列适配器。
 type Transaction struct {
+	Profiles            ProfileRepository
 	InitialOrganization organization.Initializer
 	Accounts            AccountRepository
 	Sessions            SessionRepository
@@ -125,6 +126,7 @@ type Tracer interface {
 }
 
 type Dependencies struct {
+	Profiles      ProfileRepository
 	Tracer        Tracer
 	Accounts      AccountRepository
 	Sessions      SessionRepository

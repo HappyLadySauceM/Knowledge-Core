@@ -5,13 +5,230 @@
     ],
     "swagger": "2.0",
     "info": {
-        "description": "Knowledge-Core versioned REST API.\nKnowledge-Core 版本化 REST API。",
-        "title": "Knowledge-Core API",
+        "description": "KnowledgeCore versioned REST API.\nKnowledgeCore 版本化 REST API。",
+        "title": "KnowledgeCore API",
         "contact": {},
         "version": "1.0"
     },
     "basePath": "/",
     "paths": {
+        "/api/v1/admin/ai/settings": {
+            "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "读取脱敏模型配置",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/application.View"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "更新模型配置",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "请求参数",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/application.Input"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/ai/summary": {
+            "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "预览文章摘要",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "请求参数",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/application.Draft"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/ai/test": {
+            "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "测试模型连接并返回毫秒数",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "请求参数",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/application.Input"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/ai/usage": {
+            "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "查询模型用量",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/application.Usage"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/articles": {
             "get": {
                 "security": [
@@ -1676,7 +1893,932 @@
                 }
             }
         },
+        "/api/v1/admin/links": {
+            "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "content"
+                ],
+                "summary": "管理友链",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "审核状态",
+                        "name": "status",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/application.FriendLink"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "content"
+                ],
+                "summary": "新增友链",
+                "parameters": [
+                    {
+                        "description": "新增友链",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/content.FriendCreate"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/application.FriendLink"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/links/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "content"
+                ],
+                "summary": "删除友链",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "友链标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "删除友链",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/content.FriendDelete"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "content"
+                ],
+                "summary": "修改或审核友链",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "友链标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "修改或审核友链",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/application.FriendPatch"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/application.FriendLink"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/mcp": {
+            "put": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "启用或关闭 MCP 服务",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "请求参数",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/agent.Switch"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/mcp/logs": {
+            "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "查询最近 MCP 调用记录",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/application.MCPLog"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/mcp/tokens": {
+            "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "列出访问令牌和权限",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "签发访问令牌，仅返回一次",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "请求参数",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/application.Grant"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/mcp/tokens/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "修改权限或轮换令牌",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "请求参数",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/application.Grant"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "撤销令牌",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/pages": {
+            "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "content"
+                ],
+                "summary": "页面管理列表",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/application.PageView"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "content"
+                ],
+                "summary": "创建页面草稿",
+                "parameters": [
+                    {
+                        "description": "创建页面草稿",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/content.PageSave"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/application.PageView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/pages/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "content"
+                ],
+                "summary": "读取页面源码",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "页面标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "修订号",
+                        "name": "revision",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/application.PageView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "content"
+                ],
+                "summary": "保存页面草稿",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "页面标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "保存页面草稿",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/content.PageSave"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/application.PageView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "content"
+                ],
+                "summary": "删除已解绑的未发布页面",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "页面标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "删除已解绑的未发布页面",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/content.PageAction"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/application.PageView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/pages/{id}/publish": {
+            "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "content"
+                ],
+                "summary": "发布页面",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "页面标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "发布页面",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/content.PageAction"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/application.PageView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/pages/{id}/reset": {
+            "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "content"
+                ],
+                "summary": "恢复内置页面示例为新草稿",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "内置页面标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "当前版本",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/content.PageAction"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/application.PageView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/pages/{id}/restore": {
+            "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "content"
+                ],
+                "summary": "恢复页面",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "页面标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "恢复页面",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/content.PageAction"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/application.PageView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/pages/{id}/revisions": {
+            "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "content"
+                ],
+                "summary": "页面历史版本",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "页面标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/application.PageView"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/pages/{id}/unpublish": {
+            "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "content"
+                ],
+                "summary": "撤回页面",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "页面标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "撤回页面",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/content.PageAction"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/application.PageView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/site": {
+            "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "content"
+                ],
+                "summary": "读取完整站点设置，包含未显示的社交媒体",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.SiteResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
             "put": {
                 "security": [
                     {
@@ -2235,6 +3377,205 @@
                 }
             }
         },
+        "/api/v1/admin/users": {
+            "get": {
+                "tags": [
+                    "identity"
+                ],
+                "summary": "查询注册读者",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "关键词",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "active 或 disabled",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "oldest 或 newest",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "偏移量",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/users/{id}": {
+            "get": {
+                "tags": [
+                    "identity"
+                ],
+                "summary": "查看读者",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "用户标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "identity"
+                ],
+                "summary": "编辑读者",
+                "parameters": [
+                    {
+                        "description": "请求参数",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/application.ReaderEdit"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "用户标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/users/{id}/disable": {
+            "post": {
+                "tags": [
+                    "identity"
+                ],
+                "summary": "禁用账号",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "用户标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/users/{id}/enable": {
+            "post": {
+                "tags": [
+                    "identity"
+                ],
+                "summary": "启用账号",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "用户标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/users/{id}/logout-all": {
+            "post": {
+                "tags": [
+                    "identity"
+                ],
+                "summary": "注销读者会话",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "用户标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/users/{id}/reset-password": {
+            "post": {
+                "tags": [
+                    "identity"
+                ],
+                "summary": "生成重置链接",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "用户标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/auth/csrf": {
             "get": {
                 "produces": [
@@ -2593,6 +3934,95 @@
                 }
             }
         },
+        "/api/v1/auth/register": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "identity"
+                ],
+                "summary": "注册普通读者",
+                "parameters": [
+                    {
+                        "description": "注册信息",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v1.ReaderRegistrationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/blog/ai/chat": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "text/event-stream"
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "流式站内问答，返回文本片段和文章出处",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "请求参数",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/application.Question"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "SSE",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/blog/ai/config": {
+            "get": {
+                "tags": [
+                    "agent"
+                ],
+                "summary": "公开问答开关",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/blog/articles": {
             "get": {
                 "produces": [
@@ -2804,6 +4234,132 @@
                 }
             }
         },
+        "/api/v1/blog/links": {
+            "get": {
+                "tags": [
+                    "content"
+                ],
+                "summary": "公开友链",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/application.FriendLink"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/blog/links/applications": {
+            "post": {
+                "tags": [
+                    "content"
+                ],
+                "summary": "申请友链",
+                "parameters": [
+                    {
+                        "description": "申请友链",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/application.FriendInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/blog/pages": {
+            "get": {
+                "tags": [
+                    "content"
+                ],
+                "summary": "公开页面目录",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/application.PageView"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/blog/pages/{slug}": {
+            "get": {
+                "tags": [
+                    "content"
+                ],
+                "summary": "公开页面内容",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "页面标识",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/application.PageView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/blog/site": {
             "get": {
                 "produces": [
@@ -2884,6 +4440,62 @@
                 }
             }
         },
+        "/api/v1/blog/users/{name}": {
+            "get": {
+                "tags": [
+                    "identity"
+                ],
+                "summary": "查看个人主页",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "public 仅返回公开资料",
+                        "name": "view",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "用户标识",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/blog/users/{name}/avatar": {
+            "get": {
+                "tags": [
+                    "identity"
+                ],
+                "summary": "查看头像",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "用户标识",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/files/{id}/bytes": {
             "get": {
                 "tags": [
@@ -2945,6 +4557,81 @@
                 }
             }
         },
+        "/api/v1/mcp": {
+            "post": {
+                "security": [
+                    {
+                        "MCPBearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "MCP Streamable HTTP 无状态 JSON-RPC 调用",
+                "parameters": [
+                    {
+                        "description": "请求参数",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "JSON-RPC",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/mcp/uploads/{id}/bytes": {
+            "put": {
+                "security": [
+                    {
+                        "MCPBearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/octet-stream"
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "上传 MCP 文件原始字节",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "上传凭证",
+                        "name": "X-Upload-Proof",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/users/me": {
             "get": {
                 "security": [
@@ -2974,6 +4661,64 @@
                     },
                     "504": {
                         "description": "Request deadline exceeded",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "identity"
+                ],
+                "summary": "修改个人昵称",
+                "parameters": [
+                    {
+                        "description": "昵称",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v1.ProfileRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/users/me/avatar": {
+            "post": {
+                "tags": [
+                    "identity"
+                ],
+                "summary": "更新头像",
+                "parameters": [
+                    {
+                        "description": "请求参数",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/user.avatarRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }
@@ -3037,6 +4782,47 @@
                     },
                     "504": {
                         "description": "Request deadline exceeded",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/users/me/profile": {
+            "get": {
+                "tags": [
+                    "identity"
+                ],
+                "summary": "查看本人资料",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "identity"
+                ],
+                "summary": "设置资料与可见性",
+                "parameters": [
+                    {
+                        "description": "请求参数",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/application.ProfileUpdate"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
                         }
@@ -3280,6 +5066,14 @@
         }
     },
     "definitions": {
+        "agent.Switch": {
+            "type": "object",
+            "properties": {
+                "Enabled": {
+                    "type": "boolean"
+                }
+            }
+        },
         "application.Comment": {
             "type": "object",
             "properties": {
@@ -3327,6 +5121,9 @@
                 "pending": {
                     "type": "integer"
                 },
+                "pending_links": {
+                    "type": "integer"
+                },
                 "published": {
                     "type": "integer"
                 },
@@ -3341,6 +5138,347 @@
                     "additionalProperties": {
                         "type": "integer"
                     }
+                }
+            }
+        },
+        "application.Draft": {
+            "type": "object",
+            "properties": {
+                "Body": {
+                    "type": "string"
+                },
+                "Title": {
+                    "type": "string"
+                }
+            }
+        },
+        "application.FriendInput": {
+            "type": "object",
+            "properties": {
+                "avatar": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "application.FriendLink": {
+            "type": "object",
+            "properties": {
+                "avatar": {
+                    "type": "string"
+                },
+                "category": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "priority": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "application.FriendPatch": {
+            "type": "object",
+            "properties": {
+                "avatar": {
+                    "type": "string"
+                },
+                "category": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "priority": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "application.Grant": {
+            "type": "object",
+            "properties": {
+                "Expires": {
+                    "description": "Unix seconds. Use 253402300799 for no expiration.\nUnix 秒，253402300799 表示无期限。",
+                    "type": "integer"
+                },
+                "Name": {
+                    "type": "string"
+                },
+                "Rotate": {
+                    "type": "boolean"
+                },
+                "Scopes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "application.Input": {
+            "type": "object",
+            "properties": {
+                "Chat": {
+                    "type": "boolean"
+                },
+                "ChatModel": {
+                    "type": "string"
+                },
+                "Clear": {
+                    "type": "boolean"
+                },
+                "Daily": {
+                    "type": "integer"
+                },
+                "Key": {
+                    "type": "string"
+                },
+                "Minute": {
+                    "type": "integer"
+                },
+                "Output": {
+                    "type": "integer"
+                },
+                "Prompt": {
+                    "type": "string"
+                },
+                "Summary": {
+                    "type": "boolean"
+                },
+                "SummaryModel": {
+                    "type": "string"
+                },
+                "Total": {
+                    "type": "integer"
+                },
+                "URL": {
+                    "type": "string"
+                },
+                "Version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "application.MCPLog": {
+            "type": "object",
+            "properties": {
+                "Created": {
+                    "type": "integer"
+                },
+                "ID": {
+                    "type": "string"
+                },
+                "Name": {
+                    "type": "string"
+                },
+                "Operation": {
+                    "type": "string"
+                },
+                "Success": {
+                    "type": "boolean"
+                },
+                "Target": {
+                    "type": "string"
+                },
+                "TokenID": {
+                    "type": "string"
+                }
+            }
+        },
+        "application.Message": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                }
+            }
+        },
+        "application.PageView": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "format": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "layout": {
+                    "type": "string"
+                },
+                "no_index": {
+                    "type": "boolean"
+                },
+                "published_revision": {
+                    "type": "integer"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "seo_description": {
+                    "type": "string"
+                },
+                "seo_title": {
+                    "type": "string"
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "application.Profile": {
+            "type": "object",
+            "properties": {
+                "bio": {
+                    "type": "string"
+                },
+                "bio_visibility": {
+                    "type": "string"
+                },
+                "links": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/application.Social"
+                    }
+                },
+                "website": {
+                    "type": "string"
+                },
+                "website_name": {
+                    "type": "string"
+                },
+                "website_visibility": {
+                    "type": "string"
+                }
+            }
+        },
+        "application.ProfileUpdate": {
+            "type": "object",
+            "properties": {
+                "info": {
+                    "$ref": "#/definitions/application.Profile"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "application.Question": {
+            "type": "object",
+            "properties": {
+                "History": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/application.Message"
+                    }
+                },
+                "Question": {
+                    "type": "string"
+                },
+                "Slug": {
+                    "type": "string"
+                }
+            }
+        },
+        "application.ReaderEdit": {
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "remove_avatar": {
+                    "type": "boolean"
+                },
+                "remove_bio": {
+                    "type": "boolean"
+                },
+                "remove_links": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "remove_website": {
+                    "type": "boolean"
+                },
+                "username": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "application.Social": {
+            "type": "object",
+            "properties": {
+                "label": {
+                    "type": "string"
+                },
+                "platform": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                },
+                "visibility": {
+                    "type": "string"
                 }
             }
         },
@@ -3364,6 +5502,70 @@
                 },
                 "slug": {
                     "type": "string"
+                }
+            }
+        },
+        "application.Usage": {
+            "type": "object",
+            "properties": {
+                "Calls": {
+                    "type": "integer"
+                },
+                "Day": {
+                    "type": "string"
+                },
+                "Failures": {
+                    "type": "integer"
+                },
+                "Kind": {
+                    "type": "string"
+                },
+                "Tokens": {
+                    "type": "integer"
+                }
+            }
+        },
+        "application.View": {
+            "type": "object",
+            "properties": {
+                "Chat": {
+                    "type": "boolean"
+                },
+                "ChatModel": {
+                    "type": "string"
+                },
+                "Daily": {
+                    "type": "integer"
+                },
+                "HasKey": {
+                    "type": "boolean"
+                },
+                "Minute": {
+                    "type": "integer"
+                },
+                "Output": {
+                    "type": "integer"
+                },
+                "Prompt": {
+                    "type": "string"
+                },
+                "Ready": {
+                    "type": "boolean"
+                },
+                "Summary": {
+                    "type": "boolean"
+                },
+                "SummaryModel": {
+                    "type": "string"
+                },
+                "Total": {
+                    "type": "integer"
+                },
+                "URL": {
+                    "type": "string"
+                },
+                "Version": {
+                    "type": "integer"
                 }
             }
         },
@@ -3428,6 +5630,91 @@
                 }
             }
         },
+        "content.FriendCreate": {
+            "type": "object",
+            "properties": {
+                "avatar": {
+                    "type": "string"
+                },
+                "category": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "priority": {
+                    "type": "integer"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "content.FriendDelete": {
+            "type": "object",
+            "properties": {
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "content.PageAction": {
+            "type": "object",
+            "properties": {
+                "revision": {
+                    "type": "integer"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "content.PageSave": {
+            "type": "object",
+            "properties": {
+                "format": {
+                    "type": "string"
+                },
+                "layout": {
+                    "type": "string"
+                },
+                "no_index": {
+                    "type": "boolean"
+                },
+                "seo_description": {
+                    "type": "string"
+                },
+                "seo_title": {
+                    "type": "string"
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "user.avatarRequest": {
+            "type": "object",
+            "properties": {
+                "image": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
         "v1.ArticleRequest": {
             "type": "object",
             "required": [
@@ -3459,7 +5746,16 @@
                 "featured": {
                     "type": "integer"
                 },
+                "no_index": {
+                    "type": "boolean"
+                },
                 "properties": {
+                    "type": "string"
+                },
+                "seo_description": {
+                    "type": "string"
+                },
+                "seo_title": {
                     "type": "string"
                 },
                 "slug": {
@@ -3511,6 +5807,9 @@
                 "minutes": {
                     "type": "integer"
                 },
+                "no_index": {
+                    "type": "boolean"
+                },
                 "properties": {
                     "type": "string"
                 },
@@ -3522,6 +5821,12 @@
                 },
                 "revision": {
                     "type": "integer"
+                },
+                "seo_description": {
+                    "type": "string"
+                },
+                "seo_title": {
+                    "type": "string"
                 },
                 "slug": {
                     "type": "string"
@@ -3539,6 +5844,9 @@
                     "type": "string"
                 },
                 "version": {
+                    "type": "integer"
+                },
+                "word_count": {
                     "type": "integer"
                 }
             }
@@ -3698,6 +6006,59 @@
                 }
             }
         },
+        "v1.Discovery": {
+            "type": "object",
+            "properties": {
+                "author": {
+                    "type": "string"
+                },
+                "baidu_verification": {
+                    "type": "string"
+                },
+                "bing_verification": {
+                    "type": "string"
+                },
+                "block_ai": {
+                    "type": "boolean"
+                },
+                "entity": {
+                    "type": "string"
+                },
+                "expertise": {
+                    "type": "string"
+                },
+                "ga_enabled": {
+                    "type": "boolean"
+                },
+                "geo_enabled": {
+                    "type": "boolean"
+                },
+                "google_verification": {
+                    "type": "string"
+                },
+                "introduction": {
+                    "type": "string"
+                },
+                "llms_enabled": {
+                    "type": "boolean"
+                },
+                "measurement_id": {
+                    "type": "string"
+                },
+                "no_index": {
+                    "type": "boolean"
+                },
+                "same_as": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "title_template": {
+                    "type": "string"
+                }
+            }
+        },
         "v1.EmailRequest": {
             "type": "object",
             "required": [
@@ -3707,6 +6068,32 @@
                 "email": {
                     "type": "string",
                     "maxLength": 254
+                }
+            }
+        },
+        "v1.FooterLink": {
+            "type": "object",
+            "properties": {
+                "group": {
+                    "type": "string"
+                },
+                "hidden": {
+                    "type": "boolean"
+                },
+                "icon": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "page_id": {
+                    "type": "string"
+                },
+                "preview": {
+                    "type": "boolean"
+                },
+                "url": {
+                    "type": "string"
                 }
             }
         },
@@ -3756,6 +6143,14 @@
                 }
             }
         },
+        "v1.ProfileRequest": {
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "type": "string"
+                }
+            }
+        },
         "v1.PublishRequest": {
             "type": "object",
             "required": [
@@ -3764,6 +6159,20 @@
             "properties": {
                 "expected_revision": {
                     "type": "integer"
+                }
+            }
+        },
+        "v1.ReaderRegistrationRequest": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "password": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
                 }
             }
         },
@@ -3803,6 +6212,9 @@
                 "title"
             ],
             "properties": {
+                "about_page_id": {
+                    "type": "string"
+                },
                 "announcement": {
                     "type": "string"
                 },
@@ -3812,18 +6224,39 @@
                 "bio": {
                     "type": "string"
                 },
+                "bottom_links": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.FooterLink"
+                    }
+                },
                 "brand_color": {
                     "type": "string"
                 },
                 "closed": {
                     "type": "boolean"
                 },
+                "copyright": {
+                    "type": "string"
+                },
                 "description": {
                     "type": "string",
                     "maxLength": 2000
                 },
+                "discovery": {
+                    "$ref": "#/definitions/v1.Discovery"
+                },
                 "expected_version": {
                     "type": "integer"
+                },
+                "footer_links": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.FooterLink"
+                    }
+                },
+                "founded_on": {
+                    "type": "string"
                 },
                 "github": {
                     "type": "string"
@@ -3831,11 +6264,26 @@
                 "icon": {
                     "type": "string"
                 },
+                "icp_number": {
+                    "type": "string"
+                },
                 "logo_asset_id": {
                     "type": "string"
                 },
+                "navigation": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.FooterLink"
+                    }
+                },
                 "nickname": {
                     "type": "string"
+                },
+                "police_number": {
+                    "type": "string"
+                },
+                "registration_closed": {
+                    "type": "boolean"
                 },
                 "seo_description": {
                     "type": "string"
@@ -3848,6 +6296,12 @@
                 },
                 "slogan": {
                     "type": "string"
+                },
+                "social_links": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.SocialLink"
+                    }
                 },
                 "subtitle": {
                     "type": "string"
@@ -3867,6 +6321,9 @@
         "v1.SiteResponse": {
             "type": "object",
             "properties": {
+                "about_page_id": {
+                    "type": "string"
+                },
                 "announcement": {
                     "type": "string"
                 },
@@ -3876,13 +6333,34 @@
                 "bio": {
                     "type": "string"
                 },
+                "bottom_links": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.FooterLink"
+                    }
+                },
                 "brand_color": {
                     "type": "string"
                 },
                 "closed": {
                     "type": "boolean"
                 },
+                "copyright": {
+                    "type": "string"
+                },
                 "description": {
+                    "type": "string"
+                },
+                "discovery": {
+                    "$ref": "#/definitions/v1.Discovery"
+                },
+                "footer_links": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.FooterLink"
+                    }
+                },
+                "founded_on": {
                     "type": "string"
                 },
                 "github": {
@@ -3891,11 +6369,26 @@
                 "icon": {
                     "type": "string"
                 },
+                "icp_number": {
+                    "type": "string"
+                },
                 "logo_asset_id": {
                     "type": "string"
                 },
+                "navigation": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.FooterLink"
+                    }
+                },
                 "nickname": {
                     "type": "string"
+                },
+                "police_number": {
+                    "type": "string"
+                },
+                "registration_closed": {
+                    "type": "boolean"
                 },
                 "seo_description": {
                     "type": "string"
@@ -3908,6 +6401,12 @@
                 },
                 "slogan": {
                     "type": "string"
+                },
+                "social_links": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.SocialLink"
+                    }
                 },
                 "subtitle": {
                     "type": "string"
@@ -3922,6 +6421,23 @@
                     "type": "integer"
                 },
                 "website": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.SocialLink": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "platform": {
+                    "type": "string"
+                },
+                "url": {
                     "type": "string"
                 }
             }
@@ -4009,6 +6525,9 @@
                 "id": {
                     "type": "string"
                 },
+                "is_owner": {
+                    "type": "boolean"
+                },
                 "must_change_password": {
                     "type": "boolean"
                 },
@@ -4053,6 +6572,12 @@
         }
     },
     "securityDefinitions": {
+        "MCPBearer": {
+            "description": "Bearer token issued by the site owner.",
+            "type": "apiKey",
+            "name": "Authorization",
+            "in": "header"
+        },
         "SessionCookie": {
             "description": "Send the host-only __Host-kc_session cookie.",
             "type": "apiKey",

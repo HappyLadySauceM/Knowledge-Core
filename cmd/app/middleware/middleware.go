@@ -202,6 +202,11 @@ func LimitRequestBody(maxBytes int64, upload ...UploadPolicy) gin.HandlerFunc {
 func RequestTimeout(timeout time.Duration, upload ...UploadPolicy) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		bound := timeout
+		switch c.FullPath() {
+		case "/api/v1/blog/ai/chat", "/api/v1/admin/ai/summary", "/api/v1/admin/ai/test", "/api/v1/mcp":
+			bound = 90 * time.Second
+			_ = http.NewResponseController(c.Writer).SetWriteDeadline(time.Now().Add(bound + 5*time.Second))
+		}
 		if len(upload) == 1 && isUpload(c) {
 			bound = upload[0].Timeout
 			controller := http.NewResponseController(c.Writer)

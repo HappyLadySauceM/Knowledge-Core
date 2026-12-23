@@ -51,6 +51,7 @@ type AccountState struct {
 	DisplayName                              string
 	Status                                   AccountStatus
 	VerifiedAt                               *int64
+	ReaderRegistration                       bool
 	SecurityVersion                          int64
 	PasswordHash, GitHubSubject, GitHubEmail string
 	MustChangePassword                       bool
@@ -116,7 +117,7 @@ func (a Account) Snapshot() AccountState { return cloneAccount(a.state) }
 func (a Account) LoadedSecurityVersion() int64 { return a.loadedSecurityVersion }
 
 func (a Account) CanAuthenticate() bool {
-	return a.state.Status == AccountActive && a.state.VerifiedAt != nil && a.state.SecurityVersion > 0
+	return a.state.Status == AccountActive && (a.state.VerifiedAt != nil || a.state.ReaderRegistration) && a.state.SecurityVersion > 0
 }
 func (a *Account) bumpVersion() error {
 	if a.state.SecurityVersion < 1 || a.state.SecurityVersion == math.MaxInt64 {
@@ -356,4 +357,27 @@ func SessionAdmissionPolicy(sessions []SessionState) []SessionID {
 		ids[i] = items[i].ID
 	}
 	return ids
+}
+
+// NewReader creates a password account without claiming email ownership.
+// NewReader 创建可用密码登录但未验证邮箱归属的读者账号。
+func NewReader(id AccountID, email Email, username, hash string) (Account, error) {
+	name, err := ValidateChosenUsername(username)
+	if err != nil {
+		return Account{}, err
+	}
+	display := name
+	if len(display) > 32 {
+		display = display[:32]
+	}
+	return RestoreAccount(AccountState{ID: id, Email: email, Username: name, DisplayName: display, PasswordHash: hash, Status: AccountActive, SecurityVersion: 1, ReaderRegistration: true})
+}
+
+func (a *Account) Rename(name string) error {
+	name = strings.TrimSpace(name)
+	if ValidateDisplayName(name) != nil || len([]rune(name)) > 32 {
+		return ErrInvalidDisplayName
+	}
+	a.state.DisplayName = name
+	return nil
 }

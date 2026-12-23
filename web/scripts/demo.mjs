@@ -38,7 +38,7 @@ async function call(path, method = "GET", data) {
 token = (await call("/auth/csrf")).token;
 const login = await call("/auth/login", "POST", { identifier, password });
 token = login.csrf_token || token;
-const site = () => call("/blog/site");
+const site = () => call("/admin/site");
 function saveSite({ version, ...settings }) {
   return call("/admin/site", "PUT", { ...settings, expected_version: version });
 }
