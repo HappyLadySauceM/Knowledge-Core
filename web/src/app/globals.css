@@ -467,23 +467,15 @@
   font-size: 24px;
   margin-bottom: 20px;
 }
-.discussion textarea,
-.discussion blockquote {
+.discussion textarea {
   display: block;
   width: 100%;
   margin: 15px 0;
   min-height: 95px;
 }
-.discussion blockquote {
-  background: var(--muted);
-  padding: 18px;
-}
 .discussion form,
 .lookup {
   margin-bottom: 28px;
-}
-.discussion span {
-  margin-left: 12px;
 }
 :is(.discussion, .fields, .attributes, .bar, .lookup)
   :is(input:not([type="checkbox"], [type="hidden"]), textarea, select),
@@ -942,4 +934,58 @@ label:has(input[type="file"]:disabled) {
     translate: none !important;
     scale: none !important;
   }
+}
+.account-portrait,
+.comment-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  transition: box-shadow 0.18s ease;
+}
+.account-portrait {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+}
+:is(.account-portrait, .comment-avatar):hover {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 12%, transparent);
+}
+.public-profile-card {
+  z-index: 100;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 18px;
+  width: min(302px, calc(100vw - 24px));
+  max-height: var(--radix-hover-card-content-available-height);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 10px 32px rgb(15 23 42 / 0.14);
+}
+.author-site {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: min(100%, 15rem);
+  width: fit-content;
+  font-size: 13px;
+  color: var(--primary);
+}
+.author-site span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.author-site svg {
+  flex: none;
+}
+.author-site:hover {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  border-radius: 5px;
 }

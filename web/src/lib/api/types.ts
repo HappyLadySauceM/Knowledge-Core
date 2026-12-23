@@ -1,4 +1,5 @@
 export type User = {
+  is_owner: boolean;
   security_version: number;
   id: string;
   // Optional sign-in username; an empty string means the account has none.
@@ -29,6 +30,8 @@ export type Article = {
   version: number;
 };
 export type Site = {
+  registration_closed: boolean;
+  social_links?: Social[] | null;
   avatar: string;
   nickname: string;
   bio: string;
@@ -78,6 +81,10 @@ export type Term = {
   name: string;
 };
 export type Comment = {
+  username?: string;
+  has_avatar?: boolean;
+  website?: string;
+  website_name?: string;
   title?: string;
   id: string;
   article_id: string;
@@ -86,4 +93,21 @@ export type Comment = {
   reply: string;
   created_at: string;
   status: "approved" | "rejected" | "pending";
+};
+
+export type Social = {
+  platform:
+    | "email"
+    | "weibo"
+    | "facebook"
+    | "rss"
+    | "github"
+    | "bilibili"
+    | "douyin"
+    | "cc"
+    | "website"
+    | "custom";
+  label: string;
+  url: string;
+  enabled: boolean;
 };
