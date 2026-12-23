@@ -1,56 +1,52 @@
-name: build-images
+name: "ci: 构建并发布 Knowledge-Core 镜像"
 
 on:
+  pull_request:
   push:
     branches: [main]
-    paths:
-      - "cmd/**"
-      - "api/**"
-      - "internal/**"
-      - "pkg/**"
-      - "sql/**"
-      - "third_party/**"
-      - "web/**"
-      - "go.mod"
-      - "go.sum"
-      - "Dockerfile"
-      - ".dockerignore"
-      - ".github/workflows/build-images.yml"
   workflow_dispatch:
+    inputs:
+      skip_verify:
+        description: 仅 main 生效，跳过门禁，只编译并发布镜像
+        type: boolean
+        default: false
+
+concurrency:
+  group: build-images-${{ github.ref }}
+  queue: max
+  cancel-in-progress: false
+
+permissions:
+  contents: read
 
 env:
   ZOT: zot.infra-registry.svc.cluster.local:5000
-  PROJECT: knowledge-core
   CGO_ENABLED: "0"
-  # 前端依赖走国内镜像，冷启动也快；不改仓库 .npmrc，避免影响本地开发。
+  GOTOOLCHAIN: auto
+  GOPROXY: https://goproxy.cn,direct
   NPM_CONFIG_REGISTRY: https://registry.npmmirror.com
-  # docker/build-push-action 默认每个矩阵任务上传一个 build record artifact，
-  # 这里关掉，Artifacts 只保留工作流自己上传的 Knowledge-Core-api / Knowledge-Core-web。
   DOCKER_BUILD_RECORD_UPLOAD: "false"
 
 jobs:
-  # 按镜像维度判定变更来源：只有对应代码变化时才重建该镜像，
-  # 避免 web 改动顺带推一个没变的 api 镜像、让 Image Updater 白滚一次。
   changes:
     runs-on: hls-standard
-    permissions:
-      contents: read
+    timeout-minutes: 10
     outputs:
-      api: ${{ steps.filter.outputs.api }}
-      web: ${{ steps.filter.outputs.web }}
-      images: ${{ steps.matrix.outputs.images }}
+      api: ${{ steps.select.outputs.api }}
+      web: ${{ steps.select.outputs.web }}
+      publish: ${{ steps.select.outputs.publish }}
+      skip: ${{ steps.select.outputs.skip }}
     steps:
-      # push 到主分支时 paths-filter 用 git diff 对比 push 前的提交，需要完整历史。
       - uses: actions/checkout@v7
+        if: github.event_name == 'push'
         with:
           fetch-depth: 0
-
-      # workflow_dispatch 没有可比对的 base，跳过判定，由下一步按全量处理。
-      # 只改本工作流时两个 filter 都不命中：不重建镜像，构建链路靠 workflow_dispatch 验证。
-      - if: github.event_name != 'workflow_dispatch'
-        id: filter
+          persist-credentials: false
+      - id: filter
+        if: github.event_name == 'push'
         uses: dorny/paths-filter@v3
         with:
+          base: ${{ github.event.before }}
           filters: |
             api:
               - "cmd/**"
@@ -63,181 +59,355 @@ jobs:
               - "go.sum"
               - "Dockerfile"
               - ".dockerignore"
+              - "Justfile"
+              - "scripts/api/**"
+              - "scripts/build/**"
+            workflow:
+              - ".github/workflows/build-images.yml"
             web:
               - "web/**"
 
-      - name: 汇总待构建镜像
-        id: matrix
+      - id: select
         env:
-          EVENT: ${{ github.event_name }}
-          CHANGED: ${{ steps.filter.outputs.changes }}
+          API: ${{ steps.filter.outputs.api }}
+          WEB: ${{ steps.filter.outputs.web }}
+          WORKFLOW: ${{ steps.filter.outputs.workflow }}
+          SKIP: ${{ inputs.skip_verify }}
         run: |
-          set -euo pipefail
-          if [ "$EVENT" = "workflow_dispatch" ]; then
-            echo 'images=["api","web"]' >> "$GITHUB_OUTPUT"
+          publish=false
+          skip=false
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            if [[ "$API" == true || "$WEB" == true ]]; then
+              publish=true
+            elif [[ "$WORKFLOW" == true ]]; then
+              API=true
+              WEB=true
+            fi
           else
-            echo "images=${CHANGED:-[]}" >> "$GITHUB_OUTPUT"
+            API=true
+            WEB=true
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]; then
+              publish=true
+              skip="$SKIP"
+            fi
           fi
+          printf 'api=%s\nweb=%s\npublish=%s\nskip=%s\n' "$API" "$WEB" "$publish" "$skip" >> "$GITHUB_OUTPUT"
 
-  verify:
+  verify-go:
     needs: changes
+    if: needs.changes.outputs.api == 'true' && needs.changes.outputs.skip != 'true'
     runs-on: hls-builder
+    timeout-minutes: 45
+    container: &verify-container
+      image: &ubuntu zot.infra-registry.svc.cluster.local:5000/infrastructure/ubuntu:24.04@sha256:9a04f13b3f80ef056361e30868593b1cfd2279fe19e4081cb93a90bf56819d6a
+      credentials: &zot-pull
+        username: ${{ secrets.ZOT_USERNAME }}
+        password: ${{ secrets.ZOT_PASSWORD }}
+      options: >-
+        --user 1001:1001
+        ${{ github.event_name == 'pull_request' && '--volume /opt/arc-runner/knowledge-core/cache/verify:/cache' || '' }}
+      volumes: &toolchain
+        - /opt/arc-runner/knowledge-core/toolchains/v1:/opt/knowledge-core-tools:ro
+        - /opt/arc-runner/knowledge-core/toolchains/v1/etc/passwd:/etc/passwd:ro
+        - /opt/arc-runner/knowledge-core/toolchains/v1/etc/group:/etc/group:ro
+      env: &tool-env
+        PATH: /opt/knowledge-core-tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+        SSL_CERT_FILE: /opt/knowledge-core-tools/etc/ca-certificates.crt
+        NODE_EXTRA_CA_CERTS: /opt/knowledge-core-tools/etc/ca-certificates.crt
+    defaults: &verify-defaults
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
-
-      - name: 缓存 Go 模块
-        uses: actions/cache@v6
         with:
-          path: ~/go/pkg/mod
-          key: ${{ runner.os }}-gomod-${{ hashFiles('go.sum') }}
-          restore-keys: ${{ runner.os }}-gomod-
-
-      - name: 缓存 pnpm store
-        uses: actions/cache@v6
-        with:
-          path: ~/.local/share/pnpm/store
-          key: ${{ runner.os }}-pnpm-${{ hashFiles('web/pnpm-lock.yaml') }}
-          restore-keys: ${{ runner.os }}-pnpm-
-
-      - name: Go 校验
-        if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.api == 'true'
+          persist-credentials: false
+      - name: 准备校验目录
         run: |
-          set -euo pipefail
-          go env -w GOPROXY=https://goproxy.cn,direct
+          cache="$RUNNER_TEMP/knowledge-core-cache"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then cache=/cache; fi
+          mkdir -p "$cache"/{go/mod,go/build}
+          {
+            echo "GOMODCACHE=$cache/go/mod"
+            echo "GOCACHE=$cache/go/build"
+          } >> "$GITHUB_ENV"
+      - name: Go 校验
+        run: |
           just verify
           git diff --exit-code
 
-      - name: 前端依赖与测试
-        if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.web == 'true'
+  verify-web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true' && needs.changes.outputs.skip != 'true'
+    runs-on: hls-builder
+    timeout-minutes: 45
+    container: *verify-container
+    defaults: *verify-defaults
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: 准备校验目录
+        run: |
+          cache="$RUNNER_TEMP/knowledge-core-cache"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then cache=/cache; fi
+          mkdir -p "$cache"/{pnpm/store,npm}
+          {
+            echo "PNPM_STORE=$cache/pnpm/store"
+            echo "NPM_CONFIG_CACHE=$cache/npm"
+          } >> "$GITHUB_ENV"
+      - name: Web 校验
         working-directory: web
         run: |
-          set -euo pipefail
-          pnpm install --frozen-lockfile
+          pnpm install --frozen-lockfile --store-dir "$PNPM_STORE"
           pnpm lint
-          pnpm typecheck
           pnpm test
+          pnpm typecheck
           pnpm build
 
-      - name: 准备生产依赖
-        if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.web == 'true'
+  verify:
+    needs: [changes, verify-go, verify-web]
+    if: >-
+      !cancelled() && needs.changes.outputs.skip != 'true'
+    runs-on: hls-standard
+    timeout-minutes: 5
+    steps:
+      - name: 汇总校验结果
+        env:
+          GO_RESULT: ${{ needs.verify-go.result }}
+          WEB_RESULT: ${{ needs.verify-web.result }}
+          EXPECT_GO: ${{ needs.changes.outputs.api == 'true' && 'success' || 'skipped' }}
+          EXPECT_WEB: ${{ needs.changes.outputs.web == 'true' && 'success' || 'skipped' }}
+        run: |
+          test "${{ needs.changes.result }}" = success
+          test "$GO_RESULT" = "$EXPECT_GO"
+          test "$WEB_RESULT" = "$EXPECT_WEB"
+
+  compile:
+    needs: [changes, verify]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      needs.changes.outputs.publish == 'true' && (
+        needs.verify.result == 'success' ||
+        (needs.changes.outputs.skip == 'true' && needs.verify.result == 'skipped')
+      )
+    runs-on: hls-builder
+    timeout-minutes: 30
+    container: *verify-container
+    defaults: *verify-defaults
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: 编译 API
+        if: &api needs.changes.outputs.api == 'true'
+        env:
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/knowledge-core" ./cmd
+      - uses: actions/upload-artifact@v7
+        if: *api
+        with:
+          name: knowledge-core-api-${{ github.sha }}
+          path: ${{ runner.temp }}/knowledge-core
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+      - name: 构建 Next.js 和生产依赖
+        if: &web needs.changes.outputs.web == 'true'
         working-directory: web
         run: |
-          set -euo pipefail
-          rm -rf .runtime
+          pnpm install --frozen-lockfile
+          pnpm build
           mkdir -p .runtime
           cp package.json pnpm-lock.yaml .runtime/
           pnpm install --prod --frozen-lockfile --dir .runtime --config.node-linker=hoisted
-
-      - name: 编译二进制
-        if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.api == 'true'
-        run: |
-          set -euo pipefail
-          go build -trimpath -ldflags="-s -w" -o bin/knowledge-core ./cmd
-
+          tar czf "$RUNNER_TEMP/web.tar.gz" .next/standalone .next/static public .runtime/node_modules
       - uses: actions/upload-artifact@v7
-        if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.api == 'true'
+        if: *web
         with:
-          name: Knowledge-Core-api
-          path: bin/knowledge-core
+          name: knowledge-core-web-${{ github.sha }}
+          path: ${{ runner.temp }}/web.tar.gz
+          if-no-files-found: error
+          overwrite: true
           retention-days: 1
 
-      - uses: actions/upload-artifact@v7
-        if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.web == 'true'
-        with:
-          name: Knowledge-Core-web
-          include-hidden-files: true
-          retention-days: 1
-          path: |
-            web/.next/standalone
-            web/.next/static
-            web/public
-            web/.runtime
-
-  build:
-    name: Build Knowledge-Core-${{ matrix.name }}
-    needs: [changes, verify]
-    # 只跑变更过的镜像；images 为空时整体跳过（job 级 if 不认 matrix，故用动态矩阵）。
-    if: needs.changes.outputs.images != '[]'
+  release:
+    needs: [changes, compile]
+    if: >-
+      always() && needs.compile.result == 'success' &&
+      github.ref == 'refs/heads/main' && (
+        github.event_name == 'push' ||
+        github.event_name == 'workflow_dispatch'
+      )
     runs-on: hls-builder
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
-    strategy:
-      fail-fast: false
-      matrix:
-        name: ${{ fromJSON(needs.changes.outputs.images) }}
+    container:
+      image: *ubuntu
+      credentials: *zot-pull
+      options: --user 1001:1001 --group-add 123
+      volumes: *toolchain
+      env: *tool-env
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
-
-      # tag 用 7 位提交前缀，与 Argo CD Image Updater 的 allowTags 正则一致。
-      - name: 计算镜像 tag
-        run: echo "SHORT_SHA=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
-
-      - uses: actions/download-artifact@v8
         with:
-          name: Knowledge-Core-${{ matrix.name }}
-          path: ${{ matrix.name == 'api' && 'bin' || 'web' }}
-
-      # dind 拉不到 Docker Hub（EOF），buildkit 镜像必须用 Zot 里的那份；
-      # 登录必须早于 setup-buildx，否则 buildx 创建 builder 时拉不到镜像。
+          persist-credentials: false
+      - name: 准备发布目录
+        run: |
+          config="$RUNNER_TEMP/knowledge-core-docker"
+          mkdir -p "$config/cli-plugins"
+          ln -s /opt/knowledge-core-tools/libexec/docker-buildx "$config/cli-plugins/docker-buildx"
+          {
+            echo "DOCKER_CONFIG=$config"
+            echo "SHORT_SHA=$(git rev-parse HEAD | cut -c1-7)"
+            echo "HEAD_SHA=$(git rev-parse HEAD)"
+            echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)"
+          } >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v8
+        if: *api
+        with:
+          name: knowledge-core-api-${{ github.sha }}
+          path: bin
+      - uses: actions/download-artifact@v8
+        if: *web
+        with:
+          name: knowledge-core-web-${{ github.sha }}
+          path: ${{ runner.temp }}
+      - name: 检查 API 产物
+        if: *api
+        run: test -s bin/knowledge-core
+      - name: 检查 Web 产物
+        if: *web
+        run: |
+          tar xzf "$RUNNER_TEMP/web.tar.gz" -C web
+          test -s web/.next/standalone/server.js
+          test -d web/.next/static
+          test -d web/.runtime/node_modules/next
       - uses: docker/login-action@v4
         with:
           registry: ${{ env.ZOT }}
           username: ${{ secrets.ZOT_USERNAME }}
           password: ${{ secrets.ZOT_PASSWORD }}
-
-      - uses: docker/setup-buildx-action@v4
-        with:
-          driver-opts: image=zot.infra-registry.svc.cluster.local:5000/infrastructure/buildkit:buildx-stable-1
-          buildkitd-config-inline: |
-            [registry."zot.infra-registry.svc.cluster.local:5000"]
-              insecure = true
-
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push Knowledge-Core-${{ matrix.name }}
-        id: build
+          password: ${{ github.token }}
+      - uses: docker/setup-buildx-action@v4
+        with:
+          driver-opts: image=${{ env.ZOT }}/infrastructure/buildkit:buildx-stable-1@sha256:98cc6a3fc46220d00f8224ae483f3274fc874e9be8d7dd1e2e2c5481209228b5
+          buildkitd-config-inline: |
+            [registry."${{ env.ZOT }}"]
+              insecure = true
+      - name: 打包并推送 API 到 GHCR
+        if: *api
+        id: api
         uses: docker/build-push-action@v7
         with:
-          context: ${{ matrix.name == 'api' && '.' || 'web' }}
-          file: ${{ matrix.name == 'api' && 'Dockerfile' || 'web/Dockerfile' }}
+          context: .
+          platforms: linux/amd64
+          provenance: false
           push: true
-          cache-from: type=gha,scope=knowledge-core-${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=knowledge-core-${{ matrix.name }}
-          tags: |
-            ghcr.io/happyladysaucem/${{ env.PROJECT }}-${{ matrix.name }}:${{ env.SHORT_SHA }}
-            ${{ env.ZOT }}/${{ env.PROJECT }}/${{ matrix.name }}:${{ env.SHORT_SHA }}
-
-      - name: 缓存 cosign
-        id: cosign-cache
-        uses: actions/cache@v6
+          tags: ghcr.io/happyladysaucem/knowledge-core-api:${{ env.SHORT_SHA }}
+          labels: &labels |
+            org.opencontainers.image.version=${{ env.SHORT_SHA }}
+            org.opencontainers.image.revision=${{ env.HEAD_SHA }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+      - name: 打包并推送 Web 到 GHCR
+        if: *web
+        id: web
+        uses: docker/build-push-action@v7
         with:
-          path: ~/.local/bin/cosign
-          key: ${{ runner.os }}-cosign-2.4.1
+          context: web
+          platforms: linux/amd64
+          provenance: false
+          push: true
+          tags: ghcr.io/happyladysaucem/knowledge-core-web:${{ env.SHORT_SHA }}
+          labels: *labels
+      - name: 确认 GitHub Packages 新版本
+        uses: actions/github-script@v9
+        env: &digests
+          API_DIGEST: ${{ steps.api.outputs.digest }}
+          WEB_DIGEST: ${{ steps.web.outputs.digest }}
+        with:
+          script: |
+            const expected = {api: ${{ needs.changes.outputs.api }}, web: ${{ needs.changes.outputs.web }}};
+            for (const [component, digest] of Object.entries({
+              api: process.env.API_DIGEST, web: process.env.WEB_DIGEST
+            })) {
+              if (!expected[component]) continue;
+              if (!digest) throw new Error(component + ' missing build digest');
+              const params = {
+                org: context.repo.owner, package_type: 'container',
+                package_name: 'knowledge-core-' + component
+              };
+              const { data: pkg } = await github.request(
+                'GET /orgs/{org}/packages/{package_type}/{package_name}', params
+              );
+              if (pkg.visibility !== 'public' ||
+                  pkg.repository?.full_name !== process.env.GITHUB_REPOSITORY) {
+                throw new Error(params.package_name + ' must be public and linked to ' + process.env.GITHUB_REPOSITORY);
+              }
 
-      - name: Install cosign
-        if: steps.cosign-cache.outputs.cache-hit != 'true'
+              const route = 'GET /orgs/{org}/packages/{package_type}/{package_name}/versions';
+              let version;
+              for (let attempt = 0; attempt < 8; attempt++) {
+                const versions = await github.paginate(route, { ...params, per_page: 100 });
+                version = versions.find(item => item.name === digest &&
+                  item.metadata?.container?.tags?.includes(process.env.SHORT_SHA));
+                if (version) break;
+                await new Promise(resolve => setTimeout(resolve, 5000));
+              }
+              if (!version) throw new Error(params.package_name + ' version tag and digest were not indexed');
+              await core.summary.addLink(params.package_name + ' ' + process.env.SHORT_SHA, version.html_url)
+                .addEOL().write();
+            }
+      - name: 匿名核对 GHCR 摘要
+        env: *digests
         run: |
-          set -euo pipefail
-          mkdir -p "$HOME/.local/bin"
-          curl -fsSL -o "$HOME/.local/bin/cosign" \
-            https://github.com/sigstore/cosign/releases/download/v2.4.1/cosign-linux-amd64
-          chmod +x "$HOME/.local/bin/cosign"
-
-      - name: Sign image
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d)
+          trap 'unlink "$DOCKER_CONFIG/config.json"; rmdir "$DOCKER_CONFIG"' EXIT
+          printf '{"auths":{}}\n' > "$DOCKER_CONFIG/config.json"
+          for component in api web; do
+            digest_var="${component^^}_DIGEST"
+            digest="${!digest_var}"
+            [[ -n "$digest" ]] || continue
+            test "$(crane digest "ghcr.io/happyladysaucem/knowledge-core-$component:$SHORT_SHA")" = "$digest"
+          done
+      - name: 同步、签名并发布 Zot 镜像
         env:
+          API_DIGEST: ${{ steps.api.outputs.digest }}
+          WEB_DIGEST: ${{ steps.web.outputs.digest }}
           COSIGN_KEY: ${{ secrets.COSIGN_KEY }}
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
         run: |
-          set -euo pipefail
-          printf '%s' "$COSIGN_KEY" > /tmp/cosign.key
-          chmod 600 /tmp/cosign.key
-          "$HOME/.local/bin/cosign" sign --key /tmp/cosign.key --yes --tlog-upload=false \
-            --allow-insecure-registry \
-            --registry-username "${{ secrets.ZOT_USERNAME }}" \
-            --registry-password "${{ secrets.ZOT_PASSWORD }}" \
-            "${{ env.ZOT }}/${{ env.PROJECT }}/${{ matrix.name }}@${{ steps.build.outputs.digest }}"
+          umask 077
+          key=$(mktemp)
+          trap 'unlink "$key"' EXIT
+          printf '%s' "$COSIGN_KEY" > "$key"
+          unset COSIGN_KEY
+          for component in api web; do
+            digest_var="${component^^}_DIGEST"
+            digest="${!digest_var}"
+            [[ -n "$digest" ]] || continue
+            image="$ZOT/knowledge-core/$component"
+            crane copy "ghcr.io/happyladysaucem/knowledge-core-$component@$digest" "$image:staging"
+            test "$(crane digest "$image:staging")" = "$digest"
+            cosign sign --key "$key" --yes --tlog-upload=false "$image@$digest"
+          done
+
+          for component in api web; do
+            digest_var="${component^^}_DIGEST"
+            digest="${!digest_var}"
+            [[ -n "$digest" ]] || continue
+            image="$ZOT/knowledge-core/$component"
+            crane tag "$image@$digest" "$SHORT_SHA"
+            test "$(crane digest "$image:$SHORT_SHA")" = "$digest"
+          done
