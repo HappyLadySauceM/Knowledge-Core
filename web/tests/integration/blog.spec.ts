@@ -116,6 +116,11 @@ test("分类、标签、设置与响应式导航", async ({ page: p }) => {
   await expect(p.getByPlaceholder("文章标题")).toHaveValue("引用跳转测试");
   await p.goto("/admin/settings");
   await p.getByLabel("站点名称").fill("编辑部");
+  await p.getByRole("button", { name: "外观", exact: true }).click();
+  const color = p.getByLabel("主题色", { exact: true });
+  await color.fill("#bb6622");
+  await p.getByRole("button", { name: "重置为默认色" }).click();
+  await expect(color).toHaveValue("#425aef");
   await p.getByText("保存设置").click();
   await expect(p.getByText("已保存")).toBeVisible();
   await p.goto("/");
@@ -142,6 +147,21 @@ test("分类、标签、设置与响应式导航", async ({ page: p }) => {
   }
   for (const url of ["/rss.xml", "/sitemap.xml"])
     expect((await p.request.get(url)).ok()).toBeTruthy();
+  await test.step("站点设置刷新时保留本地修改并阻止覆盖新版本", async () => {
+    await p.goto("/admin/settings");
+    const title = p.getByLabel("站点名称");
+    await title.fill("尚未保存的标题");
+    const other = await p.context().newPage();
+    await other.goto("/admin/settings");
+    await other.getByLabel("站点名称").fill("另一个窗口的标题");
+    await other.getByText("保存设置").click();
+    await expect(other.getByText("已保存")).toBeVisible();
+    await other.close();
+    await p.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    await expect(p.getByText(/站点设置已在其他页面更新/)).toBeVisible();
+    await expect(title).toHaveValue("尚未保存的标题");
+    await expect(p.getByRole("button", { name: "保存设置" })).toBeDisabled();
+  });
 });
 test("旧链接、媒体私有保护、封面、搜索与删除", async ({ page: p }) => {
   const response = await p.request.get("/workspace/documents", {
@@ -217,6 +237,26 @@ test("旧链接、媒体私有保护、封面、搜索与删除", async ({ page:
   const reference = p.getByRole("link", { name: /封面测试/ }).first();
   await expect(reference).toContainText("封面");
   await expect(reference).toHaveAttribute("href", /\/admin\/posts\//);
+  await p.goto("/admin/settings");
+  await p.getByRole("button", { name: "外观", exact: true }).click();
+  for (const [name, alt] of [
+    ["Logo", "页头 Logo"],
+    ["站点图标", "浏览器标签页图标"],
+    ["分享图片", "分享图片预览"],
+  ]) {
+    if (name === "分享图片")
+      await p.getByRole("button", { name: "搜索与分享" }).click();
+    await p.getByRole("button", { name: "选择" + name }).click();
+    await p.getByRole("button", { name: /^cover-new.png/ }).click();
+    await expect(p.getByAltText(alt, { exact: true })).toHaveAttribute(
+      "src",
+      url,
+    );
+    await p.getByRole("button", { name: "移除" + name }).click();
+    await expect(p.getByAltText(alt, { exact: true })).toHaveCount(0);
+  }
+  await p.keyboard.press("Escape");
+  await expect(p.getByRole("dialog")).toHaveCount(0);
   await p.goto("/docs/cover");
   await expect(p).toHaveURL(/posts\/cover/);
   await expect(p.locator(".story .hero-photo img")).toBeVisible();
@@ -326,6 +366,9 @@ test("站主改名、注销和重新登录", async ({ page: p }) => {
   await p.getByLabel("密码", { exact: true }).fill("Test-owner-password-2026!");
   await p.getByRole("button", { name: "登录", exact: true }).click();
   await expect(p).toHaveURL(/admin\/account/);
+  await expect(p.getByRole("dialog", { name: "个人设置" })).toBeVisible();
+  await p.keyboard.press("Escape");
+  await expect(p).toHaveURL(/\/admin$/);
   await p.getByTitle("退出登录").click();
   await expect(p).toHaveURL(/login/);
   await p.goto("/admin");
@@ -369,6 +412,11 @@ test("站主资料、搜索、批量发布和移动导航", async ({ page: p }) 
   await expect(p.getByText("已保存")).toBeVisible();
   await p.goto("/admin");
   await p.getByLabel("统计周期").selectOption("7");
+  await p.getByRole("link", { name: "站点设置" }).click();
+  await p.getByLabel("首页标语").fill("未保存");
+  await p.keyboard.press("Escape");
+  await p.getByRole("button", { name: "确认", exact: true }).click();
+  await expect(p.getByLabel("统计周期")).toHaveValue("7");
   await p.keyboard.press("Control+k");
   await p.getByPlaceholder("搜索…").fill("站点设置");
   await p.getByRole("dialog").getByText("站点设置").click();

@@ -628,6 +628,14 @@ a.reference-card:hover svg:last-child {
   --sheet-min: 360px;
   --sheet-max: 440px;
 }
+.adaptive-sheet.account-settings {
+  --sheet-min: 440px;
+  --sheet-max: 560px;
+}
+.adaptive-sheet.site-settings {
+  --sheet-min: clamp(640px, 60vw, 900px);
+  --sheet-max: 960px;
+}
 .adaptive-sheet.media-detail {
   --sheet-min: clamp(480px, 40vw, 600px);
   --sheet-max: 720px;
@@ -658,6 +666,24 @@ a.reference-card:hover svg:last-child {
   padding: var(--pad);
   scrollbar-gutter: auto;
 }
+.preferences > .bar {
+  margin: 0;
+  padding: 12px var(--pad);
+  background: var(--muted);
+  gap: 4px;
+}
+.preferences > .bar button {
+  border: 0;
+  background: none;
+  min-height: 34px;
+  padding: 6px 10px;
+}
+.preferences > .bar button[aria-pressed="true"] {
+  color: var(--primary);
+  background: var(--card);
+  box-shadow: 0 1px 5px #11223312;
+  font-weight: 600;
+}
 .preferences footer {
   display: flex;
   align-items: center;
@@ -667,6 +693,35 @@ a.reference-card:hover svg:last-child {
 .preferences .notice {
   margin-right: auto;
   color: var(--primary);
+}
+.preferences .panel {
+  margin: 0 0 16px;
+  border-radius: 14px;
+}
+.preferences .panel h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.preferences .panel > p,
+.preferences small {
+  color: var(--muted-foreground);
+}
+.preferences .fields,
+.preferences fieldset {
+  min-width: 0;
+}
+.settings-layout {
+  display: grid;
+  align-content: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 24px;
+}
+.account-settings .sheet-scroll {
+  background: var(--background);
+}
+.account-settings .notice {
+  display: block;
+  margin-bottom: 12px;
 }
 .media-body {
   display: flex;
@@ -777,6 +832,14 @@ a.reference-card:is(:hover, :focus-visible) {
     min-width: 100%;
     max-width: 100%;
   }
+  .preferences > .bar {
+    padding: 10px;
+    gap: 0;
+  }
+  .preferences > .bar button {
+    font-size: 13px;
+    padding: 5px 7px;
+  }
   .media-detail footer :is(button, label),
   .media-body > div.flex button,
   .media-body > div.flex a {
@@ -798,6 +861,129 @@ a.reference-card:is(:hover, :focus-visible) {
     height: 30px;
     padding: 6px;
   }
+}
+
+.brand-control,
+.asset-field,
+.asset-swatch,
+.preview-tab {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.brand-control,
+.asset-field {
+  border: 1px solid var(--border);
+  padding: 12px;
+  border-radius: 12px;
+}
+.brand-control {
+  margin-top: 6px;
+  flex-wrap: wrap;
+  padding-block: 7px;
+}
+.brand-control .action-link {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  font-size: 13px;
+}
+.brand-control button:disabled {
+  color: var(--muted-foreground);
+  cursor: default;
+}
+.site-settings .brand-control input[type="color"] {
+  width: 38px;
+  height: 34px;
+  min-height: 0;
+  margin: 0;
+  padding: 1px;
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+.brand-control input::-webkit-color-swatch {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.asset-swatch {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 10px;
+  overflow: hidden;
+  justify-content: center;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.asset-swatch img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.asset-field button.text-destructive {
+  min-height: 24px;
+}
+.asset-select {
+  margin-left: auto;
+  flex: none;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--input);
+  font-size: 13px;
+}
+.asset-select:hover {
+  color: var(--primary);
+  background: var(--accent);
+  border-color: currentColor;
+}
+.site-preview {
+  contain: inline-size;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.site-preview small {
+  line-height: 1.65;
+}
+.browser-preview,
+.share-card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.browser-preview {
+  background: var(--muted);
+}
+.preview-tab {
+  background: var(--card);
+  border-radius: 9px 9px 0 0;
+  padding: 9px 12px;
+  margin: 10px 10px 0;
+  width: min(80%, 220px);
+  font-size: 12px;
+  gap: 8px;
+}
+.preview-tab :is(img, svg),
+.browser-preview .wordmark :is(img, svg) {
+  flex: none;
+}
+.preview-tab img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+.browser-preview .wordmark {
+  background: var(--card);
+  padding: 18px;
+  border-top: 1px solid var(--border);
+}
+.share-card > img {
+  width: 100%;
+  aspect-ratio: 1200/630;
+  object-fit: cover;
 }
 @supports (appearance: base-select) {
   .fields select {

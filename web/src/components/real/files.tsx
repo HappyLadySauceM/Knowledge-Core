@@ -42,10 +42,12 @@ export function AssetPicker({
   onPick,
   onClose,
   publicImage = false,
+  title,
 }: {
   onPick: (asset: Asset) => void;
   onClose: () => void;
   publicImage?: boolean;
+  title?: string;
 }) {
   const [previewAsset, previewFile] = useState<Asset>();
   const user = useSession(),
@@ -73,7 +75,9 @@ export function AssetPicker({
       }}
     >
       <SheetContent className="writer-sheet media-picker">
-        <SheetTitle>{publicImage ? "选择封面图片" : "选择附件"}</SheetTitle>
+        <SheetTitle>
+          {title ?? (publicImage ? "选择封面图片" : "选择附件")}
+        </SheetTitle>
         <SheetDescription>
           {publicImage
             ? "仅显示公开图片"
