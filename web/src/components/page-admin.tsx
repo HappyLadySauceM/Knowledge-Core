@@ -1,4 +1,5 @@
 "use client";
+import { SettingSwitch } from "./ui/setting-switch";
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -530,11 +531,10 @@ function Editor({
           </summary>
           <div className="fields page-properties">
             <label>
-              <input
-                type="checkbox"
+              <SettingSwitch
                 checked={!v.no_index}
                 disabled={busy}
-                onChange={(e) => change({ no_index: !e.target.checked })}
+                onCheckedChange={(on) => change({ no_index: !on })}
               />
               允许搜索引擎收录
             </label>

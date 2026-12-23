@@ -19,7 +19,7 @@
 .property-lines label,
 .tag-property,
 .tag-property > div,
-.property-lines span,
+.property-lines label > span,
 .selection-bar,
 .resource > button {
   display: flex;
@@ -146,7 +146,7 @@
   border: 1px solid var(--input);
   min-height: 38px;
 }
-.property-lines button:hover {
+.property-lines button:not([role="switch"]):hover {
   background: var(--accent);
   color: var(--primary);
 }
@@ -161,7 +161,7 @@
 .tag-property:hover {
   background: var(--muted);
 }
-.property-lines span {
+.property-lines label > span {
   color: var(--ink);
   font-size: 13px;
   flex: 0 0 75px;
@@ -535,7 +535,7 @@
   .notebook .cm-scroller {
     font-size: 15px;
   }
-  .property-lines span {
+  .property-lines label > span {
     flex-basis: 56px;
   }
   .note-status {

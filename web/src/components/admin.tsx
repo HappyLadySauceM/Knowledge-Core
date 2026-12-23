@@ -1,4 +1,5 @@
 "use client";
+import { SettingSwitch } from "./ui/setting-switch";
 import { Avatar } from "./profile-card";
 import { ProfileHover, usePublicProfile } from "./profile-hover";
 import { ReaderAdmin } from "./reader-admin";
@@ -618,20 +619,18 @@ function Settings({
                         建站日期留空时按最早公开文章计算，首日计 1 天（UTC）。
                       </small>
                       <label>
-                        <input
-                          type="checkbox"
+                        <SettingSwitch
                           name="closed"
                           checked={v.closed}
-                          onChange={(e) => change({ closed: e.target.checked })}
+                          onCheckedChange={(on) => change({ closed: on })}
                         />{" "}
                         关闭全站评论
                       </label>
                       <label>
-                        <input
-                          type="checkbox"
+                        <SettingSwitch
                           checked={!v.registration_closed}
-                          onChange={(e) =>
-                            change({ registration_closed: !e.target.checked })
+                          onCheckedChange={(on) =>
+                            change({ registration_closed: !on })
                           }
                         />{" "}
                         允许用户注册

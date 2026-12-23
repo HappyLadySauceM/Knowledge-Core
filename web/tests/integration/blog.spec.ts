@@ -25,7 +25,12 @@ test("站主发布、读者留言、审核与撤回", async ({ page: p, browser 
   await p.getByLabel("永久链接").fill("demo");
   await p.getByText("SEO 设置", { exact: true }).click();
   await p.getByLabel("SEO 标题").fill("测试文章搜索标题");
-  await p.getByLabel("允许搜索引擎收录").uncheck();
+  const indexing = p.getByRole("switch", { name: "允许搜索引擎收录" });
+  await expect(indexing).toBeChecked();
+  await expect(indexing.locator(":scope > span")).toHaveCSS("width", "44px");
+  await expect(indexing.locator("span > span")).toHaveCSS("width", "20px");
+  await indexing.click();
+  await expect(indexing).not.toBeChecked();
   await p.getByLabel("精选顺序").selectOption("1");
   await p.getByRole("button", { name: "完成", exact: true }).click();
   await p.getByRole("button", { name: "Markdown 源码" }).click();

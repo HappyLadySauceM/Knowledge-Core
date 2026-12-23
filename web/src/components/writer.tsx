@@ -1,4 +1,5 @@
 "use client";
+import { SettingSwitch } from "./ui/setting-switch";
 import dynamic from "next/dynamic";
 import type { BlockHandle } from "./block-editor";
 import { useRouter } from "next/navigation";
@@ -743,10 +744,9 @@ function Editor({ initial }: { initial?: Article }) {
                       </label>
                       <label>
                         关闭评论
-                        <input
-                          type="checkbox"
+                        <SettingSwitch
                           checked={value.closed}
-                          onChange={(e) => change({ closed: e.target.checked })}
+                          onCheckedChange={(on) => change({ closed: on })}
                         />
                       </label>
                       <button
