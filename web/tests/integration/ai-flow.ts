@@ -1,8 +1,10 @@
 import { expect, type Page } from "@playwright/test";
 export async function agentFlow(p: Page) {
   await p.goto("/admin/mcp");
-  await p.getByRole("checkbox", { name: "已关闭" }).click();
-  await expect(p.getByRole("checkbox", { name: "已开启" })).toBeChecked();
+  const service = p.getByRole("switch", { name: "远程 MCP 服务" });
+  await expect(service.locator(":scope > span")).toHaveCSS("height", "24px");
+  await service.click();
+  await expect(service).toBeChecked();
   await p.getByRole("button", { name: "新建令牌" }).click();
   await p.getByLabel("令牌名称").fill("Codex");
   const mediaScope = p.getByLabel("媒体可见性与替换");
@@ -10,12 +12,12 @@ export async function agentFlow(p: Page) {
   await expect(mediaScope.locator("..")).toHaveCSS("flex-wrap", "nowrap");
   const expiry = p.getByLabel("到期时间（UTC）");
   const initial = await expiry.inputValue();
-  const unlimited = p.getByLabel("无期限");
-  await unlimited.check();
+  const unlimited = p.getByRole("switch", { name: "无期限" });
+  await unlimited.click();
   await expect(expiry).toBeHidden();
-  await unlimited.uncheck();
+  await unlimited.click();
   await expect(expiry).toHaveValue(initial);
-  await unlimited.check();
+  await unlimited.click();
   await p.getByRole("button", { name: "内容管理" }).click();
   await p.getByRole("button", { name: "生成令牌" }).click();
   const token = await p
@@ -312,8 +314,8 @@ export async function agentFlow(p: Page) {
   await p.getByLabel("API Key").fill("fixture-key");
   await p.getByLabel("摘要模型").fill("summary");
   await p.getByLabel("对话模型").fill("chat");
-  await p.getByLabel("开启文章摘要").check();
-  await p.getByLabel("开启公开问答").check();
+  await p.getByRole("switch", { name: "开启文章摘要" }).click();
+  await p.getByRole("switch", { name: "开启公开问答" }).click();
   await p.getByText("测试连接", { exact: true }).click();
   await expect(p.getByText(/连接成功/)).toBeVisible();
   await p.getByText("保存 AI 设置").click();
@@ -369,8 +371,8 @@ export async function agentFlow(p: Page) {
   await p.getByRole("button", { name: "确认", exact: true }).click();
   await expect(p.getByText(/暂无令牌/)).toBeVisible();
   expect((await p.request.post("/api/v1/mcp", { headers })).status()).toBe(401);
-  await p.getByRole("checkbox", { name: "已开启" }).click();
-  await expect(p.getByRole("checkbox", { name: "已关闭" })).not.toBeChecked();
+  await service.click();
+  await expect(service).not.toBeChecked();
   await p.goto("/admin/ai");
   await p.getByLabel("清除密钥并关闭 AI 功能").check();
   await p.getByText("保存 AI 设置").click();

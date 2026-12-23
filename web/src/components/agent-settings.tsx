@@ -1,4 +1,5 @@
 "use client";
+import { SettingSwitch } from "./ui/setting-switch";
 import { useState, useRef, useEffect } from "react";
 import { Sparkles, Copy, PlugZap, KeyRound, ShieldCheck } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -158,14 +159,16 @@ function Models({ config, mark }: Mark & { config: Config }) {
                 <h2>
                   <Sparkles />
                   {k === "Chat" ? "公开站内问答" : "文章摘要"}
-                  <input
-                    className="ml-auto"
-                    type="checkbox"
-                    aria-label={k === "Chat" ? "开启公开问答" : "开启文章摘要"}
-                    checked={v[k]}
-                    disabled={clear || !v.Ready}
-                    onChange={(e) => update({ [k]: e.target.checked })}
-                  />
+                  <span className="ml-auto">
+                    <SettingSwitch
+                      aria-label={
+                        k === "Chat" ? "开启公开问答" : "开启文章摘要"
+                      }
+                      checked={v[k]}
+                      disabled={clear || !v.Ready}
+                      onCheckedChange={(on) => update({ [k]: on })}
+                    />
+                  </span>
                 </h2>
                 <label>
                   {k === "Chat" ? "对话模型" : "摘要模型"}
@@ -319,11 +322,10 @@ function Access({ mark }: Mark) {
             <PlugZap />
             远程 MCP 服务
             <label className="ml-auto">
-              <input
-                type="checkbox"
+              <SettingSwitch
                 checked={data.enabled}
-                onChange={(e) => {
-                  const Enabled = e.target.checked;
+                aria-label="远程 MCP 服务"
+                onCheckedChange={(Enabled) => {
                   void run(() =>
                     api("/admin/mcp", { method: "PUT", body: { Enabled } }),
                   );
@@ -391,14 +393,13 @@ function Access({ mark }: Mark) {
             </label>
             <div className="expiry-row">
               <label>
-                <input
-                  type="checkbox"
+                <SettingSwitch
                   checked={form.Expires === noExpiry}
-                  onChange={(e) => {
-                    if (e.target.checked) previousExpiry.current = form.Expires;
+                  onCheckedChange={(on) => {
+                    if (on) previousExpiry.current = form.Expires;
                     change({
                       ...form,
-                      Expires: e.target.checked
+                      Expires: on
                         ? noExpiry
                         : (previousExpiry.current ?? defaultExpiry()),
                     });

@@ -1,3 +1,4 @@
+import { SettingSwitch } from "./ui/setting-switch";
 import { useState } from "react";
 import {
   builtins,
@@ -131,10 +132,9 @@ export function SocialEditor({
           >
             <div className="flex flex-wrap items-center justify-between">
               <label style={{ width: "auto", margin: 0 }}>
-                <input
-                  type="checkbox"
+                <SettingSwitch
                   checked={item.enabled}
-                  onChange={(e) => update({ enabled: e.target.checked })}
+                  onCheckedChange={(on) => update({ enabled: on })}
                 />{" "}
                 显示
               </label>
@@ -471,10 +471,9 @@ function LinkFields({
         />
       </label>
       <label>
-        <input
-          type="checkbox"
+        <SettingSwitch
           checked={!link.hidden}
-          onChange={(e) => change({ ...link, hidden: !e.target.checked })}
+          onCheckedChange={(on) => change({ ...link, hidden: !on })}
         />{" "}
         显示链接
       </label>
@@ -558,13 +557,10 @@ export function NavigationEditor({
                   />
                 </label>
                 <label>
-                  <input
-                    type="checkbox"
+                  <SettingSwitch
                     checked={rows.some((l) => !l.hidden)}
-                    onChange={(e) =>
-                      replace(
-                        rows.map((l) => ({ ...l, hidden: !e.target.checked })),
-                      )
+                    onCheckedChange={(on) =>
+                      replace(rows.map((l) => ({ ...l, hidden: !on })))
                     }
                   />{" "}
                   显示栏目
