@@ -1011,47 +1011,69 @@
   display: block;
   line-height: 1.65;
 }
-.discussion form span:not(:empty) {
+.discussion form [role="status"]:not(:empty) {
   display: block;
   margin: 10px 0 0;
   font-size: 14px;
   color: var(--primary);
 }
-.discussion article {
-  position: relative;
-  padding: 24px 0 24px 54px;
+
+.discussion article,
+.owner-reply {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
   font-size: 15px;
-  line-height: 1.8;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
 }
-.discussion article > i {
-  position: absolute;
-  left: 0;
-  top: 20px;
-  width: 40px;
-  height: 40px;
+.discussion article {
+  padding: 24px 0;
 }
-.discussion article small {
-  margin-left: 8px;
+.comment-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-height: 28px;
+}
+.comment-meta time {
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font-size: 12px;
 }
 .discussion article p {
-  margin: 6px 0;
+  margin: 4px 0 0;
   white-space: pre-wrap;
 }
-.discussion article blockquote {
-  min-height: 0;
-  border-radius: 12px;
-  background: var(--soft);
-  margin: 14px 0 0;
-  padding: 14px 18px;
-  border-left: 3px solid var(--primary);
+.owner-reply {
+  position: relative;
+  margin-top: 16px;
+  gap: 10px;
+  font-size: 14px;
 }
-.discussion article blockquote b {
-  font-size: 13px;
+.owner-reply::before {
+  content: "";
+  position: absolute;
+  left: -30px;
+  top: -12px;
+  width: 21px;
+  height: 27px;
+  border: solid var(--border);
+  border-width: 0 0 1.5px 1.5px;
+  border-bottom-left-radius: 13px;
+}
+.owner-badge {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-weight: 600;
+  font-size: 12px;
   color: var(--primary);
-}
-.discussion article blockquote i {
-  height: 23px;
-  width: 23px;
+  background: color-mix(in srgb, var(--primary) 9%, transparent);
 }
 .read-actions {
   display: flex;
@@ -1112,13 +1134,6 @@
   }
   .discussion form {
     padding: 12px;
-  }
-  .discussion article {
-    padding-left: 39px;
-  }
-  .discussion article > i {
-    width: 31px;
-    height: 31px;
   }
   .story > article > .reading {
     font-size: 16px;

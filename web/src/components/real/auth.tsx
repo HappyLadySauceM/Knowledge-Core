@@ -1,19 +1,34 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import {
+  afterLogin,
   authPath,
   destination as safeDestination,
 } from "@/lib/auth-navigation";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, APIError, message, clearCredentials } from "@/lib/api/client";
 import { useSession } from "@/lib/api/queries";
 import { SafeLink } from "../providers";
 import { Button } from "../ui/button";
 import { Brand } from "../brand";
 import { ThemeToggle } from "../theme-toggle";
-import type { User } from "@/lib/api/types";
+import type { Site, User } from "@/lib/api/types";
 
-export function Login({ destination = "/admin" }: { destination?: string }) {
+export function Login({
+  destination = "/admin",
+  register = false,
+}: {
+  destination?: string;
+  register?: boolean;
+}) {
+  const site = useQuery({
+    queryKey: ["site"],
+    queryFn: ({ signal }) => api<Site>("/blog/site", { signal }),
+  });
+  const [username, setUsername] = useState(""),
+    [confirm, setConfirm] = useState("");
+  const closed = site.data?.registration_closed;
+  const target = safeDestination(destination);
   const [visible, reveal] = useState(false);
   const [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
@@ -23,10 +38,19 @@ export function Login({ destination = "/admin" }: { destination?: string }) {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (pending) return;
+    if (register && password !== confirm) {
+      setError("两次输入的密码不一致。");
+      return;
+    }
     setPending(true);
     setError("");
     try {
       clearCredentials();
+      if (register)
+        await api("/auth/register", {
+          method: "POST",
+          body: { username: username.trim(), email: email.trim(), password },
+        });
       const result = await api<{ user: User; csrf_token: string }>(
         "/auth/login",
         // The trimmed identifier matches the backend normalization for username and email lookups.
@@ -37,17 +61,21 @@ export function Login({ destination = "/admin" }: { destination?: string }) {
       client.clear();
       client.setQueryData(["session"], result.user);
       setPassword("");
-      const target = safeDestination(destination);
+
       window.location.replace(
         result.user.must_change_password
           ? authPath("/force-password-change", target)
-          : target,
+          : afterLogin(target, result.user.is_owner),
       );
     } catch (e) {
       setError(
-        e instanceof APIError && e.status === 401
-          ? "用户名或邮箱与密码不匹配，请重新输入。"
-          : message(e),
+        register && e instanceof APIError && e.status === 409
+          ? "用户名或邮箱已被使用。"
+          : register && e instanceof APIError && e.status === 400
+            ? "请检查用户名和邮箱格式，避免使用常见密码或保留用户名。"
+            : e instanceof APIError && e.status === 401
+              ? "用户名或邮箱与密码不匹配，请重新输入。"
+              : message(e),
       );
     } finally {
       setPending(false);
@@ -62,55 +90,108 @@ export function Login({ destination = "/admin" }: { destination?: string }) {
         <ThemeToggle />
       </div>
       <section className="w-full max-w-md rounded-2xl border bg-card p-6 shadow-lg shadow-black/5 sm:p-10">
-        <h1 className="text-2xl font-semibold tracking-tight">登录管理后台</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {register ? "创建账号" : "登录"}
+        </h1>
         <p className="mb-8 mt-3 text-sm leading-7 text-muted-foreground">
-          使用站主账号继续。
+          {register
+            ? "注册后可使用自己的昵称参与评论。"
+            : "使用用户名或邮箱登录 KnowledgeCore。"}
         </p>
-        <form onSubmit={submit} className="space-y-4">
-          <label className="block">
-            用户名或邮箱
-            <input
-              className="mt-2 min-h-11 w-full rounded-lg border bg-background px-3 py-2"
-              type="text"
-              required
-              maxLength={254}
-              autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </label>
-          <label className="block">
-            密码
-            <input
-              className="mt-2 min-h-11 w-full rounded-lg border bg-background px-3 py-2"
-              type={visible ? "text" : "password"}
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
-          <button
-            type="button"
-            className="text-xs text-muted-foreground"
-            aria-pressed={visible}
-            onClick={() => reveal(!visible)}
-          >
-            {visible ? "隐藏密码" : "显示密码"}
-          </button>
-          {error && (
-            <p role="alert" className="text-destructive">
-              {error}
-            </p>
-          )}
-          <Button className="min-h-11 w-full" disabled={pending}>
-            {pending ? "正在登录…" : "登录"}
-          </Button>
-        </form>
-
-        <SafeLink href="/" className="text-sm text-primary action-link">
-          返回博客首页
-        </SafeLink>
+        {register && closed ? (
+          <p role="status">站主已关闭注册。</p>
+        ) : (
+          <form onSubmit={submit} className="space-y-4">
+            {register && (
+              <label className="block">
+                用户名
+                <input
+                  className="mt-2 min-h-11 w-full rounded-lg border bg-background px-3"
+                  required
+                  autoComplete="username"
+                  minLength={3}
+                  maxLength={64}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                />
+                <small className="text-muted-foreground">
+                  3–64
+                  位，使用英文字母、数字、点、短横线或下划线，首尾为字母或数字。
+                </small>
+              </label>
+            )}
+            <label className="block">
+              {register ? "邮箱" : "用户名或邮箱"}
+              <input
+                className="mt-2 min-h-11 w-full rounded-lg border bg-background px-3 py-2"
+                type={register ? "email" : "text"}
+                required
+                maxLength={254}
+                autoComplete={register ? "email" : "username"}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </label>
+            <label className="block">
+              密码
+              <input
+                className="mt-2 min-h-11 w-full rounded-lg border bg-background px-3 py-2"
+                type={visible ? "text" : "password"}
+                required
+                autoComplete={register ? "new-password" : "current-password"}
+                minLength={register ? 8 : undefined}
+                maxLength={register ? 128 : undefined}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+            {register && (
+              <label className="block">
+                确认密码
+                <input
+                  className="mt-2 min-h-11 w-full rounded-lg border bg-background px-3"
+                  required
+                  type={visible ? "text" : "password"}
+                  autoComplete="new-password"
+                  value={confirm}
+                  onChange={(e) => setConfirm(e.target.value)}
+                />
+                <small className="text-muted-foreground">
+                  请使用 8–128 位非常见密码。
+                </small>
+              </label>
+            )}
+            <button
+              type="button"
+              className="text-xs text-muted-foreground"
+              aria-pressed={visible}
+              onClick={() => reveal(!visible)}
+            >
+              {visible ? "隐藏密码" : "显示密码"}
+            </button>
+            {error && (
+              <p role="alert" className="text-destructive">
+                {error}
+              </p>
+            )}
+            <Button className="min-h-11 w-full" disabled={pending}>
+              {pending ? "请稍候…" : register ? "注册并登录" : "登录"}
+            </Button>
+          </form>
+        )}
+        <div className="mt-6 flex items-center justify-between text-sm">
+          {register || !closed ? (
+            <SafeLink
+              href={authPath(register ? "/login" : "/register", target)}
+              className="text-primary"
+            >
+              {register ? "已有账号，去登录" : "注册账号"}
+            </SafeLink>
+          ) : null}
+          <SafeLink href="/" className="text-sm text-primary action-link">
+            返回博客首页
+          </SafeLink>
+        </div>
       </section>
     </main>
   );

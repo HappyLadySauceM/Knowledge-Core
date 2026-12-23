@@ -10,18 +10,28 @@ export function destination(value: unknown) {
   )
     return workspaceHome;
   const url = new URL(value, "https://localhost");
-  if (!url.pathname.startsWith("/admin/") && url.pathname !== "/admin")
+  if (
+    url.pathname.startsWith("//") ||
+    /^\/(api|login|register|force-password-change|_next)(\/|$)/i.test(
+      url.pathname,
+    )
+  )
     return workspaceHome;
   url.searchParams.delete("_rsc");
   return url.pathname + url.search + url.hash;
 }
 
 export function authPath(
-  page: "/login" | "/force-password-change",
+  page: "/register" | "/login" | "/force-password-change",
   target: string,
 ) {
   const next = destination(target);
   return next === workspaceHome
     ? page
     : page + "?next=" + encodeURIComponent(next);
+}
+
+export function afterLogin(value: unknown, owner: boolean) {
+  const target = destination(value);
+  return !owner && /^\/admin(?:[/?#]|$)/.test(target) ? "/" : target;
 }

@@ -71,7 +71,12 @@ async function token(): Promise<string> {
 // 只有读取可由调用者重新请求；CSRF、网络或版本失败均不自动重放业务写入。
 export async function api<T>(
   path: string,
-  options: { method?: string; body?: unknown; signal?: AbortSignal } = {},
+  options: {
+    method?: string;
+    body?: unknown;
+    anonymous?: boolean;
+    signal?: AbortSignal;
+  } = {},
 ): Promise<T> {
   if (!path.startsWith("/") || path.startsWith("//"))
     throw new Error("Invalid API path");
@@ -85,7 +90,7 @@ export async function api<T>(
     await fetch("/api/v1" + path, {
       method,
       headers,
-      credentials: "same-origin",
+      credentials: options.anonymous ? "omit" : "same-origin",
       cache: "no-store",
       signal: options.signal,
       body:

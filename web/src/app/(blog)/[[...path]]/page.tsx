@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { ReaderMenu } from "@/components/reader";
 import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
@@ -81,6 +83,7 @@ export default async function Blog({ params, searchParams }: Props) {
     catalog(q),
     terms(),
   ]);
+  const signedIn = (await cookies()).has("__Host-kc_session");
   const name = (kind: string, key: string) =>
     names.find((v) => v.kind === kind && v.slug === key)?.name || key;
   const rows =
@@ -172,6 +175,7 @@ export default async function Blog({ params, searchParams }: Props) {
           ))}
         </nav>
         <div className="flex items-center gap-4">
+          <ReaderMenu signedIn={signedIn} />
           <QuickSearch />
           <ThemeToggle />
         </div>
@@ -247,7 +251,20 @@ export default async function Blog({ params, searchParams }: Props) {
                     </div>
                   </section>
                 )}
-              <Discussion slug={a.slug} closed={site.closed || a.closed} />
+              <Discussion
+                owner={{
+                  display_name: site.nickname || site.title,
+                  username: "",
+                  avatar: site.avatar ? file(site.avatar) : "",
+                  bio: site.bio,
+                  website: site.website,
+                  website_name: site.title,
+                  links: [],
+                }}
+                signedIn={signedIn}
+                slug={a.slug}
+                closed={site.closed || a.closed}
+              />
             </article>
             <ReadingTools links={headings(a.body)} />
           </div>

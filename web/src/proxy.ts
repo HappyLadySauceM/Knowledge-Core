@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { backendOrigin } from "@/lib/api/upstream";
-import { authPath, destination } from "@/lib/auth-navigation";
+import { afterLogin, authPath, destination } from "@/lib/auth-navigation";
 
 export const config = {
-  matcher: ["/admin/:path*", "/login", "/force-password-change"],
+  matcher: [
+    "/register",
+    "/account",
+    "/admin/:path*",
+    "/login",
+    "/force-password-change",
+  ],
 };
 
 const headers = {
@@ -15,7 +21,7 @@ export async function proxy(request: NextRequest) {
   const redirect = (location: string) =>
     NextResponse.redirect(new URL(location, request.url), { headers });
   const { pathname, search, searchParams } = request.nextUrl;
-  const login = pathname === "/login";
+  const login = pathname === "/login" || pathname === "/register";
   const change = pathname === "/force-password-change";
   const target = destination(
     login || change ? searchParams.get("next") : pathname + search,
@@ -46,7 +52,9 @@ export async function proxy(request: NextRequest) {
           return change
             ? NextResponse.next()
             : redirect(authPath("/force-password-change", target));
-        if (login || change) return redirect(target);
+        if (login || change) return redirect(afterLogin(target, data.is_owner));
+        if (pathname.startsWith("/admin") && !data.is_owner)
+          return redirect("/account");
         return NextResponse.next();
       }
     }
