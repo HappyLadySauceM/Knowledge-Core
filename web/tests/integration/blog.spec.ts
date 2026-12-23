@@ -1,0 +1,635 @@
+import { test, expect, type Page } from "@playwright/test";
+async function login(p: Page) {
+  await p.goto("/admin/posts/new");
+  await expect(p).toHaveURL(/login\?next=/);
+  await expect(p.getByText("控制台")).toHaveCount(0);
+  await p.getByLabel("用户名或邮箱").fill("owner@example.com");
+  await p.getByLabel("密码", { exact: true }).fill("Test-owner-password-2026!");
+  await p.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(p).toHaveURL(/admin\/posts\/new/);
+}
+test("站主发布、读者留言、审核与撤回", async ({ page: p, browser }) => {
+  p.on("pageerror", (e) => console.log(e.message));
+  p.on("response", async (r) => {
+    if (r.status() >= 400)
+      console.log(
+        r.status(),
+        r.url(),
+        (await r.text().catch(() => "")).slice(0, 160),
+      );
+  });
+  await login(p);
+  await p.getByPlaceholder("文章标题").fill("测试文章");
+  await p.getByText("更多属性", { exact: true }).click();
+  await p.getByLabel("永久链接").fill("demo");
+  await p.getByRole("button", { name: "Markdown 源码" }).click();
+  await p.locator(".cm-content").fill("## 内容\n\n第一版");
+  await p.getByLabel("精选顺序").selectOption("1");
+  await p.getByRole("button", { name: "发布文章" }).click();
+  await expect(p.getByRole("status", { name: "保存状态" })).toHaveText(
+    "已发布",
+  );
+  await p.getByRole("button", { name: "Markdown 源码" }).click();
+  await p.locator(".cm-content").fill("私有草稿");
+  await p.getByRole("button", { name: "保存草稿" }).click();
+  await expect(p.getByRole("status", { name: "保存状态" })).toHaveText(
+    "已保存",
+  );
+  const guest = await browser.newPage({
+    ignoreHTTPSErrors: true,
+    baseURL: new URL(p.url()).origin,
+    viewport: { width: 390, height: 844 },
+  });
+  await guest.goto("/");
+  await expect(guest.locator(".features h2")).toHaveText("测试文章");
+  await guest.locator(".features a").first().click();
+  await expect(guest.locator(".reading").getByText("第一版")).toBeVisible();
+  await expect(guest.getByText("私有草稿")).toHaveCount(0);
+  await guest.getByLabel("昵称").fill("访客");
+  await guest.getByLabel("评论正文").fill("这是一条留言");
+  await guest.getByText("提交评论").click();
+  await expect(guest.getByText(/已提交/)).toBeVisible();
+  await guest.reload();
+  await expect(guest.getByText("这是一条留言")).toHaveCount(0);
+  await p.goto("/admin/comments");
+  await expect(p.getByText("这是一条留言")).toBeVisible();
+  await p.getByRole("button", { name: "公开回复" }).click();
+  await p.getByLabel("回复内容").fill("谢谢");
+  await p.getByText("确认回复").click();
+  await expect(p.getByText("已保存")).toBeVisible();
+  await guest.reload();
+  await expect(guest.getByText("谢谢")).toBeVisible();
+  await p.goto("/admin/posts");
+  await p.getByText("撤回", { exact: true }).click();
+  await p.getByRole("button", { name: "确认", exact: true }).click();
+  await expect(p.getByText("已保存")).toBeVisible();
+  await guest.reload();
+  await expect(guest.getByText("这里没有这篇文章")).toBeVisible();
+  await guest.close();
+});
+test("分类、标签、设置与响应式导航", async ({ page: p }) => {
+  await login(p);
+  for (const [path, n] of [
+    ["categories", "分类"],
+    ["tags", "标签"],
+  ]) {
+    await p.goto("/admin/" + path);
+    await p.getByText("新建" + n).click();
+    await p.getByPlaceholder(n + "名称").fill("随笔");
+    await p.getByPlaceholder(/链接别名/).fill("notes");
+    await p.getByText("确认创建").click();
+    await expect(
+      p.locator(".term-tile").filter({ hasText: "随笔" }),
+    ).toBeVisible();
+  }
+  await p.goto("/admin/settings");
+  await p.getByLabel("站点名称").fill("编辑部");
+  await p.getByText("保存设置").click();
+  await expect(p.getByText("已保存")).toBeVisible();
+  await p.goto("/");
+  await expect(p.locator(".wordmark")).toHaveText("编辑部");
+  await p.setViewportSize({ width: 390, height: 844 });
+  for (const path of [
+    "/",
+    "/categories",
+    "/tags",
+    "/search",
+    "/archives",
+    "/admin",
+    "/admin/media",
+    "/admin/account",
+    "/admin/posts/new",
+  ]) {
+    await p.goto(path);
+    expect(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+      path,
+    ).toBeTruthy();
+  }
+  for (const url of ["/rss.xml", "/sitemap.xml"])
+    expect((await p.request.get(url)).ok()).toBeTruthy();
+});
+test("旧链接、媒体私有保护、封面、搜索与删除", async ({ page: p }) => {
+  const response = await p.request.get("/workspace/documents", {
+    maxRedirects: 0,
+  });
+  expect(response.status()).toBe(308);
+  expect((await p.request.get("/api/v1/admin/articles")).status()).toBe(401);
+  for (const path of [
+    "admin/file-folders",
+    "organizations",
+    "agent",
+    "execution",
+    "knowledge",
+    "auth/register",
+  ])
+    expect((await p.request.get("/api/v1/" + path)).status()).toBe(404);
+  await login(p);
+  await p.goto("/admin/media");
+  const resp = p.waitForResponse(
+    (r) => r.request().method() === "PUT" && r.url().includes("/uploads/"),
+  );
+  await p.locator('input[aria-label="上传文件"]').setInputFiles({
+    name: "cover.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  });
+  const asset = (await (await resp).json()).data;
+  const url = "/api/v1/files/" + asset.id + "/bytes";
+  expect((await p.request.get(url)).status()).toBe(404);
+  await p.getByText("cover.png", { exact: true }).dblclick();
+  await p.getByLabel("文件名", { exact: true }).fill("cover-new.png");
+  await p.getByText("保存名称", { exact: true }).click();
+  await p.getByText("cover-new.png", { exact: true }).click();
+  await expect(p.getByText("引用位置", { exact: true })).toBeVisible();
+  await expect(p.getByText("重传", { exact: true })).toBeVisible();
+  await p.getByText("设为公开", { exact: true }).click();
+  await expect(p.getByText("复制链接", { exact: true })).toBeVisible();
+  expect((await p.request.get(url)).ok()).toBeTruthy();
+  await p.goto("/admin/posts/new");
+  await p.getByPlaceholder("文章标题").fill("封面测试");
+  await p.getByText("更多属性", { exact: true }).click();
+  await p.getByLabel("永久链接").fill("cover");
+  await p.getByRole("button", { name: "Markdown 源码" }).click();
+  await p.locator(".cm-content").fill("图文");
+  await p.getByText("添加封面").click();
+  await p.getByText("从媒体库选择").click();
+  await p.getByRole("button", { name: "预览图片 cover-new.png" }).click();
+  await expect(
+    p.getByRole("button", { name: "放大", exact: true }),
+  ).toBeVisible();
+  await p.keyboard.press("Escape");
+  await p.getByRole("button", { name: /^cover-new.png/ }).click();
+  await p.getByText("编辑封面").click();
+  await p
+    .getByRole("group", { name: "封面裁切位置" })
+    .getByText("顶部")
+    .click();
+  await expect(p.locator(".cover-preview")).toHaveCSS(
+    "object-position",
+    "50% 0%",
+  );
+  await p.keyboard.press("Escape");
+  await p.getByText("发布文章", { exact: true }).click();
+  await expect(p.getByRole("status", { name: "保存状态" })).toHaveText(
+    "已发布",
+  );
+  await p.goto("/docs/cover");
+  await expect(p).toHaveURL(/posts\/cover/);
+  await expect(p.locator(".story .hero-photo img")).toBeVisible();
+  await expect(p.locator(".story .hero-photo img")).toHaveCSS(
+    "object-position",
+    "50% 0%",
+  );
+  await p.goto("/search?q=封面");
+  await expect(p.locator(".issue h2")).toHaveText("封面测试");
+  await p.goto("/admin/posts");
+  await p
+    .locator(".line")
+    .filter({ hasText: "封面测试" })
+    .getByText("删除")
+    .click();
+  await p.getByRole("button", { name: "确认", exact: true }).click();
+  await expect(p.getByText("已保存")).toBeVisible();
+  expect((await p.request.get("/posts/cover")).status()).toBe(404);
+  expect((await p.request.get("/api/v1/blog/articles/cover")).status()).toBe(
+    404,
+  );
+});
+import { zipSync, strToU8, unzipSync, strFromU8 } from "fflate";
+import { readFile } from "node:fs/promises";
+test("Obsidian 笔记附件往返及发布", async ({ page: p }) => {
+  await login(p);
+  async function upload(buffer: Buffer, name = "note.zip") {
+    const previous = p.url();
+    await p.getByTitle("导入和导出").click();
+    await p.getByText("导入 Obsidian 笔记").click();
+    const dialog = p.getByRole("dialog");
+    await dialog.locator("input[type=file]").setInputFiles({
+      name,
+      mimeType: name.endsWith(".zip") ? "application/zip" : "text/markdown",
+      buffer,
+    });
+    await dialog.getByText("导入为新草稿").click();
+    await expect(p).not.toHaveURL(previous);
+    await expect(p.getByPlaceholder("文章标题")).toHaveValue("笔记往返");
+    await expect(p.locator(".cover-preview")).toBeVisible();
+    await expect(p.getByRole("status", { name: "保存状态" })).toHaveText(
+      "已保存",
+    );
+  }
+  await upload(
+    Buffer.from(
+      zipSync({
+        "笔记.md": strToU8(
+          "---\ntitle: 笔记往返\nslug: notebook-demo\naliases: [测试别名]\ntags: [笔记]\ncover: assets/pic.png\n---\n## 大纲标题\n![[assets/pic.png|400]]\n\n==重要==",
+        ),
+        "assets/pic.png": Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "base64",
+        ),
+      }),
+    ),
+  );
+  await p.getByTitle("资源链接").click();
+  await p.getByTitle("历史版本").click();
+  await p.getByTitle("导入和导出").click();
+  const download = p.waitForEvent("download");
+  await p.getByText("导出 ZIP（含附件）").click();
+  const bytes = await readFile(await (await download).path());
+  const files = unzipSync(bytes);
+  expect(strFromU8(files["笔记往返.md"])).toContain("测试别名");
+  expect(Object.keys(files)).toHaveLength(2);
+  await p.getByText("发布文章", { exact: true }).click();
+  await p.getByRole("button", { name: "确认", exact: true }).click();
+  await expect(p.getByRole("status", { name: "保存状态" })).toHaveText(
+    "已发布",
+  );
+  const a = (
+    await (await p.request.get("/api/v1/blog/articles/notebook-demo")).json()
+  ).data;
+  expect(a.properties).toBeFalsy();
+  expect(a.revision).toBe(1);
+  await p.getByTitle("导入和导出").click();
+  const single = p.waitForEvent("download");
+  await p.getByText("导出 Markdown", { exact: true }).click();
+  const md = await readFile(await (await single).path());
+  expect(md.toString()).toContain("/api/v1/files/");
+  await upload(md, "online.md");
+  await upload(bytes);
+  await p.goto("/admin/media");
+  await p.locator(".thumbnail").first().click();
+  for (const name of ["预览", "放大", "下一张", "上一张"]) {
+    await p.getByRole("button", { name, exact: true }).click();
+  }
+  await p.goto("/posts/notebook-demo");
+  await expect(p.locator("mark")).toHaveText("重要");
+  await expect
+    .poll(() =>
+      p
+        .locator(".reading img")
+        .evaluate((i: HTMLImageElement) => i.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+});
+
+test("站主改名、注销和重新登录", async ({ page: p }) => {
+  await login(p);
+  await p.goto("/admin/account");
+  await p.getByLabel("用户名", { exact: true }).fill("blogowner");
+  await p.getByText("保存用户名").click();
+  await expect(p).toHaveURL(/login/);
+  await p.getByLabel("用户名或邮箱").fill("blogowner");
+  await p.getByLabel("密码", { exact: true }).fill("Test-owner-password-2026!");
+  await p.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(p).toHaveURL(/admin\/account/);
+  await p.getByTitle("退出登录").click();
+  await expect(p).toHaveURL(/login/);
+  await p.goto("/admin");
+  await expect(p).toHaveURL(/login/);
+});
+test("default owner 首次强制改密后回到媒体库", async ({ page: p }) => {
+  test.skip(process.env.KNOWLEDGE_CORE_WEB_TEST_AUTO_INIT !== "1");
+  await p.goto("/admin/media");
+  await p.getByLabel("用户名或邮箱").fill("KnowledgeCore");
+  await p.getByLabel("密码", { exact: true }).fill("KnowledgeCore");
+  await p.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(p).toHaveURL(/force-password-change/);
+  await p.getByLabel("当前密码").fill("KnowledgeCore");
+  await p
+    .getByLabel("新密码", { exact: true })
+    .fill("NewPasswordForTestingOnly!");
+  await p.getByLabel("确认新密码").fill("NewPasswordForTestingOnly!");
+  await p.getByText("保存新密码").click();
+  await expect(p).toHaveURL(/admin\/media/);
+});
+test("站主资料、搜索、批量发布和移动导航", async ({ page: p }) => {
+  await login(p);
+  await p.getByPlaceholder("文章标题").fill("批量发布样本");
+  await p.getByText("更多属性", { exact: true }).click();
+  await p.getByLabel("永久链接").fill("batch");
+  await p.getByRole("button", { name: "Markdown 源码" }).click();
+  await p.locator(".cm-content").fill("一篇可筛选的草稿");
+  await p.getByRole("button", { name: "阅读模式" }).click();
+  await expect(p.locator(".reading")).toContainText("一篇可筛选的草稿");
+  await p.getByText("保存草稿", { exact: true }).click();
+  await expect(p.getByRole("status", { name: "保存状态" })).toHaveText(
+    "已保存",
+  );
+  await p.goto("/admin/posts");
+  await p.getByLabel("发布状态").selectOption("draft");
+  await p.getByLabel("搜索文章", { exact: true }).fill("批量发布样本");
+  await p.getByLabel("选择 批量发布样本").check();
+  await p.getByText("批量发布", { exact: true }).click();
+  await p.getByRole("button", { name: "确认", exact: true }).click();
+  await expect(p.getByText("已保存")).toBeVisible();
+  await p.goto("/admin");
+  await p.getByLabel("统计周期").selectOption("7");
+  await p.keyboard.press("Control+k");
+  await p.getByPlaceholder("搜索…").fill("站点设置");
+  await p.getByRole("dialog").getByText("站点设置").click();
+  await p.getByLabel("首页标语").fill("春日手记");
+  await p.getByText("站主资料", { exact: true }).click();
+  await p.getByLabel("昵称", { exact: true }).fill("林间");
+  await p.getByText("保存设置").click();
+  await expect(p.getByText("已保存")).toBeVisible();
+  await p.goto("/");
+  await expect(p.locator(".slogan h1")).toHaveText("春日手记");
+  await expect(p.locator(".profile h2")).toHaveText("林间");
+  await expect(
+    p.locator(".issue h2").filter({ hasText: "批量发布样本" }),
+  ).toBeVisible();
+  await p.setViewportSize({ width: 320, height: 780 });
+  await p.goto("/admin");
+  await p.getByLabel("切换侧栏").click();
+  await p.getByRole("dialog").getByText("全部文章").click();
+  await expect(p).toHaveURL(/admin\/posts/);
+});
+
+test("整库导入还原路径、共享图片和双向链接", async ({ page: p }) => {
+  await login(p);
+  await p.goto("/admin/posts");
+  await p.getByText("Obsidian 笔记库", { exact: true }).click();
+  const files = {
+    "笔记/首页.md": strToU8(
+      "首页 [[课程/复习#重点|下一篇]]\n\n![[附件/湖.png|320]]",
+    ),
+    "课程/复习.md": strToU8(
+      "## 重点\n[返回](../笔记/首页.md)\n\n![图](../附件/湖.png)",
+    ),
+    "附件/湖.png": Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  };
+  await p.getByLabel("选择笔记库 ZIP").setInputFiles({
+    name: "library.zip",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync(files)),
+  });
+  await p.getByText("批量导入草稿").click();
+  await expect(p.getByText("已导入 2 篇草稿")).toBeVisible();
+  const download = p.waitForEvent("download", { timeout: 12000 });
+  await p.getByText("导出整个笔记库").click();
+  const zip = unzipSync(await readFile(await (await download).path()));
+  for (const [name, content] of Object.entries(files)) {
+    if (name.endsWith("md"))
+      expect(strFromU8(zip[name])).toContain(strFromU8(content));
+    else expect(Buffer.from(zip[name])).toEqual(content);
+  }
+  const list = (
+    await (await p.request.get("/api/v1/admin/articles?limit=100")).json()
+  ).data;
+  const post = list.find((v: { title: string }) => v.title === "首页");
+  expect(post.body).toContain("/posts/");
+  await p.goto("/admin/posts/" + post.id);
+  const x = (await p.locator(".note-title").boundingBox())!.x;
+  await p.getByText("更多属性", { exact: true }).click();
+  expect((await p.locator(".note-title").boundingBox())!.x).toEqual(x);
+  await p.getByTitle("资源链接").click();
+  await expect(p.getByText("链接到当前笔记 · 1")).toBeVisible();
+  await p.locator(".resource > button").first().click();
+  await expect(p.getByText("打开笔记")).toBeVisible();
+  await p.keyboard.press("Escape");
+
+  await expect(p.locator(".bn-editor img").first()).toHaveJSProperty(
+    "naturalWidth",
+    1,
+  );
+  await p.locator(".bn-editor p").first().click();
+  await p.keyboard.press("Control+Home");
+  await p.keyboard.insertText("新增中文 ");
+  await p.getByRole("button", { name: "保存草稿" }).click();
+  await expect(p.getByRole("status", { name: "保存状态" })).toHaveText(
+    "已保存",
+  );
+  await p.goto("/admin/posts");
+  await p.getByText("Obsidian 笔记库", { exact: true }).click();
+  const edited = p.waitForEvent("download");
+  await p.getByText("导出整个笔记库").click();
+  const archive = unzipSync(await readFile(await (await edited).path()));
+  expect(strFromU8(archive["笔记/首页.md"])).toContain(
+    "新增中文 " + strFromU8(files["笔记/首页.md"]),
+  );
+  expect(Buffer.from(archive["附件/湖.png"])).toEqual(files["附件/湖.png"]);
+  await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await p.goto("/admin/posts/" + post.id);
+  await p.getByTitle("资源链接").click();
+  await p.locator(".resource > button").last().click();
+  const downloaded = p.waitForEvent("download");
+  await p.getByText("下载附件").click();
+  expect(await readFile(await (await downloaded).path())).toEqual(
+    files["附件/湖.png"],
+  );
+  await p.getByRole("dialog").getByText("复制", { exact: true }).click();
+  await expect(p.getByText("已复制", { exact: true })).toBeVisible();
+  await p.keyboard.press("Escape");
+  await p.locator(".bn-editor p").first().click();
+  await p.keyboard.press("Control+v");
+  await expect(p.locator(".bn-editor img")).toHaveCount(2);
+  await p.getByRole("button", { name: "阅读模式" }).click();
+  await expect(p.locator(".reading img")).toHaveCount(2);
+});
+
+test("BlockNote 快捷菜单、源码、阅读和草稿重载", async ({ page: p }) => {
+  await login(p);
+  await p.locator(".bn-editor").click();
+  await p.keyboard.type("/");
+  await p.getByText("二级标题", { exact: true }).click();
+  await p.keyboard.insertText("块标题");
+  await p.keyboard.press("Enter");
+  await p.keyboard.insertText("[[首页|文章]] ==重点==");
+  for (let i = 0; i < 3; i++) await p.keyboard.press("Enter");
+  await p.keyboard.insertText("  空  格  ");
+  const distance = () =>
+    p
+      .locator(".bn-editor p, .reading > p")
+      .evaluateAll(
+        (ps) =>
+          ps.at(-1)!.getBoundingClientRect().top -
+          ps[0].getBoundingClientRect().top,
+      );
+  const before = await distance();
+  await p.getByRole("button", { name: "Markdown 源码" }).click();
+  await expect(p.locator(".cm-content")).toContainText("## 块标题");
+  await expect(p.locator(".cm-content")).toContainText(
+    "[[首页|文章]] ==重点==",
+  );
+  await p.getByRole("button", { name: "阅读模式" }).click();
+  await expect(p.getByRole("heading", { name: "块标题" })).toBeVisible();
+  expect(await distance()).toBeCloseTo(before, 0);
+  expect(await p.locator(".reading > p").last().textContent()).toBe(
+    "  空  格  ",
+  );
+  await p.getByRole("button", { name: "块编辑" }).click();
+  await p.getByPlaceholder("文章标题").fill("块编辑文章");
+  await p.getByRole("button", { name: "保存草稿" }).click();
+  await expect(p.getByRole("status", { name: "保存状态" })).toHaveText(
+    "已保存",
+  );
+  await expect(p).not.toHaveURL(/posts\/new/);
+  await p.reload();
+  await expect(p.locator(".bn-editor")).toContainText("[[首页|文章]] ==重点==");
+  await expect(p.locator(".bn-editor p")).toHaveCount(4);
+  expect(await p.locator(".bn-editor p").last().textContent()).toBe(
+    "  空  格  ",
+  );
+});
+test("自动草稿仅保留最新一份，手动版本可对比，块色跨模式保留", async ({
+  page: p,
+}) => {
+  await login(p);
+  const mode = (name: string) =>
+    p.getByRole("button", { name, exact: true }).click();
+  await mode("Markdown 源码");
+  await p.locator(".cm-content").fill("初稿");
+  await p.getByPlaceholder("文章标题").fill("自动保存校验");
+  await mode("保存草稿");
+  const status = p.getByRole("status", { name: "保存状态" });
+  await expect(status).toHaveText("已保存");
+  const id = p.url().split("/").pop();
+  const revisions = async () =>
+    (
+      await (
+        await p.request.get("/api/v1/admin/articles/" + id + "/revisions")
+      ).json()
+    ).data;
+  await p.clock.install();
+  for (const text of ["中间稿", "最终稿"]) {
+    await p.locator(".cm-content").fill("<!--kc-color:red:orange-->\n" + text);
+    await p.clock.fastForward(4000);
+    await expect(status).toHaveText("未保存");
+    await p.clock.fastForward(12000);
+    await expect(status).toHaveText("已自动保存");
+    const rows = await revisions();
+    expect(rows).toHaveLength(2);
+    expect(rows[0].autosave).toBe(true);
+    expect(rows[0].body).toContain(text);
+    expect(rows[1].body).toBe("初稿");
+  }
+  await mode("保存草稿");
+  await expect(status).toHaveText("已保存");
+  expect(await revisions()).toHaveLength(2);
+  await p.reload();
+  await expect(p.locator(".bn-editor")).toContainText("最终稿");
+  const block = p.locator(".bn-editor [data-background-color=orange]").first();
+  await expect(block).toBeVisible();
+  const color = await block.evaluate(
+    (el) => getComputedStyle(el).backgroundColor,
+  );
+  await p.locator(".bn-editor p").first().hover();
+  await p.locator(".bn-side-menu button").last().click();
+  await p.getByText("颜色", { exact: true }).hover();
+  await p.getByText("蓝色").first().click();
+  await mode("阅读模式");
+  await expect(p.locator(".reading p")).toHaveAttribute("data-ink", "blue");
+  await expect(p.locator(".reading p")).toHaveCSS("background-color", color);
+  await p.getByTitle("历史版本").click();
+  await p.locator(".version").first().click();
+  await expect(p.locator(".changes .added").last()).toContainText("最终稿");
+  await expect(p.locator(".changes .removed")).toContainText("初稿");
+  await mode("完整查看");
+  await expect(p.getByRole("dialog").locator(".reading")).toContainText(
+    "最终稿",
+  );
+
+  await expect(p.getByRole("button", { name: "删除版本" })).toHaveCount(0);
+  await p.keyboard.press("Escape");
+  await p.locator(".version").last().click();
+  await mode("删除版本");
+  await mode("取消");
+  expect(await revisions()).toHaveLength(2);
+  await mode("删除版本");
+  await mode("确认");
+  await expect(p.locator(".version")).toHaveCount(1);
+  const remaining = await revisions();
+  expect(remaining).toHaveLength(1);
+  expect(remaining[0].body).toContain("最终稿");
+  await mode("Markdown 源码");
+  for (const body of ["修订甲", "修订乙"]) {
+    await p.locator(".cm-content").fill(body);
+    await mode("保存草稿");
+    await expect(status).toHaveText("已保存");
+  }
+  await expect(p.locator(".version")).toHaveCount(3);
+  await expect(p.locator(".history-row input").first()).toBeDisabled();
+  const rows = await revisions();
+  const csrf = (await (await p.request.get("/api/v1/auth/csrf")).json()).data
+    .token;
+  for (const [invalid, status] of [
+    [rows[0].revision, 409],
+    [1, 404],
+  ]) {
+    const response = await p.request.delete(
+      "/api/v1/admin/articles/" + id + "/revisions",
+      {
+        headers: { "X-CSRF-Token": csrf, Origin: new URL(p.url()).origin },
+        data: { revisions: [rows[1].revision, invalid] },
+      },
+    );
+    expect(response.status()).toBe(status);
+    expect(await revisions()).toHaveLength(3);
+  }
+  await p.getByLabel("全选已加载").check();
+  await mode("批量删除 (2)");
+  await mode("取消");
+  expect(await revisions()).toHaveLength(3);
+  await mode("批量删除 (2)");
+  await mode("确认");
+  await expect(p.locator(".version")).toHaveCount(1);
+  expect((await revisions()).map((v: { body: string }) => v.body)).toEqual([
+    "修订乙",
+  ]);
+});
+
+test("代码块语言与深浅主题在编辑和阅读中保持一致", async ({ page: p }) => {
+  await login(p);
+  const mode = (name: string) =>
+    p.getByRole("button", { name, exact: true }).click();
+  await mode("Markdown 源码");
+  await p.locator(".cm-content").fill("```js\nconst answer = 42;\n```");
+  await mode("块编辑");
+  const block = p.locator('.bn-editor [data-content-type="codeBlock"]');
+  await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const language = block.getByRole("button", { name: "代码语言" });
+  await expect(language).toHaveText("JavaScript");
+  await block.getByRole("button", { name: "复制代码" }).click();
+  await expect
+    .poll(() => p.evaluate(() => navigator.clipboard.readText()))
+    .toBe("const answer = 42;");
+  await expect(block.locator(".hljs-keyword")).toHaveText("const");
+  await block.locator(".hljs-keyword").click();
+  await p.keyboard.press("End");
+  await p.keyboard.insertText(" // 最新");
+  await expect(block.locator("code")).toHaveText("const answer = 42; // 最新");
+  await block.getByRole("button", { name: "复制代码" }).click();
+  await expect
+    .poll(() => p.evaluate(() => navigator.clipboard.readText()))
+    .toBe("const answer = 42; // 最新");
+  await language.click();
+  const search = p.getByRole("textbox", { name: "搜索语言" });
+  await search.fill("ts");
+  await p.getByRole("button", { name: "TypeScript", exact: true }).click();
+  await expect(language).toHaveText("TypeScript");
+  const theme = async (name: string) => {
+    await mode("切换主题");
+    await p.getByRole("menuitem", { name }).click();
+  };
+  await theme("浅色");
+  await expect(block).toHaveCSS("background-color", "rgb(251, 251, 253)");
+  await theme("深色");
+  await expect(block).toHaveCSS("background-color", "rgb(28, 29, 34)");
+  await mode("Markdown 源码");
+  await expect(p.locator(".cm-content")).toContainText("```typescript");
+  await mode("阅读模式");
+  const snippet = p.locator(".reading .snippet");
+  await expect(snippet.locator(".hljs-keyword")).toHaveText("const");
+  await expect(snippet).toHaveCSS("background-color", "rgb(28, 29, 34)");
+  await theme("浅色");
+  await expect(snippet).toHaveCSS("background-color", "rgb(251, 251, 253)");
+});

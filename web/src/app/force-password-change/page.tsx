@@ -4,6 +4,10 @@ export const metadata: Metadata = {
   title: "修改账号密码",
   robots: { index: false, follow: false },
 };
-export default function Page() {
-  return <ForcePasswordChange />;
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
+  return <ForcePasswordChange destination={(await searchParams).next} />;
 }

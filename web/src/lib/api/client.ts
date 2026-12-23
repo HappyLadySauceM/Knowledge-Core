@@ -26,8 +26,22 @@ async function decode<T>(response: Response): Promise<T> {
   let result: Envelope<T>;
   try {
     result = await response.json();
-  } catch {
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "name" in error &&
+      error.name === "AbortError"
+    )
+      throw error;
     throw new APIError(response.status, "服务器未返回可识别的响应");
+  }
+  if (
+    response.status === 401 &&
+    typeof window !== "undefined" &&
+    window.location.pathname.startsWith("/admin")
+  ) {
+    window.dispatchEvent(new Event("session-expired"));
   }
   if (!response.ok)
     throw new APIError(
@@ -88,6 +102,37 @@ export async function api<T>(
   return result;
 }
 export function message(error: unknown): string {
+  if (error instanceof APIError && error.message === "invalid article request")
+    return "请检查必填项、链接格式、媒体权限和内容长度。";
+  if (
+    error instanceof APIError &&
+    error.message === "article conflicts with the current revision"
+  )
+    return "操作冲突。请检查是否存在重名、引用或较新的版本。";
+  if (
+    error instanceof APIError &&
+    error.message === "invalid attachment request"
+  )
+    return "附件参数无效，请检查文件名和大小。";
+  if (
+    error instanceof APIError &&
+    error.message === "attachment generation changed"
+  )
+    return "附件已更新，请刷新后重新操作。";
+  if (
+    error instanceof APIError &&
+    error.message ===
+      "attachment is referenced or public replacement requires confirmation"
+  )
+    return "附件被引用或尚未确认覆盖，请检查引用位置和公开状态。";
+  if (error instanceof APIError && error.status === 401)
+    return "登录已过期，请重新登录。";
+  if (error instanceof APIError && error.status === 403)
+    return "当前账号无权执行此操作，请核对权限。";
+  if (error instanceof APIError && error.status === 429)
+    return "请求过于频繁，请稍后重试。";
+  if (error instanceof TypeError && error.message === "Failed to fetch")
+    return "网络连接失败，请检查网络后重试。";
   if (error instanceof APIError)
     return `${error.status === 409 ? `版本冲突：${error.message}。请核对版本、引用及可用额度。` : error.message}${error.requestID ? `（请求 ${error.requestID}）` : ""}`;
   return error instanceof Error ? error.message : "请求失败，请检查网络后重试";
@@ -169,5 +214,3 @@ export async function assetBytes(
     type: response.headers.get("content-type") ?? "application/octet-stream",
   });
 }
-export const organizationPath = (id: string) =>
-  `/organizations/${encodeURIComponent(id)}`;

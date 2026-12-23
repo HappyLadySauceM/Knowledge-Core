@@ -17,8 +17,7 @@ export default defineConfig({
   },
   webServer: {
     command: "node scripts/real-test-server.mjs",
-    url: `https://localhost:${port}/login`,
-    ignoreHTTPSErrors: true,
+    wait: { stdout: /Isolated HTTPS fixture ready/ },
     reuseExistingServer: false,
     timeout: 120000,
   },

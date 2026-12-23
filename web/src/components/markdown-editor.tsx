@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useImperativeHandle, type Ref } from "react";
-import { EditorState } from "@codemirror/state";
+import { Annotation, Transaction, EditorState } from "@codemirror/state";
 import {
   EditorView,
   keymap,
@@ -14,33 +14,62 @@ import { tags } from "@lezer/highlight";
 
 // Keep the CodeMirror instance stable while the React form owns the text; external resets replace only changed content.
 // 保持 CodeMirror 实例稳定，由 React 表单拥有文本；外部重置只替换变化内容。
-export type EditorHandle = { insert: (before: string, after?: string) => void };
+const external = Annotation.define<boolean>();
+export type EditorHandle = {
+  jump: (offset: number) => void;
+  replace: (from: number, to: number, text: string) => void;
+  insert: (before: string, after?: string) => void;
+};
 export default function MarkdownEditor({
   value,
   onChange,
   onSave,
   editorRef,
+  onCursor,
 }: {
   value: string;
   onChange: (value: string) => void;
   onSave: () => void;
+  onCursor?: (line: number, col: number, selected: boolean) => void;
   editorRef: Ref<EditorHandle>;
 }) {
+  const initial = useRef(value);
+
   const host = useRef<HTMLDivElement>(null),
     view = useRef<EditorView | null>(null),
-    callbacks = useRef({ onChange, onSave });
+    callbacks = useRef({ onChange, onSave, onCursor });
   useEffect(() => {
-    callbacks.current = { onChange, onSave };
-  }, [onChange, onSave]);
+    callbacks.current = { onChange, onSave, onCursor };
+  }, [onChange, onSave, onCursor]);
   useImperativeHandle(
     editorRef,
     () => ({
+      jump: (offset) => {
+        const e = view.current;
+        if (!e) return;
+        const anchor = Math.min(offset, e.state.doc.length);
+        e.dispatch({
+          selection: { anchor },
+          effects: EditorView.scrollIntoView(anchor, { y: "center" }),
+        });
+        e.focus();
+      },
+      replace: (from, to, insert) => {
+        const e = view.current;
+        if (!e) return;
+        e.dispatch({
+          changes: { from, to, insert },
+          selection: { anchor: from + insert.length },
+        });
+        e.focus();
+      },
       insert: (before, after = "") => {
         const editor = view.current;
         if (!editor) return;
         const selection = editor.state.selection.main;
-        const text =
-          editor.state.sliceDoc(selection.from, selection.to) || "内容";
+        const text = after
+          ? editor.state.sliceDoc(selection.from, selection.to) || "内容"
+          : "";
         editor.dispatch({
           changes: {
             from: selection.from,
@@ -62,7 +91,7 @@ export default function MarkdownEditor({
     const editor = new EditorView({
       parent: host.current,
       state: EditorState.create({
-        doc: "",
+        doc: initial.current,
         extensions: [
           lineNumbers(),
           history(),
@@ -93,11 +122,41 @@ export default function MarkdownEditor({
                 return true;
               },
             },
+            ...["**", "*", "`"].map((token, i) => ({
+              key: ["Mod-b", "Mod-i", "Mod-e"][i],
+              run: (v: EditorView) => {
+                const { from, to } = v.state.selection.main;
+                v.dispatch({
+                  changes: {
+                    from,
+                    to,
+                    insert: token + v.state.sliceDoc(from, to) + token,
+                  },
+                  selection: {
+                    anchor: from + token.length,
+                    head: to + token.length,
+                  },
+                });
+                return true;
+              },
+            })),
             ...defaultKeymap,
             ...historyKeymap,
           ]),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged)
+            if (update.selectionSet || update.docChanged) {
+              const sel = update.state.selection.main;
+              const ln = update.state.doc.lineAt(sel.head);
+              callbacks.current.onCursor?.(
+                ln.number,
+                sel.head - ln.from + 1,
+                !sel.empty,
+              );
+            }
+            if (
+              update.docChanged &&
+              !update.transactions.some((t) => t.annotation(external))
+            )
               callbacks.current.onChange(update.state.doc.toString());
           }),
           EditorView.theme({
@@ -122,6 +181,7 @@ export default function MarkdownEditor({
     const editor = view.current;
     if (editor && editor.state.doc.toString() !== value) {
       editor.dispatch({
+        annotations: [external.of(true), Transaction.addToHistory.of(false)],
         changes: { from: 0, to: editor.state.doc.length, insert: value },
       });
     }

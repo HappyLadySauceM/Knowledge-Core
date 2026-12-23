@@ -70,7 +70,8 @@ async function proxy(
     for (const cookie of upstream.headers.getSetCookie())
       outgoing.append("set-cookie", cookie);
     outgoing.set("Cache-Control", "no-store");
-    return new Response(upstream.body, {
+    const body = upstream.body;
+    return new Response(body, {
       status: upstream.status,
       headers: outgoing,
     });

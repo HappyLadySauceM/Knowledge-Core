@@ -1,11 +1,23 @@
 "use client";
 import { Children, isValidElement, useState, type ReactNode } from "react";
-import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
+import ReactMarkdown, {
+  defaultUrlTransform,
+  type Components,
+} from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Copy } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import rehypeHighlight from "rehype-highlight";
+import { Check, Copy, WrapText, ListOrdered, Maximize2 } from "lucide-react";
+import {
+  blockColors,
+  emptyParagraphs,
+  inspectNote,
+  replaceRefs,
+  resourceLink,
+  wikiTarget,
+} from "@/lib/headings";
+import { Modal } from "./ui/modal";
 import Image from "next/image";
-
+export { headingID, headings } from "@/lib/headings";
 function textOf(node: ReactNode): string {
   return Children.toArray(node)
     .map((child) =>
@@ -17,126 +29,291 @@ function textOf(node: ReactNode): string {
     )
     .join("");
 }
-export const headingID = (text: string) =>
-  `section-${text
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s-]/gu, "")
-    .trim()
-    .replace(/\s+/g, "-")}`;
-export function headings(
-  source: string,
-): { text: string; id: string; level: number }[] {
-  let fenced = false;
-  const result: { text: string; id: string; level: number }[] = [];
-  for (const line of source.split("\n")) {
-    if (/^\s*(```|~~~)/.test(line)) {
-      fenced = !fenced;
-      continue;
-    }
-    const match = !fenced && /^(#{2,3})\s+(.+?)\s*#*\s*$/.exec(line);
-    if (match) {
-      const text = match[2].replace(/[*_`]/g, "");
-      result.push({ text, id: headingID(text), level: match[1].length });
-    }
-  }
-  return result;
-}
-function CodeBlock({ children }: { children: ReactNode }) {
-  const [copied, setCopied] = useState(false),
-    [failed, setFailed] = useState(false);
+export function CopyCode({ read }: { read: () => string }) {
+  const [result, set] = useState("");
   async function copy() {
     try {
-      await navigator.clipboard.writeText(textOf(children).replace(/\n$/, ""));
-      setCopied(true);
-      setFailed(false);
+      await navigator.clipboard.writeText(read());
+      set("已复制");
     } catch {
-      setFailed(true);
+      set("复制失败");
     }
+    setTimeout(() => set(""), 2000);
   }
   return (
-    <div className="group relative my-6 min-w-0">
-      <div className="absolute right-2 top-2 z-10">
-        <Button
-          size="sm"
-          variant="outline"
-          aria-label="复制代码"
-          onClick={copy}
-          className="h-7 bg-card text-xs"
+    <button type="button" aria-label="复制代码" onClick={copy}>
+      {result === "已复制" ? <Check /> : <Copy />}
+      {result || "复制"}
+    </button>
+  );
+}
+function CodeBlock({ children }: { children: ReactNode }) {
+  const [wrap, toggle] = useState(false),
+    [numbers, count] = useState(true),
+    [full, open] = useState(false),
+    [long, expand] = useState(false);
+  const raw = textOf(children).replace(/\n$/, ""),
+    lines = raw.split("\n").length;
+  const lang = isValidElement<{ className?: string }>(children)
+    ? children.props.className?.match(/language-([\w#+-]+)/)?.[1]
+    : "";
+  const code = (
+    <pre
+      tabIndex={0}
+      role="region"
+      aria-label="代码块"
+      className={wrap ? "wrapped" : ""}
+    >
+      {numbers && !wrap && (
+        <span className="numbers" aria-hidden>
+          {Array.from({ length: lines }, (_, i) => i + 1).join("\n")}
+        </span>
+      )}
+      {children}
+    </pre>
+  );
+  return (
+    <div className={"snippet " + (lines > 16 && !long ? "trim" : "")}>
+      <div className="codebar">
+        <b>{lang || "text"}</b>
+        <button
+          title="显示行号"
+          aria-pressed={numbers}
+          disabled={wrap}
+          onClick={() => count(!numbers)}
         >
-          {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
-          {failed ? "复制失败" : copied ? "已复制" : "复制"}
-        </Button>
+          <ListOrdered />
+        </button>
+        <button
+          title="自动换行"
+          aria-pressed={wrap}
+          onClick={() => toggle(!wrap)}
+        >
+          <WrapText />
+        </button>
+        <button title="展开代码" onClick={() => open(true)}>
+          <Maximize2 />
+        </button>
+        <CopyCode read={() => raw} />
       </div>
-      <pre tabIndex={0} role="region" aria-label="代码块">
-        {children}
-      </pre>
+      {code}
+      {lines > 16 && (
+        <button className="more-code" onClick={() => expand(!long)}>
+          {long ? "收起代码" : "显示全部 " + lines + " 行"}
+        </button>
+      )}
+      <Modal
+        open={full}
+        title={lang || "代码"}
+        description={lines + " 行"}
+        wide
+        onClose={() => open(false)}
+      >
+        <div className="reading">
+          <div className="snippet">{code}</div>
+        </div>
+      </Modal>
     </div>
   );
 }
-
-// One inert Markdown renderer is shared by published reading and live draft preview; raw HTML is discarded.
-// 已发布阅读与实时草稿预览共用不可执行的 Markdown 渲染器；原始 HTML 被丢弃。
+type Node = {
+  type: string;
+  position?: { start: { line: number }; end: { line: number } };
+  tagName?: string;
+  properties?: Record<string, string>;
+  value?: string;
+  children?: Node[];
+};
+function preserveSpacing() {
+  return (tree: Node) => {
+    const output: Node[] = [];
+    let previous: number | undefined;
+    function gap(line: number, trailing = false) {
+      const count = emptyParagraphs(
+        line - (previous ?? 1),
+        previous === undefined,
+        trailing,
+      );
+      if (count)
+        output.push({
+          type: "element",
+          tagName: "div",
+          properties: {
+            className: "note-gap",
+            style: "height:" + count * 2.56 + "em",
+          },
+          children: [],
+        });
+    }
+    for (const child of tree.children || []) {
+      if (child.position && child.type !== "text") {
+        gap(child.position.start.line);
+        previous = child.position.end.line;
+      }
+      // A hard break already contains a br element. Avoid displaying its extra LF.
+      // 硬换行已有 br 元素，去掉渲染器补的换行符。
+      if (child.tagName === "p")
+        child.children?.forEach((node, i, all) => {
+          if (node.type === "text" && all[i - 1]?.tagName === "br")
+            node.value = node.value?.replace(/^\n/, "");
+        });
+      output.push(child);
+    }
+    if (tree.position) gap(tree.position.end.line, true);
+    tree.children = output;
+  };
+}
+function colorBlocks() {
+  return (tree: Node) => {
+    let colors: string[][] | undefined;
+    function paint(node: Node) {
+      if (node.type !== "element") return;
+      if (!["ul", "ol"].includes(node.tagName || "")) {
+        const pair = colors?.shift();
+        if (pair)
+          node.properties = {
+            ...node.properties,
+            "data-ink": pair[0],
+            "data-paper": pair[1],
+          };
+      }
+      for (const child of node.children || [])
+        if (["li", "ol", "ul"].includes(child.tagName || "")) paint(child);
+    }
+    for (const child of tree.children || []) {
+      if (child.type === "raw") colors = blockColors(child.value || "");
+      if (child.type === "element" && colors) {
+        paint(child);
+        colors = undefined;
+      }
+    }
+  };
+}
+function highlightMarks() {
+  function visit(n: Node) {
+    if (!n.children || ["code", "pre"].includes(n.tagName || "")) return;
+    n.children = n.children.flatMap((child): Node[] => {
+      if (child.type !== "text" || !child.value?.includes("==")) {
+        visit(child);
+        return [child];
+      }
+      return child.value.split(/(==[^=\n]+==)/g).map((part, i) =>
+        i % 2
+          ? {
+              type: "element",
+              tagName: "mark",
+              properties: {},
+              children: [{ type: "text", value: part.slice(2, -2) }],
+            }
+          : { type: "text", value: part },
+      );
+    });
+  }
+  return visit;
+}
+function InlineImage({ src, alt }: { src: string; alt: string }) {
+  const [error, fail] = useState(false),
+    width = alt.match(/\|(\d+)$/)?.[1];
+  if (error || !src || !/^https?:\/\/|^\/(?!\/)/i.test(src))
+    return <span className="missing-image">图片不可用 · {alt}</span>;
+  return (
+    <Image
+      unoptimized
+      src={src}
+      alt={alt.replace(/\|\d+$/, "") || "图片"}
+      width={800}
+      height={500}
+      style={{ width: width ? Math.min(+width, 2400) : "auto", height: "auto" }}
+      onError={() => fail(true)}
+      referrerPolicy="no-referrer"
+    />
+  );
+}
 export function Markdown({
   source,
   publicOnly = false,
-  organizationID,
+  posts = [],
 }: {
   source: string;
   publicOnly?: boolean;
-  organizationID?: string;
+  posts?: { title: string; slug: string }[];
 }) {
+  const { outline, refs } = inspectNote(source);
+  const body = replaceRefs(source, refs, (r) => {
+    if (!r.wiki) return;
+    const dest = wikiTarget(r.url, posts);
+    if (dest && !r.image) return resourceLink(r, dest);
+  });
+  const titles: Components = {};
+  for (const Tag of ["h1", "h2", "h3", "h4", "h5", "h6"] as const) {
+    titles[Tag] = ({ node, children, ...attrs }) => (
+      <Tag
+        {...attrs}
+        id={outline.find((h) => h.line === node?.position?.start.line)?.id}
+      >
+        {children}
+      </Tag>
+    );
+  }
+  const asset = (id: string) =>
+    "/api/v1/" +
+    (publicOnly ? "" : "admin/") +
+    "files/" +
+    encodeURIComponent(id.slice(6)) +
+    "/bytes";
   return (
     <div className="reading">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        rehypePlugins={[
+          rehypeHighlight,
+          highlightMarks,
+          colorBlocks,
+          preserveSpacing,
+        ]}
         skipHtml
         urlTransform={(url) =>
           /^asset:[\w-]+$/.test(url) ? url : defaultUrlTransform(url)
         }
         components={{
+          ...titles,
           img: ({ src, alt }) => {
             const url = typeof src === "string" ? src : "";
-            return url.startsWith("asset:") ? (
-              <ArticleAsset
-                url={url}
-                alt={alt}
-                image
-                publicOnly={publicOnly}
-                organizationID={organizationID}
+            return (
+              <InlineImage
+                key={url}
+                src={url.startsWith("asset:") ? asset(url) : url}
+                alt={alt || ""}
               />
-            ) : url ? (
-              <Image
-                unoptimized
-                src={url}
-                alt={alt || "图片"}
-                width={800}
-                height={500}
-                referrerPolicy="no-referrer"
-              />
-            ) : (
-              <span>图片不可用</span>
             );
           },
           a: ({ href, children }) =>
             href?.startsWith("asset:") ? (
-              <ArticleAsset
-                url={href}
-                publicOnly={publicOnly}
-                organizationID={organizationID}
-              />
+              <a href={asset(href)} download>
+                {children || "下载附件"}
+              </a>
             ) : (
               <a href={href}>{children}</a>
             ),
-          h2: ({ children }) => (
-            <h2 id={headingID(textOf(children))}>{children}</h2>
-          ),
-          h3: ({ children }) => (
-            <h3 id={headingID(textOf(children))}>{children}</h3>
-          ),
+          blockquote: ({ children, node, ...attrs }) => {
+            void node;
+            const kind = textOf(children)
+              .trim()
+              .match(/^\[!(\w+)\]/)?.[1];
+            return (
+              <blockquote
+                {...attrs}
+                className={kind ? "callout" : ""}
+                data-kind={kind?.toLowerCase()}
+              >
+                {children}
+              </blockquote>
+            );
+          },
           pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
           table: ({ children }) => (
             <div
-              className="my-6 overflow-x-auto"
+              className="my-6 min-w-0 overflow-x-auto"
               tabIndex={0}
               role="region"
               aria-label="表格横向滚动"
@@ -146,36 +323,8 @@ export function Markdown({
           ),
         }}
       >
-        {source}
+        {body}
       </ReactMarkdown>
     </div>
-  );
-}
-
-function ArticleAsset(props: {
-  url: string;
-  alt?: string;
-  image?: boolean;
-  publicOnly: boolean;
-  organizationID?: string;
-}) {
-  const id = encodeURIComponent(props.url.slice(6));
-  const path =
-    !props.publicOnly && props.organizationID
-      ? `/organizations/${encodeURIComponent(props.organizationID)}`
-      : "";
-  const url = `/api/v1${path}/files/${id}/bytes`;
-  return props.image ? (
-    <Image
-      unoptimized
-      src={url}
-      alt={props.alt || "图片附件"}
-      width={800}
-      height={500}
-    />
-  ) : (
-    <a href={url} download>
-      下载附件
-    </a>
   );
 }
