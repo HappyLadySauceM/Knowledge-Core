@@ -137,16 +137,18 @@
   font-weight: 600;
   padding-left: 0;
 }
-.property-switch[aria-expanded="false"] svg {
-  transform: rotate(-90deg);
-}
-.note-props:not([hidden]) {
+.property-lines {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
-  margin: 8px 0 22px;
-  font-size: 14px;
-  align-items: start;
+  gap: 16px;
+  --ink: var(--muted-foreground);
+}
+.property-lines :is(input:not([type="checkbox"]), textarea, select) {
+  border: 1px solid var(--input);
+  min-height: 38px;
+}
+.property-lines button:hover {
+  background: var(--accent);
+  color: var(--primary);
 }
 .property-lines label,
 .tag-property {
@@ -198,9 +200,16 @@
   color: var(--ink);
   padding: 5px 6px;
   font-size: 13px;
+  display: grid;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
 }
-.extras summary {
-  padding: 4px 0;
+.extras button {
+  justify-self: start;
+  color: var(--primary);
+  padding: 8px;
+  border-radius: 8px;
 }
 .notebook .drop-cover {
   position: relative;
@@ -422,26 +431,6 @@
   font-size: 20px;
   color: var(--foreground);
 }
-.config-sheet[role="dialog"] {
-  padding: 26px;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  max-width: 640px;
-  width: min(100%, 640px);
-  gap: 18px;
-}
-.config-sheet h2 {
-  padding-right: 36px;
-}
-.config-sheet .fields {
-  width: 100%;
-}
-.config-sheet .fields input {
-  width: 100%;
-}
-.config-sheet .notice {
-  position: static;
-}
 .list-cover {
   float: left;
   object-fit: cover;
@@ -457,9 +446,13 @@
 .media-grid li {
   position: relative;
   cursor: pointer;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
-.media-grid li:hover {
-  border-color: var(--foreground);
+.media-grid li:is(:hover, :has(input:checked)) {
+  border-color: var(--primary);
+  box-shadow: 0 3px 14px #1a464d10;
 }
 .media-grid .thumbnail img {
   object-fit: contain;
@@ -474,9 +467,6 @@
   }
   .note-top small {
     margin-right: auto;
-  }
-  .note-props:not([hidden]) {
-    grid-template-columns: 1fr;
   }
 
   .paper {
@@ -548,9 +538,6 @@
   .property-lines span {
     flex-basis: 56px;
   }
-  .note-props:not([hidden]) {
-    gap: 10px;
-  }
   .note-status {
     padding-inline: 6px;
   }
@@ -574,8 +561,8 @@ body select,
     border-color 0.16s,
     box-shadow 0.16s;
 }
-body select:hover {
-  border-color: var(--muted-foreground);
+body select:not(:disabled):hover {
+  border-color: var(--primary);
 }
 body select:focus-visible {
   outline: 2px solid var(--ring);
@@ -602,9 +589,12 @@ body select:focus-visible {
     font-size: 14px;
     cursor: pointer;
   }
-  select option:is(:hover, :checked, :focus-visible) {
+  select option:is(:hover, :focus-visible) {
     background: var(--muted);
-    color: var(--foreground);
+  }
+  select option:checked {
+    background: color-mix(in srgb, var(--primary) 12%, var(--card));
+    font-weight: 600;
   }
   select::picker-icon {
     color: var(--muted-foreground);
@@ -694,10 +684,23 @@ body select:focus-visible {
 .resource svg {
   flex: none;
 }
-a.resource:hover {
-  color: var(--primary-foreground);
-  background: var(--primary);
+.resource > button svg {
+  background: var(--accent);
+  color: var(--primary);
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  border-radius: 9px;
 }
+.resource small {
+  padding: 0 0 0 38px;
+}
+.resource {
+  transition:
+    background-color 0.18s,
+    border-color 0.18s;
+}
+
 @keyframes sheetIn {
   from {
     transform: translateX(var(--slide, 100%));
@@ -760,23 +763,6 @@ a.resource:hover {
 .notebook .property-switch {
   color: var(--muted-foreground);
   font-size: 13px;
-}
-.notebook .note-props {
-  margin-block: 6px 14px;
-}
-.notebook .property-lines {
-  display: grid;
-  gap: 3px;
-}
-.notebook .property-lines label {
-  padding: 4px 6px;
-}
-.notebook .property-lines select {
-  background: transparent;
-  border-color: transparent;
-}
-.notebook .property-lines textarea {
-  min-height: 32px;
 }
 .notebook .note-format {
   gap: 8px;
@@ -965,13 +951,14 @@ a.resource:hover {
   box-shadow: 0 1px 4px #0002;
 }
 .writer-sheet[role="dialog"] {
-  width: min(100%, 700px);
-  max-width: none;
+  --sheet-min: 600px;
+  --sheet-max: 840px;
   padding: clamp(18px, 3vw, 32px);
   overflow-wrap: anywhere;
 }
-.writer-sheet.version-sheet {
-  width: min(100%, 940px);
+.writer-sheet:is(.version-sheet, .media-picker) {
+  --sheet-min: clamp(720px, 60vw, 940px);
+  --sheet-max: 1080px;
 }
 .writer-sheet > h2 {
   font-size: 21px;
@@ -1006,8 +993,8 @@ a.resource:hover {
   color: var(--foreground);
 }
 .sheet-actions button:is([aria-pressed="true"], .primary-action) {
-  color: var(--background);
-  background: var(--foreground);
+  color: var(--primary-foreground);
+  background: var(--primary);
 }
 .sheet-actions .primary-action,
 .sheet-actions select {
@@ -1080,8 +1067,9 @@ a.resource:hover {
   position: absolute;
   inset: 0;
 }
-.resource:has(button):hover {
-  background: var(--muted);
+.resource:has(button):is(:hover, :focus-within) {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  background: color-mix(in srgb, var(--primary) 4%, var(--card));
 }
 .picker-grid {
   display: grid;

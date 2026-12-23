@@ -87,10 +87,7 @@ export function ConfirmHost() {
     >
       <div className="flex justify-end gap-4">
         <button onClick={() => finish(false)}>取消</button>
-        <button
-          className="rounded-lg bg-foreground text-background px-4 py-2"
-          onClick={() => finish(true)}
-        >
+        <button className="solid" onClick={() => finish(true)}>
           确认
         </button>
       </div>

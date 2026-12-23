@@ -294,7 +294,7 @@ export function FilePreview({
         <a
           href={fileBytes(asset.id)}
           download={asset.name}
-          className="underline"
+          className="action-link"
         >
           下载文件
         </a>

@@ -22,7 +22,16 @@ export function NewPost() {
 }
 export function StateBadge({ a }: { a: Article }) {
   return (
-    <span className={"stage " + (a.published_revision ? "online" : "")}>
+    <span
+      className={
+        "stage " +
+        (a.published_revision
+          ? a.revision === a.published_revision
+            ? "online"
+            : "updated"
+          : "")
+      }
+    >
       {!a.published_revision
         ? "草稿"
         : a.revision === a.published_revision
@@ -53,7 +62,10 @@ function Trend({ trend }: { trend: Record<string, number> }) {
         <select
           aria-label="统计周期"
           value={days}
-          onChange={(e) => period(+e.target.value)}
+          onChange={(e) => {
+            period(+e.target.value);
+            hover(undefined);
+          }}
         >
           {[7, 30, 90].map((n) => (
             <option key={n} value={n}>
@@ -117,7 +129,15 @@ function Trend({ trend }: { trend: Record<string, number> }) {
           strokeWidth="2"
           fill="none"
         />
+        <path
+          stroke="currentColor"
+          strokeOpacity=".4"
+          strokeDasharray="3 4"
+          d={`M${x(selected)} 10V165`}
+        />
         <circle
+          stroke="var(--card)"
+          strokeWidth="2"
           cx={x(selected)}
           cy={y(points[selected])}
           r="5"
@@ -146,7 +166,9 @@ export function Overview() {
   const groups = Object.entries(d.categories || {}).sort((a, b) => b[1] - a[1]);
   const total = groups.reduce((s, v) => s + v[1], 0);
   const colors = groups.map(
-    (_, i) => "hsl(220 6% " + (15 + (i * 70) / groups.length) + "%)",
+    (_, i) =>
+      ["#0d9488", "#5686ed", "#9772df", "#efa63e", "#e76d87", "#31aec9"][i] ??
+      `hsl(${(i * 137.5) % 360} 62% 53%)`,
   );
   const stops = groups
     .map(([, n], i) => {
@@ -219,7 +241,9 @@ export function Overview() {
         <section className="panel">
           <div className="row">
             <h2>最近编辑</h2>
-            <Link href="/admin/posts">查看全部 ↗</Link>
+            <Link href="/admin/posts">
+              查看全部 <ArrowUpRight size={15} />
+            </Link>
           </div>
           {posts.data?.rows.map((a) => (
             <Link className="line" key={a.id} href={"/admin/posts/" + a.id}>
@@ -235,7 +259,9 @@ export function Overview() {
         <section className="panel">
           <div className="row">
             <h2>待审评论</h2>
-            <Link href="/admin/comments">去审核 ↗</Link>
+            <Link href="/admin/comments">
+              去审核 <ArrowUpRight size={15} />
+            </Link>
           </div>
           {comments.data?.rows.map((v) => (
             <div key={v.id} className="line">
