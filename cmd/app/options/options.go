@@ -26,8 +26,6 @@ type Options struct {
 	Identity      pkgoptions.IdentityOptions
 	Notification  pkgoptions.NotificationOptions
 	Media         pkgoptions.MediaOptions
-	Agent         pkgoptions.AgentOptions
-	Execution     pkgoptions.ExecutionOptions
 	Logging       pkgoptions.LoggingOptions
 	Swagger       pkgoptions.SwaggerOptions
 }
@@ -43,8 +41,6 @@ func NewOptions() *Options {
 		Identity:      pkgoptions.NewIdentityOptions(),
 		Notification:  pkgoptions.NewNotificationOptions(),
 		Media:         pkgoptions.NewMediaOptions(),
-		Agent:         pkgoptions.NewAgentOptions(),
-		Execution:     pkgoptions.NewExecutionOptions(),
 		Logging:       pkgoptions.NewLoggingOptions(),
 		Swagger:       pkgoptions.NewSwaggerOptions(),
 	}
@@ -91,8 +87,6 @@ func (o *Options) Load(cmd *cobra.Command) (config.Config, *viper.Viper, error) 
 		o.Identity.BindViper,
 		o.Notification.BindViper,
 		o.Media.BindViper,
-		o.Agent.BindViper,
-		o.Execution.BindViper,
 		o.Logging.BindViper,
 		o.Swagger.BindViper,
 	} {
@@ -142,8 +136,6 @@ func (o *Options) RuntimeConfig() config.Config {
 		Identity:      config.IdentityConfig(o.Identity),
 		Notification:  config.NotificationConfig(o.Notification),
 		Media:         config.MediaConfig(o.Media),
-		Agent:         config.AgentConfig(o.Agent),
-		Execution:     config.ExecutionConfig(o.Execution),
 		Logging:       config.LoggingConfig(o.Logging),
 		Swagger:       config.SwaggerConfig(o.Swagger),
 	}

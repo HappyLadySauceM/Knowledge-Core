@@ -8,7 +8,6 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
 	"strconv"
 	"strings"
-	"time"
 )
 
 type Service struct {
@@ -21,7 +20,7 @@ type Service struct {
 func New(work UnitOfWork, public PublicReader) *Service { return &Service{work: work, public: public} }
 func view(a domain.Article) ArticleView {
 	s := a.Snapshot()
-	return ArticleView{ID: string(s.ID), OrganizationID: string(s.OrganizationID), OwnerID: string(s.OwnerID), EditorID: string(s.EditorID), EditorAgentID: string(s.EditorAgentID), Title: s.Title, Slug: s.Slug, Body: s.Body, Category: s.Category, Tags: s.Tags, Visibility: s.Visibility, Revision: s.Revision, PublishedRevision: s.PublishedRevision, Version: s.Version}
+	return ArticleView{Autosave: s.Autosave, Cover: s.Cover, Summary: s.Summary, Properties: s.Properties, CoverPosition: s.CoverPosition, Featured: s.Featured, Closed: s.Closed, PublishedAt: s.PublishedAt, ID: string(s.ID), OrganizationID: string(s.OrganizationID), OwnerID: string(s.OwnerID), EditorID: string(s.EditorID), Title: s.Title, Slug: s.Slug, Body: s.Body, Category: s.Category, Tags: s.Tags, Visibility: s.Visibility, Revision: s.Revision, PublishedRevision: s.PublishedRevision, Version: s.Version}
 }
 func membership(ctx context.Context, tx Transaction, org, actor string) (string, error) {
 	if !domain.ValidArticleID(org) || !domain.ValidArticleID(actor) {
@@ -51,8 +50,8 @@ func loadAuthorized(ctx context.Context, tx Transaction, org, id, actor, action 
 	return a, nil
 }
 
-// Create records the first immutable revision together with its article.
-// Create 将首个不可变版本与文章一同保存。
+// Create records the first revision together with its article.
+// Create 将首个版本与文章一同保存。
 func (s *Service) Create(ctx context.Context, in ArticleCommand) (ArticleView, error) {
 	var sources []string
 	id, err := cryptoutil.NewID()
@@ -62,8 +61,14 @@ func (s *Service) Create(ctx context.Context, in ArticleCommand) (ArticleView, e
 	if in.Visibility == "" {
 		in.Visibility = "organization"
 	}
-	a, err := domain.NewArticle(domain.ArticleState{ID: domain.ArticleID(id), OrganizationID: domain.OrganizationID(in.OrganizationID), OwnerID: domain.PrincipalID(in.ActorID), EditorID: domain.PrincipalID(in.ActorID), EditorAgentID: domain.PrincipalID(in.AgentID), Title: strings.TrimSpace(in.Title), Slug: in.Slug, Body: in.Body, Category: in.Category, Tags: in.Tags, Visibility: in.Visibility})
+	a, err := domain.NewArticle(domain.ArticleState{Autosave: in.Autosave, ID: domain.ArticleID(id), OrganizationID: domain.OrganizationID(in.OrganizationID), OwnerID: domain.PrincipalID(in.ActorID), EditorID: domain.PrincipalID(in.ActorID), Title: strings.TrimSpace(in.Title), Slug: in.Slug, Body: in.Body, Category: in.Category, Tags: in.Tags, Visibility: in.Visibility})
 	if err != nil {
+		return ArticleView{}, err
+	}
+	if err = a.SetProperties(in.Properties); err != nil {
+		return ArticleView{}, err
+	}
+	if err = a.Presentation(in.Cover, in.CoverPosition, in.Summary, in.Featured, in.Closed); err != nil {
 		return ArticleView{}, err
 	}
 	err = s.work.Within(ctx, func(tx Transaction) error {
@@ -153,12 +158,23 @@ func (s *Service) Revise(ctx context.Context, in ArticleCommand) (ArticleView, e
 		if err != nil {
 			return err
 		}
-		old := a.Snapshot().Version
-		if err = a.Revise(domain.PrincipalID(in.ActorID), domain.PrincipalID(in.AgentID), in.ExpectedRevision, in.Title, in.Slug, in.Body, in.Category, in.Tags, in.Visibility); err != nil {
+		old := a.Snapshot()
+		if err = a.Revise(domain.PrincipalID(in.ActorID), in.ExpectedRevision, in.Title, in.Slug, in.Body, in.Category, in.Tags, in.Visibility, in.Autosave); err != nil {
 			return err
 		}
-		if err = tx.Articles.Save(ctx, a, old, true); err != nil {
+		if err = a.SetProperties(in.Properties); err != nil {
 			return err
+		}
+		if err = a.Presentation(in.Cover, in.CoverPosition, in.Summary, in.Featured, in.Closed); err != nil {
+			return err
+		}
+		if err = tx.Articles.Save(ctx, a, old); err != nil {
+			return err
+		}
+		if old.Autosave {
+			if err = clearRevisionMedia(ctx, tx, in.OrganizationID, in.ActorID, in.ID, old.Revision); err != nil {
+				return err
+			}
 		}
 		if err = addSources(ctx, tx, in.OrganizationID, in.ActorID, in.ID, "draft", in.SourceGroups); err != nil {
 			return err
@@ -187,14 +203,17 @@ func (s *Service) Publish(ctx context.Context, in PublishCommand) error {
 		if err != nil {
 			return err
 		}
-		old := a.Snapshot().Version
+		old := a.Snapshot()
+		if in.ExpectedVersion != 0 && in.ExpectedVersion != old.Version {
+			return ErrConflict
+		}
 		if err = a.Publish(in.ExpectedRevision); err != nil {
 			return err
 		}
 		if err = articleReferences(ctx, tx, in.ActorID, a, "published", true); err != nil {
 			return err
 		}
-		if err = tx.Articles.Save(ctx, a, old, false); err != nil {
+		if err = tx.Articles.Save(ctx, a, old); err != nil {
 			return err
 		}
 		return tx.Audit.Record(ctx, AuditRecord{in.OrganizationID, in.ActorID, "content.published", in.ID})
@@ -212,22 +231,25 @@ func (s *Service) Unpublish(ctx context.Context, in PublishCommand) error {
 		if err != nil {
 			return err
 		}
-		old := a.Snapshot().Version
+		old := a.Snapshot()
+		if err = tx.Media.Replace(ctx, media.ReferenceSet{OrganizationID: in.OrganizationID, ActorID: in.ActorID, Kind: "article", ConsumerID: in.ID, Slot: "published:cover"}); err != nil {
+			return err
+		}
 		if err = a.Unpublish(in.ExpectedVersion); err != nil {
 			return err
 		}
 		if err = tx.Media.Replace(ctx, media.ReferenceSet{OrganizationID: in.OrganizationID, ActorID: in.ActorID, Kind: "article", ConsumerID: in.ID, Slot: "published"}); err != nil {
 			return err
 		}
-		if err = tx.Articles.Save(ctx, a, old, false); err != nil {
+		if err = tx.Articles.Save(ctx, a, old); err != nil {
 			return err
 		}
 		return tx.Audit.Record(ctx, AuditRecord{in.OrganizationID, in.ActorID, "content.unpublished", in.ID})
 	})
 }
 
-// Revisions returns one bounded page of authorized immutable snapshots.
-// Revisions 返回一页有界的已授权不可变快照。
+// Revisions returns one bounded page of authorized snapshots.
+// Revisions 返回一页有界的已授权快照。
 func (s *Service) Revisions(ctx context.Context, in ArticleQuery) ([]ArticleView, error) {
 	var validationErr error
 	in, validationErr = pageQuery(in)
@@ -236,160 +258,19 @@ func (s *Service) Revisions(ctx context.Context, in ArticleQuery) ([]ArticleView
 	}
 	var out []ArticleView
 	err := s.work.Within(ctx, func(tx Transaction) error {
-		if _, err := loadAuthorized(ctx, tx, in.OrganizationID, in.ID, in.ActorID, "read"); err != nil {
+		a, err := loadAuthorized(ctx, tx, in.OrganizationID, in.ID, in.ActorID, "read")
+		if err != nil {
 			return err
 		}
-		var err error
 		out, err = tx.Articles.Revisions(ctx, in)
+		state := a.Snapshot()
+		for i := range out {
+			out[i].Autosave = state.Autosave && state.Revision == out[i].Revision
+		}
 		return err
 	})
 	if err != nil {
 		return nil, err
-	}
-	return out, nil
-}
-
-// Propose stores a validated candidate without modifying the draft.
-// Propose 保存经过校验的候选修改，不改变草稿。
-func (s *Service) Propose(ctx context.Context, in ProposalCommand) (ProposalView, error) {
-	id, err := cryptoutil.NewID()
-	if err != nil {
-		return ProposalView{}, err
-	}
-	p := ProposalView{ID: id, ArticleID: in.ArticleID, AuthorID: in.ActorID, AgentID: in.AgentID, Title: in.Title, Body: in.Body, BaseRevision: in.BaseRevision, Status: "pending"}
-	err = s.work.Within(ctx, func(tx Transaction) error {
-		a, err := loadAuthorized(ctx, tx, in.OrganizationID, in.ArticleID, in.ActorID, "propose")
-		if err != nil {
-			return err
-		}
-		state := a.Snapshot()
-		if in.AgentID != "" && !domain.ValidArticleID(in.AgentID) {
-			return ErrInvalid
-		}
-		if err = domain.ValidateProposal(in.Title, in.Body, in.BaseRevision, state.Revision); err != nil {
-			return err
-		}
-		category, tags := state.Category, append([]string{}, state.Tags...)
-		if in.Category != nil {
-			category = *in.Category
-		}
-		if in.Tags != nil {
-			tags = append([]string{}, (*in.Tags)...)
-		}
-		if err = domain.ValidateProposalMetadata(category, tags); err != nil {
-			return err
-		}
-		p.Category, p.Tags = &category, &tags
-		p.SourceGroups, err = inheritedSources(ctx, tx, in.OrganizationID, in.ActorID, in.ArticleID, p.Body, in.SourceGroups)
-		if err != nil {
-			return err
-		}
-		if err = tx.Articles.InsertProposal(ctx, p); err != nil {
-			return err
-		}
-		if err = addSources(ctx, tx, in.OrganizationID, in.ActorID, in.ArticleID, "proposal:"+p.ID, p.SourceGroups); err != nil {
-			return err
-		}
-		if err = tx.Media.Replace(ctx, media.ReferenceSet{OrganizationID: in.OrganizationID, ActorID: in.ActorID, Kind: "article", ConsumerID: in.ArticleID, Slot: "proposal:" + p.ID, AssetIDs: media.IDs(p.Body)}); err != nil {
-			return err
-		}
-		return tx.Audit.Record(ctx, AuditRecord{in.OrganizationID, in.ActorID, "content.proposed", p.ID})
-	})
-	if err != nil {
-		return ProposalView{}, err
-	}
-	return p, nil
-}
-
-// Proposals returns authorized review candidates for an article.
-// Proposals 返回文章经过授权的候选提案。
-func (s *Service) Proposals(ctx context.Context, in ArticleQuery) ([]ProposalView, error) {
-	var validationErr error
-	in, validationErr = pageQuery(in)
-	if validationErr != nil {
-		return nil, validationErr
-	}
-	var out []ProposalView
-	err := s.work.Within(ctx, func(tx Transaction) error {
-		if _, err := loadAuthorized(ctx, tx, in.OrganizationID, in.ID, in.ActorID, "read"); err != nil {
-			return err
-		}
-		var err error
-		in.ReadableGroups, err = readableGroups(ctx, tx, in.OrganizationID, in.ActorID)
-		if err != nil {
-			return err
-		}
-		out, err = tx.Articles.Proposals(ctx, in)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// AcceptProposal atomically applies a pending proposal and rejects stale bases.
-// AcceptProposal 原子应用待处理提案，并拒绝过期基础版本。
-func (s *Service) AcceptProposal(ctx context.Context, in ProposalCommand) (ArticleView, error) {
-	var out ArticleView
-	err := s.work.Within(ctx, func(tx Transaction) error {
-		a, err := loadAuthorized(ctx, tx, in.OrganizationID, in.ArticleID, in.ActorID, "edit")
-		if err != nil {
-			return err
-		}
-		if !domain.ValidArticleID(in.ID) {
-			return ErrInvalid
-		}
-		p, err := tx.Articles.Proposal(ctx, in.ArticleID, in.ID)
-		if err != nil {
-			return err
-		}
-		p.SourceGroups, err = tx.Articles.SourceGroups(ctx, in.OrganizationID, in.ArticleID, "proposal:"+p.ID)
-		if err != nil {
-			return err
-		}
-		if err = requireGroups(ctx, tx, in.OrganizationID, in.ActorID, p.SourceGroups); err != nil {
-			return ErrNotFound
-		}
-		state := a.Snapshot()
-		if err = domain.ReviewProposal(p.Status, p.BaseRevision, state.Revision); err != nil {
-			return err
-		}
-		category, tags := state.Category, state.Tags
-		if p.Category != nil {
-			category = *p.Category
-		}
-		if p.Tags != nil {
-			tags = *p.Tags
-		}
-		if err = a.Revise(domain.PrincipalID(p.AuthorID), domain.PrincipalID(p.AgentID), p.BaseRevision, p.Title, state.Slug, p.Body, category, tags, state.Visibility); err != nil {
-			return err
-		}
-		if err = addSources(ctx, tx, in.OrganizationID, in.ActorID, in.ArticleID, "draft", p.SourceGroups); err != nil {
-			return err
-		}
-		if err = tx.Articles.Save(ctx, a, state.Version, true); err != nil {
-			return err
-		}
-		if err = articleReferences(ctx, tx, in.ActorID, a, "revision:"+strconv.FormatInt(a.Snapshot().Revision, 10), false); err != nil {
-			return err
-		}
-		now := time.Now().UTC()
-		p.Status = "accepted"
-		p.ReviewedBy = in.ActorID
-		p.ReviewedAt = &now
-		if err = tx.Articles.ResolveProposal(ctx, p); err != nil {
-			return err
-		}
-		if err := tx.Audit.Record(ctx, AuditRecord{in.OrganizationID, in.ActorID, "content.proposal.accepted", in.ID}); err != nil {
-			return err
-		}
-		out = view(a)
-		out.SourceGroups, err = tx.Articles.SourceGroups(ctx, in.OrganizationID, in.ArticleID, "draft")
-		return err
-	})
-	if err != nil {
-		return ArticleView{}, err
 	}
 	return out, nil
 }
@@ -467,7 +348,16 @@ func (s *Service) SaveSite(ctx context.Context, actor, org string, in Site) erro
 		if in.Version < 1 || in.Version != current.Version {
 			return ErrConflict
 		}
+		if err := domain.ValidateProfile(in.Avatar, in.Nickname, in.Bio, in.Slogan, in.Subtitle, in.Announcement, in.Github, in.Website); err != nil {
+			return err
+		}
 		ids := []string{}
+		if in.Avatar != "" {
+			ids = append(ids, in.Avatar)
+		}
+		if in.Icon != "" {
+			ids = append(ids, in.Icon)
+		}
 		if in.LogoAssetID != "" {
 			ids = append(ids, in.LogoAssetID)
 		}
@@ -502,6 +392,13 @@ func articleReferences(ctx context.Context, tx Transaction, actor string, a doma
 	if e = addSources(ctx, tx, org, actor, id, slot, groups); e != nil {
 		return e
 	}
+	var covers []string
+	if state.Cover != "" {
+		covers = []string{state.Cover}
+	}
+	if err := tx.Media.Replace(ctx, media.ReferenceSet{OrganizationID: org, ActorID: actor, Kind: "article", ConsumerID: id, Slot: slot + ":cover", AssetIDs: covers, Public: public, RequireImage: true}); err != nil {
+		return err
+	}
 	return tx.Media.Replace(ctx, media.ReferenceSet{OrganizationID: org, ActorID: actor, Kind: "article", ConsumerID: id, Slot: slot, AssetIDs: media.IDs(state.Body), Public: public})
 }
 
@@ -515,34 +412,45 @@ func pageQuery(in ArticleQuery) (ArticleQuery, error) {
 	return in, nil
 }
 
-// RejectProposal commits a pending decision and its audit without changing draft or published revisions.
-// RejectProposal 提交待审核提案的驳回决定及审计，不改变草稿或发布版本。
-func (s *Service) RejectProposal(ctx context.Context, in ProposalCommand) error {
-	return s.work.Within(ctx, func(tx Transaction) error {
-		if _, err := loadAuthorized(ctx, tx, in.OrganizationID, in.ArticleID, in.ActorID, "edit"); err != nil {
+func clearRevisionMedia(ctx context.Context, tx Transaction, org, actor, id string, revision int64) error {
+	slot := "revision:" + strconv.FormatInt(revision, 10)
+	for _, key := range []string{slot, slot + ":cover"} {
+		if err := tx.Media.Replace(ctx, media.ReferenceSet{OrganizationID: org, ActorID: actor, Kind: "article", ConsumerID: id, Slot: key}); err != nil {
 			return err
 		}
-		if !domain.ValidArticleID(in.ID) {
-			return ErrInvalid
-		}
-		p, err := tx.Articles.Proposal(ctx, in.ArticleID, in.ID)
+	}
+	return nil
+}
+
+// DeleteRevisions checks every requested snapshot under the article lock before deleting any.
+// DeleteRevisions 在文章锁内校验所有选中版本，再统一删除。
+func (s *Service) DeleteRevisions(ctx context.Context, in ArticleQuery, revisions []int64) error {
+	if len(revisions) == 0 || len(revisions) > 500 {
+		return ErrInvalid
+	}
+	return s.work.Within(ctx, func(tx Transaction) error {
+		a, err := loadAuthorized(ctx, tx, in.OrganizationID, in.ID, in.ActorID, "delete")
 		if err != nil {
 			return err
 		}
-		if err = checkSources(ctx, tx, in.OrganizationID, in.ActorID, in.ArticleID, "proposal:"+p.ID); err != nil {
+		seen := make(map[int64]bool, len(revisions))
+		for _, revision := range revisions {
+			if seen[revision] {
+				return ErrInvalid
+			}
+			seen[revision] = true
+			if err = a.CheckRevisionDeletion(revision); err != nil {
+				return err
+			}
+		}
+		if err = tx.Articles.DeleteRevisions(ctx, in.OrganizationID, in.ID, revisions); err != nil {
 			return err
 		}
-		if err := domain.RejectProposal(p.Status, in.Reason); err != nil {
-			return err
+		for _, revision := range revisions {
+			if err = clearRevisionMedia(ctx, tx, in.OrganizationID, in.ActorID, in.ID, revision); err != nil {
+				return err
+			}
 		}
-		now := time.Now().UTC()
-		p.Status = "rejected"
-		p.ReviewedBy = in.ActorID
-		p.ReviewedAt = &now
-		p.RejectionReason = strings.TrimSpace(in.Reason)
-		if err := tx.Articles.ResolveProposal(ctx, p); err != nil {
-			return err
-		}
-		return tx.Audit.Record(ctx, AuditRecord{in.OrganizationID, in.ActorID, "content.proposal.rejected", in.ID})
+		return tx.Audit.Record(ctx, AuditRecord{in.OrganizationID, in.ActorID, "content.revision_deleted", in.ID})
 	})
 }

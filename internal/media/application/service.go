@@ -56,26 +56,31 @@ func authorize(ctx context.Context, tx Transaction, actor, organization, id stri
 	}
 	return a, nil
 }
-func (s *Service) List(ctx context.Context, q Query) (rows []AssetView, err error) {
-	if q.Offset < 0 || q.Limit < 0 || q.Limit > 100 || len(q.Search) > 240 || (q.Kind != "" && q.Kind != "image" && q.Kind != "document" && q.Kind != "archive" && q.Kind != "other") || (q.Visibility != "" && q.Visibility != "public" && q.Visibility != "private") {
-		return nil, ErrInvalid
+func (s *Service) readable(ctx context.Context, q Query, read func(Transaction, Query, string) error) error {
+	if q.Offset < 0 || q.Limit < 0 || q.Limit > 100 {
+		return ErrInvalid
 	}
 	if q.Limit == 0 {
 		q.Limit = 50
 	}
-	rows = []AssetView{}
-	err = s.work.Within(ctx, func(tx Transaction) error {
+	return s.work.Within(ctx, func(tx Transaction) error {
 		role, e := member(ctx, tx, q.ActorID, q.OrganizationID)
 		if e != nil {
 			return e
 		}
 		q.IncludeAll = role == "owner" || role == "admin"
-		if tx.Sources != nil {
-			q.ReadableGroups, e = tx.Sources.ReadableGroups(ctx, q.OrganizationID, q.ActorID)
-			if e != nil {
-				return e
-			}
-		}
+
+		return read(tx, q, role)
+	})
+}
+
+func (s *Service) List(ctx context.Context, q Query) (rows []AssetView, err error) {
+	if len(q.Search) > 240 || (q.Kind != "" && q.Kind != "image" && q.Kind != "document" && q.Kind != "archive" && q.Kind != "other") || (q.Visibility != "" && q.Visibility != "public" && q.Visibility != "private") {
+		return nil, ErrInvalid
+	}
+
+	rows = []AssetView{}
+	err = s.readable(ctx, q, func(tx Transaction, q Query, role string) error {
 		items, e := tx.Store.List(ctx, q)
 		if e != nil {
 			return e
@@ -457,3 +462,7 @@ func IsClientError(err error) bool {
 	return errors.Is(err, ErrInvalid) || errors.Is(err, ErrConflict) || errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) || errors.Is(err, ErrQuota) || errors.Is(err, ErrReferenced)
 }
 func NormalizeSearch(s string) string { return strings.TrimSpace(s) }
+func (s *Service) Count(ctx context.Context, q Query) (n int64, err error) {
+	err = s.readable(ctx, q, func(tx Transaction, scope Query, _ string) error { n, err = tx.Store.Count(ctx, scope); return err })
+	return
+}

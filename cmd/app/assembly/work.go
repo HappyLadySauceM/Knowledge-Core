@@ -8,7 +8,6 @@ import (
 	content "github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
 	contentinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/content/infrastructure"
 	orgcontracts "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/contracts"
-	"github.com/HappyLadySauceM/Knowledge-Core/pkg/database"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/observability"
 
@@ -60,7 +59,7 @@ func NewOrganizationWork(db *gorm.DB, telemetry *observability.Runtime) *Organiz
 }
 func (w *OrganizationWork) ports(tx *gorm.DB) organization.Transaction {
 	store := organizationinfra.NewStore(tx)
-	return organization.Transaction{Eligibility: identityinfra.NewStore(tx, nil), Organizations: store, Memberships: store, Departments: store, Invitations: store, Queries: store, Audit: organizationAudit{audit.NewStore(tx)}, Emails: bindQueue(notificationinfra.NewStore(tx), w.telemetry)}
+	return organization.Transaction{Organizations: store, Memberships: store, Audit: organizationAudit{audit.NewStore(tx)}}
 }
 
 type organizationAudit struct{ store *audit.Store }
@@ -73,16 +72,6 @@ func (w *OrganizationWork) Within(ctx context.Context, fn func(organization.Tran
 		return errors.New("invalid organization transaction")
 	}
 	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return fn(w.ports(tx)) })
-}
-
-// Read provides one read-only repeatable snapshot for authorization, totals and rows.
-// Read 为权限、总数与列表提供同一个只读可重复快照。
-func (w *OrganizationWork) Read(ctx context.Context, fn func(organization.Transaction) error) error {
-	if w == nil || w.db == nil || ctx == nil || fn == nil {
-		return errors.New("invalid organization snapshot")
-	}
-	options := database.SnapshotOptions(w.db.Dialector)
-	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return fn(w.ports(tx)) }, options)
 }
 
 type initialOrganization struct{ ports organization.Transaction }
@@ -106,7 +95,7 @@ func NewContentWork(db *gorm.DB, telemetry *observability.Runtime) *ContentWork 
 	return &ContentWork{db: db, telemetry: telemetry}
 }
 func (w *ContentWork) ports(tx *gorm.DB) content.Transaction {
-	return content.Transaction{Sources: sourceAccess(tx, w.telemetry), Media: mediaReferences{NewMediaWork(tx, w.telemetry).ports(tx)}, Audit: contentAudit{audit.NewStore(tx)}, Articles: contentinfra.NewStore(tx), Memberships: membershipReader{NewOrganizationWork(tx, w.telemetry).ports(tx)}}
+	return content.Transaction{Media: mediaReferences{NewMediaWork(tx, w.telemetry).ports(tx)}, Audit: contentAudit{audit.NewStore(tx)}, Articles: contentinfra.NewStore(tx), Memberships: membershipReader{NewOrganizationWork(tx, w.telemetry).ports(tx)}}
 }
 func (w *ContentWork) Within(ctx context.Context, fn func(content.Transaction) error) error {
 	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return fn(w.ports(tx)) })

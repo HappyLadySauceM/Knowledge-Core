@@ -4,9 +4,7 @@ package application
 
 import (
 	"context"
-	collaboration "github.com/HappyLadySauceM/Knowledge-Core/internal/collaboration/contracts"
 	content "github.com/HappyLadySauceM/Knowledge-Core/internal/content/contracts"
-	knowledge "github.com/HappyLadySauceM/Knowledge-Core/internal/knowledge/contracts"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/media/domain"
 	org "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/contracts"
 	"io"
@@ -85,6 +83,7 @@ type Repository interface {
 	AddSources(context.Context, string, string, []string) error
 	LockPool(context.Context, string) error
 	Load(context.Context, string, string) (domain.Asset, error)
+	Count(context.Context, Query) (int64, error)
 	List(context.Context, Query) ([]domain.Asset, error)
 	Insert(context.Context, domain.Asset) error
 	Save(context.Context, domain.Asset, int64) error
@@ -107,13 +106,10 @@ type AuditWriter interface {
 	Record(context.Context, string, string, string, string) error
 }
 type Transaction struct {
-	Knowledge   knowledge.ReferenceReader
 	Store       Repository
 	Memberships org.MembershipReader
 	Audit       AuditWriter
 	Content     content.ReferenceReader
-	Groups      collaboration.ReferenceReader
-	Sources     collaboration.SourceAccess
 }
 type UnitOfWork interface {
 	Within(context.Context, func(Transaction) error) error

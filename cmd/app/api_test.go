@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,12 +11,106 @@ import (
 	"testing"
 	"time"
 
+	appoptions "github.com/HappyLadySauceM/Knowledge-Core/cmd/app/options"
+	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/svc"
+	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	"github.com/spf13/viper"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/logging"
 	pkgoptions "github.com/HappyLadySauceM/Knowledge-Core/pkg/options"
 )
+
+func TestAPIStartupDefaultOwner(t *testing.T) {
+	for _, mode := range []string{"empty", "existing", "disabled", "failure"} {
+		t.Run(mode, func(t *testing.T) {
+			cfg := appoptions.NewOptions().RuntimeConfig()
+			cfg.Database.Path = filepath.Join(t.TempDir(), "core.db")
+			cfg.Media.LocalRoot = filepath.Join(t.TempDir(), "media")
+			cfg.Identity.Enabled = mode != "disabled"
+			service, err := svc.NewServiceContext(context.Background(), cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var existing identity.InitializationResult
+			if mode == "existing" {
+				existing, err = service.Identity.InitializeOwner(context.Background(), identity.InitializeCommand{Username: "Owner", Email: "custom@example.com", Password: "Custom-owner-password!", DisplayName: "Custom", OrganizationName: "Custom organization"})
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if mode == "failure" {
+				if err := service.DB.Exec("CREATE TRIGGER reject_initial_audit BEFORE INSERT ON audit_events BEGIN SELECT RAISE(ABORT, 'injected audit failure'); END").Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := service.Close(); err != nil {
+				t.Fatal(err)
+			}
+			for attempt := 0; attempt < 2; attempt++ {
+				listener, err := net.Listen("tcp", "127.0.0.1:0")
+				if err != nil {
+					t.Fatal(err)
+				}
+				cfg.Server.Port = listener.Addr().(*net.TCPAddr).Port
+				_ = listener.Close()
+				var output logBuffer
+				log, levels, err := logging.New("info", &output)
+				if err != nil {
+					t.Fatal(err)
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				if mode == "failure" {
+					err = run(ctx, runtime{config: cfg, log: log, levels: levels, settings: viper.New()})
+					cancel()
+					if err == nil || !strings.Contains(err.Error(), "initialize default owner") || strings.Contains(output.String(), "HTTP server listening") {
+						t.Fatal("initialization failure did not stop startup", err, output.String())
+					}
+					break
+				}
+				done := make(chan error, 1)
+				go func() { done <- run(ctx, runtime{config: cfg, log: log, levels: levels, settings: viper.New()}) }()
+				waitForOutput(t, &output, "HTTP server listening")
+				cancel()
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+			}
+			service, err = svc.NewServiceContext(context.Background(), cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer service.Close()
+			for _, table := range []string{"users", "password_credentials", "organizations", "memberships", "organization_topologies", "audit_events"} {
+				var count int64
+				want := int64(1)
+				if mode == "disabled" || mode == "failure" {
+					want = 0
+				}
+				if err := service.DB.Table(table).Count(&count).Error; err != nil || count != want {
+					t.Fatal("unexpected startup data", table, count, want, err)
+				}
+			}
+			if mode == "empty" || mode == "existing" {
+				identifier, password, name := "KnowledgeCore", "KnowledgeCore", "KnowledgeCore"
+				if mode == "existing" {
+					identifier, password, name = "Owner", "Custom-owner-password!", "Custom organization"
+				}
+				auth, err := service.Identity.Login(context.Background(), identity.LoginCommand{Identifier: identifier, Password: password})
+				if err != nil || auth.User.MustChangePassword != (mode == "empty") {
+					t.Fatal("startup credential changed", err)
+				}
+				if mode == "existing" && auth.User.ID != existing.UserID {
+					t.Fatal("existing owner replaced")
+				}
+				orgs, err := service.Organization.List(context.Background(), auth.User.ID)
+				if err != nil || len(orgs) != 1 || orgs[0].Name != name {
+					t.Fatal("startup organization changed", orgs, err)
+				}
+			}
+		})
+	}
+}
 
 // logBuffer synchronizes writes from logging and reads from test assertions.
 // logBuffer 同步日志写入与测试断言读取。

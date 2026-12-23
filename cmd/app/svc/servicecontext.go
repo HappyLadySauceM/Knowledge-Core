@@ -8,10 +8,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	collaboration "github.com/HappyLadySauceM/Knowledge-Core/internal/collaboration/application"
 	content "github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
 	contentinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/content/infrastructure"
-	knowledge "github.com/HappyLadySauceM/Knowledge-Core/internal/knowledge/application"
 	notificationcontracts "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/contracts"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/ephemeral"
 	sqlitemigrations "github.com/HappyLadySauceM/Knowledge-Core/sql/sqlite"
@@ -26,9 +24,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/assembly"
-	agentapp "github.com/HappyLadySauceM/Knowledge-Core/internal/agent/application"
-	agentinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/agent/infrastructure"
-	executionapp "github.com/HappyLadySauceM/Knowledge-Core/internal/execution/application"
 	idapp "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	idinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/infrastructure"
 	mediaapp "github.com/HappyLadySauceM/Knowledge-Core/internal/media/application"
@@ -52,12 +47,8 @@ type ServiceContext struct {
 	Cache            ephemeral.Store
 	SQL              *sql.DB
 	maintenanceLease io.Closer
-	Knowledge        *knowledge.Service
-	Collaboration    *collaboration.Service
 	Content          *content.Service
 	Media            *mediaapp.Service
-	Agent            *agentapp.Service
-	Execution        *executionapp.Service
 	mediaBytes       mediaapp.BlobStore
 	Identity         *idapp.Service
 	Organization     *orgapp.Service
@@ -184,25 +175,6 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 		return nil, fmt.Errorf("validate organization deployment: %w", err)
 	}
 	service.Content = content.New(assembly.NewContentWork(db, telemetry), contentinfra.NewStore(db))
-	service.Knowledge = knowledge.New(assembly.NewKnowledgeWork(db, telemetry, cfg.Execution.Capacity))
-	var replyCapacity int64
-	if cfg.Identity.Enabled {
-		replyCapacity = cfg.Execution.WithDefaults().Capacity
-	}
-	service.Collaboration = collaboration.New(assembly.NewCollaborationWork(db, telemetry, replyCapacity))
-	policy, err := agentinfra.NewPolicy(cfg.Agent.AllowedEndpoints)
-	if err != nil {
-		return nil, err
-	}
-	var keys agentapp.Credentials
-	if cfg.Agent.MasterKey != "" {
-		keys, err = agentinfra.NewCredentials(cfg.Agent.MasterKey)
-		if err != nil {
-			return nil, err
-		}
-	}
-	models := agentinfra.NewModels(policy)
-	service.Agent = agentapp.New(assembly.NewAgentWork(db, telemetry), keys, models, policy)
 	if cfg.Media.Driver == "local" {
 		bytes, openErr := mediainfra.NewLocalBytes(cfg.Media.LocalRoot)
 		if openErr != nil {
@@ -219,13 +191,6 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 	service.Media, err = mediaapp.New(assembly.NewMediaWork(db, telemetry), service.mediaBytes, mediaapp.Limits{MaxFileBytes: cfg.Media.MaxFileBytes, QuotaBytes: cfg.Media.QuotaBytes, UploadTimeout: cfg.Media.UploadTimeout})
 	if err != nil {
 		return nil, err
-	}
-	if cfg.Identity.Enabled {
-		limits := cfg.Execution.WithDefaults()
-		service.Execution, err = executionapp.New(assembly.NewExecutionWork(db, telemetry, service.mediaBytes, mediaapp.Limits{MaxFileBytes: cfg.Media.MaxFileBytes, QuotaBytes: cfg.Media.QuotaBytes, UploadTimeout: cfg.Media.UploadTimeout}), agentinfra.NewRuntime(assembly.NewAgentWork(db, telemetry), keys, models), service.Media, executionapp.Limits{Concurrency: limits.Concurrency, Capacity: limits.Capacity, Lease: limits.Lease, Timeout: limits.Timeout})
-		if err != nil {
-			return nil, err
-		}
 	}
 	if cfg.Identity.Enabled {
 		var preparer notificationcontracts.EmailPreparer = disabledEmail{}
@@ -269,11 +234,7 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 			return nil, fmt.Errorf("configure identity services: %w", err)
 		}
 		organizationStore := orginfra.NewStore(db)
-		organizationService, err := orgapp.New(orgapp.Dependencies{Tracer: telemetry.Scope("organization"), Work: assembly.NewOrganizationWork(db, telemetry), Queries: organizationStore, Invitations: organizationStore, Directory: identityStore, EmailPreparer: preparer}, cfg.Identity.WebBaseURL)
-		if err != nil {
-			return nil, fmt.Errorf("configure organization services: %w", err)
-		}
-		service.Identity, service.Organization = identityService, organizationService
+		service.Identity, service.Organization = identityService, orgapp.New(organizationStore)
 	}
 	return service, nil
 }
@@ -289,7 +250,7 @@ func (s *ServiceContext) Start(ctx context.Context, log *slog.Logger) error {
 	if s.closed {
 		return errors.New("service context is closed")
 	}
-	if s.Notification == nil && s.Media == nil && s.Execution == nil && s.Knowledge == nil {
+	if s.Notification == nil && s.Media == nil {
 		return nil
 	}
 	if s.workerCancel != nil {
@@ -300,10 +261,12 @@ func (s *ServiceContext) Start(ctx context.Context, log *slog.Logger) error {
 	}
 	workerCtx, cancel := context.WithCancel(ctx)
 	s.workerCancel = cancel
+
 	done := make(chan struct{})
 	s.workerDone = done
 	go func() {
 		defer close(done)
+
 		var workers sync.WaitGroup
 		if s.Notification != nil {
 			workers.Go(func() { s.Notification.Run(workerCtx, log) })
@@ -311,12 +274,7 @@ func (s *ServiceContext) Start(ctx context.Context, log *slog.Logger) error {
 		if s.Media != nil {
 			workers.Go(func() { s.Media.RunMaintenance(workerCtx, log) })
 		}
-		if s.Execution != nil {
-			workers.Go(func() { s.Execution.Run(workerCtx, log) })
-		}
-		if s.Knowledge != nil {
-			workers.Go(func() { s.Knowledge.RunExtractionScan(workerCtx, log) })
-		}
+
 		workers.Wait()
 	}()
 	return nil
@@ -355,6 +313,7 @@ func (s *ServiceContext) Close() error {
 		return nil
 	}
 	s.closeOnce.Do(func() {
+
 		s.workerMu.Lock()
 		s.closed = true
 		cancel, done := s.workerCancel, s.workerDone

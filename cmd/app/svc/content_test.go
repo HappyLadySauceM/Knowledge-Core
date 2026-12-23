@@ -55,9 +55,9 @@ func TestContentStartupRejectsMultipleOrganizations(t *testing.T) {
 	}
 }
 
-// TestArticlePublicationAndProposalConflicts verifies that draft edits never replace a published snapshot.
-// TestArticlePublicationAndProposalConflicts 验证草稿修改不会覆盖发布快照。
-func TestArticlePublicationAndProposalConflicts(t *testing.T) {
+// TestArticlePublicationAndDraftChanges verifies that draft edits never replace a published snapshot.
+// TestArticlePublicationAndDraftChanges 验证草稿修改不会覆盖发布快照。
+func TestArticlePublicationAndDraftChanges(t *testing.T) {
 	service := sqliteService(t)
 	ctx := context.Background()
 	owner, err := service.Identity.InitializeOwner(ctx, identity.InitializeCommand{Username: "Owner", Email: "owner@example.com", Password: "Long!LocalOwner97", DisplayName: "Owner", OrganizationName: "Blog"})
@@ -92,42 +92,18 @@ func TestArticlePublicationAndProposalConflicts(t *testing.T) {
 	if _, err = service.Content.Revise(ctx, command); !errors.Is(err, content.ErrConflict) {
 		t.Fatal("stale update accepted", err)
 	}
-	proposal, err := service.Content.Propose(ctx, content.ProposalCommand{ActorID: owner.UserID, OrganizationID: owner.OrganizationID, ArticleID: article.ID, Title: "Proposed", Body: "Proposal body", BaseRevision: 2})
-	if err != nil {
-		t.Fatal(err)
-	}
 	command.ExpectedRevision = 2
 	command.Body = "Next draft"
 	article, err = service.Content.Revise(ctx, command)
 	if err != nil {
 		t.Fatal(err)
 	}
-	review := content.ProposalCommand{ActorID: owner.UserID, OrganizationID: owner.OrganizationID, ArticleID: article.ID, ID: proposal.ID}
-	if _, err = service.Content.AcceptProposal(ctx, review); !errors.Is(err, content.ErrConflict) {
-		t.Fatal("stale proposal accepted", err)
-	}
-	proposals, err := service.Content.Proposals(ctx, content.ArticleQuery{ActorID: owner.UserID, OrganizationID: owner.OrganizationID, ID: article.ID})
-	if err != nil || len(proposals) != 1 || proposals[0].Status != "pending" {
-		t.Fatal(proposals, err)
-	}
-	proposal, err = service.Content.Propose(ctx, content.ProposalCommand{ActorID: owner.UserID, OrganizationID: owner.OrganizationID, ArticleID: article.ID, Title: "Accepted", Body: "New final body", BaseRevision: 3})
-	if err != nil {
-		t.Fatal(err)
-	}
-	review.ID = proposal.ID
-	article, err = service.Content.AcceptProposal(ctx, review)
-	if err != nil || article.Revision != 4 {
-		t.Fatal(article, err)
-	}
-	if _, err = service.Content.AcceptProposal(ctx, review); !errors.Is(err, content.ErrConflict) {
-		t.Fatal("proposal consumed twice", err)
-	}
-	publication.ExpectedRevision = 4
+	publication.ExpectedRevision = 3
 	if err = service.Content.Publish(ctx, publication); err != nil {
 		t.Fatal(err)
 	}
 	published, err = service.Content.PublishedBySlug(ctx, "first")
-	if err != nil || published.Body != "New final body" {
+	if err != nil || published.Body != "Next draft" {
 		t.Fatal(published, err)
 	}
 	publication.ExpectedVersion = article.Version + 1

@@ -19,16 +19,5 @@ func TestHistoryPaginationRejectsInvalidRequestsBeforeTransaction(t *testing.T) 
 		if _, err := service.Revisions(context.Background(), query); !errors.Is(err, ErrInvalid) {
 			t.Fatal(err)
 		}
-		if _, err := service.Proposals(context.Background(), query); !errors.Is(err, ErrInvalid) {
-			t.Fatal(err)
-		}
-	}
-}
-func TestFailedProposalDoesNotReturnUncommittedCandidate(t *testing.T) {
-	failure := errors.New("transaction failed")
-	service := New(workFunc(func(context.Context, func(Transaction) error) error { return failure }), nil)
-	proposal, err := service.Propose(context.Background(), ProposalCommand{ArticleID: "article", ActorID: "actor", Title: "Candidate", Body: "candidate"})
-	if !errors.Is(err, failure) || proposal.ID != "" {
-		t.Fatal("failed proposal returned an uncommitted candidate")
 	}
 }

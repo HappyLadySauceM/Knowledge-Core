@@ -3,7 +3,6 @@ package application
 import (
 	"context"
 	"errors"
-	collaboration "github.com/HappyLadySauceM/Knowledge-Core/internal/collaboration/contracts"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/content/contracts"
 )
 
@@ -42,11 +41,7 @@ func ReadReference(ctx context.Context, tx Transaction, in contracts.ReferenceRe
 		}
 		groups = append(groups, extra...)
 	}
-	if tx.Sources != nil {
-		if e = tx.Sources.CheckGroups(ctx, collaboration.AccessRequest{OrganizationID: in.OrganizationID, ActorID: in.ActorID, GroupIDs: groups}); e != nil {
-			return contracts.ReferenceInfo{}, nil
-		}
-	} else if len(groups) > 0 {
+	if len(groups) > 0 {
 		return contracts.ReferenceInfo{}, ErrForbidden
 	}
 	return contracts.ReferenceInfo{Readable: true, Title: a.Snapshot().Title}, nil

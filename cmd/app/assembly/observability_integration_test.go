@@ -11,7 +11,7 @@ import (
 	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
 	ninfra "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/infrastructure"
-	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
+
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/observability"
 	"go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -97,11 +97,7 @@ func TestDurableCorrelationAndRollback(t *testing.T) {
 	}
 
 	account := f.account(t, "owner@example.com")
-	org, err := organization.New(organization.Dependencies{Tracer: runtime.Scope("organization"), Work: assembly.NewOrganizationWork(f.db, runtime), Queries: f.orgs, Invitations: f.orgs, Directory: f.ids, EmailPreparer: f.mail}, "https://example.com")
-	if err != nil {
-		t.Fatal(err)
-	}
-	created, err := org.Create(ctx, organization.CreateCommand{UserID: string(account.Snapshot().ID), Name: "Example"})
+	created, err := initSite(ctx, f, string(account.Snapshot().ID))
 	if err != nil {
 		t.Fatal(err)
 	}

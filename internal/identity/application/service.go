@@ -558,6 +558,15 @@ func (s *Service) Reauthenticate(ctx context.Context, in ReauthenticateCommand) 
 func (s *Service) Authenticate(ctx context.Context, cookie string) (returnedUser User, returnedSession Session, retErr error) {
 	ctx, finish := s.startTrace(ctx, "Authenticate")
 	defer func() { finish(retErr) }()
+	return s.authenticate(ctx, cookie, true)
+}
+
+// InspectSession checks current credentials without extending the idle lifetime of a stream.
+// InspectSession 校验当前凭据，不因长连接延长闲置期限。
+func (s *Service) InspectSession(ctx context.Context, cookie string) (User, Session, error) {
+	return s.authenticate(ctx, cookie, false)
+}
+func (s *Service) authenticate(ctx context.Context, cookie string, renew bool) (User, Session, error) {
 	if len(cookie) != secretLength || strings.Contains(cookie, ".") {
 		return User{}, Session{}, domain.ErrInvalidToken
 	}
@@ -573,7 +582,7 @@ func (s *Service) Authenticate(ctx context.Context, cookie string) (returnedUser
 	if !session.IsCurrentFor(a, now, s.idleTTL) {
 		return User{}, Session{}, domain.ErrInvalidToken
 	}
-	if now.Sub(time.Unix(session.Snapshot().LastSeenAt, 0)) >= sessionRenewInterval {
+	if renew && now.Sub(time.Unix(session.Snapshot().LastSeenAt, 0)) >= sessionRenewInterval {
 		err = s.deps.Work.Within(ctx, func(tx Transaction) error {
 			locked, err := tx.Accounts.Account(ctx, string(a.Snapshot().ID), true)
 			if err != nil {

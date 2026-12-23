@@ -4,11 +4,7 @@ package router
 
 import (
 	"errors"
-	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/agent"
-	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/collaboration"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/content"
-	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/execution"
-	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/knowledge"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/media"
 	"log/slog"
 	"net/http"
@@ -20,7 +16,6 @@ import (
 
 	_ "github.com/HappyLadySauceM/Knowledge-Core/api/swagger/docs"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/middleware"
-	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/organization"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/system"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/user"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/svc"
@@ -84,16 +79,11 @@ func New(cfg config.Config, log *slog.Logger, service *svc.ServiceContext) (*Ser
 		middleware.LimitConcurrency(cfg.Server.MaxConcurrentRequests),
 	)
 	system.Register(engine, service, &r.read, cfg.Server.HealthCheckTimeout)
-	content.Register(engine, service.Content, service.Identity, cfg.Identity)
-	media.Register(engine, service.Media, service.Identity, cfg.Identity)
-	agent.Register(engine, service.Agent, service.Identity, cfg.Identity)
-	collaboration.Register(engine, service.Collaboration, service.Identity, cfg.Identity)
-	knowledge.Register(engine, service.Knowledge, service.Identity, cfg.Identity)
-	execution.Register(engine, service.Execution, service.Identity, cfg.Identity)
+	content.Register(engine, service.Content, service.Identity, cfg.Identity, service.Organization, middleware.NewIdentityLimiter(service.Cache), service.Media)
+	media.Register(engine, service.Media, service.Identity, cfg.Identity, service.Organization)
 	if cfg.Identity.Enabled {
 		limiter := middleware.NewIdentityLimiter(service.Cache)
-		user.Register(engine, service.Identity, limiter, cfg.Identity)
-		organization.Register(engine, service.Organization, service.Identity, limiter, cfg.Identity)
+		user.Register(engine, service.Identity, limiter, cfg.Identity, service.Organization)
 	}
 	engine.NoRoute(func(c *gin.Context) {
 		common.Fail(c, common.NewNotFound("route not found", nil))

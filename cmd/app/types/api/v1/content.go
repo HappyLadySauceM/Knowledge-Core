@@ -5,26 +5,38 @@ import "time"
 // ArticleRequest describes a draft; expected_revision is required when updating.
 // ArticleRequest 描述草稿；更新时必须提供 expected_revision。
 type ArticleRequest struct {
+	Autosave      bool   `json:"autosave,omitempty"`
+	Cover         string `json:"cover"`
+	Summary       string `json:"summary"`
+	Properties    string `json:"properties,omitempty"`
+	CoverPosition string `json:"cover_position"`
+	Featured      int    `json:"featured"`
+	Closed        bool   `json:"closed"`
+
 	Title            string   `json:"title" binding:"required,max=200"`
 	Slug             string   `json:"slug" binding:"required,max=100"`
 	Body             string   `json:"body"`
 	Category         string   `json:"category"`
 	Tags             []string `json:"tags"`
-	Visibility       string   `json:"visibility"`
 	ExpectedRevision int64    `json:"expected_revision"`
 }
 type ArticleResponse struct {
+	Autosave      bool       `json:"autosave,omitempty"`
+	Minutes       int        `json:"minutes"`
+	Cover         string     `json:"cover"`
+	Summary       string     `json:"summary"`
+	Properties    string     `json:"properties,omitempty"`
+	CoverPosition string     `json:"cover_position"`
+	Featured      int        `json:"featured"`
+	Closed        bool       `json:"closed"`
+	PublishedAt   *time.Time `json:"published_at"`
+
 	ID                string   `json:"id"`
-	OrganizationID    string   `json:"organization_id"`
-	OwnerID           string   `json:"owner_id"`
-	EditorID          string   `json:"editor_id,omitempty"`
-	EditorAgentID     string   `json:"editor_agent_id,omitempty"`
 	Title             string   `json:"title"`
 	Slug              string   `json:"slug"`
 	Body              string   `json:"body"`
 	Category          string   `json:"category"`
 	Tags              []string `json:"tags"`
-	Visibility        string   `json:"visibility"`
 	Revision          int64    `json:"revision"`
 	PublishedRevision int64    `json:"published_revision"`
 	Version           int64    `json:"version,omitempty"`
@@ -32,29 +44,19 @@ type ArticleResponse struct {
 type PublishRequest struct {
 	ExpectedRevision int64 `json:"expected_revision" binding:"required,gt=0"`
 }
-type ProposalRequest struct {
-	Category     *string   `json:"category"`
-	Tags         *[]string `json:"tags"`
-	Title        string    `json:"title" binding:"required,max=200"`
-	Body         string    `json:"body"`
-	BaseRevision int64     `json:"base_revision" binding:"required,gt=0"`
-}
-type ProposalResponse struct {
-	Category        *string    `json:"category,omitempty"`
-	Tags            *[]string  `json:"tags,omitempty"`
-	ID              string     `json:"id"`
-	ArticleID       string     `json:"article_id"`
-	AuthorID        string     `json:"author_id"`
-	AgentID         string     `json:"agent_id,omitempty"`
-	Title           string     `json:"title"`
-	Body            string     `json:"body"`
-	BaseRevision    int64      `json:"base_revision"`
-	Status          string     `json:"status"`
-	ReviewedBy      string     `json:"reviewed_by,omitempty"`
-	ReviewedAt      *time.Time `json:"reviewed_at,omitempty"`
-	RejectionReason string     `json:"rejection_reason,omitempty"`
-}
 type SiteRequest struct {
+	Avatar       string `json:"avatar"`
+	Nickname     string `json:"nickname"`
+	Bio          string `json:"bio"`
+	Slogan       string `json:"slogan"`
+	Subtitle     string `json:"subtitle"`
+	Announcement string `json:"announcement"`
+	Github       string `json:"github"`
+	Website      string `json:"website"`
+
+	Closed bool   `json:"closed"`
+	Icon   string `json:"icon"`
+
 	Title             string `json:"title" binding:"required,max=200"`
 	Description       string `json:"description" binding:"max=2000"`
 	LogoAssetID       string `json:"logo_asset_id"`
@@ -66,6 +68,18 @@ type SiteRequest struct {
 	ExpectedVersion   int64  `json:"expected_version" binding:"required,gt=0"`
 }
 type SiteResponse struct {
+	Avatar       string `json:"avatar"`
+	Nickname     string `json:"nickname"`
+	Bio          string `json:"bio"`
+	Slogan       string `json:"slogan"`
+	Subtitle     string `json:"subtitle"`
+	Announcement string `json:"announcement"`
+	Github       string `json:"github"`
+	Website      string `json:"website"`
+
+	Closed bool   `json:"closed"`
+	Icon   string `json:"icon"`
+
 	Title             string `json:"title"`
 	Description       string `json:"description"`
 	LogoAssetID       string `json:"logo_asset_id"`
@@ -82,6 +96,9 @@ type SiteResponse struct {
 type VersionRequest struct {
 	ExpectedVersion int64 `json:"expected_version" binding:"required,gt=0"`
 }
-type RejectProposalRequest struct {
-	Reason string `json:"reason" binding:"required"`
+
+// DeleteRevisionsRequest identifies historical snapshots within a single article.
+// DeleteRevisionsRequest 指定同一篇文章下待删除的历史版本。
+type DeleteRevisionsRequest struct {
+	Revisions []int64 `json:"revisions" binding:"required,min=1,max=500,unique,dive,min=1"`
 }

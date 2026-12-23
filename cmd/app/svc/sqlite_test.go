@@ -17,7 +17,6 @@ import (
 	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	notificationapp "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
 	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/infrastructure"
-	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
 )
 
 func TestSQLiteMaintenanceCoversServiceLifetimeAndStartupFailure(t *testing.T) {
@@ -107,9 +106,6 @@ func TestSQLiteDefaultWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Organization.Create(ctx, organization.CreateCommand{UserID: result.UserID, Name: "Second"}); err == nil {
-		t.Fatal("second organization created")
-	}
 	if _, err = service.Identity.InitializeOwner(ctx, in); !errors.Is(err, identity.ErrConflict) {
 		t.Fatal("reinitialization accepted", err)
 	}
@@ -125,13 +121,6 @@ func TestSQLiteDefaultWorkflow(t *testing.T) {
 	if err != nil || len(organizations) != 1 || organizations[0].Role != "owner" {
 		t.Fatal(organizations, err)
 	}
-	if err = service.Organization.Rename(ctx, organization.RenameCommand{ActorID: result.UserID, OrganizationID: result.OrganizationID, Name: "Renamed"}); err != nil {
-		t.Fatal(err)
-	}
-	members, total, err := service.Organization.Members(ctx, organization.MembersQuery{UserID: result.UserID, OrganizationID: result.OrganizationID})
-	if err != nil || len(members) != 1 || total != 1 {
-		t.Fatal(members, total, err)
-	}
 	if err = service.Identity.Register(ctx, "new@example.com"); !errors.Is(err, identity.ErrUnavailable) {
 		t.Fatal("disabled mail accepted registration", err)
 	}
@@ -140,9 +129,6 @@ func TestSQLiteDefaultWorkflow(t *testing.T) {
 	}
 	if err := service.Identity.RequestPasswordReset(ctx, in.Email); !errors.Is(err, identity.ErrUnavailable) {
 		t.Fatal("disabled mail accepted password reset", err)
-	}
-	if err := service.Organization.Invite(ctx, organization.InviteCommand{ActorID: result.UserID, OrganizationID: result.OrganizationID, Email: "invitee@example.com", Role: "member"}); !errors.Is(err, organization.ErrUnavailable) {
-		t.Fatal("disabled mail accepted invitation", err)
 	}
 	for _, table := range []string{"action_tokens", "organization_invitations", "email_outbox"} {
 		var count int64

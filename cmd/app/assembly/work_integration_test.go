@@ -21,9 +21,9 @@ import (
 	idomain "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
 	idinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/infrastructure"
 	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/contracts"
-	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
+
 	orgcontracts "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/contracts"
-	orgdomain "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/domain"
+
 	orginfra "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/infrastructure"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
 	"github.com/jackc/pgx/v5"
@@ -132,6 +132,62 @@ func TestInitializationAcrossConnectionsHasOneOwner(t *testing.T) {
 		})
 	}
 }
+func TestDefaultOwnerAcrossConnectionsCreatesOnce(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			f := organizationFixture(t, backend)
+			peer := f
+			if backend == "sqlite" {
+				var path string
+				if err := f.db.Raw("SELECT file FROM pragma_database_list WHERE name='main'").Scan(&path).Error; err != nil {
+					t.Fatal(err)
+				}
+				peer = newFixtureWithDatabase(t, openOrganizationSQLite(t, path), f.ctx)
+			}
+			type outcome struct {
+				created bool
+				err     error
+			}
+			results := make(chan outcome, 2)
+			start := make(chan struct{})
+			for _, service := range []*identity.Service{f.identity, peer.identity} {
+				go func() {
+					<-start
+					created, err := service.EnsureDefaultOwner(f.ctx)
+					results <- outcome{created, err}
+				}()
+			}
+			close(start)
+			creators := 0
+			for range 2 {
+				select {
+				case result := <-results:
+					if result.err != nil {
+						t.Fatal(result.err)
+					}
+					if result.created {
+						creators++
+					}
+				case <-f.ctx.Done():
+					t.Fatal(f.ctx.Err())
+				}
+			}
+			if creators != 1 {
+				t.Fatal("unexpected default owner creators", creators)
+			}
+			for _, table := range []string{"users", "password_credentials", "organizations", "memberships", "organization_topologies", "audit_events"} {
+				var count int64
+				if err := f.db.Table(table).Count(&count).Error; err != nil || count != 1 {
+					t.Fatal("unexpected initialization state", table, count, err)
+				}
+			}
+			if created, err := f.identity.EnsureDefaultOwner(f.ctx); created || err != nil {
+				t.Fatal("default owner recreated", created, err)
+			}
+		})
+	}
+}
+
 func testDatabaseThrough(t *testing.T, ddd bool) (*gorm.DB, context.Context) {
 	t.Helper()
 	dsn := os.Getenv("KNOWLEDGE_CORE_NOTIFICATION_TEST_DSN")
@@ -261,13 +317,12 @@ func (m *mailStub) token(t *testing.T) string {
 }
 
 type fixture struct {
-	db           *gorm.DB
-	ctx          context.Context
-	ids          *idinfra.Store
-	orgs         *orginfra.Store
-	identity     *identity.Service
-	organization *organization.Service
-	mail         *mailStub
+	db       *gorm.DB
+	ctx      context.Context
+	ids      *idinfra.Store
+	orgs     *orginfra.Store
+	identity *identity.Service
+	mail     *mailStub
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -285,11 +340,7 @@ func newFixtureWithDatabase(t *testing.T, db *gorm.DB, ctx context.Context) *fix
 	if e != nil {
 		t.Fatal(e)
 	}
-	org, e := organization.New(organization.Dependencies{Work: assembly.NewOrganizationWork(db, nil), Queries: orgs, Invitations: orgs, Directory: ids, EmailPreparer: mail}, "https://example.com")
-	if e != nil {
-		t.Fatal(e)
-	}
-	return &fixture{db, ctx, ids, orgs, id, org, mail}
+	return &fixture{db, ctx, ids, orgs, id, mail}
 }
 func (f *fixture) account(t *testing.T, email string) idomain.Account {
 	t.Helper()
@@ -482,270 +533,5 @@ func TestRegistrationTokenAndEmailOutboxCommitAtomically(t *testing.T) {
 				t.Fatal("token did not roll back", e)
 			}
 		})
-	}
-}
-
-type failAudit struct{}
-
-func (failAudit) Record(context.Context, organization.AuditRecord) error {
-	return errors.New("injected audit failure")
-}
-
-type failingOrganizationWork struct{ inner organization.UnitOfWork }
-
-func (w failingOrganizationWork) Within(ctx context.Context, fn func(organization.Transaction) error) error {
-	return w.inner.Within(ctx, func(tx organization.Transaction) error { tx.Audit = failAudit{}; return fn(tx) })
-}
-func (w failingOrganizationWork) Read(ctx context.Context, fn func(organization.Transaction) error) error {
-	return w.inner.Read(ctx, fn)
-}
-func (f *fixture) brokenOrganization(t *testing.T) *organization.Service {
-	t.Helper()
-	s, e := organization.New(organization.Dependencies{Work: failingOrganizationWork{assembly.NewOrganizationWork(f.db, nil)}, Queries: f.orgs, Invitations: f.orgs, Directory: f.ids, EmailPreparer: f.mail}, "https://example.com")
-	if e != nil {
-		t.Fatal(e)
-	}
-	return s
-}
-
-func TestInvitationAndEmailOutboxCommitAtomically(t *testing.T) {
-	for _, backend := range []string{"sqlite", "postgres"} {
-		t.Run(backend, func(t *testing.T) {
-			f := organizationFixture(t, backend)
-			a := f.account(t, "owner@example.com")
-			user := string(a.Snapshot().ID)
-			o, e := f.organization.Create(f.ctx, organization.CreateCommand{UserID: user, Name: "Example"})
-			if e != nil {
-				t.Fatal(e)
-			}
-			broken := f.brokenOrganization(t)
-			if e := broken.Invite(f.ctx, organization.InviteCommand{ActorID: user, OrganizationID: o.ID, Email: "invitee@example.com", Role: "member"}); !errors.Is(e, organization.ErrUnavailable) {
-				t.Fatal(e)
-			}
-			for _, table := range []string{"organization_invitations", "email_outbox"} {
-				var count int64
-				if e := f.db.Table(table).Count(&count).Error; e != nil || count != 0 {
-					t.Fatalf("%s partial write: %d %v", table, count, e)
-				}
-			}
-			if e := f.organization.Invite(f.ctx, organization.InviteCommand{ActorID: user, OrganizationID: o.ID, Email: "invitee@example.com", Role: "member"}); e != nil {
-				t.Fatal(e)
-			}
-			invitee := f.account(t, "invitee@example.com")
-			raw := f.mail.token(t)
-			if e := broken.Accept(f.ctx, organization.AcceptCommand{UserID: string(invitee.Snapshot().ID), Token: raw}); e == nil {
-				t.Fatal("injected audit succeeded")
-			}
-			if _, e := f.orgs.MemberByUser(f.ctx, o.ID, string(invitee.Snapshot().ID), organization.NoLock); !errors.Is(e, orgdomain.ErrNotFound) {
-				t.Fatal("membership committed without audit")
-			}
-			start := make(chan struct{})
-			results := make(chan error, 2)
-			for range 2 {
-				go func() {
-					<-start
-					results <- f.organization.Accept(f.ctx, organization.AcceptCommand{UserID: string(invitee.Snapshot().ID), Token: raw})
-				}()
-			}
-			close(start)
-			success := 0
-			for range 2 {
-				if e := <-results; e == nil {
-					success++
-				} else if !errors.Is(e, organization.ErrConflict) {
-					t.Fatal(e)
-				}
-			}
-			if success != 1 {
-				t.Fatalf("invitation consumed %d times", success)
-			}
-		})
-	}
-}
-
-func TestConcurrentDepartmentMovesAndDeletionAssignment(t *testing.T) {
-	for _, backend := range []string{"sqlite", "postgres"} {
-		t.Run(backend, func(t *testing.T) {
-			runConcurrentDepartmentMovesAndDeletionAssignment(t, organizationFixture(t, backend))
-		})
-	}
-}
-
-func runConcurrentDepartmentMovesAndDeletionAssignment(t *testing.T, f *fixture) {
-	peer := organizationPeer(t, f)
-	owner := f.account(t, "owner@example.com")
-	user := string(owner.Snapshot().ID)
-	o, e := f.organization.Create(f.ctx, organization.CreateCommand{UserID: user, Name: "Example"})
-	if e != nil {
-		t.Fatal(e)
-	}
-	for _, name := range []string{"A", "B"} {
-		if e := f.organization.CreateDepartment(f.ctx, organization.DepartmentCommand{ActorID: user, OrganizationID: o.ID, Name: name}); e != nil {
-			t.Fatal(e)
-		}
-	}
-	departments, e := f.organization.Departments(f.ctx, organization.OrganizationQuery{UserID: user, OrganizationID: o.ID})
-	if e != nil {
-		t.Fatal(e)
-	}
-	a, b := departments[0], departments[1]
-	auditsBefore := auditCount(t, f, o.ID)
-	start := make(chan struct{})
-	results := make(chan error, 2)
-	for i, cmd := range []organization.DepartmentCommand{{ActorID: user, OrganizationID: o.ID, DepartmentID: a.ID, ParentID: b.ID, Name: "A"}, {ActorID: user, OrganizationID: o.ID, DepartmentID: b.ID, ParentID: a.ID, Name: "B"}} {
-		executor := f.organization
-		if i == 1 {
-			executor = peer
-		}
-		go func() { <-start; results <- executor.UpdateDepartment(f.ctx, cmd) }()
-	}
-	close(start)
-	success := 0
-	for range 2 {
-		if e := <-results; e == nil {
-			success++
-		} else if !errors.Is(e, organization.ErrInvalid) {
-			t.Fatal(e)
-		}
-	}
-	if success != 1 {
-		t.Fatal("concurrent cycle prevention failed")
-	}
-	aAfter, err := f.orgs.LoadDepartment(f.ctx, o.ID, a.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	bAfter, err := f.orgs.LoadDepartment(f.ctx, o.ID, b.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	aMoved := string(aAfter.Snapshot().ParentID) == b.ID
-	bMoved := string(bAfter.Snapshot().ParentID) == a.ID
-	if aMoved == bMoved || auditCount(t, f, o.ID) != auditsBefore+1 {
-		t.Fatal("move race left invalid topology or audit")
-	}
-
-	if e := f.organization.CreateDepartment(f.ctx, organization.DepartmentCommand{ActorID: user, OrganizationID: o.ID, Name: "Unassigned"}); e != nil {
-		t.Fatal(e)
-	}
-	departments, e = f.organization.Departments(f.ctx, organization.OrganizationQuery{UserID: user, OrganizationID: o.ID})
-	if e != nil {
-		t.Fatal(e)
-	}
-	var target string
-	for _, d := range departments {
-		if d.Name == "Unassigned" {
-			target = d.ID
-		}
-	}
-	member, e := f.orgs.MemberByUser(f.ctx, o.ID, user, organization.NoLock)
-	if e != nil {
-		t.Fatal(e)
-	}
-	auditsBefore = auditCount(t, f, o.ID)
-	start = make(chan struct{})
-	go func() {
-		<-start
-		results <- f.organization.DeleteDepartment(f.ctx, organization.DeleteDepartmentCommand{ActorID: user, OrganizationID: o.ID, DepartmentID: target})
-	}()
-	go func() {
-		<-start
-		results <- peer.SetMemberDepartments(f.ctx, organization.AssignDepartmentsCommand{ActorID: user, OrganizationID: o.ID, MembershipID: string(member.Snapshot().ID), DepartmentIDs: []string{target}, PrimaryDepartmentID: target})
-	}()
-	close(start)
-	success = 0
-	for range 2 {
-		if e := <-results; e == nil {
-			success++
-		} else if !errors.Is(e, organization.ErrConflict) && !errors.Is(e, organization.ErrNotFound) {
-			t.Fatal(e)
-		}
-	}
-	if success != 1 {
-		t.Fatalf("deletion/assignment outcomes: %d", success)
-	}
-	_, departmentErr := f.orgs.LoadDepartment(f.ctx, o.ID, target)
-	restored, err := f.orgs.MemberByUser(f.ctx, o.ID, user, organization.NoLock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	state := restored.Snapshot()
-	if errors.Is(departmentErr, organization.ErrNotFound) {
-		if len(state.DepartmentIDs) != 0 || state.PrimaryDepartmentID != "" {
-			t.Fatal("deleted department retained member references")
-		}
-	} else if departmentErr != nil {
-		t.Fatal(departmentErr)
-	} else if len(state.DepartmentIDs) != 1 || string(state.DepartmentIDs[0]) != target || string(state.PrimaryDepartmentID) != target {
-		t.Fatal("assignment winner left incomplete references")
-	}
-	if auditCount(t, f, o.ID) != auditsBefore+1 {
-		t.Fatal("race committed unexpected audit records")
-	}
-
-}
-
-func TestOwnershipTransferAndPermissionRevocation(t *testing.T) {
-	f := newFixture(t)
-	owner := f.account(t, "owner@example.com")
-	target := f.account(t, "target@example.com")
-	user := string(owner.Snapshot().ID)
-	o, e := f.organization.Create(f.ctx, organization.CreateCommand{UserID: user, Name: "Example"})
-	if e != nil {
-		t.Fatal(e)
-	}
-	id, e := cryptoutil.NewID()
-	if e != nil {
-		t.Fatal(e)
-	}
-	m, e := orgdomain.NewMembership(orgdomain.MembershipID(id), orgdomain.OrganizationID(o.ID), string(target.Snapshot().ID), orgdomain.RoleMember)
-	if e != nil {
-		t.Fatal(e)
-	}
-	if e := assembly.NewOrganizationWork(f.db, nil).Within(f.ctx, func(tx organization.Transaction) error { return tx.Memberships.InsertMembership(f.ctx, m) }); e != nil {
-		t.Fatal(e)
-	}
-	if e := f.brokenOrganization(t).Transfer(f.ctx, organization.TransferCommand{ActorID: user, OrganizationID: o.ID, MembershipID: id, AuthTime: time.Now().Unix()}); e == nil {
-		t.Fatal("audit failure did not abort ownership")
-	}
-	before, e := f.organization.Get(f.ctx, organization.OrganizationQuery{UserID: user, OrganizationID: o.ID})
-	if e != nil || before.Role != "owner" {
-		t.Fatal("failed transfer changed owner")
-	}
-	start := make(chan struct{})
-	results := make(chan error, 2)
-	for range 2 {
-		go func() {
-			<-start
-			results <- f.organization.Transfer(f.ctx, organization.TransferCommand{ActorID: user, OrganizationID: o.ID, MembershipID: id, AuthTime: time.Now().Unix()})
-		}()
-	}
-	close(start)
-	success := 0
-	for range 2 {
-		if e := <-results; e == nil {
-			success++
-		} else if !errors.Is(e, organization.ErrForbidden) {
-			t.Fatal(e)
-		}
-	}
-	if success != 1 {
-		t.Fatal("ownership transferred twice")
-	}
-	newOwner, e := f.organization.Get(f.ctx, organization.OrganizationQuery{UserID: string(target.Snapshot().ID), OrganizationID: o.ID})
-	if e != nil || newOwner.Role != "owner" {
-		t.Fatal("new owner missing")
-	}
-	if e := f.organization.Rename(f.ctx, organization.RenameCommand{ActorID: user, OrganizationID: o.ID, Name: "Denied"}); !errors.Is(e, organization.ErrForbidden) {
-		t.Fatal("old owner retained rename permission")
-	}
-	items, total, e := f.organization.Members(f.ctx, organization.MembersQuery{UserID: string(target.Snapshot().ID), OrganizationID: o.ID, Offset: 0, Limit: 50})
-	if e != nil || total != 2 || len(items) != 2 {
-		t.Fatalf("member page: %v %d %v", items, total, e)
-	}
-	for _, item := range items {
-		if item.Email == "" || item.DisplayName == "" {
-			t.Fatal("directory enrichment missing")
-		}
 	}
 }

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/ephemeral"
-	"gorm.io/gorm"
+
 	"net/url"
 	"os"
 	"strings"
@@ -15,8 +15,7 @@ import (
 	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	idomain "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
 	idinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/infrastructure"
-	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
-	orgdomain "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/domain"
+
 	"github.com/redis/go-redis/v9"
 )
 
@@ -197,48 +196,6 @@ func TestPasswordResetTokenHasOneWinner(t *testing.T) {
 	}
 }
 
-type failMembers struct {
-	organization.MembershipRepository
-}
-
-func (failMembers) InsertMembership(context.Context, orgdomain.Membership) error {
-	return errors.New("injected membership failure")
-}
-
-type memberFailureWork struct{ organization.UnitOfWork }
-
-func (w memberFailureWork) Within(ctx context.Context, fn func(organization.Transaction) error) error {
-	return w.UnitOfWork.Within(ctx, func(tx organization.Transaction) error { tx.Memberships = failMembers{tx.Memberships}; return fn(tx) })
-}
-func TestInvitationMemberWriteFailurePreservesConsumption(t *testing.T) {
-	f := newFixture(t)
-	owner := f.account(t, "owner@example.com")
-	invitee := f.account(t, "invitee@example.com")
-	o, e := f.organization.Create(f.ctx, organization.CreateCommand{UserID: string(owner.Snapshot().ID), Name: "Example"})
-	if e != nil {
-		t.Fatal(e)
-	}
-	if e := f.organization.Invite(f.ctx, organization.InviteCommand{ActorID: string(owner.Snapshot().ID), OrganizationID: o.ID, Email: string(invitee.Snapshot().Email), Role: "member"}); e != nil {
-		t.Fatal(e)
-	}
-	raw := f.mail.token(t)
-	s, e := organization.New(organization.Dependencies{Work: memberFailureWork{assembly.NewOrganizationWork(f.db, nil)}, Queries: f.orgs, Invitations: f.orgs, Directory: f.ids, EmailPreparer: f.mail}, "https://example.com")
-	if e != nil {
-		t.Fatal(e)
-	}
-	cmd := organization.AcceptCommand{UserID: string(invitee.Snapshot().ID), Token: raw}
-	if e := s.Accept(f.ctx, cmd); !errors.Is(e, organization.ErrUnavailable) {
-		t.Fatal(e)
-	}
-	i, e := f.orgs.InvitationByDigest(f.ctx, digest(raw), organization.NoLock)
-	if e != nil || i.Snapshot().AcceptedAt != nil {
-		t.Fatal("invitation consumed after failed member write", e)
-	}
-	if e := f.organization.Accept(f.ctx, cmd); e != nil {
-		t.Fatal("retry after failed member write rejected", e)
-	}
-}
-
 type githubStub struct{}
 
 func (githubStub) AuthorizationURL(state, challenge string) (string, error) {
@@ -330,171 +287,5 @@ func TestMigrationRejectsInvalidLegacyOwnership(t *testing.T) {
 	var count int64
 	if e := db.Raw("SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='organizations' AND column_name='version'").Scan(&count).Error; e != nil || count != 0 {
 		t.Fatal("failed migration partially applied", e)
-	}
-}
-
-func TestMembershipDepartmentBatchWriteAndRollback(t *testing.T) {
-	f := newFixture(t)
-	account := f.account(t, "bulk-owner@example.com")
-	user := string(account.Snapshot().ID)
-	org, err := f.organization.Create(f.ctx, organization.CreateCommand{UserID: user, Name: "Bulk"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ids := make([]string, 0, 3)
-	for _, name := range []string{"A", "B", "C"} {
-		if err := f.organization.CreateDepartment(f.ctx, organization.DepartmentCommand{ActorID: user, OrganizationID: org.ID, Name: name}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	departments, err := f.organization.Departments(f.ctx, organization.OrganizationQuery{UserID: user, OrganizationID: org.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, d := range departments {
-		ids = append(ids, d.ID)
-	}
-	member, err := f.orgs.MemberByUser(f.ctx, org.ID, user, organization.NoLock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	insertCalls := 0
-	if err := f.db.Callback().Create().Before("gorm:create").Register("test:count-links", func(tx *gorm.DB) {
-		if tx.Statement.Table == "membership_departments" {
-			insertCalls++
-		}
-	}); err != nil {
-		t.Fatal(err)
-	}
-	assign := organization.AssignDepartmentsCommand{ActorID: user, OrganizationID: org.ID, MembershipID: string(member.Snapshot().ID), DepartmentIDs: ids, PrimaryDepartmentID: ids[1]}
-	if err := f.organization.SetMemberDepartments(f.ctx, assign); err != nil {
-		t.Fatal(err)
-	}
-	if insertCalls != 1 {
-		t.Fatalf("association inserts=%d want one", insertCalls)
-	}
-	after, err := f.orgs.MemberByUser(f.ctx, org.ID, user, organization.NoLock)
-	if err != nil || len(after.Snapshot().DepartmentIDs) != 3 || string(after.Snapshot().PrimaryDepartmentID) != ids[1] {
-		t.Fatal("batch lost primary department", err)
-	}
-	if err := f.db.Callback().Create().Before("gorm:create").Register("test:fail-links", func(tx *gorm.DB) {
-		if tx.Statement.Table == "membership_departments" {
-			tx.AddError(errors.New("injected association failure"))
-		}
-	}); err != nil {
-		t.Fatal(err)
-	}
-	assign.DepartmentIDs = ids[:1]
-	assign.PrimaryDepartmentID = ids[0]
-	if err := f.organization.SetMemberDepartments(f.ctx, assign); !errors.Is(err, organization.ErrUnavailable) {
-		t.Fatal("injected failure escaped", err)
-	}
-	restored, err := f.orgs.MemberByUser(f.ctx, org.ID, user, organization.NoLock)
-	if err != nil || restored.Snapshot().Version != after.Snapshot().Version || len(restored.Snapshot().DepartmentIDs) != 3 || restored.Snapshot().PrimaryDepartmentID != after.Snapshot().PrimaryDepartmentID {
-		t.Fatal("association failure did not roll back", err)
-	}
-	if err := f.db.Callback().Create().Remove("test:fail-links"); err != nil {
-		t.Fatal(err)
-	}
-	insertCalls = 0
-	assign.DepartmentIDs = []string{}
-	assign.PrimaryDepartmentID = ""
-	if err := f.organization.SetMemberDepartments(f.ctx, assign); err != nil {
-		t.Fatal(err)
-	}
-	if insertCalls != 0 {
-		t.Fatal("empty collection inserted associations")
-	}
-	restored, err = f.orgs.MemberByUser(f.ctx, org.ID, user, organization.NoLock)
-	if err != nil || len(restored.Snapshot().DepartmentIDs) != 0 || restored.Snapshot().PrimaryDepartmentID != "" {
-		t.Fatal("associations not cleared", err)
-	}
-}
-
-func TestInvitationAcceptAuditFailureRollsBack(t *testing.T) {
-	f := newFixture(t)
-	owner := f.account(t, "audit-owner@example.com")
-	invitee := f.account(t, "audit-invitee@example.com")
-	org, err := f.organization.Create(f.ctx, organization.CreateCommand{UserID: string(owner.Snapshot().ID), Name: "Audit"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.organization.Invite(f.ctx, organization.InviteCommand{ActorID: string(owner.Snapshot().ID), OrganizationID: org.ID, Email: string(invitee.Snapshot().Email), Role: "member"}); err != nil {
-		t.Fatal(err)
-	}
-	raw := f.mail.token(t)
-	broken, err := organization.New(organization.Dependencies{Work: failingOrganizationWork{assembly.NewOrganizationWork(f.db, nil)}, Queries: f.orgs, Invitations: f.orgs, Directory: f.ids, EmailPreparer: f.mail}, "https://example.com")
-	if err != nil {
-		t.Fatal(err)
-	}
-	command := organization.AcceptCommand{UserID: string(invitee.Snapshot().ID), Token: raw}
-	if err := broken.Accept(f.ctx, command); !errors.Is(err, organization.ErrUnavailable) {
-		t.Fatal(err)
-	}
-	invitation, err := f.orgs.InvitationByDigest(f.ctx, digest(raw), organization.NoLock)
-	if err != nil || invitation.Snapshot().AcceptedAt != nil {
-		t.Fatal("audit failure consumed invitation", err)
-	}
-	if _, err := f.orgs.MemberByUser(f.ctx, org.ID, command.UserID, organization.NoLock); !errors.Is(err, organization.ErrNotFound) {
-		t.Fatal("audit failure created member", err)
-	}
-	if err := f.organization.Accept(f.ctx, command); err != nil {
-		t.Fatal("rolled-back invitation cannot be retried", err)
-	}
-}
-func TestInvitationAcceptAndRevokeHaveOneWinner(t *testing.T) {
-	f := newFixture(t)
-	owner := f.account(t, "race-owner@example.com")
-	invitee := f.account(t, "race-invitee@example.com")
-	org, err := f.organization.Create(f.ctx, organization.CreateCommand{UserID: string(owner.Snapshot().ID), Name: "Race"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.organization.Invite(f.ctx, organization.InviteCommand{ActorID: string(owner.Snapshot().ID), OrganizationID: org.ID, Email: string(invitee.Snapshot().Email), Role: "member"}); err != nil {
-		t.Fatal(err)
-	}
-	raw := f.mail.token(t)
-	invitation, err := f.orgs.InvitationByDigest(f.ctx, digest(raw), organization.NoLock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	start := make(chan struct{})
-	results := make(chan error, 2)
-	go func() {
-		<-start
-		results <- f.organization.Accept(f.ctx, organization.AcceptCommand{UserID: string(invitee.Snapshot().ID), Token: raw})
-	}()
-	go func() {
-		<-start
-		results <- f.organization.RevokeInvitation(f.ctx, organization.RevokeInvitationCommand{ActorID: string(owner.Snapshot().ID), OrganizationID: org.ID, InvitationID: string(invitation.Snapshot().ID)})
-	}()
-	close(start)
-	winners := 0
-	for range 2 {
-		select {
-		case err := <-results:
-			if err == nil {
-				winners++
-			} else if !errors.Is(err, organization.ErrConflict) {
-				t.Fatal(err)
-			}
-		case <-f.ctx.Done():
-			t.Fatal("invitation race exceeded deadline")
-		}
-	}
-	if winners != 1 {
-		t.Fatalf("accept/revoke winners=%d", winners)
-	}
-	after, err := f.orgs.InvitationByDigest(f.ctx, digest(raw), organization.NoLock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, memberErr := f.orgs.MemberByUser(f.ctx, org.ID, string(invitee.Snapshot().ID), organization.NoLock)
-	if after.Snapshot().AcceptedAt != nil {
-		if after.Snapshot().RevokedAt != nil || memberErr != nil {
-			t.Fatal("accepted state inconsistent", memberErr)
-		}
-	} else if after.Snapshot().RevokedAt == nil || !errors.Is(memberErr, organization.ErrNotFound) {
-		t.Fatal("revoked state inconsistent", memberErr)
 	}
 }

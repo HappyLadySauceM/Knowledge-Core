@@ -49,23 +49,6 @@ cache:
   write-timeout: 1s
   pool-timeout: 2s
 
-# Durable execution limits require restart; schedules and leases use server time.
-# 持久执行限制需重启；计划与租约使用服务器时间。
-execution:
-  concurrency: 2
-  capacity: 20
-  lease: 30s
-  timeout: 5m
-
-# Model credentials require a dedicated base64 32-byte deployment key; absence keeps document service available.
-# 模型凭据需要专用 base64 32 字节部署密钥；缺省不影响文档服务。
-agent:
-  # Inject KNOWLEDGE_CORE_AGENT_MASTER_KEY separately; never reuse the notification key.
-  # 单独注入 KNOWLEDGE_CORE_AGENT_MASTER_KEY，禁止复用通知密钥。
-  allowed-endpoints: []
-  # Explicit local example: ["http://127.0.0.1:11434/v1"]. Metadata addresses remain forbidden.
-  # 本机精确放行示例：["http://127.0.0.1:11434/v1"]；元数据地址仍禁止。
-
 # Attachment storage settings require restart; local-root must be a persistent volume.
 # 附件存储设置需重启；local-root 必须挂载持久卷。
 media:

@@ -16,6 +16,25 @@ type InitializationResult struct{ UserID, OrganizationID string }
 // InitializeOwner 初始化全新部署；密码计算在账号与组织的原子事务之前完成。
 // 密码为空时采用公开默认凭据，并强制首次登录修改密码。
 func (s *Service) InitializeOwner(ctx context.Context, in InitializeCommand) (InitializationResult, error) {
+	return s.initializeOwner(ctx, in, false)
+}
+
+// EnsureDefaultOwner initializes an empty deployment and leaves existing accounts unchanged.
+// Concurrent startup callers recheck under the initialization lock; only the creator returns true.
+// EnsureDefaultOwner 初始化空部署，保留已有账号；并发启动在初始化锁内复核，只有创建方返回 true。
+func (s *Service) EnsureDefaultOwner(ctx context.Context) (bool, error) {
+	exists, err := s.deps.Accounts.HasAccounts(ctx)
+	if err != nil || exists {
+		return false, err
+	}
+	result, err := s.initializeOwner(ctx, InitializeCommand{
+		Email: "KnowledgeCore@knowledge-core.local", Username: "KnowledgeCore",
+		DisplayName: "KnowledgeCore", OrganizationName: "KnowledgeCore",
+	}, true)
+	return result.UserID != "", err
+}
+
+func (s *Service) initializeOwner(ctx context.Context, in InitializeCommand, skipExisting bool) (InitializationResult, error) {
 	email, err := domain.NewEmail(in.Email)
 	if err != nil {
 		return InitializationResult{}, err
@@ -58,6 +77,9 @@ func (s *Service) InitializeOwner(ctx context.Context, in InitializeCommand) (In
 			return err
 		}
 		if exists {
+			if skipExisting {
+				return nil
+			}
 			return domain.ErrConflict
 		}
 		if err = tx.Accounts.InsertAccount(ctx, account); err != nil {
