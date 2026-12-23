@@ -77,12 +77,43 @@ test("分类、标签、设置与响应式导航", async ({ page: p }) => {
     await p.goto("/admin/" + path);
     await p.getByText("新建" + n).click();
     await p.getByPlaceholder(n + "名称").fill("随笔");
+    await p.keyboard.press("Escape");
+    await p
+      .getByRole("dialog", { name: "请确认操作" })
+      .getByRole("button", { name: "取消", exact: true })
+      .click();
+    await expect(p.getByPlaceholder(n + "名称")).toHaveValue("随笔");
     await p.getByPlaceholder(/链接别名/).fill("notes");
     await p.getByText("确认创建").click();
     await expect(
       p.locator(".term-tile").filter({ hasText: "随笔" }),
     ).toBeVisible();
   }
+  await p.goto("/admin/posts/new");
+  await p.getByPlaceholder("文章标题").fill("引用跳转测试");
+  await p.getByRole("button", { name: "文章属性" }).click();
+  await p.getByLabel("分类", { exact: true }).selectOption("notes");
+  await p.getByRole("button", { name: "完成", exact: true }).click();
+  await p.getByRole("button", { name: "保存草稿", exact: true }).click();
+  await expect(p.getByRole("status", { name: "保存状态" })).toHaveText(
+    "已保存",
+  );
+  await p.goto("/admin/posts?category=notes");
+  await expect(p.getByLabel("分类", { exact: true })).toHaveValue("notes");
+  await p.goto("/admin/categories");
+  await p.locator(".term-tile").filter({ hasText: "随笔" }).click();
+  const category = p.getByPlaceholder("分类名称");
+  await category.fill("待保存分类");
+  const reference = p.getByRole("link", { name: /引用跳转测试/ });
+  await reference.click();
+  await p
+    .getByRole("dialog", { name: "请确认操作" })
+    .getByRole("button", { name: "取消", exact: true })
+    .click();
+  await expect(category).toHaveValue("待保存分类");
+  await category.fill("随笔");
+  await reference.click();
+  await expect(p.getByPlaceholder("文章标题")).toHaveValue("引用跳转测试");
   await p.goto("/admin/settings");
   await p.getByLabel("站点名称").fill("编辑部");
   await p.getByText("保存设置").click();

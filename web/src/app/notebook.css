@@ -431,26 +431,6 @@
   font-size: 20px;
   color: var(--foreground);
 }
-.config-sheet[role="dialog"] {
-  padding: 26px;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  max-width: 640px;
-  width: min(100%, 640px);
-  gap: 18px;
-}
-.config-sheet h2 {
-  padding-right: 36px;
-}
-.config-sheet .fields {
-  width: 100%;
-}
-.config-sheet .fields input {
-  width: 100%;
-}
-.config-sheet .notice {
-  position: static;
-}
 .list-cover {
   float: left;
   object-fit: cover;

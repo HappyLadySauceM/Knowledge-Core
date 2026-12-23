@@ -1,10 +1,12 @@
 "use client";
 import { VaultButton } from "./note-import";
-import { useState } from "react";
+import { useState, useRef, useEffect, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { SafeLink as Link } from "./providers";
+import { SafeLink as Link, useGuard } from "./providers";
 import { api, message } from "@/lib/api/client";
 import type { Article, Term, Comment } from "@/lib/api/types";
+import { ReferenceCard } from "./reference-card";
+import { Badge } from "./ui/badge";
 import { NewPost, StateBadge } from "./overview";
 import {
   ask,
@@ -24,8 +26,8 @@ export function Articles() {
   const [filters, filter] = useState({
       q: "",
       status: params.get("status") || "",
-      category: "",
-      tag: "",
+      category: params.get("category") || "",
+      tag: params.get("tag") || "",
       sort: "",
     }),
     [page, go] = useState(0),
@@ -115,6 +117,7 @@ export function Articles() {
           <select
             key={k}
             aria-label={k === "categories" ? "分类" : "标签"}
+            value={k === "categories" ? filters.category : filters.tag}
             onChange={(e) =>
               update(k === "categories" ? "category" : "tag", e.target.value)
             }
@@ -275,6 +278,86 @@ export function Articles() {
     </>
   );
 }
+function ConfigSheet({
+  open,
+  close,
+  title,
+  description,
+  submit,
+  busy,
+  compact,
+  children,
+}: {
+  open: boolean;
+  close: () => void;
+  title: string;
+  description: string;
+  submit: string;
+  busy: boolean;
+  compact?: boolean;
+  children: ReactNode;
+}) {
+  const body = useRef<HTMLDivElement>(null);
+  const initial = useRef("");
+  const guard = useGuard();
+  useEffect(() => {
+    if (open) return () => guard.setDirty(false, "config-sheet");
+  }, [open, guard]);
+  function values() {
+    const form = body.current?.querySelector("form");
+    return form ? JSON.stringify(Array.from(new FormData(form))) : "";
+  }
+  async function dismiss() {
+    if (busy) return;
+    if (
+      initial.current !== values() &&
+      !(await ask("有未保存的修改，确定放弃吗？"))
+    )
+      return;
+    close();
+  }
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) void dismiss();
+      }}
+    >
+      <SheetContent
+        className={
+          compact
+            ? "preferences config-sheet compact"
+            : "preferences config-sheet"
+        }
+        onOpenAutoFocus={() => {
+          initial.current = values();
+        }}
+      >
+        <header>
+          <SheetTitle>{title}</SheetTitle>
+          <SheetDescription>{description}</SheetDescription>
+        </header>
+        <div
+          ref={body}
+          className="sheet-scroll"
+          onChange={() =>
+            guard.setDirty(initial.current !== values(), "config-sheet")
+          }
+        >
+          {children}
+        </div>
+        <footer>
+          <button disabled={busy} onClick={dismiss}>
+            取消
+          </button>
+          <button disabled={busy} className="solid" form="config-form">
+            {submit}
+          </button>
+        </footer>
+      </SheetContent>
+    </Sheet>
+  );
+}
 export function Comments() {
   const [page, go] = useState(0),
     [status, set] = useState("pending"),
@@ -407,11 +490,14 @@ export function Comments() {
                   v.status
                 ]
               }{" "}
-              · {v.created_at.slice(0, 10)} ·{" "}
-              <Link href={"/admin/posts/" + v.article_id}>{v.title}</Link>
+              · {v.created_at.slice(0, 10)}
             </small>
           </div>
           <p className="my-4 whitespace-pre-wrap">{v.body}</p>
+          <ReferenceCard
+            articleId={v.article_id}
+            title={v.title || "查看原文"}
+          />
           {v.reply && <blockquote>站主回复 · {v.reply}</blockquote>}
           <div className="bar">
             {v.status !== "approved" && (
@@ -456,47 +542,41 @@ export function Comments() {
           go(n);
         }}
       />
-      <Sheet
+      <ConfigSheet
         open={!!reply}
-        onOpenChange={(v) => {
-          if (!v) edit(undefined);
-        }}
+        close={() => edit(undefined)}
+        title="公开回复"
+        description={`${reply?.title ? reply.title + " · " : ""}回复后，评论与回复将一起公开。`}
+        busy={busy}
+        submit="确认回复"
       >
-        <SheetContent className="config-sheet">
-          <SheetTitle>公开回复</SheetTitle>
-          <SheetDescription>
-            {reply?.title} · 回复后，评论与回复将一起公开。
-          </SheetDescription>
-          {reply && (
-            <form
-              className="fields"
-              onSubmit={(e) => {
-                e.preventDefault();
-                save(
-                  reply,
-                  "approved",
-                  String(new FormData(e.currentTarget).get("reply")),
-                );
-              }}
-            >
-              <p>
-                {reply.nickname} · {reply.body}
-              </p>
-              <textarea
-                aria-label="回复内容"
-                name="reply"
-                required
-                maxLength={2000}
-                defaultValue={reply.reply}
-              />
-              <button disabled={busy} className="solid">
-                确认回复
-              </button>
-              {notice}
-            </form>
-          )}
-        </SheetContent>
-      </Sheet>
+        {reply && (
+          <form
+            id="config-form"
+            className="fields"
+            onSubmit={(e) => {
+              e.preventDefault();
+              save(
+                reply,
+                "approved",
+                String(new FormData(e.currentTarget).get("reply")),
+              );
+            }}
+          >
+            <p>
+              {reply.nickname} · {reply.body}
+            </p>
+            <textarea
+              aria-label="回复内容"
+              name="reply"
+              required
+              maxLength={2000}
+              defaultValue={reply.reply}
+            />
+            {notice}
+          </form>
+        )}
+      </ConfigSheet>
     </>
   );
 }
@@ -509,7 +589,7 @@ export function Terms({ kind }: { kind: Term["kind"] }) {
     [query, search] = useState(""),
     [sort, order] = useState("count"),
     [color, paint] = useState("");
-  const linked = useData<{ rows: Article[] }>(
+  const linked = useData<{ rows: Article[]; total: number }>(
     "/admin/articles?page=1&limit=100&" +
       (kind === "tags" ? "tag" : "category") +
       "=" +
@@ -525,6 +605,7 @@ export function Terms({ kind }: { kind: Term["kind"] }) {
     path = "/admin/terms/" + kind + "/";
   const fields = (t?: Term) => (
     <form
+      id="config-form"
       className="fields"
       onSubmit={(e) => {
         e.preventDefault();
@@ -602,9 +683,6 @@ export function Terms({ kind }: { kind: Term["kind"] }) {
           </select>
         </>
       )}
-      <button className="solid" disabled={busy}>
-        {t ? "保存修改" : "确认创建"}
-      </button>
     </form>
   );
   const count = (t: Term) => stats.data?.[kind]?.[t.slug] || 0;
@@ -677,44 +755,82 @@ export function Terms({ kind }: { kind: Term["kind"] }) {
               : "暂无匹配" + title}
         </div>
       )}
-      <Sheet open={open} onOpenChange={toggle}>
-        <SheetContent className="config-sheet">
-          <SheetTitle>
-            {item ? "编辑" : "新建"}
-            {title}
-          </SheetTitle>
-          <SheetDescription>修改名称与配色，已有引用将保留。</SheetDescription>
-          {fields(item)}
-          {open && notice}
-          {item && (
-            <>
-              <h3>关联文章 · {count(item)}</h3>
-              {linked.data?.rows.map((a) => (
-                <Link
-                  className="text-sm underline"
-                  href={"/admin/posts/" + a.id}
-                  key={a.id}
-                >
-                  {a.title}
-                </Link>
-              ))}
-              <button
-                className="text-destructive mt-auto"
-                disabled={busy}
-                onClick={async () => {
-                  if (await ask("删除「" + item.name + "」？"))
-                    run(async () => {
-                      await api(path + item.slug, { method: "DELETE" });
-                      toggle(false);
-                    });
-                }}
-              >
-                删除{title}
-              </button>
-            </>
-          )}
-        </SheetContent>
-      </Sheet>
+      <ConfigSheet
+        open={open}
+        close={() => toggle(false)}
+        compact={kind === "tags"}
+        title={(item ? "编辑" : "新建") + title}
+        description="修改名称与配色，已有引用将保留。"
+        busy={busy}
+        submit={item ? "保存修改" : "确认创建"}
+      >
+        {fields(item)}
+        {open && notice}
+        {item && (
+          <>
+            <section className="references">
+              <h3>
+                <span>关联文章</span>
+                <small>{linked.data?.total ?? count(item)} 篇</small>
+              </h3>
+              {linked.error ? (
+                <p role="alert">
+                  {message(linked.error)}{" "}
+                  <button
+                    className="action-link"
+                    onClick={() => void linked.refetch()}
+                  >
+                    重试
+                  </button>
+                </p>
+              ) : linked.isPending ? (
+                <p role="status">正在读取…</p>
+              ) : linked.data.rows.length ? (
+                <>
+                  <ul>
+                    {linked.data.rows.map((a) => (
+                      <li key={a.id}>
+                        <ReferenceCard articleId={a.id} title={a.title}>
+                          <StateBadge a={a} />
+                          <Badge variant="outline">修订 {a.revision}</Badge>
+                        </ReferenceCard>
+                      </li>
+                    ))}
+                  </ul>
+                  {linked.data.total > linked.data.rows.length && (
+                    <Link
+                      className="action-link mt-3 inline-block"
+                      href={
+                        "/admin/posts?" +
+                        new URLSearchParams({
+                          [kind === "tags" ? "tag" : "category"]: item.slug,
+                        })
+                      }
+                    >
+                      查看全部关联文章 ↗
+                    </Link>
+                  )}
+                </>
+              ) : (
+                <p>暂无关联文章</p>
+              )}
+            </section>
+            <button
+              className="text-destructive mt-auto"
+              disabled={busy}
+              onClick={async () => {
+                if (await ask("删除「" + item.name + "」？"))
+                  run(async () => {
+                    await api(path + item.slug, { method: "DELETE" });
+                    toggle(false);
+                  });
+              }}
+            >
+              删除{title}
+            </button>
+          </>
+        )}
+      </ConfigSheet>
     </>
   );
 }

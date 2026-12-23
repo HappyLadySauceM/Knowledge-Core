@@ -609,6 +609,25 @@ a.reference-card:hover svg:last-child {
   overflow-wrap: anywhere;
   box-shadow: -10px 0 40px #10273414;
 }
+.adaptive-sheet.config-sheet {
+  --sheet-min: 400px;
+  --sheet-max: 520px;
+}
+.config-sheet .sheet-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.config-sheet .sheet-scroll > * {
+  flex: none;
+}
+.config-sheet .fields :is(select, textarea, input) {
+  width: 100%;
+}
+.adaptive-sheet.compact {
+  --sheet-min: 360px;
+  --sheet-max: 440px;
+}
 .adaptive-sheet.media-detail {
   --sheet-min: clamp(480px, 40vw, 600px);
   --sheet-max: 720px;
@@ -644,6 +663,10 @@ a.reference-card:hover svg:last-child {
   align-items: center;
   justify-content: flex-end;
   gap: 16px;
+}
+.preferences .notice {
+  margin-right: auto;
+  color: var(--primary);
 }
 .media-body {
   display: flex;
@@ -703,15 +726,22 @@ a.reference-card:hover svg:last-child {
   border-top: 0;
   padding-top: 12px;
 }
-.note-references .reference-card {
+.note-references .reference-card,
+.review-card .reference-card {
   gap: 8px;
   padding: 10px;
   font-size: 13px;
 }
-.note-references .reference-card > svg:first-child {
+.note-references .reference-card > svg:first-child,
+.review-card .reference-card > svg:first-child {
   width: 30px;
   height: 30px;
   padding: 6px;
+}
+.review-card .reference-card {
+  width: fit-content;
+  max-width: 100%;
+  background: var(--background);
 }
 .references li + li {
   margin-top: 8px;
