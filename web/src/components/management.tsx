@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { SafeLink as Link, useGuard } from "./providers";
 import { api, message } from "@/lib/api/client";
+import { CommentAvatar, Website } from "./profile-hover";
 import type { Article, Term, Comment } from "@/lib/api/types";
 import { ReferenceCard } from "./reference-card";
 import { Badge } from "./ui/badge";
@@ -469,7 +470,7 @@ export function Comments() {
       {data.data?.rows.map((v) => (
         <article className="panel review-card" key={v.id}>
           <div className="row">
-            <b>
+            <div className="flex flex-wrap items-center gap-2">
               <input
                 type="checkbox"
                 aria-label={"选择 " + v.nickname}
@@ -482,8 +483,10 @@ export function Comments() {
                   )
                 }
               />{" "}
-              <i className="monogram">{v.nickname.slice(0, 1)}</i> {v.nickname}
-            </b>
+              <CommentAvatar comment={v} />
+              <b>{v.nickname}</b>
+              <Website url={v.website} label={v.website_name} />
+            </div>
             <small>
               {
                 { pending: "待审核", approved: "已通过", rejected: "已拒绝" }[

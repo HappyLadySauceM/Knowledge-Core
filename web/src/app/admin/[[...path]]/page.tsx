@@ -21,6 +21,7 @@ export default async function Page({
         "tags",
         "comments",
         "media",
+        "users",
         "settings",
         "account",
       ].includes(path[0]))

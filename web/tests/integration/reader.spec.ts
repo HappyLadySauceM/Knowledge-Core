@@ -40,3 +40,77 @@ test("手机端读者注册、修改资料和密码、退出及回跳", async ({
     page.getByRole("button", { name: /个人菜单 · 林间读者/ }),
   ).toBeVisible();
 });
+
+test("读者资料隐私、后台管理与重置链接", async ({ page: p, browser }) => {
+  await p.goto("/register");
+  await p.locator("input[autocomplete=username]").fill("moonlight");
+  await p.getByLabel("邮箱").fill("moonlight@example.org");
+  await p.locator("input[type=password]").first().fill("Moonlight-demo#2026!");
+  await p.getByLabel("确认密码").fill("Moonlight-demo#2026!");
+  await p.getByRole("button", { name: "注册并登录" }).click();
+  await expect(p.getByRole("button", { name: /个人菜单/ })).toBeVisible();
+  await p.goto("/account");
+  await p.getByRole("button", { name: "更换头像" }).click();
+  await p.locator("input[type=file]").setInputFiles({
+    name: "avatar.png",
+    mimeType: "image/png",
+    buffer: await p.screenshot({
+      clip: { x: 0, y: 0, width: 80, height: 80 },
+    }),
+  });
+  await p.getByRole("button", { name: "开始上传" }).click();
+  await expect(p.getByText("头像已更新")).toBeVisible();
+  await p.getByLabel("个人简介").fill("只给自己看的简介");
+  await p.getByLabel("网站地址").fill("https://example.org");
+  await p.getByLabel("网站可见范围").selectOption("public");
+  await p.getByRole("button", { name: "添加链接" }).click();
+  await p.getByLabel("链接地址").fill("https://github.com/example");
+  await p.getByLabel("链接1可见范围").selectOption("members");
+  await p.getByRole("button", { name: "保存个人资料" }).click();
+  await expect(p.getByText("个人资料已保存")).toBeVisible();
+  await p.goto("/");
+  await p.getByRole("button", { name: /个人菜单/ }).hover();
+  const card = p.locator(".public-profile-card");
+  await expect(card.locator(".author-site")).toHaveAttribute(
+    "href",
+    "https://example.org",
+  );
+  await expect(card).not.toContainText("只给自己看的简介");
+  await expect(card.locator('a[href*="github.com"]')).toHaveCount(0);
+  await p.goto("/account");
+  await p.getByText("查看我的主页", { exact: false }).click();
+  await expect(p.getByText("只给自己看的简介")).toBeVisible();
+  const a = await browser.newPage({
+    ignoreHTTPSErrors: true,
+    baseURL: new URL(p.url()).origin,
+  });
+  await a.goto("/u/moonlight");
+  await expect(a.getByText("https://example.org")).toBeVisible();
+  await expect(a.getByText("只给自己看的简介")).toHaveCount(0);
+  await expect(a.getByText("GitHub")).toHaveCount(0);
+  await a.goto("/admin/users");
+  await a.getByLabel("用户名或邮箱").fill("owner@example.com");
+  await a.getByLabel("密码", { exact: true }).fill("Test-owner-password-2026!");
+  await a.getByRole("button", { name: "登录", exact: true }).click();
+  const portrait = a.locator(".desk-body > header .account-portrait");
+  await portrait.hover();
+  await expect(a.locator(".public-profile-card strong")).toBeVisible();
+  await expect(portrait).toHaveCSS("outline-style", "none");
+  await a.mouse.move(0, 0);
+  await expect(a.locator(".public-profile-card")).toHaveCount(0);
+  await a.getByRole("button", { name: /@moonlight/ }).click();
+
+  await a.getByRole("button", { name: "禁用账号" }).click();
+  await a.getByRole("button", { name: "确认", exact: true }).click();
+  await a.getByRole("button", { name: "启用账号" }).click();
+  await a.getByRole("button", { name: "确认", exact: true }).click();
+  await a.getByRole("button", { name: "重置密码" }).click();
+  await a.getByRole("button", { name: "确认", exact: true }).click();
+  const link = await a.getByLabel("一次性重置链接").inputValue();
+  await p.goto(link);
+  await p.locator("input[name=password]").fill("Changed-moonlight#2026!");
+  await p.getByLabel("确认新密码").fill("Changed-moonlight#2026!");
+  await p.getByRole("button", { name: "保存新密码" }).click();
+  await expect(p.getByText("已更新密码，重新登录")).toBeVisible();
+  await a.close();
+});

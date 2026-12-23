@@ -114,9 +114,6 @@
   border-top: 1px solid var(--border);
   padding: 16px 10px 4px;
 }
-.identity i {
-  margin: 0;
-}
 .sidebar nav svg {
   transition: translate 0.2s;
 }
@@ -131,7 +128,7 @@
   justify-content: center;
   padding: 12px 4px;
 }
-.folded .sidebar :is(span, p) {
+.folded .sidebar :is(span, p):not(.identity > span:first-child) {
   display: none;
 }
 .desk-body > header {
