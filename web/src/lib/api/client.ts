@@ -219,3 +219,46 @@ export async function assetBytes(
     type: response.headers.get("content-type") ?? "application/octet-stream",
   });
 }
+
+type ChatFrame = {
+  text?: string;
+  error?: string;
+  sources?: { Title: string; Slug: string }[];
+};
+export async function streamAnswer(
+  body: unknown,
+  signal: AbortSignal,
+  receive: (frame: ChatFrame) => void,
+) {
+  const response = await fetch("/api/v1/blog/ai/chat", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRF-Token": await token(),
+    },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!response.ok) await decode(response);
+  if (!response.body) throw Error("无法读取回答");
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) throw Error("回答中断，请重试");
+      buffer += value;
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line.startsWith("data:")) continue;
+        const frame: ChatFrame = JSON.parse(line.slice(5));
+        if (frame.error) throw Error(frame.error);
+        receive(frame);
+        if (frame.sources) return;
+      }
+    }
+  } finally {
+    await reader.cancel();
+  }
+}

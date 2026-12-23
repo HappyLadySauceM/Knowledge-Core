@@ -5,7 +5,11 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createServer } from "node:https";
-import { Agent, request as httpRequest } from "node:http";
+import {
+  createServer as modelServer,
+  Agent,
+  request as httpRequest,
+} from "node:http";
 const directAgent = new Agent({ proxyEnv: {} });
 const tlsPort = Number(process.env.KNOWLEDGE_CORE_WEB_TEST_PORT || 45469);
 const nextPort = tlsPort - 1,
@@ -143,7 +147,47 @@ try {
     ],
     { stdio: "ignore" },
   );
-  launch(binary, ["--config", config], { env });
+  const model = modelServer(async (req, res) => {
+    let body = "";
+    req.setEncoding("utf8");
+    for await (const chunk of req) body += chunk;
+    const payload = JSON.parse(body);
+    if (
+      req.headers.authorization !== "Bearer fixture-key" ||
+      req.url !== "/v1/chat/completions" ||
+      (payload.stream && body.includes("禁止公开的内部草稿"))
+    ) {
+      res.writeHead(400).end();
+      return;
+    }
+    if (payload.stream) {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write(
+        'data: {"choices":[{"delta":{"content":"公开文章的回答"}}]}\n\n',
+      );
+      res.end(
+        'data: {"choices":[],"usage":{"total_tokens":18}}\n\ndata: [DONE]\n\n',
+      );
+    } else {
+      res.writeHead(200, { "Content-Type": "application/json" }).end(
+        JSON.stringify({
+          choices: [{ message: { content: "生成的文章摘要" } }],
+          usage: { total_tokens: 8 },
+        }),
+      );
+    }
+  });
+  await new Promise((resolve) =>
+    model.listen(apiPort - 1, "127.0.0.1", resolve),
+  );
+  launch(binary, ["--config", config], {
+    env: {
+      ...env,
+      KNOWLEDGE_CORE_AI_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"),
+      KNOWLEDGE_CORE_AI_TRUSTED_BASE_URL:
+        "http://127.0.0.1:" + (apiPort - 1) + "/v1",
+    },
+  });
   await ready(`http://127.0.0.1:${apiPort}/readyz`);
   launch(process.execPath, [".next/standalone/server.js"], {
     env: {

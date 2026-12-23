@@ -1,3 +1,4 @@
+import { Chat } from "@/components/chat";
 import { cookies } from "next/headers";
 import { ReaderMenu } from "@/components/reader";
 import Link from "next/link";
@@ -176,6 +177,7 @@ export default async function Blog({ params, searchParams }: Props) {
         </nav>
         <div className="flex items-center gap-4">
           <ReaderMenu signedIn={signedIn} />
+          <Chat slug={a?.slug} />
           <QuickSearch />
           <ThemeToggle />
         </div>
