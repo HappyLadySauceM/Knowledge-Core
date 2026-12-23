@@ -40,6 +40,7 @@ type CSRFResponse struct {
 	Token string `json:"token"`
 }
 type UserResponse struct {
+	SecurityVersion    int64  `json:"security_version"`
 	ID                 string `json:"id"`
 	Username           string `json:"username"`
 	Email              string `json:"email"`

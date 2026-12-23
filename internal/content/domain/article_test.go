@@ -29,7 +29,7 @@ func TestArticlePublicationConflictAndDetachedState(t *testing.T) {
 	if err := a.Unpublish(before.Version - 1); !errors.Is(err, ErrConflict) || !reflect.DeepEqual(before, a.Snapshot()) {
 		t.Fatal("stale withdrawal mutated state", err)
 	}
-	if err := a.Revise(a.Snapshot().OwnerID, "", 1, "Next", "first", "draft", "", nil, "organization"); err != nil || a.Snapshot().PublishedRevision != 1 {
+	if err := a.Revise(a.Snapshot().OwnerID, 1, "Next", "first", "draft", "", nil, "organization", false); err != nil || a.Snapshot().PublishedRevision != 1 {
 		t.Fatal("revision changed published pointer", err)
 	}
 	if err := a.Publish(1); !errors.Is(err, ErrConflict) {
@@ -37,27 +37,6 @@ func TestArticlePublicationConflictAndDetachedState(t *testing.T) {
 	}
 	if err := a.Unpublish(a.Snapshot().Version); err != nil || a.Snapshot().PublishedRevision != 0 {
 		t.Fatal(err)
-	}
-}
-func TestProposalReviewStatesAndReasonBounds(t *testing.T) {
-	if err := ReviewProposal("pending", 1, 2); !errors.Is(err, ErrConflict) {
-		t.Fatal("stale proposal accepted")
-	}
-	if err := RejectProposal("pending", "needs revision"); err != nil {
-		t.Fatal(err)
-	}
-	for _, state := range []string{"accepted", "rejected", "unknown"} {
-		if err := ReviewProposal(state, 1, 1); !errors.Is(err, ErrConflict) {
-			t.Fatal("consumed proposal accepted")
-		}
-		if err := RejectProposal(state, "reason"); !errors.Is(err, ErrConflict) {
-			t.Fatal("consumed proposal rejected")
-		}
-	}
-	for _, reason := range []string{"", " ", strings.Repeat("界", 2001), "bad\x00reason", string([]byte{0xff})} {
-		if err := RejectProposal("pending", reason); !errors.Is(err, ErrInvalid) {
-			t.Fatal("invalid reason accepted")
-		}
 	}
 }
 func TestArticlePermissionDefaultsAndInputBounds(t *testing.T) {
@@ -95,6 +74,23 @@ func TestArticlePlainFieldsRejectControlCharacters(t *testing.T) {
 		}
 		if _, err := RestoreArticle(state); !errors.Is(err, ErrInvalid) {
 			t.Fatal("control characters accepted", field)
+		}
+	}
+}
+
+func TestRevisionDeletionProtectsDraftAndPublication(t *testing.T) {
+	a := testArticle(t)
+	if err := a.Publish(1); err != nil {
+		t.Fatal(err)
+	}
+	for i := int64(1); i <= 2; i++ {
+		if err := a.Revise(a.Snapshot().OwnerID, i, "Next", "first", "draft", "", nil, "organization", false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for revision, want := range map[int64]error{0: ErrInvalid, 1: ErrConflict, 2: nil, 3: ErrConflict, 4: ErrNotFound} {
+		if err := a.CheckRevisionDeletion(revision); !errors.Is(err, want) {
+			t.Errorf("revision %d: got %v, want %v", revision, err, want)
 		}
 	}
 }

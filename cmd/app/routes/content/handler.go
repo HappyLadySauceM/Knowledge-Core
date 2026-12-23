@@ -20,7 +20,7 @@ type handler struct{ service *application.Service }
 
 // Register shares the same services with public readers and authenticated editors.
 // Register 为公开读者与经过认证的编辑者接入同一组服务。
-func Register(engine *gin.Engine, service *application.Service, auth *identity.Service, cfg config.IdentityConfig) {
+func Register(engine *gin.Engine, service *application.Service, auth *identity.Service, cfg config.IdentityConfig, owners *organization.Service, limiter *middleware.IdentityLimiter, assets *media.Service) {
 	if service == nil {
 		return
 	}
@@ -30,9 +30,10 @@ func Register(engine *gin.Engine, service *application.Service, auth *identity.S
 	public.GET("/articles/:slug", h.publishedOne)
 	public.GET("/site", h.site)
 	if !cfg.Enabled || auth == nil {
+		blogRoutes(public, nil, h.service, limiter, cfg.WebBaseURL)
 		return
 	}
-	private := engine.Group("/api/v1/organizations/:organization_id", middleware.NoStore(), middleware.IdentityAuth(auth), middleware.SameOriginCSRF(cfg.WebBaseURL))
+	private := engine.Group("/api/v1/admin", middleware.NoStore(), middleware.IdentityAuth(auth), middleware.SiteOwner(owners), middleware.SameOriginCSRF(cfg.WebBaseURL))
 	private.GET("/articles", h.list)
 	private.POST("/articles", h.create)
 	private.GET("/articles/:id", h.get)
@@ -41,11 +42,11 @@ func Register(engine *gin.Engine, service *application.Service, auth *identity.S
 	private.POST("/articles/:id/publish", h.publish)
 	private.POST("/articles/:id/unpublish", h.unpublish)
 	private.GET("/articles/:id/revisions", h.revisions)
-	private.GET("/articles/:id/proposals", h.proposals)
-	private.POST("/articles/:id/proposals", h.propose)
-	private.POST("/articles/:id/proposals/:proposal_id/accept", h.accept)
-	private.POST("/articles/:id/proposals/:proposal_id/reject", h.reject)
+	private.DELETE("/articles/:id/revisions/:revision", h.deleteRevision)
+	private.DELETE("/articles/:id/revisions", h.deleteRevisions)
 	private.PUT("/site", h.saveSite)
+	dashboardRoutes(private, h.service, assets)
+	blogRoutes(public, private, h.service, limiter, cfg.WebBaseURL)
 }
 func fail(c *gin.Context, err error) {
 	if common.FailCommon(c, err) {
@@ -55,7 +56,7 @@ func fail(c *gin.Context, err error) {
 	case errors.Is(err, media.ErrInvalid), errors.Is(err, application.ErrInvalid), errors.Is(err, organization.ErrInvalid):
 		common.Fail(c, common.NewBadRequest("invalid article request", err))
 	case errors.Is(err, application.ErrConflict), errors.Is(err, organization.ErrConflict):
-		common.Fail(c, common.NewConflict("article or proposal conflicts with the current revision", err))
+		common.Fail(c, common.NewConflict("article conflicts with the current revision", err))
 	case errors.Is(err, media.ErrForbidden), errors.Is(err, application.ErrForbidden), errors.Is(err, organization.ErrForbidden):
 		common.Fail(c, common.NewForbidden("resource access denied", err))
 	case errors.Is(err, media.ErrNotFound), errors.Is(err, application.ErrNotFound), errors.Is(err, organization.ErrNotFound):
@@ -65,7 +66,7 @@ func fail(c *gin.Context, err error) {
 	}
 }
 func article(v application.ArticleView) v1.ArticleResponse {
-	return v1.ArticleResponse{ID: v.ID, OrganizationID: v.OrganizationID, OwnerID: v.OwnerID, EditorID: v.EditorID, EditorAgentID: v.EditorAgentID, Title: v.Title, Slug: v.Slug, Body: v.Body, Category: v.Category, Tags: v.Tags, Visibility: v.Visibility, Revision: v.Revision, PublishedRevision: v.PublishedRevision, Version: v.Version}
+	return v1.ArticleResponse{Autosave: v.Autosave, Minutes: max(1, (len([]rune(v.Body))+449)/450), Cover: v.Cover, Summary: v.Summary, Properties: v.Properties, CoverPosition: v.CoverPosition, Featured: v.Featured, Closed: v.Closed, PublishedAt: v.PublishedAt, ID: v.ID, Title: v.Title, Slug: v.Slug, Body: v.Body, Category: v.Category, Tags: v.Tags, Revision: v.Revision, PublishedRevision: v.PublishedRevision, Version: v.Version}
 }
 func articles(rows []application.ArticleView) []v1.ArticleResponse {
 	out := make([]v1.ArticleResponse, 0, len(rows))
@@ -74,12 +75,9 @@ func articles(rows []application.ArticleView) []v1.ArticleResponse {
 	}
 	return out
 }
-func proposal(v application.ProposalView) v1.ProposalResponse {
-	return v1.ProposalResponse{ID: v.ID, ArticleID: v.ArticleID, AuthorID: v.AuthorID, AgentID: v.AgentID, Title: v.Title, Body: v.Body, Category: v.Category, Tags: v.Tags, BaseRevision: v.BaseRevision, Status: v.Status, ReviewedBy: v.ReviewedBy, ReviewedAt: v.ReviewedAt, RejectionReason: v.RejectionReason}
-}
 func actor(c *gin.Context) string { p, _ := middleware.CurrentPrincipal(c); return p.UserID }
 func query(c *gin.Context) application.ArticleQuery {
-	return application.ArticleQuery{ActorID: actor(c), OrganizationID: c.Param("organization_id"), ID: c.Param("id")}
+	return application.ArticleQuery{ActorID: actor(c), OrganizationID: c.GetString("site"), ID: c.Param("id")}
 }
 func paging(c *gin.Context) (int, int, bool) {
 	offset, limit := 0, 50
@@ -104,12 +102,24 @@ func (h handler) published(c *gin.Context) {
 		fail(c, application.ErrInvalid)
 		return
 	}
-	rows, err := h.service.Published(c.Request.Context(), c.Query("q"), offset, limit)
+	rows, err := h.service.Browse(c.Request.Context(), application.ArticleQuery{Search: c.Query("q"), Category: c.Query("category"), Tag: c.Query("tag"), Offset: offset, Limit: limit}, c.Query("featured") == "1", c.Query("exclude"))
 	if err != nil {
 		fail(c, err)
 		return
 	}
-	common.Success(c, articles(rows))
+	out := articles(rows)
+	for i := range out {
+		out[i].Properties = ""
+	}
+	if c.Query("compact") == "1" {
+		for i := range rows {
+			r := []rune(rows[i].Body)
+			if len(r) > 100 {
+				out[i].Body = string(r[:100])
+			}
+		}
+	}
+	common.Success(c, out)
 }
 func (h handler) publishedOne(c *gin.Context) {
 	v, err := h.service.PublishedBySlug(c.Request.Context(), c.Param("slug"))
@@ -117,6 +127,7 @@ func (h handler) publishedOne(c *gin.Context) {
 		fail(c, err)
 		return
 	}
+	v.Properties = ""
 	common.Success(c, article(v))
 }
 func (h handler) site(c *gin.Context) {
@@ -125,14 +136,14 @@ func (h handler) site(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	common.Success(c, v1.SiteResponse{Title: v.Title, Description: v.Description, LogoAssetID: v.LogoAssetID, BrandColor: v.BrandColor, Theme: v.Theme, SEOTitle: v.SEOTitle, SEODescription: v.SEODescription, ShareImageAssetID: v.ShareImageAssetID, Version: v.Version})
+	common.Success(c, v1.SiteResponse{Avatar: v.Avatar, Nickname: v.Nickname, Bio: v.Bio, Slogan: v.Slogan, Subtitle: v.Subtitle, Announcement: v.Announcement, Github: v.Github, Website: v.Website, Closed: v.Closed, Icon: v.Icon, Title: v.Title, Description: v.Description, LogoAssetID: v.LogoAssetID, BrandColor: v.BrandColor, Theme: v.Theme, SEOTitle: v.SEOTitle, SEODescription: v.SEODescription, ShareImageAssetID: v.ShareImageAssetID, Version: v.Version})
 }
 func (h handler) saveSite(c *gin.Context) {
 	var in v1.SiteRequest
 	if !common.DecodeJSON(c, &in) {
 		return
 	}
-	err := h.service.SaveSite(c.Request.Context(), actor(c), c.Param("organization_id"), application.Site{Title: in.Title, Description: in.Description, LogoAssetID: in.LogoAssetID, BrandColor: in.BrandColor, Theme: in.Theme, SEOTitle: in.SEOTitle, SEODescription: in.SEODescription, ShareImageAssetID: in.ShareImageAssetID, Version: in.ExpectedVersion})
+	err := h.service.SaveSite(c.Request.Context(), actor(c), c.GetString("site"), application.Site{Avatar: in.Avatar, Nickname: in.Nickname, Bio: in.Bio, Slogan: in.Slogan, Subtitle: in.Subtitle, Announcement: in.Announcement, Github: in.Github, Website: in.Website, Closed: in.Closed, Icon: in.Icon, Title: in.Title, Description: in.Description, LogoAssetID: in.LogoAssetID, BrandColor: in.BrandColor, Theme: in.Theme, SEOTitle: in.SEOTitle, SEODescription: in.SEODescription, ShareImageAssetID: in.ShareImageAssetID, Version: in.ExpectedVersion})
 	if err != nil {
 		fail(c, err)
 		return
@@ -149,6 +160,16 @@ func (h handler) list(c *gin.Context) {
 	q.Offset = offset
 	q.Limit = limit
 	q.Search, q.Category, q.Tag, q.Status = c.Query("q"), c.Query("category"), c.Query("tag"), c.Query("status")
+	q.Sort = c.Query("sort")
+	if c.Query("page") == "1" {
+		rows, total, err := h.service.ArticlePage(c.Request.Context(), q)
+		if err != nil {
+			fail(c, err)
+			return
+		}
+		common.Success(c, gin.H{"rows": articles(rows), "total": total})
+		return
+	}
 	rows, err := h.service.List(c.Request.Context(), q)
 	if err != nil {
 		fail(c, err)
@@ -165,7 +186,7 @@ func (h handler) get(c *gin.Context) {
 	common.Success(c, article(v))
 }
 func command(c *gin.Context, in v1.ArticleRequest) application.ArticleCommand {
-	return application.ArticleCommand{ActorID: actor(c), OrganizationID: c.Param("organization_id"), ID: c.Param("id"), Title: in.Title, Slug: in.Slug, Body: in.Body, Category: in.Category, Tags: in.Tags, Visibility: in.Visibility, ExpectedRevision: in.ExpectedRevision}
+	return application.ArticleCommand{Autosave: in.Autosave, Cover: in.Cover, Summary: in.Summary, Properties: in.Properties, CoverPosition: in.CoverPosition, Featured: in.Featured, Closed: in.Closed, ActorID: actor(c), OrganizationID: c.GetString("site"), ID: c.Param("id"), Title: in.Title, Slug: in.Slug, Body: in.Body, Category: in.Category, Tags: in.Tags, Visibility: "private", ExpectedRevision: in.ExpectedRevision}
 }
 func (h handler) create(c *gin.Context) {
 	var in v1.ArticleRequest
@@ -196,7 +217,7 @@ func (h handler) publish(c *gin.Context) {
 	if !common.DecodeJSON(c, &in) {
 		return
 	}
-	err := h.service.Publish(c.Request.Context(), application.PublishCommand{ActorID: actor(c), OrganizationID: c.Param("organization_id"), ID: c.Param("id"), ExpectedRevision: in.ExpectedRevision})
+	err := h.service.Publish(c.Request.Context(), application.PublishCommand{ActorID: actor(c), OrganizationID: c.GetString("site"), ID: c.Param("id"), ExpectedRevision: in.ExpectedRevision})
 	if err != nil {
 		fail(c, err)
 		return
@@ -208,7 +229,7 @@ func (h handler) unpublish(c *gin.Context) {
 	if !common.DecodeJSON(c, &in) {
 		return
 	}
-	err := h.service.Unpublish(c.Request.Context(), application.PublishCommand{ActorID: actor(c), OrganizationID: c.Param("organization_id"), ID: c.Param("id"), ExpectedVersion: in.ExpectedVersion})
+	err := h.service.Unpublish(c.Request.Context(), application.PublishCommand{ActorID: actor(c), OrganizationID: c.GetString("site"), ID: c.Param("id"), ExpectedVersion: in.ExpectedVersion})
 	if err != nil {
 		fail(c, err)
 		return
@@ -220,7 +241,7 @@ func (h handler) remove(c *gin.Context) {
 	if !common.DecodeJSON(c, &in) {
 		return
 	}
-	err := h.service.Delete(c.Request.Context(), application.PublishCommand{ActorID: actor(c), OrganizationID: c.Param("organization_id"), ID: c.Param("id"), ExpectedVersion: in.ExpectedVersion})
+	err := h.service.Delete(c.Request.Context(), application.PublishCommand{ActorID: actor(c), OrganizationID: c.GetString("site"), ID: c.Param("id"), ExpectedVersion: in.ExpectedVersion})
 	if err != nil {
 		fail(c, err)
 		return
@@ -243,54 +264,26 @@ func (h handler) revisions(c *gin.Context) {
 	}
 	common.Success(c, articles(rows))
 }
-func (h handler) proposals(c *gin.Context) {
-	offset, limit, ok := paging(c)
-	if !ok {
+
+func (h handler) deleteRevision(c *gin.Context) {
+	revision, err := strconv.ParseInt(c.Param("revision"), 10, 64)
+	if err != nil || revision < 1 {
 		fail(c, application.ErrInvalid)
 		return
 	}
-	q := query(c)
-	q.Offset = offset
-	q.Limit = limit
-	rows, err := h.service.Proposals(c.Request.Context(), q)
-	if err != nil {
+	if err = h.service.DeleteRevisions(c.Request.Context(), query(c), []int64{revision}); err != nil {
 		fail(c, err)
 		return
 	}
-	out := []v1.ProposalResponse{}
-	for _, v := range rows {
-		out = append(out, proposal(v))
-	}
-	common.Success(c, out)
-}
-func (h handler) propose(c *gin.Context) {
-	var in v1.ProposalRequest
-	if !common.DecodeJSON(c, &in) {
-		return
-	}
-	v, err := h.service.Propose(c.Request.Context(), application.ProposalCommand{ActorID: actor(c), OrganizationID: c.Param("organization_id"), ArticleID: c.Param("id"), Title: in.Title, Body: in.Body, Category: in.Category, Tags: in.Tags, BaseRevision: in.BaseRevision})
-	if err != nil {
-		fail(c, err)
-		return
-	}
-	common.Response(c, 201, "proposal created", proposal(v))
-}
-func (h handler) accept(c *gin.Context) {
-	v, err := h.service.AcceptProposal(c.Request.Context(), application.ProposalCommand{ActorID: actor(c), OrganizationID: c.Param("organization_id"), ArticleID: c.Param("id"), ID: c.Param("proposal_id")})
-	if err != nil {
-		fail(c, err)
-		return
-	}
-	common.Success(c, article(v))
+	common.Success(c, nil)
 }
 
-func (h handler) reject(c *gin.Context) {
-	var in v1.RejectProposalRequest
+func (h handler) deleteRevisions(c *gin.Context) {
+	var in v1.DeleteRevisionsRequest
 	if !common.DecodeJSON(c, &in) {
 		return
 	}
-	err := h.service.RejectProposal(c.Request.Context(), application.ProposalCommand{ActorID: actor(c), OrganizationID: c.Param("organization_id"), ArticleID: c.Param("id"), ID: c.Param("proposal_id"), Reason: in.Reason})
-	if err != nil {
+	if err := h.service.DeleteRevisions(c.Request.Context(), query(c), in.Revisions); err != nil {
 		fail(c, err)
 		return
 	}

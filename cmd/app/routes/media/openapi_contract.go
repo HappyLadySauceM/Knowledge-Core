@@ -13,7 +13,6 @@ var _ common.BaseResponse
 // @Tags media
 // @Produce json
 // @Security SessionCookie
-// @Param organization_id path string true "Organization"
 // @Param offset query int false "Offset" minimum(0)
 // @Param limit query int false "Limit" minimum(1) maximum(100) default(50)
 // @Param q query string false "Name search"
@@ -21,7 +20,7 @@ var _ common.BaseResponse
 // @Param visibility query string false "Visibility" Enums(public,private)
 // @Success 200 {object} common.BaseResponse{data=[]v1.AssetResponse}
 // @Failure 400,401,403,503 {object} common.BaseResponse
-// @Router /api/v1/organizations/{organization_id}/files [get]
+// @Router /api/v1/admin/files [get]
 func listContract() {}
 
 // getContract documents an authorized attachment snapshot.
@@ -30,11 +29,10 @@ func listContract() {}
 // @Tags media
 // @Produce json
 // @Security SessionCookie
-// @Param organization_id path string true "Organization"
 // @Param id path string true "Attachment"
 // @Success 200 {object} common.BaseResponse{data=v1.AssetResponse}
 // @Failure 400,401,403,404,503 {object} common.BaseResponse
-// @Router /api/v1/organizations/{organization_id}/files/{id} [get]
+// @Router /api/v1/admin/files/{id} [get]
 func getContract() {}
 
 // referencesContract hides unreadable consumer identities.
@@ -43,11 +41,10 @@ func getContract() {}
 // @Tags media
 // @Produce json
 // @Security SessionCookie
-// @Param organization_id path string true "Organization"
 // @Param id path string true "Attachment"
 // @Success 200 {object} common.BaseResponse{data=[]v1.AssetReferenceResponse}
 // @Failure 401,403,404,503 {object} common.BaseResponse
-// @Router /api/v1/organizations/{organization_id}/files/{id}/references [get]
+// @Router /api/v1/admin/files/{id}/references [get]
 func referencesContract() {}
 
 // beginContract reserves logical and staging capacity before transfer.
@@ -57,12 +54,11 @@ func referencesContract() {}
 // @Accept json
 // @Produce json
 // @Security SessionCookie
-// @Param organization_id path string true "Organization"
 // @Param X-CSRF-Token header string true "CSRF token"
 // @Param request body v1.UploadRequest true "Name, actual size and optional replacement generation"
 // @Success 200 {object} common.BaseResponse{data=v1.UploadResponse}
 // @Failure 400,401,403,404,409,503 {object} common.BaseResponse
-// @Router /api/v1/organizations/{organization_id}/uploads [post]
+// @Router /api/v1/admin/uploads [post]
 func beginContract(_ v1.UploadRequest) {}
 
 // beginBatchContract returns each reservation result without claiming all-or-nothing uploads.
@@ -72,12 +68,11 @@ func beginContract(_ v1.UploadRequest) {}
 // @Accept json
 // @Produce json
 // @Security SessionCookie
-// @Param organization_id path string true "Organization"
 // @Param X-CSRF-Token header string true "CSRF token"
 // @Param request body v1.UploadBatchRequest true "Files"
 // @Success 200 {object} common.BaseResponse{data=[]v1.UploadItemResponse}
 // @Failure 400,401,403,503 {object} common.BaseResponse
-// @Router /api/v1/organizations/{organization_id}/uploads/batch [post]
+// @Router /api/v1/admin/uploads/batch [post]
 func beginBatchContract(_ v1.UploadBatchRequest) {}
 
 // transferContract consumes a single reservation and rechecks its authority after streaming.
@@ -87,13 +82,12 @@ func beginBatchContract(_ v1.UploadBatchRequest) {}
 // @Accept octet-stream
 // @Produce json
 // @Security SessionCookie
-// @Param organization_id path string true "Organization"
 // @Param upload_id path string true "Reservation"
 // @Param X-CSRF-Token header string true "CSRF token"
 // @Param request body string true "Exact reserved byte length; default maximum 20 MiB"
 // @Success 200 {object} common.BaseResponse{data=v1.AssetResponse}
 // @Failure 400,401,403,404,409,413,503,504 {object} common.BaseResponse
-// @Router /api/v1/organizations/{organization_id}/uploads/{upload_id}/bytes [put]
+// @Router /api/v1/admin/uploads/{upload_id}/bytes [put]
 func transferContract() {}
 
 // cancelContract releases the logical reservation; bytes already committed are not rolled back.
@@ -102,12 +96,11 @@ func transferContract() {}
 // @Tags media
 // @Produce json
 // @Security SessionCookie
-// @Param organization_id path string true "Organization"
 // @Param upload_id path string true "Reservation"
 // @Param X-CSRF-Token header string true "CSRF token"
 // @Success 200 {object} common.BaseResponse
 // @Failure 400,401,403,404,503 {object} common.BaseResponse
-// @Router /api/v1/organizations/{organization_id}/uploads/{upload_id} [delete]
+// @Router /api/v1/admin/uploads/{upload_id} [delete]
 func cancelContract() {}
 
 // updateContract applies one generation-checked metadata change.
@@ -117,13 +110,12 @@ func cancelContract() {}
 // @Accept json
 // @Produce json
 // @Security SessionCookie
-// @Param organization_id path string true "Organization"
 // @Param id path string true "Attachment"
 // @Param X-CSRF-Token header string true "CSRF token"
 // @Param request body v1.AssetMutationRequest true "Expected generation and name or visibility"
 // @Success 200 {object} common.BaseResponse{data=v1.AssetResponse}
 // @Failure 400,401,403,404,409,503 {object} common.BaseResponse
-// @Router /api/v1/organizations/{organization_id}/files/{id} [patch]
+// @Router /api/v1/admin/files/{id} [patch]
 func updateContract(_ v1.AssetMutationRequest) {}
 
 // removeContract refuses removal while any consumer still references the attachment.
@@ -133,13 +125,12 @@ func updateContract(_ v1.AssetMutationRequest) {}
 // @Accept json
 // @Produce json
 // @Security SessionCookie
-// @Param organization_id path string true "Organization"
 // @Param id path string true "Attachment"
 // @Param X-CSRF-Token header string true "CSRF token"
 // @Param request body v1.AssetMutationRequest true "Expected generation"
 // @Success 200 {object} common.BaseResponse
 // @Failure 400,401,403,404,409,503 {object} common.BaseResponse
-// @Router /api/v1/organizations/{organization_id}/files/{id} [delete]
+// @Router /api/v1/admin/files/{id} [delete]
 func removeContract(_ v1.AssetMutationRequest) {}
 
 // batchContract records per-item results and does not hide partial failures.
@@ -149,12 +140,11 @@ func removeContract(_ v1.AssetMutationRequest) {}
 // @Accept json
 // @Produce json
 // @Security SessionCookie
-// @Param organization_id path string true "Organization"
 // @Param X-CSRF-Token header string true "CSRF token"
 // @Param request body v1.AssetBatchRequest true "Action and expected generations"
 // @Success 200 {object} common.BaseResponse{data=[]v1.AssetBatchResult}
 // @Failure 400,401,403,503 {object} common.BaseResponse
-// @Router /api/v1/organizations/{organization_id}/files/batch [post]
+// @Router /api/v1/admin/files/batch [post]
 func batchContract(_ v1.AssetBatchRequest) {}
 
 // bytesContract uses authenticated reads and standard conditional Range semantics.
@@ -162,12 +152,11 @@ func batchContract(_ v1.AssetBatchRequest) {}
 // @Summary 下载或预览可读附件
 // @Tags media
 // @Security SessionCookie
-// @Param organization_id path string true "Organization"
 // @Param id path string true "Attachment"
 // @Param Range header string false "Byte range"
 // @Success 200,206,304 {file} binary
 // @Failure 401,403,404,416,503 {object} common.BaseResponse
-// @Router /api/v1/organizations/{organization_id}/files/{id}/bytes [get]
+// @Router /api/v1/admin/files/{id}/bytes [get]
 func bytesContract() {}
 
 // publicBytesContract revalidates current visibility even for conditional requests.

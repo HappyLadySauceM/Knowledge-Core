@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	collaboration "github.com/HappyLadySauceM/Knowledge-Core/internal/collaboration/contracts"
 	"sort"
 )
 
@@ -31,13 +30,7 @@ func requireGroups(ctx context.Context, tx Transaction, actor, org string, group
 	if len(groups) == 0 {
 		return nil
 	}
-	if tx.Sources == nil {
-		return ErrForbidden
-	}
-	if e := tx.Sources.CheckGroups(ctx, collaboration.AccessRequest{OrganizationID: org, ActorID: actor, GroupIDs: groups}); e != nil {
-		return ErrForbidden
-	}
-	return nil
+	return ErrForbidden
 }
 func assetSources(ctx context.Context, tx Transaction, actor, org, id string, public bool) ([]string, error) {
 	groups, e := tx.Store.SourceGroups(ctx, org, id)

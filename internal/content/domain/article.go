@@ -3,9 +3,11 @@
 package domain
 
 import (
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -30,9 +32,17 @@ func ValidArticleID(value string) bool {
 }
 
 type ArticleState struct {
+	Autosave       bool
+	Cover, Summary string
+	Properties     string
+	CoverPosition  string
+	Featured       int
+	Closed         bool
+	PublishedAt    *time.Time
+
 	ID                                      ArticleID
 	OrganizationID                          OrganizationID
-	OwnerID, EditorID, EditorAgentID        PrincipalID
+	OwnerID, EditorID                       PrincipalID
 	Title, Slug, Body, Category, Visibility string
 	Tags                                    []string
 	Revision, PublishedRevision, Version    int64
@@ -42,7 +52,7 @@ type Article struct{ state ArticleState }
 // RestoreArticle validates persisted structure and detaches collection state.
 // RestoreArticle 校验持久化结构并分离集合状态。
 func RestoreArticle(s ArticleState) (Article, error) {
-	if (s.EditorAgentID != "" && !ValidArticleID(string(s.EditorAgentID))) || (s.EditorID != "" && !ValidArticleID(string(s.EditorID))) || !ValidArticleID(string(s.ID)) || !ValidArticleID(string(s.OrganizationID)) || !ValidArticleID(string(s.OwnerID)) || s.Revision < 1 || s.PublishedRevision < 0 || s.PublishedRevision > s.Revision || s.Version < 1 {
+	if (s.EditorID != "" && !ValidArticleID(string(s.EditorID))) || !ValidArticleID(string(s.ID)) || !ValidArticleID(string(s.OrganizationID)) || !ValidArticleID(string(s.OwnerID)) || (s.Autosave && s.Revision == s.PublishedRevision) || s.Revision < 1 || s.PublishedRevision < 0 || s.PublishedRevision > s.Revision || s.Version < 1 {
 		return Article{}, ErrInvalid
 	}
 	if err := validate(s.Title, s.Slug, s.Body, s.Category, s.Tags, s.Visibility); err != nil {
@@ -84,8 +94,8 @@ func (a Article) Snapshot() ArticleState {
 
 // Revise rejects stale drafts before changing any state.
 // Revise 在改变状态前拒绝过期草稿。
-func (a *Article) Revise(editor, editorAgent PrincipalID, expected int64, title, slug, body, category string, tags []string, visibility string) error {
-	if !ValidArticleID(string(editor)) || (editorAgent != "" && !ValidArticleID(string(editorAgent))) {
+func (a *Article) Revise(editor PrincipalID, expected int64, title, slug, body, category string, tags []string, visibility string, autosave bool) error {
+	if !ValidArticleID(string(editor)) {
 		return ErrInvalid
 	}
 	if expected != a.state.Revision || a.state.Revision >= 9223372036854775806 || a.state.Version >= 9223372036854775806 {
@@ -94,8 +104,8 @@ func (a *Article) Revise(editor, editorAgent PrincipalID, expected int64, title,
 	if err := validate(title, slug, body, category, tags, visibility); err != nil {
 		return err
 	}
+	a.state.Autosave = autosave
 	a.state.EditorID = editor
-	a.state.EditorAgentID = editorAgent
 	a.state.Title = strings.TrimSpace(title)
 	a.state.Slug = slug
 	a.state.Body = body
@@ -110,6 +120,7 @@ func (a *Article) Publish(expected int64) error {
 	if expected != a.state.Revision || a.state.Version >= 9223372036854775806 {
 		return ErrConflict
 	}
+	a.state.Autosave = false
 	a.state.PublishedRevision = a.state.Revision
 	a.state.Version++
 	return nil
@@ -137,25 +148,13 @@ func (a Article) CanAccess(actor, role, action string) bool {
 	switch action {
 	case "read":
 		return management || own || a.state.Visibility == "organization"
-	case "edit", "propose":
+	case "edit":
 		return management || own || a.state.Visibility == "organization"
 	case "publish", "delete", "grant":
 		return management || own
 	default:
 		return false
 	}
-}
-
-// ValidateProposal validates a candidate without changing an article revision.
-// ValidateProposal 校验候选修改，不改变文章版本。
-func ValidateProposal(title, body string, base, current int64) error {
-	if strings.TrimSpace(title) == "" || utf8.RuneCountInString(title) > 200 || !utf8.ValidString(title) || !utf8.ValidString(body) || len(body) > 512*1024 || base < 1 || base > current {
-		return ErrInvalid
-	}
-	if hasControl(title) {
-		return ErrInvalid
-	}
-	return nil
 }
 
 func hasControl(value string) bool {
@@ -165,38 +164,6 @@ func hasControl(value string) bool {
 		}
 	}
 	return false
-}
-
-// ValidateProposalMetadata applies the draft's metadata rules to optional proposal properties.
-// ValidateProposalMetadata 将草稿元数据规则应用于提案的可选属性。
-func ValidateProposalMetadata(category string, tags []string) error {
-	return validate("proposal", "proposal", "", category, tags, "private")
-}
-
-// ReviewProposal rejects consumed proposals and stale bases before accepting changes.
-// ReviewProposal 在接受修改前拒绝已处理提案及过期基础版本。
-func ReviewProposal(status string, base, current int64) error {
-	if status != "pending" || base != current {
-		return ErrConflict
-	}
-	return nil
-}
-
-// RejectProposal permits only pending decisions and requires a bounded plain-text reason, including for stale bases.
-// RejectProposal 仅允许处理待审核提案，并要求长度受限的纯文本理由；过期基础版本也可驳回。
-func RejectProposal(status, reason string) error {
-	if status != "pending" {
-		return ErrConflict
-	}
-	if strings.TrimSpace(reason) == "" || !utf8.ValidString(reason) || utf8.RuneCountInString(reason) > 2000 {
-		return ErrInvalid
-	}
-	for _, r := range reason {
-		if unicode.IsControl(r) && r != '\n' && r != '\t' {
-			return ErrInvalid
-		}
-	}
-	return nil
 }
 
 // ValidateSite keeps public display settings bounded and valid UTF-8.
@@ -209,6 +176,47 @@ func ValidateSite(title, description string) error {
 		if unicode.IsControl(r) && r != '\n' && r != '\t' {
 			return ErrInvalid
 		}
+	}
+	return nil
+}
+
+// Presentation validates the metadata that travels with each immutable revision.
+// Presentation 校验随各次不可变版本保存的展示信息。
+func (a *Article) Presentation(cover, position, summary string, featured int, closed bool) error {
+	if (position != "" && position != "top" && position != "bottom") || (cover != "" && !ValidArticleID(cover)) || utf8.RuneCountInString(summary) > 500 || featured < 0 || featured > 3 {
+		return ErrInvalid
+	}
+	a.state.Cover = cover
+	a.state.CoverPosition = position
+	a.state.Summary = summary
+	a.state.Featured = featured
+	a.state.Closed = closed
+	return nil
+}
+func TermSlug(s string) bool { return len(s) <= 40 && slugPattern.MatchString(s) }
+
+// SetProperties stores private note metadata with the draft and each revision.
+// SetProperties 将私有笔记属性随草稿和各次修订保存。
+func (a *Article) SetProperties(raw string) error {
+	var obj map[string]json.RawMessage
+	if raw != "" && (len(raw) > 65536 || !utf8.ValidString(raw) || json.Unmarshal([]byte(raw), &obj) != nil || obj == nil) {
+		return ErrInvalid
+	}
+	a.state.Properties = raw
+	return nil
+}
+
+// CheckRevisionDeletion protects both heads of the article history.
+// CheckRevisionDeletion 保护文章当前草稿与线上版本。
+func (a Article) CheckRevisionDeletion(revision int64) error {
+	if revision < 1 {
+		return ErrInvalid
+	}
+	if revision == a.state.Revision || revision == a.state.PublishedRevision {
+		return ErrConflict
+	}
+	if revision > a.state.Revision {
+		return ErrNotFound
 	}
 	return nil
 }

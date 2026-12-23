@@ -102,8 +102,8 @@ func (s *Store) Load(ctx context.Context, org, id string) (domain.Asset, error) 
 	}
 	return fromRow(r)
 }
-func (s *Store) List(ctx context.Context, q application.Query) ([]domain.Asset, error) {
-	db := s.db.WithContext(ctx).Where("organization_id = ?", q.OrganizationID)
+func (s *Store) readable(ctx context.Context, q application.Query) *gorm.DB {
+	db := s.db.WithContext(ctx).Model(&assetRow{}).Where("organization_id = ?", q.OrganizationID)
 	if !q.IncludeAll {
 		db = db.Where("visibility = ? OR owner_id = ?", "public", q.ActorID)
 	}
@@ -121,7 +121,10 @@ func (s *Store) List(ctx context.Context, q application.Query) ([]domain.Asset, 
 	if len(q.ReadableGroups) > 0 {
 		restricted = restricted.Where("group_id NOT IN ?", q.ReadableGroups)
 	}
-	db = db.Where("NOT EXISTS (?)", restricted)
+	return db.Where("NOT EXISTS (?)", restricted)
+}
+func (s *Store) List(ctx context.Context, q application.Query) ([]domain.Asset, error) {
+	db := s.readable(ctx, q)
 	var rows []assetRow
 	if e := db.Order("id ASC").Offset(q.Offset).Limit(q.Limit).Find(&rows).Error; e != nil {
 		return nil, e
@@ -333,4 +336,9 @@ func (s *Store) RemoveGarbage(ctx context.Context, key string) error {
 		return nil
 	}
 	return db.Model(&poolRow{}).Where("organization_id = ?", row.OrganizationID).Update("staging_bytes", gorm.Expr("staging_bytes - ?", row.StagingCharge)).Error
+}
+func (s *Store) Count(ctx context.Context, q application.Query) (int64, error) {
+	var n int64
+	err := s.readable(ctx, q).Count(&n).Error
+	return n, err
 }

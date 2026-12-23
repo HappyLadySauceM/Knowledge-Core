@@ -2,24 +2,17 @@ package app
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	appoptions "github.com/HappyLadySauceM/Knowledge-Core/cmd/app/options"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/svc"
-	agent "github.com/HappyLadySauceM/Knowledge-Core/internal/agent/application"
 	content "github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
-	execution "github.com/HappyLadySauceM/Knowledge-Core/internal/execution/application"
 	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	media "github.com/HappyLadySauceM/Knowledge-Core/internal/media/application"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/database"
@@ -44,36 +37,6 @@ func TestSQLiteArchiveCopiesVerifiedCurrentAndStagedBytesAndCleansFailure(t *tes
 	cfg := appoptions.NewOptions().RuntimeConfig()
 	cfg.Database.Path = filepath.Join(t.TempDir(), "source.db")
 	cfg.Media.LocalRoot = filepath.Join(t.TempDir(), "source-bytes")
-	cfg.Agent.MasterKey = base64.StdEncoding.EncodeToString(make([]byte, 32))
-	var documentID string
-	var calls atomic.Int32
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls.Add(1)
-		if r.Header.Get("Authorization") != "Bearer archive-provider-secret" {
-			t.Error("restored credential was not independently unsealed")
-		}
-		var request struct{ Messages []struct{ Role string } }
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-			t.Error(err)
-		}
-		tools := 0
-		for _, m := range request.Messages {
-			if m.Role == "tool" {
-				tools++
-			}
-		}
-		w.Header().Set("Content-Type", "application/json")
-		switch tools {
-		case 0:
-			fmt.Fprintf(w, `{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{"id":"restored-read","type":"function","function":{"name":"read_document","arguments":%q}}]}}]}`, fmt.Sprintf(`{"id":%q}`, documentID))
-		case 1:
-			fmt.Fprintf(w, `{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{"id":"restored-write","type":"function","function":{"name":"write_document","arguments":%q}}]}}]}`, fmt.Sprintf(`{"id":%q,"body":"restored worker saved"}`, documentID))
-		default:
-			fmt.Fprint(w, `{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"saved"}}]}`)
-		}
-	}))
-	defer provider.Close()
-	cfg.Agent.AllowedEndpoints = []string{provider.URL}
 	service, err := svc.NewServiceContext(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -104,22 +67,6 @@ func TestSQLiteArchiveCopiesVerifiedCurrentAndStagedBytesAndCleansFailure(t *tes
 	document, err := service.Content.Create(ctx, content.ArticleCommand{OrganizationID: owner.OrganizationID, ActorID: owner.UserID, Title: "Restored references", Slug: "restored-references", Body: "[byte reference](asset:" + asset.ID + ")", Visibility: "private"})
 	if err != nil {
 		t.Fatal(err)
-	}
-	documentID = document.ID
-	connection, err := service.Agent.SaveConnection(ctx, agent.ConnectionCommand{OrganizationID: owner.OrganizationID, ActorID: owner.UserID, Name: "Recovery provider", Protocol: "openai", BaseURL: provider.URL, Models: []string{"recovery-model"}, APIKey: "archive-provider-secret"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	robot, err := service.Agent.SaveAgent(ctx, agent.AgentCommand{OrganizationID: owner.OrganizationID, ActorID: owner.UserID, Name: "Recovery writer", Duty: "Resume explicit work", Prompt: "No additional authority", ConnectionID: connection.ID, Model: "recovery-model", Enabled: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	queued, err := service.Execution.Create(ctx, execution.TaskCommand{OrganizationID: owner.OrganizationID, ActorID: owner.UserID, AgentID: robot.ID, Title: "Recover queue", Instruction: "Update the selected private document", Delegation: execution.Delegation{Kind: "document", Action: "edit", Mode: "edit", Targets: []string{document.ID}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if calls.Load() != 0 {
-		t.Fatal("queued task ran before controlled processing")
 	}
 	staged := begin("pending.txt", "verified pending", "", 0)
 	if _, err = service.Media.StageUpload(ctx, owner.UserID, owner.OrganizationID, staged.ID, strings.NewReader("verified pending")); err != nil {
@@ -153,9 +100,6 @@ func TestSQLiteArchiveCopiesVerifiedCurrentAndStagedBytesAndCleansFailure(t *tes
 	var manifest backupManifest
 	if err = json.Unmarshal(data, &manifest); err != nil {
 		t.Fatal(err)
-	}
-	if strings.Contains(string(data), cfg.Agent.MasterKey) || strings.Contains(string(data), "archive-provider-secret") {
-		t.Fatal("archive manifest exposed key material")
 	}
 	if manifest.Version != 1 || !manifest.KeysProtectedSeparately || len(manifest.Objects) != 2 {
 		t.Fatal("required generation inventory incorrect", manifest)
@@ -311,16 +255,5 @@ func TestSQLiteArchiveCopiesVerifiedCurrentAndStagedBytesAndCleansFailure(t *tes
 	committed, err := restored.Media.CommitUpload(ctx, owner.UserID, owner.OrganizationID, staged.ID)
 	if err != nil || committed.ID != staged.AssetID {
 		t.Fatal("verified pending bytes were not restored", committed, err)
-	}
-	if ran, err := restored.Execution.ProcessOne(ctx, "restored-worker"); !ran || err != nil {
-		t.Fatal("restored queue failed", ran, err)
-	}
-	state, err := restored.Execution.Get(ctx, execution.Query{OrganizationID: owner.OrganizationID, ActorID: owner.UserID, ID: queued.ID})
-	if err != nil || state.Latest.Status != "succeeded" || calls.Load() != 3 {
-		t.Fatal("real restored model/tool loop failed", state, err, calls.Load())
-	}
-	after, err := restored.Content.Get(ctx, content.ArticleQuery{OrganizationID: owner.OrganizationID, ActorID: owner.UserID, ID: document.ID})
-	if err != nil || after.Body != "restored worker saved" || after.EditorAgentID != robot.ID || after.Revision != 2 {
-		t.Fatal("restored worker did not commit once", after, err)
 	}
 }

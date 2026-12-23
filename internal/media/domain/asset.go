@@ -47,6 +47,7 @@ func (a Asset) CanRead(actor, role string) bool {
 func (a Asset) CanManage(actor, role string) bool {
 	return actor != "" && (a.state.OwnerID == actor || role == "owner" || role == "admin")
 }
+
 func (a *Asset) Rename(expected int64, name string) error {
 	if expected != a.state.Generation {
 		return ErrConflict

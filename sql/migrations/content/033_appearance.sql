@@ -1,0 +1,12 @@
+ALTER TABLE content_site ADD COLUMN avatar text NOT NULL DEFAULT '';
+ALTER TABLE content_site ADD COLUMN nickname text NOT NULL DEFAULT '';
+ALTER TABLE content_site ADD COLUMN bio text NOT NULL DEFAULT '';
+ALTER TABLE content_site ADD COLUMN slogan text NOT NULL DEFAULT '';
+ALTER TABLE content_site ADD COLUMN subtitle text NOT NULL DEFAULT '';
+ALTER TABLE content_site ADD COLUMN announcement text NOT NULL DEFAULT '';
+ALTER TABLE content_site ADD COLUMN github text NOT NULL DEFAULT '';
+ALTER TABLE content_site ADD COLUMN website text NOT NULL DEFAULT '';
+ALTER TABLE content_terms ADD COLUMN color text NOT NULL DEFAULT '';
+ALTER TABLE content_terms ADD COLUMN icon text NOT NULL DEFAULT '';
+ALTER TABLE content_terms ADD COLUMN priority integer NOT NULL DEFAULT 0;
+CREATE INDEX content_articles_public_date ON content_articles(published_at,id);

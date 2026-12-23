@@ -24,9 +24,9 @@ const (
 	RoleMember = "member"
 )
 
-// ValidateDepartment checks normalized department names and request boundaries.
-// ValidateDepartment 校验部门名称及请求边界。
-func ValidateDepartment(name string) error {
+// ValidateSiteName checks normalized site names and request boundaries.
+// ValidateSiteName 校验站点名称及请求边界。
+func ValidateSiteName(name string) error {
 	name = strings.TrimSpace(name)
 	if !utf8.ValidString(name) || utf8.RuneCountInString(name) < 1 || utf8.RuneCountInString(name) > 160 {
 		return ErrInvalid

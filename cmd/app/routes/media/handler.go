@@ -22,7 +22,7 @@ type handler struct{ service *application.Service }
 
 // Register leaves public byte access subject to current persisted visibility on every request.
 // Register 使每次公开字节读取均受当前持久可见性约束。
-func Register(engine *gin.Engine, service *application.Service, auth *identity.Service, cfg config.IdentityConfig) {
+func Register(engine *gin.Engine, service *application.Service, auth *identity.Service, cfg config.IdentityConfig, owners *organization.Service) {
 	if service == nil {
 		return
 	}
@@ -31,7 +31,7 @@ func Register(engine *gin.Engine, service *application.Service, auth *identity.S
 	if !cfg.Enabled || auth == nil {
 		return
 	}
-	g := engine.Group("/api/v1/organizations/:organization_id", middleware.NoStore(), middleware.IdentityAuth(auth), middleware.SameOriginCSRF(cfg.WebBaseURL))
+	g := engine.Group("/api/v1/admin", middleware.NoStore(), middleware.IdentityAuth(auth), middleware.SiteOwner(owners), middleware.SameOriginCSRF(cfg.WebBaseURL))
 	g.GET("/files", h.list)
 	g.GET("/files/:id", h.get)
 	g.GET("/files/:id/bytes", h.bytes)
@@ -71,7 +71,7 @@ func actor(c *gin.Context) string { p, _ := middleware.CurrentPrincipal(c); retu
 func asset(v application.AssetView) v1.AssetResponse {
 	return v1.AssetResponse{ID: v.ID, OwnerID: v.OwnerID, Name: v.Name, MIME: v.MIME, Kind: v.Kind, Visibility: v.Visibility, Size: v.Size, Generation: v.Generation, Digest: v.Digest}
 }
-func (h handler) list(c *gin.Context) {
+func listQuery(c *gin.Context) (application.Query, error) {
 	offset, limit := 0, 50
 	var err error
 	if v := c.Query("offset"); v != "" {
@@ -83,10 +83,18 @@ func (h handler) list(c *gin.Context) {
 		}
 	}
 	if err != nil {
-		fail(c, application.ErrInvalid)
+		return application.Query{}, application.ErrInvalid
+	}
+	return application.Query{ActorID: actor(c), OrganizationID: c.GetString("site"), Offset: offset, Limit: limit}, nil
+}
+func (h handler) list(c *gin.Context) {
+	q, err := listQuery(c)
+	if err != nil {
+		fail(c, err)
 		return
 	}
-	rows, err := h.service.List(c.Request.Context(), application.Query{ActorID: actor(c), OrganizationID: c.Param("organization_id"), Search: c.Query("q"), Kind: c.Query("kind"), Visibility: c.Query("visibility"), Offset: offset, Limit: limit})
+	q.Search, q.Kind, q.Visibility = c.Query("q"), c.Query("kind"), c.Query("visibility")
+	rows, err := h.service.List(c.Request.Context(), q)
 	if err != nil {
 		fail(c, err)
 		return
@@ -98,7 +106,7 @@ func (h handler) list(c *gin.Context) {
 	common.Success(c, out)
 }
 func (h handler) get(c *gin.Context) {
-	v, e := h.service.Get(c.Request.Context(), actor(c), c.Param("organization_id"), c.Param("id"))
+	v, e := h.service.Get(c.Request.Context(), actor(c), c.GetString("site"), c.Param("id"))
 	if e != nil {
 		fail(c, e)
 		return
@@ -106,7 +114,7 @@ func (h handler) get(c *gin.Context) {
 	common.Success(c, asset(v))
 }
 func (h handler) references(c *gin.Context) {
-	rows, e := h.service.References(c.Request.Context(), actor(c), c.Param("organization_id"), c.Param("id"))
+	rows, e := h.service.References(c.Request.Context(), actor(c), c.GetString("site"), c.Param("id"))
 	if e != nil {
 		fail(c, e)
 		return
@@ -118,7 +126,7 @@ func (h handler) references(c *gin.Context) {
 	common.Success(c, out)
 }
 func (h handler) command(c *gin.Context, in v1.UploadRequest) application.UploadCommand {
-	return application.UploadCommand{ActorID: actor(c), OrganizationID: c.Param("organization_id"), AssetID: in.AssetID, Name: in.Name, Size: in.Size, ExpectedGeneration: in.ExpectedGeneration, ConfirmPublicReplacement: in.ConfirmPublicReplacement, TextEdit: in.TextEdit}
+	return application.UploadCommand{ActorID: actor(c), OrganizationID: c.GetString("site"), AssetID: in.AssetID, Name: in.Name, Size: in.Size, ExpectedGeneration: in.ExpectedGeneration, ConfirmPublicReplacement: in.ConfirmPublicReplacement, TextEdit: in.TextEdit}
 }
 func upload(v application.UploadView) v1.UploadResponse {
 	return v1.UploadResponse{ID: v.ID, AssetID: v.AssetID, ExpiresAt: v.ExpiresAt.Unix()}
@@ -181,7 +189,7 @@ func (h handler) beginBatch(c *gin.Context) {
 	common.Success(c, out)
 }
 func (h handler) put(c *gin.Context) {
-	v, e := h.service.UploadBytes(c.Request.Context(), actor(c), c.Param("organization_id"), c.Param("upload_id"), c.Request.Body)
+	v, e := h.service.UploadBytes(c.Request.Context(), actor(c), c.GetString("site"), c.Param("upload_id"), c.Request.Body)
 	if e != nil {
 		fail(c, e)
 		return
@@ -189,7 +197,7 @@ func (h handler) put(c *gin.Context) {
 	common.Success(c, asset(v))
 }
 func (h handler) cancel(c *gin.Context) {
-	e := h.service.CancelUpload(c.Request.Context(), actor(c), c.Param("organization_id"), c.Param("upload_id"))
+	e := h.service.CancelUpload(c.Request.Context(), actor(c), c.GetString("site"), c.Param("upload_id"))
 	if e != nil {
 		fail(c, e)
 		return
@@ -197,7 +205,7 @@ func (h handler) cancel(c *gin.Context) {
 	common.Success(c, nil)
 }
 func (h handler) mutation(c *gin.Context, in v1.AssetMutationRequest) application.Mutation {
-	return application.Mutation{ActorID: actor(c), OrganizationID: c.Param("organization_id"), ID: c.Param("id"), Name: in.Name, Visibility: in.Visibility, ExpectedGeneration: in.ExpectedGeneration}
+	return application.Mutation{ActorID: actor(c), OrganizationID: c.GetString("site"), ID: c.Param("id"), Name: in.Name, Visibility: in.Visibility, ExpectedGeneration: in.ExpectedGeneration}
 }
 func (h handler) update(c *gin.Context) {
 	var in v1.AssetMutationRequest
@@ -229,7 +237,7 @@ func (h handler) batch(c *gin.Context) {
 	}
 	out := make([]v1.AssetBatchResult, 0, len(in.Items))
 	for _, v := range in.Items {
-		cmd := application.Mutation{ActorID: actor(c), OrganizationID: c.Param("organization_id"), ID: v.ID, ExpectedGeneration: v.ExpectedGeneration}
+		cmd := application.Mutation{ActorID: actor(c), OrganizationID: c.GetString("site"), ID: v.ID, ExpectedGeneration: v.ExpectedGeneration}
 		r := v1.AssetBatchResult{ID: v.ID}
 		var e error
 		if in.Action == "delete" {
@@ -253,7 +261,7 @@ func (h handler) batch(c *gin.Context) {
 func (h handler) bytes(c *gin.Context)       { h.serve(c, false) }
 func (h handler) publicBytes(c *gin.Context) { h.serve(c, true) }
 func (h handler) serve(c *gin.Context, public bool) {
-	v, body, e := h.service.Open(c.Request.Context(), actor(c), c.Param("organization_id"), c.Param("id"), public)
+	v, body, e := h.service.Open(c.Request.Context(), actor(c), c.GetString("site"), c.Param("id"), public)
 	if e != nil {
 		fail(c, e)
 		return

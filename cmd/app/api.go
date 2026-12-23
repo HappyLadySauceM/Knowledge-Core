@@ -92,9 +92,9 @@ func run(ctx context.Context, rt runtime) (runErr error) {
 	cfg := rt.config
 	log := rt.log
 	startupCtx, cancelStartup := context.WithTimeout(ctx, cfg.Server.StartupTimeout)
+	defer cancelStartup()
 	observability.InstallDiagnostics(log)
 	service, err := svc.NewServiceContext(startupCtx, cfg)
-	cancelStartup()
 	if err != nil {
 		return err
 	}
@@ -105,6 +105,16 @@ func run(ctx context.Context, rt runtime) (runErr error) {
 	}()
 	log = logging.Correlate(log, service.Observability.Logs)
 	rt.log = log
+	if cfg.Identity.Enabled {
+		created, err := service.Identity.EnsureDefaultOwner(startupCtx)
+		if err != nil {
+			return fmt.Errorf("initialize default owner: %w", err)
+		}
+		if created {
+			log.InfoContext(ctx, "Default owner and organization initialized; password change required at first login")
+		}
+	}
+	cancelStartup()
 	if err := service.Start(ctx, log); err != nil {
 		return fmt.Errorf("start service workers: %w", err)
 	}

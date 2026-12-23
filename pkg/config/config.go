@@ -18,8 +18,6 @@ type Config struct {
 	Identity      IdentityConfig       `mapstructure:"identity"`
 	Notification  NotificationConfig   `mapstructure:"notification"`
 	Media         MediaConfig          `mapstructure:"media"`
-	Agent         AgentConfig          `mapstructure:"agent"`
-	Execution     ExecutionConfig      `mapstructure:"execution"`
 	Logging       LoggingConfig        `mapstructure:"logging"`
 	Swagger       SwaggerConfig        `mapstructure:"swagger"`
 }
@@ -58,12 +56,7 @@ func (c Config) Validate() error {
 	if err := c.Media.Validate(); err != nil {
 		errs = append(errs, err)
 	}
-	if err := c.Agent.Validate(); err != nil {
-		errs = append(errs, err)
-	}
-	if err := c.Execution.Validate(); err != nil {
-		errs = append(errs, err)
-	}
+
 	if err := c.Logging.validate(); err != nil {
 		errs = append(errs, err)
 	}

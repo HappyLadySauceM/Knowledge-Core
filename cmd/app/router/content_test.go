@@ -2,7 +2,6 @@ package router
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -19,7 +18,7 @@ import (
 	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 )
 
-func TestContentReviewAndVersionHTTPContracts(t *testing.T) {
+func TestContentOwnerAndVersionHTTPContracts(t *testing.T) {
 	cfg := appoptions.NewOptions().RuntimeConfig()
 	cfg.Database.Path = filepath.Join(t.TempDir(), "core.db")
 	service, err := svc.NewServiceContext(context.Background(), cfg)
@@ -43,11 +42,7 @@ func TestContentReviewAndVersionHTTPContracts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := service.Content.Propose(context.Background(), content.ProposalCommand{ActorID: owner.UserID, OrganizationID: owner.OrganizationID, ArticleID: post.ID, Title: "Candidate", Body: "candidate", BaseRevision: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	base := "/api/v1/organizations/" + owner.OrganizationID + "/articles/" + post.ID
+	base := "/api/v1/admin/articles/" + post.ID
 	call := func(method, path, body string) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -60,27 +55,8 @@ func TestContentReviewAndVersionHTTPContracts(t *testing.T) {
 		routes.Engine.ServeHTTP(response, req)
 		return response
 	}
-	if r := call("POST", base+"/proposals/"+p.ID+"/reject", `{"reason":" "}`); r.Code != 400 {
-		t.Fatal("missing reason not rejected", r.Code)
-	}
-	if r := call("POST", base+"/proposals/"+p.ID+"/reject", `{"reason":"needs revision"}`); r.Code != 200 {
-		t.Fatal(r.Code, r.Body.String())
-	}
-	response := call("GET", base+"/proposals?offset=0&limit=1", "")
-	var envelope struct {
-		Data []struct {
-			Status, ReviewedBy, Reason string
-			ReviewedAt                 string `json:"reviewed_at"`
-		} `json:"data"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &envelope); err != nil || response.Code != 200 || len(envelope.Data) != 1 || envelope.Data[0].ReviewedAt == "" {
-		t.Fatal("review metadata not exposed", err)
-	}
 	if r := call("GET", base+"/revisions?limit=101", ""); r.Code != 400 {
 		t.Fatal("invalid history pagination", r.Code)
-	}
-	if r := call("POST", base+"/proposals/"+p.ID+"/accept", `{}`); r.Code != 409 {
-		t.Fatal("consumed proposal accepted", r.Code)
 	}
 	if r := call("POST", base+"/unpublish", `{}`); r.Code != 400 {
 		t.Fatal("withdrawal without version", r.Code)

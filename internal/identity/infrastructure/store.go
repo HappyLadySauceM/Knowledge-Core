@@ -170,7 +170,8 @@ func (s *Store) InsertAccount(ctx context.Context, a domain.Account) error {
 
 // SaveAccount rejects stale credential writes before changing any aggregate-owned row; callers bind a transaction.
 // SaveAccount 在修改聚合内部表之前拒绝陈旧凭据写入；调用方须绑定事务。
-func (s *Store) SaveAccount(ctx context.Context, a domain.Account) error {
+func (s *Store) SaveAccount(ctx context.Context, a domain.Account) (notificationErr error) {
+
 	v := a.Snapshot()
 	now := time.Now().UTC()
 	// An empty username persists as NULL so the optional uniqueness contract stays stable.
@@ -250,7 +251,8 @@ func (s *Store) InsertSession(ctx context.Context, session domain.Session) error
 	r := sessionRow{ID: string(v.ID), UserID: string(v.UserID), TokenHash: string(v.TokenHash), CSRFHash: string(v.CSRFHash), SecurityVersion: v.SecurityVersion, AuthTime: time.Unix(v.AuthTime, 0).UTC(), LastSeenAt: time.Unix(v.LastSeenAt, 0).UTC(), ExpiresAt: time.Unix(v.ExpiresAt, 0).UTC(), CreatedAt: time.Unix(v.CreatedAt, 0).UTC()}
 	return conflict(s.db.WithContext(ctx).Create(&r).Error)
 }
-func (s *Store) SaveSession(ctx context.Context, session domain.Session) error {
+func (s *Store) SaveSession(ctx context.Context, session domain.Session) (notificationErr error) {
+
 	v := session.Snapshot()
 	var revoked *time.Time
 	if v.RevokedAt != nil {

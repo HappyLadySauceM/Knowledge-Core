@@ -4,7 +4,6 @@ package application
 
 import (
 	"context"
-	collaboration "github.com/HappyLadySauceM/Knowledge-Core/internal/collaboration/contracts"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/content/domain"
 	media "github.com/HappyLadySauceM/Knowledge-Core/internal/media/contracts"
 	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/contracts"
@@ -19,18 +18,34 @@ var ErrNotFound = domain.ErrNotFound
 // ArticleView is a detached result; it contains no persistence model.
 // ArticleView 是独立结果，不包含持久化模型。
 type ArticleView struct {
-	SourceGroups                                                                                  []string
-	ID, OrganizationID, OwnerID, EditorID, EditorAgentID, Title, Slug, Body, Category, Visibility string
-	Tags                                                                                          []string
-	Revision, PublishedRevision, Version                                                          int64
+	Autosave       bool
+	Cover, Summary string
+	Properties     string
+	CoverPosition  string
+	Featured       int
+	Closed         bool
+	PublishedAt    *time.Time
+
+	SourceGroups                                                                   []string
+	ID, OrganizationID, OwnerID, EditorID, Title, Slug, Body, Category, Visibility string
+	Tags                                                                           []string
+	Revision, PublishedRevision, Version                                           int64
 }
 type ArticleCommand struct {
-	SourceGroups                                                                  []string
-	ActorID, AgentID, OrganizationID, ID, Title, Slug, Body, Category, Visibility string
-	Tags                                                                          []string
-	ExpectedRevision                                                              int64
+	Autosave       bool
+	Cover, Summary string
+	Properties     string
+	CoverPosition  string
+	Featured       int
+	Closed         bool
+
+	SourceGroups                                                         []string
+	ActorID, OrganizationID, ID, Title, Slug, Body, Category, Visibility string
+	Tags                                                                 []string
+	ExpectedRevision                                                     int64
 }
 type ArticleQuery struct {
+	Sort                              string
 	ReadableGroups                    []string
 	ActorID, OrganizationID, ID, Role string
 	Search, Category, Tag, Status     string
@@ -40,24 +55,19 @@ type PublishCommand struct {
 	ActorID, OrganizationID, ID       string
 	ExpectedRevision, ExpectedVersion int64
 }
-type ProposalView struct {
-	SourceGroups                                          []string
-	ID, ArticleID, AuthorID, AgentID, Title, Body, Status string
-	Category                                              *string
-	Tags                                                  *[]string
-	BaseRevision                                          int64
-	ReviewedBy, RejectionReason                           string
-	ReviewedAt                                            *time.Time
-}
-type ProposalCommand struct {
-	SourceGroups                                                 []string
-	ActorID, AgentID, OrganizationID, ArticleID, ID, Title, Body string
-	Category                                                     *string
-	Tags                                                         *[]string
-	BaseRevision                                                 int64
-	Reason                                                       string
-}
 type Site struct {
+	Avatar       string `json:"avatar"`
+	Nickname     string `json:"nickname"`
+	Bio          string `json:"bio"`
+	Slogan       string `json:"slogan"`
+	Subtitle     string `json:"subtitle"`
+	Announcement string `json:"announcement"`
+	Github       string `json:"github"`
+	Website      string `json:"website"`
+
+	Closed bool
+	Icon   string
+
 	Title, Description, LogoAssetID, BrandColor, Theme, SEOTitle, SEODescription, ShareImageAssetID string
 	Version                                                                                         int64
 }
@@ -67,15 +77,13 @@ type Repository interface {
 	Load(context.Context, string, string) (domain.Article, error)
 	Inspect(context.Context, string, string) (domain.Article, error)
 	Insert(context.Context, domain.Article) error
-	Save(context.Context, domain.Article, int64, bool) error
+	Save(context.Context, domain.Article, domain.ArticleState) error
 	Delete(context.Context, string, string, int64) error
+	CountArticles(context.Context, ArticleQuery) (int64, error)
 	List(context.Context, ArticleQuery) ([]ArticleView, error)
+	DeleteRevisions(context.Context, string, string, []int64) error
 	Revisions(context.Context, ArticleQuery) ([]ArticleView, error)
 	Revision(context.Context, string, string, int64) (ArticleView, error)
-	InsertProposal(context.Context, ProposalView) error
-	Proposal(context.Context, string, string) (ProposalView, error)
-	Proposals(context.Context, ArticleQuery) ([]ProposalView, error)
-	ResolveProposal(context.Context, ProposalView) error
 	SaveSite(context.Context, Site) error
 	Site(context.Context) (Site, error)
 }
@@ -84,7 +92,6 @@ type AuditWriter interface {
 	Record(context.Context, AuditRecord) error
 }
 type Transaction struct {
-	Sources     collaboration.SourceAccess
 	Media       media.References
 	Audit       AuditWriter
 	Articles    Repository
@@ -94,6 +101,10 @@ type UnitOfWork interface {
 	Within(context.Context, func(Transaction) error) error
 }
 type PublicReader interface {
+	Overview(context.Context, string) (Dashboard, error)
+	CommentPage(context.Context, string, string, int, int) ([]Comment, int64, error)
+	Browse(context.Context, ArticleQuery, bool, string) ([]ArticleView, error)
+	BlogRepository
 	Published(context.Context, string, int, int) ([]ArticleView, error)
 	PublishedBySlug(context.Context, string) (ArticleView, error)
 	Site(context.Context) (Site, error)

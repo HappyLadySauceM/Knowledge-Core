@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	collaboration "github.com/HappyLadySauceM/Knowledge-Core/internal/collaboration/contracts"
 	media "github.com/HappyLadySauceM/Knowledge-Core/internal/media/contracts"
 	"sort"
 )
@@ -11,13 +10,7 @@ func requireGroups(ctx context.Context, tx Transaction, org, actor string, group
 	if len(groups) == 0 {
 		return nil
 	}
-	if tx.Sources == nil {
-		return ErrForbidden
-	}
-	if e := tx.Sources.CheckGroups(ctx, collaboration.AccessRequest{OrganizationID: org, ActorID: actor, GroupIDs: groups}); e != nil {
-		return ErrForbidden
-	}
-	return nil
+	return ErrForbidden
 }
 func sourceUnion(values ...[]string) ([]string, error) {
 	seen := map[string]bool{}
@@ -74,8 +67,5 @@ func inheritedSources(ctx context.Context, tx Transaction, org, actor, id, body 
 	return groups, nil
 }
 func readableGroups(ctx context.Context, tx Transaction, org, actor string) ([]string, error) {
-	if tx.Sources == nil {
-		return nil, nil
-	}
-	return tx.Sources.ReadableGroups(ctx, org, actor)
+	return nil, nil
 }
