@@ -14,7 +14,7 @@ module.exports = async ({ github, context }) => {
   const { data: draft } = await github.rest.repos.createRelease({
     ...repo,
     tag_name: version,
-    target_commitish: "release",
+    target_commitish: "main",
     name: version,
     body: notes,
     draft: true,

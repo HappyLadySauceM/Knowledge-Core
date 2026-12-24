@@ -21,7 +21,7 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-const branchVersion = "https://raw.githubusercontent.com/HappyLadySauceM/Knowledge-Core/refs/heads/release/pkg/version/VERSION"
+const latestRelease = "https://api.github.com/repos/HappyLadySauceM/Knowledge-Core/releases/latest"
 const releaseAssets = "https://github.com/HappyLadySauceM/Knowledge-Core/releases/download/"
 const releaseKey = "/opt/knowledge-core/seed/release.pub"
 
@@ -159,14 +159,22 @@ func (c *Checker) read(ctx context.Context, endpoint string) ([]byte, int) {
 }
 
 func (c *Checker) fetch(ctx context.Context) (*Release, string) {
-	source, code := c.read(ctx, branchVersion)
+	source, code := c.read(ctx, latestRelease)
 	if code == 404 {
-		return nil, "no_manifest"
+		return nil, "no_release"
 	}
 	if code != 200 {
 		return nil, "unavailable"
 	}
-	target := strings.TrimSpace(string(source))
+	var latest struct {
+		Tag        string `json:"tag_name"`
+		Draft      bool   `json:"draft"`
+		Prerelease bool   `json:"prerelease"`
+	}
+	if json.Unmarshal(source, &latest) != nil || latest.Draft || latest.Prerelease {
+		return nil, "invalid_manifest"
+	}
+	target := latest.Tag
 	if !stableVersion.MatchString(target) || !semver.IsValid(target) {
 		return nil, "invalid_manifest"
 	}
@@ -188,7 +196,7 @@ func (c *Checker) fetch(ctx context.Context) (*Release, string) {
 		return nil, "invalid_signature"
 	}
 	var r Release
-	if json.Unmarshal(raw, &r) != nil || r.SourceBranch != "release" || r.Version != target ||
+	if json.Unmarshal(raw, &r) != nil || r.SourceBranch != "main" || r.Version != target ||
 		!commitPattern.MatchString(r.Commit) || r.PublishedAt.IsZero() || !semver.IsValid(r.MinVersion) || r.MinLauncher < 1 ||
 		r.Size <= 0 || r.Size >= 2<<30 || !digestPattern.MatchString(r.SHA256) ||
 		r.Runtime == "" || r.Archive != "knowledge-core-"+r.Version+"-linux-amd64.tar.gz" || r.Platform != "linux/amd64" {
