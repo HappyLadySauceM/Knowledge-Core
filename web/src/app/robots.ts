@@ -1,3 +1,4 @@
+import { claudeCrawlers } from "@/lib/discovery";
 import { origin, publicSite } from "@/lib/api/public";
 import type { MetadataRoute } from "next";
 export const dynamic = "force-dynamic";
@@ -18,17 +19,18 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
       ],
     },
   ];
-  if (d?.block_ai)
-    rules.push({
-      userAgent: [
-        "GPTBot",
-        "ClaudeBot",
-        "CCBot",
-        "Google-Extended",
-        "OAI-SearchBot",
-      ],
-      disallow: "/",
-    });
+  rules.push({
+    userAgent: d?.block_ai
+      ? [
+          ...claudeCrawlers,
+          "GPTBot",
+          "CCBot",
+          "Google-Extended",
+          "OAI-SearchBot",
+        ]
+      : claudeCrawlers,
+    disallow: "/",
+  });
   return {
     rules,
     sitemap: d?.no_index ? undefined : origin() + "/sitemap.xml",

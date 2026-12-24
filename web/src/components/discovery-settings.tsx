@@ -132,7 +132,7 @@ export function DiscoveryFields({
           {toggle(
             "block_ai",
             "限制 AI 爬虫",
-            "通过 robots.txt 请求 GPTBot、ClaudeBot、CCBot、Google-Extended 和 OAI-SearchBot 停止抓取。",
+            "站点始终拦截 Claude 爬虫。开启后还会通过 robots.txt 请求 GPTBot、CCBot、Google-Extended 和 OAI-SearchBot 停止抓取。",
           )}
           {toggle(
             "llms_enabled",
