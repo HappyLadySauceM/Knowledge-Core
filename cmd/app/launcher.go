@@ -24,11 +24,21 @@ const (
 
 func newLauncherCommand() *cobra.Command {
 	var config string
+	var managed, status, retry bool
 	command := &cobra.Command{
 		Use:   "launcher",
 		Short: "Run the combined API and Web container",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if status {
+				return printUpdateStatus(cmd.OutOrStdout())
+			}
+			if managed {
+				return runManaged(cmd.Context(), config, retry)
+			}
+			if retry || os.Geteuid() == 0 {
+				return errors.New("privileged container requires --managed")
+			}
 			api := exec.Command(seedDir+"/api/knowledge-core", "--http-address=127.0.0.1", "--http-port=8081")
 			api.Env = append(os.Environ(), "KNOWLEDGE_CORE_COMBINED=1")
 			if config != "" {
@@ -40,6 +50,9 @@ func newLauncherCommand() *cobra.Command {
 			return supervise(cmd.Context(), api, web, apiOrigin, webOrigin, ":3000")
 		},
 	}
+	command.Flags().BoolVar(&managed, "managed", false, "Enable persistent application upgrades")
+	command.Flags().BoolVar(&status, "status", false, "Print persistent upgrade state")
+	command.Flags().BoolVar(&retry, "retry", false, "Retry verification after manual repair")
 	command.Flags().StringVar(&config, "config", "", "API configuration file")
 	return command
 }
@@ -151,31 +164,53 @@ func gateway(api, web string) http.Handler {
 	})
 }
 
-// supervise drains the gateway before stopping Web and finally the API.
-// supervise 先排空入口请求，再依次停止 Web 和 API。
-func supervise(ctx context.Context, apiCmd, webCmd *exec.Cmd, apiURL, webURL, addr string) error {
+type services struct{ api, web *childProcess }
+
+func (s *services) stop() error {
+	s.web.stop(10 * time.Second)
+	s.api.stop(20 * time.Second)
+	// Next exits with 128 + SIGTERM after handling graceful shutdown.
+	// Next 处理正常停止信号后以 128 + SIGTERM 退出。
+	if s.web.cmd.ProcessState.ExitCode() == 143 {
+		return s.api.err
+	}
+	return errors.Join(s.api.err, s.web.err)
+}
+
+func startServices(ctx context.Context, apiCmd, webCmd *exec.Cmd, apiURL, webURL string) (*services, error) {
 	api, err := startChild("API", apiCmd)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer api.stop(20 * time.Second)
-	if err := waitReady(ctx, api, nil, apiURL+"/readyz"); err != nil {
-		if ctx.Err() != nil {
-			return nil
-		}
-		return err
+	if err = waitReady(ctx, api, nil, apiURL+"/readyz"); err != nil {
+		api.stop(20 * time.Second)
+		return nil, err
 	}
 	web, err := startChild("Web", webCmd)
 	if err != nil {
-		return err
+		api.stop(20 * time.Second)
+		return nil, err
 	}
-	defer web.stop(10 * time.Second)
-	if err := waitReady(ctx, web, api.done, webURL+"/api/v1/version"); err != nil {
+	pair := &services{api, web}
+	if err = waitReady(ctx, web, api.done, webURL+"/api/v1/version"); err != nil {
+		pair.stop()
+		return nil, err
+	}
+	return pair, nil
+}
+
+// supervise drains the gateway before stopping Web and finally the API.
+// supervise 先排空入口请求，再依次停止 Web 和 API。
+func supervise(ctx context.Context, apiCmd, webCmd *exec.Cmd, apiURL, webURL, addr string) error {
+	pair, err := startServices(ctx, apiCmd, webCmd, apiURL, webURL)
+	if err != nil {
 		if ctx.Err() != nil {
 			return nil
 		}
 		return err
 	}
+	defer pair.stop()
+	api, web := pair.api, pair.web
 	server := &http.Server{
 		Addr:              addr,
 		Handler:           gateway(apiURL, webURL),

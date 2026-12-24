@@ -6,8 +6,10 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"io"
 	"math/rand/v2"
 	"net/http"
@@ -32,6 +34,14 @@ var commitPattern = regexp.MustCompile(`^[a-f0-9]{40}$`)
 // Release contains signed metadata for a single stable archive.
 // Release 保存单个稳定发行包的已签名元数据。
 type Release struct {
+	ManifestSHA256     string `json:"manifest_sha256"`
+	RollbackCompatible bool   `json:"rollback_compatible"`
+	Migrations         struct {
+		SQLite []struct {
+			Name   string `json:"name"`
+			SHA256 string `json:"sha256"`
+		} `json:"sqlite"`
+	} `json:"migrations"`
 	SourceBranch string    `json:"source_branch"`
 	Version      string    `json:"version"`
 	Commit       string    `json:"commit"`
@@ -55,6 +65,8 @@ type UpdateStatus struct {
 	CheckedAt  *time.Time `json:"checked_at,omitempty"`
 	VerifiedAt *time.Time `json:"verified_at,omitempty"`
 	Latest     *Release   `json:"latest,omitempty"`
+	Managed    bool       `json:"managed"`
+	Jobs       []Job      `json:"jobs,omitempty"`
 	Combined   bool       `json:"combined"`
 }
 
@@ -121,9 +133,10 @@ func (c *Checker) Check(ctx context.Context) UpdateStatus {
 	}
 	c.status.Checking = true
 	c.mu.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	release, state := c.fetch(ctx)
+
 	now := time.Now().UTC()
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -138,6 +151,16 @@ func (c *Checker) Check(ctx context.Context) UpdateStatus {
 }
 
 func (c *Checker) read(ctx context.Context, endpoint string) ([]byte, int) {
+	data, code := c.readOnce(ctx, endpoint)
+	if ctx.Err() == nil && (code == 0 || code >= 500) {
+		return c.readOnce(ctx, endpoint)
+	}
+	return data, code
+}
+
+func (c *Checker) readOnce(ctx context.Context, endpoint string) ([]byte, int) {
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, 0
@@ -202,11 +225,12 @@ func (c *Checker) fetch(ctx context.Context) (*Release, string) {
 		r.Runtime == "" || r.Archive != "knowledge-core-"+r.Version+"-linux-amd64.tar.gz" || r.Platform != "linux/amd64" {
 		return nil, "invalid_manifest"
 	}
+	r.ManifestSHA256 = hex.EncodeToString(sum[:])
 	if semver.Compare(r.Version, c.status.Current.Version) <= 0 {
 		return &r, "current"
 	}
 	if !c.status.Combined || runtime.GOOS+"/"+runtime.GOARCH != r.Platform || r.Runtime != "node24-musl" ||
-		r.MinLauncher > 1 || semver.Compare(c.status.Current.Version, r.MinVersion) < 0 {
+		r.MinLauncher > 2 || (r.MinLauncher < 2 && os.Getenv("KNOWLEDGE_CORE_MANAGED") == "1") || semver.Compare(c.status.Current.Version, r.MinVersion) < 0 {
 		return &r, "external"
 	}
 	return &r, "available"
@@ -241,4 +265,38 @@ func (c *Checker) Start(parent context.Context) func() {
 		}
 	}()
 	return func() { cancel(); <-done }
+}
+
+// Download revalidates the selected release using the launcher's own trust root and active version.
+// Download 由启动器使用自身信任根和实际运行版本重新验证所选发行包。
+func Download(ctx context.Context, current string, target Target, file *os.File) (*Release, error) {
+	c := NewChecker()
+	c.status.Current.Version = current
+	c.status.Combined = true
+	status := c.Check(ctx)
+	if !status.Matches(target) {
+		return nil, errors.New("release no longer available or trusted: " + status.State)
+	}
+	r := status.Latest
+	if r.MinLauncher != 2 {
+		return nil, errors.New("release lacks candidate activation protocol")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, releaseAssets+r.Version+"/"+r.Archive, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, errors.New("archive download failed")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, errors.New("archive unavailable")
+	}
+	hash := sha256.New()
+	n, err := io.Copy(io.MultiWriter(file, hash), io.LimitReader(resp.Body, r.Size+1))
+	if err != nil || n != r.Size || hex.EncodeToString(hash.Sum(nil)) != r.SHA256 {
+		return nil, errors.New("archive integrity check failed")
+	}
+	return r, nil
 }

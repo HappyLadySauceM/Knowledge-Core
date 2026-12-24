@@ -66,7 +66,7 @@ const manifest = {
   published_at: new Date().toISOString(),
   platform: "linux/amd64",
   runtime: "node24-musl",
-  min_launcher: 1,
+  min_launcher: 2,
   min_version: "v0.1.0-rc.1",
   rollback_compatible: false,
   archive,

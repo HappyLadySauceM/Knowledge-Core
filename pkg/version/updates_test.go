@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -69,7 +70,7 @@ func TestStableUpdateCheck(t *testing.T) {
 		{"rate limited", "v1.10.0", "linux/amd64", "node24-musl", "unavailable"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := Release{SourceBranch: "main", Version: tc.version, Platform: tc.platform, Runtime: tc.runtime, MinLauncher: 1, MinVersion: "v0.1.0", PublishedAt: time.Now(), Commit: strings.Repeat("a", 40), Size: 10, SHA256: strings.Repeat("0", 64), Archive: "knowledge-core-" + tc.version + "-linux-amd64.tar.gz"}
+			r := Release{SourceBranch: "main", Version: tc.version, Platform: tc.platform, Runtime: tc.runtime, MinLauncher: 2, MinVersion: "v0.1.0", PublishedAt: time.Now(), Commit: strings.Repeat("a", 40), Size: 10, SHA256: strings.Repeat("0", 64), Archive: "knowledge-core-" + tc.version + "-linux-amd64.tar.gz"}
 			if tc.name == "wrong branch" {
 				r.SourceBranch = "release"
 			}
@@ -137,13 +138,17 @@ func TestStableUpdateCheck(t *testing.T) {
 				t.Fatal("duplicate check reached server")
 			}
 			if tc.name == "new" {
+				target := Target{Version: tc.version, ManifestSHA256: fmt.Sprintf("%x", sha256.Sum256(raw))}
+				if (newer == "available") != got.Matches(target) || got.Matches(Target{Version: tc.version, ManifestSHA256: "other"}) {
+					t.Fatal("checked manifest binding failed")
+				}
 				if got.Latest == nil || got.Latest.Version != tc.version {
 					t.Fatal("missing verified version")
 				}
 				c.status.CheckedAt = nil
 				server.Close()
 				failed := c.Check(t.Context())
-				if failed.State != "unavailable" || failed.Latest != got.Latest || failed.VerifiedAt != got.VerifiedAt {
+				if failed.Matches(target) || failed.State != "unavailable" || failed.Latest != got.Latest || failed.VerifiedAt != got.VerifiedAt {
 					t.Fatal("failed refresh lost last verified metadata")
 				}
 			}

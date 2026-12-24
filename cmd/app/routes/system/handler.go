@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/middleware"
 	v1 "github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/api/v1"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/version"
@@ -106,6 +107,8 @@ func versionHandler(c *gin.Context) {
 func RegisterUpdates(group *gin.RouterGroup, checker *version.Checker) {
 	group.GET("", updateStatusHandler(checker))
 	group.POST("/check", updateCheckHandler(checker))
+	group.POST("/install", installHandler(checker))
+	group.GET("/jobs/:id", jobHandler)
 }
 
 // @Summary 查询系统更新状态
@@ -114,7 +117,7 @@ func RegisterUpdates(group *gin.RouterGroup, checker *version.Checker) {
 // @Success 200 {object} common.BaseResponse{data=version.UpdateStatus}
 // @Router /api/v1/admin/updates [get]
 func updateStatusHandler(checker *version.Checker) gin.HandlerFunc {
-	return func(c *gin.Context) { common.Success(c, checker.Status()) }
+	return func(c *gin.Context) { showUpdates(c, checker.Status()) }
 }
 
 // @Summary 检查稳定版本
@@ -124,5 +127,70 @@ func updateStatusHandler(checker *version.Checker) gin.HandlerFunc {
 // @Success 200 {object} common.BaseResponse{data=version.UpdateStatus}
 // @Router /api/v1/admin/updates/check [post]
 func updateCheckHandler(checker *version.Checker) gin.HandlerFunc {
-	return func(c *gin.Context) { common.Success(c, checker.Check(c.Request.Context())) }
+	return func(c *gin.Context) { showUpdates(c, checker.Check(c.Request.Context())) }
+}
+
+func showUpdates(c *gin.Context, status version.UpdateStatus) {
+	if reply, err := version.Control(c.Request.Context(), version.Request{}); err == nil {
+		status.Managed = true
+		status.Jobs = reply.Jobs
+	}
+	common.Success(c, status)
+}
+
+// @Summary 安装已验证的稳定版本
+// @Tags system
+// @Security SessionCookie
+// @Accept json
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Param target body version.Target true "已验证的版本与清单摘要"
+// @Success 202 {object} common.BaseResponse{data=version.Job}
+// @Failure 409 {object} common.BaseResponse
+// @Router /api/v1/admin/updates/install [post]
+func installHandler(checker *version.Checker) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		p, ok := middleware.RequirePrincipal(c)
+		if !ok {
+			return
+		}
+		var target version.Target
+		if !common.DecodeBoundedJSON(c, &target, 1024) {
+			return
+		}
+		if !checker.Status().Matches(target) {
+			common.Fail(c, common.NewConflict("请重新检查稳定版本", nil))
+			return
+		}
+		reply, err := version.Control(c.Request.Context(), version.Request{Target: target, Actor: p.UserID})
+		if err != nil {
+			common.Fail(c, common.NewUnavailable("无法联系升级服务，请查看任务状态", err))
+			return
+		}
+		if reply.Conflict || len(reply.Jobs) == 0 {
+			common.Fail(c, common.NewConflict("已有升级任务或当前部署不支持安装", nil))
+			return
+		}
+		common.Response(c, 202, "accepted", reply.Jobs[0])
+	}
+}
+
+// @Summary 查询升级任务
+// @Tags system
+// @Security SessionCookie
+// @Param id path string true "任务 ID"
+// @Success 200 {object} common.BaseResponse{data=version.Job}
+// @Router /api/v1/admin/updates/jobs/{id} [get]
+func jobHandler(c *gin.Context) {
+	reply, err := version.Control(c.Request.Context(), version.Request{})
+	if err != nil {
+		common.Fail(c, common.NewUnavailable("无法读取升级任务", err))
+		return
+	}
+	for _, job := range reply.Jobs {
+		if job.ID == c.Param("id") {
+			common.Success(c, job)
+			return
+		}
+	}
+	common.Fail(c, common.NewNotFound("找不到该升级任务", nil))
 }

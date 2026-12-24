@@ -1014,12 +1014,49 @@ definitions:
       version:
         type: string
     type: object
+  version.Job:
+    properties:
+      actor:
+        type: string
+      backup:
+        type: string
+      failed_at:
+        type: string
+      finished:
+        type: string
+      from:
+        type: string
+      id:
+        type: string
+      manifest_sha256:
+        type: string
+      phase:
+        type: string
+      started:
+        type: string
+      version:
+        type: string
+    type: object
   version.Release:
     properties:
       archive:
         type: string
       commit:
         type: string
+      manifest_sha256:
+        type: string
+      migrations:
+        properties:
+          sqlite:
+            items:
+              properties:
+                name:
+                  type: string
+                sha256:
+                  type: string
+              type: object
+            type: array
+        type: object
       min_launcher:
         type: integer
       min_version:
@@ -1030,6 +1067,8 @@ definitions:
         type: string
       published_at:
         type: string
+      rollback_compatible:
+        type: boolean
       runtime:
         type: string
       sha256:
@@ -1037,6 +1076,13 @@ definitions:
       size:
         type: integer
       source_branch:
+        type: string
+      version:
+        type: string
+    type: object
+  version.Target:
+    properties:
+      manifest_sha256:
         type: string
       version:
         type: string
@@ -1051,8 +1097,14 @@ definitions:
         type: boolean
       current:
         $ref: '#/definitions/version.Info'
+      jobs:
+        items:
+          $ref: '#/definitions/version.Job'
+        type: array
       latest:
         $ref: '#/definitions/version.Release'
+      managed:
+        type: boolean
       state:
         type: string
       verified_at:
@@ -2916,6 +2968,64 @@ paths:
       security:
       - SessionCookie: []
       summary: 检查稳定版本
+      tags:
+      - system
+  /api/v1/admin/updates/install:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: 已验证的版本与清单摘要
+        in: body
+        name: target
+        required: true
+        schema:
+          $ref: '#/definitions/version.Target'
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/version.Job'
+              type: object
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
+      summary: 安装已验证的稳定版本
+      tags:
+      - system
+  /api/v1/admin/updates/jobs/{id}:
+    get:
+      parameters:
+      - description: 任务 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/version.Job'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: 查询升级任务
       tags:
       - system
   /api/v1/admin/uploads:

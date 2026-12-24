@@ -100,6 +100,8 @@ func TestDefaultIdentityHTTPWorkflow(t *testing.T) {
 				}
 			}
 			request("GET", "admin/updates", "", "", cookies, 403)
+			request("GET", "admin/updates/jobs/job", "", "", cookies, 403)
+			request("POST", "admin/updates/install", "{}", token, cookies, 403)
 			request("PATCH", "users/me", `{"display_name":"小读者"}`, token, cookies, 200)
 			me := request("GET", "users/me", "", "", cookies, 200)
 			if !strings.Contains(me.Body.String(), `"is_owner":false`) || !strings.Contains(me.Body.String(), "小读者") {
@@ -173,6 +175,17 @@ func TestDefaultIdentityHTTPWorkflow(t *testing.T) {
 		response := call(context.Background(), tc.method, path, "", tc.token, cfg.Identity.WebBaseURL, cookies)
 		if response.Code != tc.want || (tc.want == 200 && !strings.Contains(response.Body.String(), `"state":"disabled"`)) {
 			t.Fatalf("%s %d %s", path, response.Code, response.Body)
+		}
+	}
+	for _, tc := range []struct {
+		token, body string
+		want        int
+	}{
+		{"", "{}", 403}, {csrfToken, `{"url":"https://example.org"}`, 400}, {csrfToken, `{"version":"v2.0.0","manifest_sha256":"stale"}`, 409},
+	} {
+		response := call(t.Context(), "POST", "/api/v1/admin/updates/install", tc.body, tc.token, cfg.Identity.WebBaseURL, cookies)
+		if response.Code != tc.want {
+			t.Fatalf("install: %d %s", response.Code, response.Body)
 		}
 	}
 	for _, path := range []string{"/api/v1/users/me", "/api/v1/auth/csrf"} {
