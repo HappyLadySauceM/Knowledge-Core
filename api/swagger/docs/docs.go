@@ -3096,6 +3096,108 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/admin/updates/install": {
+            "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "system"
+                ],
+                "summary": "安装已验证的稳定版本",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "已验证的版本与清单摘要",
+                        "name": "target",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/version.Target"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/version.Job"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/updates/jobs/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "system"
+                ],
+                "summary": "查询升级任务",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "任务 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/version.Job"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/uploads": {
             "post": {
                 "security": [
@@ -6668,6 +6770,41 @@ const docTemplate = `{
                 }
             }
         },
+        "version.Job": {
+            "type": "object",
+            "properties": {
+                "actor": {
+                    "type": "string"
+                },
+                "backup": {
+                    "type": "string"
+                },
+                "failed_at": {
+                    "type": "string"
+                },
+                "finished": {
+                    "type": "string"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "manifest_sha256": {
+                    "type": "string"
+                },
+                "phase": {
+                    "type": "string"
+                },
+                "started": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
         "version.Release": {
             "type": "object",
             "properties": {
@@ -6676,6 +6813,28 @@ const docTemplate = `{
                 },
                 "commit": {
                     "type": "string"
+                },
+                "manifest_sha256": {
+                    "type": "string"
+                },
+                "migrations": {
+                    "type": "object",
+                    "properties": {
+                        "sqlite": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "type": "string"
+                                    },
+                                    "sha256": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
                 },
                 "min_launcher": {
                     "type": "integer"
@@ -6692,6 +6851,9 @@ const docTemplate = `{
                 "published_at": {
                     "type": "string"
                 },
+                "rollback_compatible": {
+                    "type": "boolean"
+                },
                 "runtime": {
                     "type": "string"
                 },
@@ -6702,6 +6864,17 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "source_branch": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "version.Target": {
+            "type": "object",
+            "properties": {
+                "manifest_sha256": {
                     "type": "string"
                 },
                 "version": {
@@ -6724,8 +6897,17 @@ const docTemplate = `{
                 "current": {
                     "$ref": "#/definitions/version.Info"
                 },
+                "jobs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/version.Job"
+                    }
+                },
                 "latest": {
                     "$ref": "#/definitions/version.Release"
+                },
+                "managed": {
+                    "type": "boolean"
                 },
                 "state": {
                     "type": "string"

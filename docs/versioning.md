@@ -72,3 +72,25 @@ docker compose --profile app up --build -d
 | `KNOWLEDGE_CORE_UPDATE_PUBLIC_KEY` | 可信 PEM 公钥路径。默认读取镜像内 `/opt/knowledge-core/seed/release.pub`。本地构建和独立运行需自行提供可信公钥。 |
 
 启用检查且有有效公钥时，启动后五分钟内进行首次检查，此后约每 24 小时检查一次，网络失败按 1 至 24 小时退避。检查结果保存在进程内存中，重启后重新检查。清单不存在、联网失败和签名错误均单独显示，失败时保留上次验签成功的版本。更改部署配置后重启应用。
+
+## 后台一键更新
+
+首次启用需要同时部署含 `launcher --managed` 的新镜像和新版 [生产 Compose](../docker-compose.production.yaml)。已发布的 v1.0.0 只支持检查，必须先用部署工具更换镜像。切换前先停旧实例，完成[离线备份](backup-restore.md)，另行保管密钥。不要对同一数据目录运行多个实例。
+
+仅 Linux amd64 单实例、SQLite 和本地媒体支持安装。数据库和媒体路径都要位于容器的 `/var/lib/knowledge-core/data/` 下。生产 Compose 用独立的 `app-releases` 卷保存程序和任务，初次使用从镜像复制程序。容器内启动器以受限能力的 root 运行，API 和备份使用 UID 10001，Web 使用 UID 10002。确保 UID 10001 可以读取配置、写入 data 和 backups。不可向业务进程开放版本卷写权限。普通非托管容器、PostgreSQL 和外部媒体仍使用部署工具升级。
+
+在「系统设置 → 系统更新」检查版本，阅读发行说明后点击「一键更新」并确认停机。只安装支持候选验证的签名包（`min_launcher: 2`）。启动器重新查询正式版、验签并比对清单摘要，下载和解包期间站点继续服务。预留升级包、解包后程序和完整数据备份的空间。下载准备限时 20 分钟，离线备份与归档校验限时 30 分钟。维护时入口返回 503，`/livez` 仍可访问。关闭浏览器不影响任务。
+
+`POST /api/v1/admin/updates/install` 只接受检查结果中的 `version` 和 `manifest_sha256`，需要站主会话和 CSRF。返回 202 和任务 ID。同一目标的进行中任务共用 ID。站主可通过 `GET /api/v1/admin/updates/jobs/{id}` 查看任务，后台保留最近 10 条记录。安装只更新应用，基础镜像、Node 和启动器仍由部署工具维护。重建时复用原版本卷，即使更换镜像也不会覆盖当前应用。需要改用另一套初始程序时，先确认数据兼容并备份，在停机后挂载全新版本卷，保留原卷以便恢复。
+
+### 维护期间排查
+
+```bash
+docker compose -f docker-compose.production.yaml exec knowledge-core knowledge-core launcher --status
+docker compose -f docker-compose.production.yaml logs --tail=100 knowledge-core
+```
+
+- `current.json` 原子记录当前程序目录、上一版和任务。备份位于宿主机 `backups/upgrade-<任务 ID>/`，独立保留。手工维护时使用状态中 `current` 对应的 `/var/lib/knowledge-core/updates/<current>/api/knowledge-core`，容器 PATH 中的命令始终来自初始镜像。
+- 下载、备份或 Web 试启失败时保留旧版。验证中断后，重启会先检查归档并在维护状态下验证候选程序。只有签名明确声明可回退且 SQLite 迁移记录与原版完全一致时才尝试切回。当前 CI 默认不声明可回退。
+- `recovery` 表示需要人工处理。保留原卷、数据库、媒体、配置和备份，核对日志及实际迁移记录。解决环境故障后可临时在 Compose 的 launcher 命令中追加 `--retry`，重建单个实例重新验证同一目标，完成后移除该参数。不要手改版本指针或直接启动旧版访问已迁移的数据库。
+- 若需还原，停止全部写入，在独立的空数据卷和空媒体目录中，使用升级前程序及原配置执行 [restore 流程](backup-restore.md)。先在隔离环境核对账号、内容、附件及密钥，再切换流量。禁止覆盖在线数据。

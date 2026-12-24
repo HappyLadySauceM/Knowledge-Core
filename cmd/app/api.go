@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -105,7 +106,12 @@ func run(ctx context.Context, rt runtime) (runErr error) {
 	}()
 	log = logging.Correlate(log, service.Observability.Logs)
 	rt.log = log
-	if cfg.Identity.Enabled {
+	dir := os.Getenv("KNOWLEDGE_CORE_CANDIDATE")
+	candidate := dir != "" && dir != "0"
+	if candidate && !checkSchema(startupCtx, service.SQL, dir) {
+		return errors.New("candidate migration history mismatch")
+	}
+	if cfg.Identity.Enabled && !candidate {
 		created, err := service.Identity.EnsureDefaultOwner(startupCtx)
 		if err != nil {
 			return fmt.Errorf("initialize default owner: %w", err)
@@ -115,8 +121,10 @@ func run(ctx context.Context, rt runtime) (runErr error) {
 		}
 	}
 	cancelStartup()
-	if err := service.Start(ctx, log); err != nil {
-		return fmt.Errorf("start service workers: %w", err)
+	if !candidate {
+		if err := service.Start(ctx, log); err != nil {
+			return fmt.Errorf("start service workers: %w", err)
+		}
 	}
 
 	// Routes and middleware consume the startup configuration; only whitelisted
@@ -126,7 +134,7 @@ func run(ctx context.Context, rt runtime) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("configure HTTP routes: %w", err)
 	}
-	if routes.Updates != nil {
+	if routes.Updates != nil && !candidate {
 		stopUpdates := routes.Updates.Start(ctx)
 		defer stopUpdates()
 	}
@@ -151,6 +159,25 @@ func run(ctx context.Context, rt runtime) (runErr error) {
 	log.InfoContext(ctx, "HTTP server listening", "address", address)
 	go func() { serveErrors <- server.Serve(listener) }()
 
+	// The launcher opens the worker gate only after persisting a verified version.
+	// 启动器仅在验证成功并持久化版本后才允许后台任务运行。
+	if candidate {
+		var gate [1]byte
+		stopRead := context.AfterFunc(ctx, func() { os.Stdin.Close() })
+		_, err := os.Stdin.Read(gate[:])
+		stopRead()
+		if err != nil || gate[0] != 1 {
+			server.Close()
+			return errors.New("upgrade activation cancelled")
+		}
+		if err := service.Start(ctx, log); err != nil {
+			server.Close()
+			return err
+		}
+		if routes.Updates != nil {
+			defer routes.Updates.Start(ctx)()
+		}
+	}
 	select {
 	case <-ctx.Done():
 		routes.SetReady(false)
