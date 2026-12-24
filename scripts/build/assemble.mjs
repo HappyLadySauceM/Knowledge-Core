@@ -12,16 +12,23 @@ const seed = "bin/.seed";
 await rm(seed, { recursive: true, force: true });
 await mkdir(seed + "/api", { recursive: true });
 await cp("bin/knowledge-core", seed + "/api/knowledge-core");
+// CI builds with hoisted dependencies because the updater rejects symlinks.
+// CI 使用提升式依赖布局构建，因为升级程序拒绝符号链接。
+const standalone = process.argv[3] === "--standalone";
 await cp("web/.next/standalone", seed + "/web", {
   recursive: true,
-  filter: (path) => !/(^|[\\/])(node_modules|\.env.*)$/.test(path),
+  filter: (path) =>
+    !/(^|[\\/])\.env.*$/.test(path) &&
+    (standalone || !/(^|[\\/])node_modules$/.test(path)),
 });
 await cp("web/pnpm-lock.yaml", seed + "/web/pnpm-lock.yaml");
-execFileSync(
-  "pnpm",
-  ["install", "--prod", "--frozen-lockfile", "--config.node-linker=hoisted"],
-  { cwd: seed + "/web", stdio: "inherit", shell: process.platform === "win32" },
-);
+if (!standalone) {
+  execFileSync(
+    "pnpm",
+    ["install", "--prod", "--frozen-lockfile", "--config.node-linker=hoisted"],
+    { cwd: seed + "/web", stdio: "inherit", shell: process.platform === "win32" },
+  );
+}
 const metadata = JSON.stringify({ version, commit }) + "\n";
 await writeFile(seed + "/manifest.json", metadata);
 await writeFile(seed + "/web/public/build-info.json", metadata);
