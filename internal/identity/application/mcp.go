@@ -102,8 +102,8 @@ func (m MCPAccess) Issue(ctx context.Context, actor, id string, g Grant) (string
 	return raw, nil
 }
 
-// Verify rejects expired grants and credentials issued before an account security change.
-// Verify 拒绝已过期或账号安全版本变更前签发的授权。
+// Verify checks grant expiry and current account eligibility independently of the session security version.
+// Verify 检查授权期限和当前账号资格，不依赖登录会话的安全版本。
 func (m MCPAccess) Verify(ctx context.Context, raw string) (MCPToken, error) {
 	if !strings.HasPrefix(raw, "kc_") {
 		return MCPToken{}, ErrMCP
@@ -113,7 +113,7 @@ func (m MCPAccess) Verify(ctx context.Context, raw string) (MCPToken, error) {
 		return MCPToken{}, ErrMCP
 	}
 	u, e := m.Auth.Me(ctx, t.Actor)
-	if e != nil || u.Status != "active" || u.MustChangePassword || u.SecurityVersion != t.SecurityVersion {
+	if e != nil || u.Status != "active" || u.MustChangePassword {
 		return MCPToken{}, ErrMCP
 	}
 	return t, nil
