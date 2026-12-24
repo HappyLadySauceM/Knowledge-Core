@@ -13,24 +13,20 @@ on:
         default: false
 
 concurrency:
-  group: build-images-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
-  queue: max
-  cancel-in-progress: false
+  group: build-images-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 env:
-  ZOT: zot.infra-registry.svc.cluster.local:5000
   CGO_ENABLED: "0"
-  GOTOOLCHAIN: auto
-  GOPROXY: https://goproxy.cn,direct
-  NPM_CONFIG_REGISTRY: https://registry.npmmirror.com
+  NEXT_TELEMETRY_DISABLED: "1"
   DOCKER_BUILD_RECORD_UPLOAD: "false"
 
 jobs:
   changes:
-    runs-on: hls-standard
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       build: ${{ steps.select.outputs.build }}
@@ -77,122 +73,64 @@ jobs:
           echo "package=$package" >> "$GITHUB_OUTPUT"
           echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
 
-  verify-go:
+  verify:
     needs: changes
-    if: needs.changes.outputs.build == 'true' && needs.changes.outputs.skip != 'true'
-    runs-on: hls-builder
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
-    container: &verify-container
-      image: &ubuntu zot.infra-registry.svc.cluster.local:5000/infrastructure/ubuntu:24.04@sha256:9a04f13b3f80ef056361e30868593b1cfd2279fe19e4081cb93a90bf56819d6a
-      credentials: &zot-pull
-        username: ${{ secrets.ZOT_USERNAME }}
-        password: ${{ secrets.ZOT_PASSWORD }}
-      options: >-
-        --user 1001:1001
-        ${{ github.event_name == 'pull_request' && '--volume /opt/arc-runner/knowledge-core/cache/verify:/cache' || '' }}
-      volumes: &toolchain
-        - /opt/arc-runner/knowledge-core/toolchains/v1:/opt/knowledge-core-tools:ro
-        - /opt/arc-runner/knowledge-core/toolchains/v1/etc/passwd:/etc/passwd:ro
-        - /opt/arc-runner/knowledge-core/toolchains/v1/etc/group:/etc/group:ro
-      env: &tool-env
-        PATH: /opt/knowledge-core-tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-        SSL_CERT_FILE: /opt/knowledge-core-tools/etc/ca-certificates.crt
-        NODE_EXTRA_CA_CERTS: /opt/knowledge-core-tools/etc/ca-certificates.crt
-    defaults: &verify-defaults
+    defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v7
         with:
-          persist-credentials: false
-      - name: 准备校验目录
-        run: |
-          cache="$RUNNER_TEMP/knowledge-core-cache"
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then cache=/cache; fi
-          mkdir -p "$cache"/{go/mod,go/build}
-          {
-            echo "GOMODCACHE=$cache/go/mod"
-            echo "GOCACHE=$cache/go/build"
-          } >> "$GITHUB_ENV"
-      - name: Go 校验
-        env:
-          GOMAXPROCS: "2"
-        run: |
-          just api
-          just verify
-          git diff --exit-code
-
-  verify-web:
-    needs: changes
-    if: needs.changes.outputs.build == 'true' && needs.changes.outputs.skip != 'true'
-    runs-on: hls-builder
-    timeout-minutes: 45
-    container: *verify-container
-    defaults: *verify-defaults
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: 准备校验目录
-        run: |
-          cache="$RUNNER_TEMP/knowledge-core-cache"
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then cache=/cache; fi
-          mkdir -p "$cache"/{pnpm/store,npm}
-          {
-            echo "PNPM_STORE=$cache/pnpm/store"
-            echo "NPM_CONFIG_CACHE=$cache/npm"
-          } >> "$GITHUB_ENV"
-      - name: Web 校验
-        working-directory: web
-        run: |
-          pnpm install --frozen-lockfile --store-dir "$PNPM_STORE"
-          pnpm lint
-          pnpm test
-          pnpm typecheck
-      - name: Web 生产构建
-        if: needs.changes.outputs.package != 'true'
-        working-directory: web
-        run: pnpm build
-
-  verify:
-    needs: [changes, verify-go, verify-web]
-    if: >-
-      !cancelled() && needs.changes.outputs.skip != 'true'
-    runs-on: hls-standard
-    timeout-minutes: 5
-    steps:
-      - name: 汇总校验结果
-        env:
-          GO_RESULT: ${{ needs.verify-go.result }}
-          WEB_RESULT: ${{ needs.verify-web.result }}
-          EXPECT_GO: ${{ needs.changes.outputs.build == 'true' && 'success' || 'skipped' }}
-          EXPECT_WEB: ${{ needs.changes.outputs.build == 'true' && 'success' || 'skipped' }}
-        run: |
-          test "${{ needs.changes.result }}" = success
-          test "$GO_RESULT" = "$EXPECT_GO"
-          test "$WEB_RESULT" = "$EXPECT_WEB"
-
-  package:
-    needs: [changes, verify]
-    if: >-
-      !cancelled() && needs.changes.outputs.build == 'true' &&
-      needs.changes.outputs.package == 'true' &&
-      (needs.verify.result == 'success' || needs.changes.outputs.skip == 'true')
-    runs-on: hls-builder
-    timeout-minutes: 45
-    container:
-      image: *ubuntu
-      credentials: *zot-pull
-      options: --user 1001:1001 --group-add 123
-      volumes: *toolchain
-      env: *tool-env
-    defaults: *verify-defaults
-    steps:
-      - uses: actions/checkout@v7
-        with:
           fetch-depth: 0
           persist-credentials: false
-      - name: 构建同一提交的 API 和 Web
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: extractions/setup-just@v4
+        if: needs.changes.outputs.skip != 'true'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+          cache: true
+          cache_dependency_path: web/pnpm-lock.yaml
+      - uses: actions/cache@v6
+        with:
+          path: web/.next/cache
+          key: next-linux-node24-${{ hashFiles('web/pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            next-linux-node24-${{ hashFiles('web/pnpm-lock.yaml') }}-
+      - name: 安装 Web 依赖
+        working-directory: web
+        run: pnpm install --frozen-lockfile --config.node-linker=hoisted
+      - name: 并行校验 Go 和 Web
+        if: needs.changes.outputs.skip != 'true'
+        run: |
+          just verify &
+          go_pid=$!
+          (
+            cd web
+            pnpm lint
+            pnpm test
+            pnpm typecheck
+          ) &
+          web_pid=$!
+          status=0
+          wait "$go_pid" || status=1
+          wait "$web_pid" || status=1
+          if [[ "$status" != 0 ]]; then exit 1; fi
+          git diff --exit-code
+      - name: Web 生产构建
+        working-directory: web
+        run: pnpm build
+      - name: 组装 API 和 Web
+        if: &package needs.changes.outputs.package == 'true'
         run: |
           version=$(go run ./tools/imageversion)
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
@@ -200,48 +138,31 @@ jobs:
             git merge-base --is-ancestor HEAD refs/remotes/origin/main
           fi
           bash scripts/build/build-binary.sh "$version"
-          (cd web && pnpm install --frozen-lockfile && pnpm build)
-          node scripts/build/assemble.mjs "$version"
+          node scripts/build/assemble.mjs "$version" --standalone
+          link=$(find bin/.seed/web -type l -print -quit)
+          if [[ -n "$link" ]]; then echo "Unexpected symlink: $link"; exit 1; fi
+          cp scripts/build/release.pub bin/.seed/release.pub
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "LOCAL_IMAGE=knowledge-core:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
           echo "CREATED=$(git log -1 --format=%cI)" >> "$GITHUB_ENV"
       - name: 校验并打包 1Panel 本地应用
+        if: *package
         run: node scripts/build/1panel.mjs
-      - name: 导出更新验签公钥
-        if: github.event_name != 'pull_request' && needs.changes.outputs.skip != 'true' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
-        env:
-          COSIGN_KEY: ${{ secrets.COSIGN_KEY }}
-          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
-        run: cosign public-key --key env://COSIGN_KEY > bin/.seed/release.pub
       - name: 从同一份程序目录打包稳定发行版
         if: github.ref_type == 'tag'
         run: |
           node scripts/build/release.mjs
           cp bin/.seed/release.pub dist/release.pub
-      - name: 准备发布目录
-        run: |
-          config="$RUNNER_TEMP/knowledge-core-docker"
-          mkdir -p "$config/cli-plugins"
-          ln -s /opt/knowledge-core-tools/libexec/docker-buildx "$config/cli-plugins/docker-buildx"
-          {
-            echo "DOCKER_CONFIG=$config"
-            echo "HEAD_SHA=$(git rev-parse HEAD)"
-            echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)"
-          } >> "$GITHUB_ENV"
-      - uses: docker/login-action@v4
-        with:
-          registry: ${{ env.ZOT }}
-          username: ${{ secrets.ZOT_USERNAME }}
-          password: ${{ secrets.ZOT_PASSWORD }}
       - uses: docker/setup-buildx-action@v4
-        with:
-          driver-opts: image=${{ env.ZOT }}/infrastructure/buildkit:buildx-stable-1@sha256:98cc6a3fc46220d00f8224ae483f3274fc874e9be8d7dd1e2e2c5481209228b5
-          buildkitd-config-inline: |
-            [registry."${{ env.ZOT }}"]
-              insecure = true
+        if: *package
       - uses: docker/build-push-action@v7
+        if: *package
         with:
           context: .
+          build-args: BASE_IMAGE=node:24-alpine
+          cache-from: type=gha,scope=knowledge-core
+          cache-to: type=gha,scope=knowledge-core,mode=max
           platforms: linux/amd64
           provenance: false
           outputs: |
@@ -250,11 +171,12 @@ jobs:
           tags: ${{ env.LOCAL_IMAGE }}
           labels: |
             org.opencontainers.image.version=${{ env.VERSION }}
-            org.opencontainers.image.revision=${{ env.HEAD_SHA }}
+            org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.created=${{ env.CREATED }}
             org.opencontainers.image.description=Knowledge-Core API and Web
       - name: 验证组合容器
+        if: *package
         run: |
           bash scripts/build/smoke.sh "$LOCAL_IMAGE"
           cd ./oci
@@ -283,28 +205,24 @@ jobs:
           overwrite: true
           retention-days: 1
           if-no-files-found: error
-      - name: 清理本次构建镜像
-        if: always() && env.LOCAL_IMAGE != ''
-        run: docker image rm "$LOCAL_IMAGE" || true
 
   release:
-    needs: [changes, package]
+    needs: [changes, verify]
     if: *publish
-    runs-on: hls-builder
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
+    concurrency:
+      group: build-images-publish
+      queue: max
+      cancel-in-progress: false
     permissions:
       contents: write
       packages: write
-    container:
-      image: *ubuntu
-      credentials: *zot-pull
-      options: --user 1001:1001 --group-add 123
-      volumes: *toolchain
-      env: *tool-env
-    defaults: *verify-defaults
     env:
       GHCR: ghcr.io/happyladysaucem/knowledge-core
-      DOCKER_CONFIG: /tmp/knowledge-core-docker-${{ github.run_id }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
         with:
@@ -314,17 +232,26 @@ jobs:
         with:
           name: combined-${{ github.run_id }}
           path: ./oci
-      - uses: docker/login-action@v4
+      - uses: actions/setup-node@v7
         with:
-          registry: ${{ env.ZOT }}
-          username: ${{ secrets.ZOT_USERNAME }}
-          password: ${{ secrets.ZOT_PASSWORD }}
+          node-version: 24
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+        with:
+          cosign-release: v3.1.5
+      - name: 安装 crane
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o crane.tar.gz https://github.com/google/go-containerregistry/releases/download/v0.22.1/go-containerregistry_Linux_x86_64.tar.gz
+          echo '0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0  crane.tar.gz' | sha256sum -c -
+          mkdir crane-bin
+          tar -xzf crane.tar.gz -C crane-bin crane
+          echo "$RUNNER_TEMP/crane-bin" >> "$GITHUB_PATH"
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - name: 发布待验证镜像并同步至 Zot
+      - name: 发布并核对 GHCR 待验证镜像
         run: |
           cd ./oci
           digest=$(node -p 'require("./index.json").manifests[0].digest')
@@ -332,11 +259,7 @@ jobs:
           test "$(crane digest "$GHCR:staging")" = "$digest"
           test "$(crane config "$GHCR@$digest" | node -pe 'JSON.parse(require("fs").readFileSync(0)).config.Labels["org.opencontainers.image.revision"]')" = "$GITHUB_SHA"
           test -n "$digest"
-          image="$ZOT/knowledge-core/app"
-          crane copy "$GHCR@$digest" "$image:staging"
-          test "$(crane digest "$image:staging")" = "$digest"
           echo "DIGEST=$digest" >> "$GITHUB_ENV"
-          echo "IMAGE=$image" >> "$GITHUB_ENV"
       - name: 核对组织包、公开权限、仓库关联和镜像摘要
         uses: actions/github-script@v9
         with:
@@ -356,20 +279,19 @@ jobs:
               await new Promise(resolve => setTimeout(resolve, 5000));
             }
             throw new Error('Missing package digest');
-      - name: 匿名拉取核对并签名 Zot 镜像
+      - name: 匿名核对 GHCR 镜像摘要
+        run: |
+          anon=$(mktemp -d)
+          printf '{"auths":{}}\n' > "$anon/config.json"
+          test "$(DOCKER_CONFIG="$anon" crane digest "$GHCR:staging")" = "$DIGEST"
+      - name: 签名并验证 GHCR 镜像
         env:
           COSIGN_KEY: ${{ secrets.COSIGN_KEY }}
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
         run: |
-          umask 077
-          key=$(mktemp)
-          anon=$(mktemp -d)
-          trap 'unlink "$key"; unlink "$anon/config.json"; rmdir "$anon"' EXIT
-          printf '{"auths":{}}\n' > "$anon/config.json"
-          test "$(DOCKER_CONFIG="$anon" crane digest "$GHCR:staging")" = "$DIGEST"
-          printf '%s' "$COSIGN_KEY" > "$key"
-          unset COSIGN_KEY
-          cosign sign --key "$key" --yes --tlog-upload=false "$IMAGE@$DIGEST"
+          cosign sign --key env://COSIGN_KEY --yes --tlog-upload=false --use-signing-config=false --new-bundle-format=false "$GHCR@$DIGEST"
+          unset COSIGN_KEY COSIGN_PASSWORD
+          cosign verify --key scripts/build/release.pub --insecure-ignore-tlog --new-bundle-format=false "$GHCR@$DIGEST"
       - uses: actions/download-artifact@v8
         if: github.ref_type == 'tag'
         with:
@@ -390,21 +312,18 @@ jobs:
             channel=latest
             newest=$(git tag --merged refs/remotes/origin/main --list | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
             if [[ "$newest" != "$fixed" ]]; then channel=''; fi
-            for repo in "$GHCR" "$IMAGE"; do
-              tags=$(crane ls "$repo")
-              if grep -Fxq "$fixed" <<<"$tags"; then
-                test "$(crane digest "$repo:$fixed")" = "$DIGEST"
-              fi
-            done
-          elif [[ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]]; then
-            channel=''
+            tags=$(crane ls "$GHCR")
+            if grep -Fxq "$fixed" <<<"$tags"; then
+              test "$(crane digest "$GHCR:$fixed")" = "$DIGEST"
+            fi
+          else
+            main=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+            if [[ "$main" != "$GITHUB_SHA" ]]; then channel=''; fi
           fi
           for tag in "$fixed" "$channel"; do
             [[ -n "$tag" ]] || continue
-            for repo in "$IMAGE" "$GHCR"; do
-              crane tag "$repo@$DIGEST" "$tag"
-              test "$(crane digest "$repo:$tag")" = "$DIGEST"
-            done
+            crane tag "$GHCR@$DIGEST" "$tag"
+            test "$(crane digest "$GHCR:$tag")" = "$DIGEST"
           done
           if [[ "$channel" == latest ]]; then
             echo "PROMOTE_STABLE=true" >> "$GITHUB_ENV"

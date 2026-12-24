@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   prune:
-    runs-on: hls-standard
+    runs-on: ubuntu-24.04
     steps:
       - name: 保留稳定版、通道和最近的开发镜像
         uses: actions/github-script@v9
