@@ -16,13 +16,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
 } from "lucide-react";
-import {
-  builtins,
-  linksPageID,
-  layoutTabs,
-  type LayoutTab,
-  sitePayload,
-} from "@/lib/pages";
+import { builtins, linksPageID, layoutTabs, type LayoutTab } from "@/lib/pages";
 import { PageIcon } from "./site-navigation";
 import { FriendPage } from "./friends";
 import type { Site, Friend } from "@/lib/api/types";
@@ -121,34 +115,13 @@ export function PageAdmin({
 }
 
 function Directory({ layout }: { layout: (tab: LayoutTab) => void }) {
-  const { busy, run, notice } = useAction();
-  const { data: site } = useData<Site>("/admin/site");
-  async function bind(id: string) {
-    if (!site || busy) return;
-    const unset = site.about_page_id === id;
-    if (
-      !(await ask(
-        unset
-          ? "解除此页面与 /about 的绑定？"
-          : "将此页面设为关于页？原有页面内容会保留。",
-      ))
-    )
-      return;
-    run(() =>
-      api("/admin/site", {
-        method: "PUT",
-        body: sitePayload({ ...site, about_page_id: unset ? "" : id }),
-      }),
-    );
-  }
   const query = useData<ManagedPage[]>(path);
   const [q, set] = useState("");
   const matches = (s: string) =>
     s.toLowerCase().includes(q.trim().toLowerCase());
   const system = builtins.filter(
     ([name, url]) =>
-      !["/rss.xml", "/sitemap.xml", "/about"].includes(url) &&
-      matches(name + url),
+      !["/rss.xml", "/sitemap.xml"].includes(url) && matches(name + url),
   );
   const example = query.data?.find((p) => p.id === linksPageID);
   const pages = query.data
@@ -177,7 +150,6 @@ function Directory({ layout }: { layout: (tab: LayoutTab) => void }) {
           );
         })}
       </div>
-      {notice}
       <div className="bar">
         <input
           placeholder="搜索页面标题或别名"
@@ -279,14 +251,6 @@ function Directory({ layout }: { layout: (tab: LayoutTab) => void }) {
                     访问 <ArrowUpRight className="inline" size={14} />
                   </a>
                 )}
-                {site &&
-                (p.published_revision || site.about_page_id === p.id) ? (
-                  <button disabled={busy} onClick={() => bind(p.id)}>
-                    {site.about_page_id === p.id
-                      ? "解除关于页绑定"
-                      : "设为关于页"}
-                  </button>
-                ) : null}
                 <Link href={path + "/new?copy=" + p.id}>
                   <Copy size={14} className="inline" /> 复制
                 </Link>
@@ -368,7 +332,7 @@ function Editor({
           reset: "将默认友链示例恢复为新草稿？发布后才会替换线上内容。",
           unpublish: builtin
             ? "撤回后 /links 将展示默认示例。"
-            : "撤回后，导航、页脚和关于页中的关联入口将隐藏。",
+            : "撤回后，导航和页脚中的关联入口将隐藏。",
           delete: "永久删除页面及所有修订？请先解除站点绑定。",
           restore: "将修订 " + revision + " 恢复为新草稿？线上页面保持不变。",
         }[name],

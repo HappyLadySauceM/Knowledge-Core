@@ -38,7 +38,6 @@ const auto: Record<string, keyof typeof icons> = {
   "/categories": "folder",
   "/tags": "tags",
   "/archives": "archive",
-  "/about": "info",
   "/links": "link",
   "/search": "search",
   "/rss.xml": "rss",

@@ -94,12 +94,7 @@ export function indexEntries(
   for (const p of pages)
     if (!p.no_index)
       entries.push({
-        path:
-          p.slug === "_links"
-            ? "/links"
-            : p.id === site.about_page_id
-              ? "/about"
-              : "/pages/" + p.slug,
+        path: p.slug === "_links" ? "/links" : "/pages/" + p.slug,
         title: p.title,
       });
   for (const a of articles)

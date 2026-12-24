@@ -239,9 +239,6 @@ func (s *Service) ChangePage(ctx context.Context, o PageOwner, action string, c 
 
 func (v Site) bindings() []string {
 	ids := []string{}
-	if v.AboutPageID != "" {
-		ids = append(ids, v.AboutPageID)
-	}
 	for _, links := range [][]FooterLink{v.Navigation, v.FooterLinks, v.BottomLinks} {
 		for _, l := range links {
 			if l.PageID != "" {
@@ -254,7 +251,7 @@ func (v Site) bindings() []string {
 }
 func (v Site) bound(id string) bool { return slices.Contains(v.bindings(), id) }
 func (v Site) validateLinks() error {
-	if v.AboutPageID == LinksPageID || v.AboutPageID != "" && !domain.ValidArticleID(v.AboutPageID) || len(v.Navigation) > 24 || len(v.BottomLinks) > 24 {
+	if len(v.Navigation) > 24 || len(v.BottomLinks) > 24 {
 		return ErrInvalid
 	}
 	for kind, links := range [][]FooterLink{v.Navigation, v.FooterLinks, v.BottomLinks} {

@@ -761,8 +761,6 @@ definitions:
     type: object
   v1.SiteRequest:
     properties:
-      about_page_id:
-        type: string
       announcement:
         type: string
       avatar:
@@ -837,8 +835,6 @@ definitions:
     type: object
   v1.SiteResponse:
     properties:
-      about_page_id:
-        type: string
       announcement:
         type: string
       avatar:

@@ -77,9 +77,7 @@ export function SiteFooter({
             url: "/posts/" + encodeURIComponent(a.slug),
           }))
         : [];
-    const page = pages.find(
-      (p) => p.id === (url === "/about" ? site.about_page_id : link.page_id),
-    );
+    const page = pages.find((p) => p.id === link.page_id);
     return (
       <div key={i} className="footer-preview grid min-w-0 gap-2">
         <strong>{anchor}</strong>
@@ -134,13 +132,7 @@ export function SiteFooter({
             })}
           </div>
         ))}
-        {site.about_page_id ? (
-          <Link className="portrait-slot" href="/about" aria-label="关于站主">
-            {avatar}
-          </Link>
-        ) : (
-          <span className="portrait-slot">{avatar}</span>
-        )}
+        <span className="portrait-slot">{avatar}</span>
       </div>
       {columns.length > 0 && <div className="footer-links">{columns}</div>}
       <div className="footer-base">
