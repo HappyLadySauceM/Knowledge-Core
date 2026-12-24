@@ -30,6 +30,7 @@ func newLauncherCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			api := exec.Command(seedDir+"/api/knowledge-core", "--http-address=127.0.0.1", "--http-port=8081")
+			api.Env = append(os.Environ(), "KNOWLEDGE_CORE_COMBINED=1")
 			if config != "" {
 				api.Args = append(api.Args, "--config", config)
 			}
