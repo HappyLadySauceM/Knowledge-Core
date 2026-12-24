@@ -411,6 +411,9 @@ a.reference-card:hover svg:last-child {
   max-width: none;
 }
 .auth-shell > div,
+.auth-shell.reader-center > div {
+  max-width: 980px;
+}
 .auth-shell > section {
   max-width: 420px;
   width: 100%;

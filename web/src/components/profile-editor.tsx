@@ -68,7 +68,16 @@ async function thumbnail(file: File) {
     bitmap.close();
   }
 }
-export function ProfileEditor({ name }: { name: string }) {
+export function ProfileEditor({
+  name,
+  social,
+  mark,
+}: {
+  name: string;
+  social: boolean;
+  mark: (v: boolean) => void;
+}) {
+  const [nickname, rename] = useState(name);
   const client = useQueryClient();
   const query = useData<Reader>("/users/me/profile");
   const [draft, set] = useState<Pick<Reader, "info" | "version">>(),
@@ -81,6 +90,7 @@ export function ProfileEditor({ name }: { name: string }) {
   if (!r || !info)
     return <p>{query.error ? message(query.error) : "读取资料…"}</p>;
   const patch = (changes: Partial<typeof info>) => {
+    mark(true);
     show("");
     set({
       version: draft?.version ?? r.version,
@@ -101,6 +111,7 @@ export function ProfileEditor({ name }: { name: string }) {
       query.refetch(),
       client.invalidateQueries({ queryKey: ["public-profile", r.username] }),
       client.invalidateQueries({ queryKey: ["comments"] }),
+      client.invalidateQueries({ queryKey: ["session"] }),
     ]);
   };
   async function avatar(image: string) {
@@ -115,28 +126,30 @@ export function ProfileEditor({ name }: { name: string }) {
   return (
     <section className="space-y-5 rounded-2xl border bg-card p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-semibold">个人资料</h2>
+        <h2 className="font-semibold">{social ? "社交资料" : "个人资料"}</h2>
         <Link href={"/u/" + r.username} className="text-sm text-primary">
           查看我的主页 ↗
         </Link>
       </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <Avatar name={name} src={r.avatar} size={60} />
-        <Button variant="outline" onClick={() => open(true)}>
-          更换头像
-        </Button>
-        {r.avatar && (
-          <Button
-            variant="ghost"
-            onClick={() => avatar("").catch((e) => show(message(e)))}
-          >
-            移除头像
+      <div hidden={social}>
+        <div className="flex flex-wrap items-center gap-3">
+          <Avatar name={name} src={r.avatar} size={60} />
+          <Button variant="outline" onClick={() => open(true)}>
+            更换头像
           </Button>
-        )}
+          {r.avatar && (
+            <Button
+              variant="ghost"
+              onClick={() => avatar("").catch((e) => show(message(e)))}
+            >
+              移除头像
+            </Button>
+          )}
+        </div>
+        <p className="text-sm text-muted-foreground">
+          头像、昵称和用户名会公开显示。其他资料默认仅自己可见。
+        </p>
       </div>
-      <p className="text-sm text-muted-foreground">
-        头像、昵称和用户名会公开显示。其他资料默认仅自己可见。
-      </p>
       {upload && (
         <UploadWindow
           single
@@ -149,16 +162,22 @@ export function ProfileEditor({ name }: { name: string }) {
       )}
       <form
         className="space-y-5"
+        onChange={() => mark(true)}
         onSubmit={async (e) => {
           e.preventDefault();
           wait(true);
           try {
             await api("/users/me/profile", {
               method: "PUT",
-              body: { info, version: draft?.version ?? r.version },
+              body: {
+                info,
+                display_name: nickname,
+                version: draft?.version ?? r.version,
+              },
             });
             await refreshProfile();
             set(undefined);
+            mark(false);
             show("个人资料已保存");
           } catch (e) {
             show(message(e));
@@ -167,142 +186,166 @@ export function ProfileEditor({ name }: { name: string }) {
           }
         }}
       >
-        <div className="flex items-center justify-between">
-          <label htmlFor="bio">个人简介</label>
-          <Privacy
-            label="简介"
-            value={info.bio_visibility}
-            onChange={(bio_visibility) => patch({ bio_visibility })}
-          />
-        </div>
-        <textarea
-          id="bio"
-          className={field}
-          rows={3}
-          maxLength={500}
-          value={info.bio}
-          onChange={(e) => patch({ bio: e.target.value })}
-        />
-        <div className="flex items-center justify-between">
-          <b>个人网站</b>
-          <Privacy
-            label="网站"
-            value={info.website_visibility}
-            onChange={(website_visibility) => patch({ website_visibility })}
-          />
-        </div>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <input
-            aria-label="网站名称"
-            className={field}
-            placeholder="网站名称"
-            maxLength={60}
-            value={info.website_name}
-            onChange={(e) => patch({ website_name: e.target.value })}
-          />
-          <input
-            aria-label="网站地址"
-            type="url"
-            pattern="https://.+"
-            placeholder="https://"
-            className={field}
-            maxLength={2048}
-            value={info.website}
-            onChange={(e) => patch({ website: e.target.value })}
-          />
-        </div>
-        <div className="flex items-center justify-between">
-          <b>社交媒体</b>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={info.links.length >= 20}
-            onClick={() =>
-              patch({
-                links: [
-                  ...info.links,
-                  {
-                    platform: "github",
-                    label: "GitHub",
-                    url: "",
-                    visibility: "private",
-                  },
-                ],
-              })
-            }
-          >
-            <Plus />
-            添加链接
-          </Button>
-        </div>
-        {info.links.map((l, i) => (
-          <div key={i} className="grid gap-3 rounded-xl border bg-muted/20 p-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label="平台"
-                className="rounded-lg border bg-background p-2 text-sm"
-                value={l.platform}
-                onChange={(e) => {
-                  const platform = e.target.value as Contact["platform"];
-                  change(i, { platform, label: platforms[platform][0] });
-                }}
-              >
-                {Object.entries(platforms).map(([k, [label]]) => (
-                  <option value={k} key={k}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <Privacy
-                label={"链接" + (i + 1)}
-                value={l.visibility}
-                onChange={(visibility) => change(i, { visibility })}
-              />
-              <div className="ml-auto flex">
-                {[ArrowUp, ArrowDown, Trash2].map((Icon, n) => (
-                  <Button
-                    key={n}
-                    size="icon"
-                    type="button"
-                    variant="ghost"
-                    aria-label={["上移", "下移", "移除"][n]}
-                    disabled={
-                      n === 0 ? i === 0 : n === 1 && i === info.links.length - 1
-                    }
-                    onClick={() =>
-                      n === 2
-                        ? patch({
-                            links: info.links.filter((_, index) => index !== i),
-                          })
-                        : move(i, n === 0 ? -1 : 1)
-                    }
-                  >
-                    <Icon />
-                  </Button>
-                ))}
-              </div>
-            </div>
+        <div hidden={social} className="space-y-4">
+          <label className="block">
+            评论昵称
             <input
-              className={field}
+              value={nickname}
+              onChange={(e) => {
+                rename(e.target.value);
+                patch({});
+              }}
               required
-              maxLength={60}
-              aria-label="链接名称"
-              value={l.label}
-              onChange={(e) => change(i, { label: e.target.value })}
+              maxLength={32}
+              className={field}
             />
-            <input
-              className={field}
-              required
-              maxLength={2048}
-              aria-label="链接地址"
-              type={l.platform === "email" ? "email" : "url"}
-              pattern={l.platform === "email" ? undefined : "https://.+"}
-              placeholder={l.platform === "email" ? "联系邮箱" : "https://"}
-              value={l.url}
-              onChange={(e) => change(i, { url: e.target.value })}
+          </label>
+          <div className="flex items-center justify-between">
+            <label htmlFor="bio">个人简介</label>
+            <Privacy
+              label="简介"
+              value={info.bio_visibility}
+              onChange={(bio_visibility) => patch({ bio_visibility })}
             />
           </div>
-        ))}
+          <textarea
+            id="bio"
+            className={field}
+            rows={3}
+            maxLength={500}
+            value={info.bio}
+            onChange={(e) => patch({ bio: e.target.value })}
+          />
+          <div className="flex items-center justify-between">
+            <b>个人网站</b>
+            <Privacy
+              label="网站"
+              value={info.website_visibility}
+              onChange={(website_visibility) => patch({ website_visibility })}
+            />
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input
+              aria-label="网站名称"
+              className={field}
+              placeholder="网站名称"
+              maxLength={60}
+              value={info.website_name}
+              onChange={(e) => patch({ website_name: e.target.value })}
+            />
+            <input
+              aria-label="网站地址"
+              type="url"
+              pattern="https://.+"
+              placeholder="https://"
+              className={field}
+              maxLength={2048}
+              value={info.website}
+              onChange={(e) => patch({ website: e.target.value })}
+            />
+          </div>
+        </div>
+        <div hidden={!social} className="space-y-4">
+          <div className="flex items-center justify-between">
+            <b>社交媒体</b>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={info.links.length >= 20}
+              onClick={() =>
+                patch({
+                  links: [
+                    ...info.links,
+                    {
+                      platform: "github",
+                      label: "GitHub",
+                      url: "",
+                      visibility: "private",
+                    },
+                  ],
+                })
+              }
+            >
+              <Plus />
+              添加链接
+            </Button>
+          </div>
+          {info.links.map((l, i) => (
+            <div
+              key={i}
+              className="grid gap-3 rounded-xl border bg-muted/20 p-3"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="平台"
+                  className="rounded-lg border bg-background p-2 text-sm"
+                  value={l.platform}
+                  onChange={(e) => {
+                    const platform = e.target.value as Contact["platform"];
+                    change(i, { platform, label: platforms[platform][0] });
+                  }}
+                >
+                  {Object.entries(platforms).map(([k, [label]]) => (
+                    <option value={k} key={k}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <Privacy
+                  label={"链接" + (i + 1)}
+                  value={l.visibility}
+                  onChange={(visibility) => change(i, { visibility })}
+                />
+                <div className="ml-auto flex">
+                  {[ArrowUp, ArrowDown, Trash2].map((Icon, n) => (
+                    <Button
+                      key={n}
+                      size="icon"
+                      type="button"
+                      variant="ghost"
+                      aria-label={["上移", "下移", "移除"][n]}
+                      disabled={
+                        n === 0
+                          ? i === 0
+                          : n === 1 && i === info.links.length - 1
+                      }
+                      onClick={() =>
+                        n === 2
+                          ? patch({
+                              links: info.links.filter(
+                                (_, index) => index !== i,
+                              ),
+                            })
+                          : move(i, n === 0 ? -1 : 1)
+                      }
+                    >
+                      <Icon />
+                    </Button>
+                  ))}
+                </div>
+              </div>
+              <input
+                className={field}
+                required
+                maxLength={60}
+                aria-label="链接名称"
+                value={l.label}
+                onChange={(e) => change(i, { label: e.target.value })}
+              />
+              <input
+                className={field}
+                required
+                maxLength={2048}
+                aria-label="链接地址"
+                type={l.platform === "email" ? "email" : "url"}
+                pattern={l.platform === "email" ? undefined : "https://.+"}
+                placeholder={l.platform === "email" ? "联系邮箱" : "https://"}
+                value={l.url}
+                onChange={(e) => change(i, { url: e.target.value })}
+              />
+            </div>
+          ))}
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           <Button disabled={busy}>保存个人资料</Button>
           <small role="status">{hint}</small>
@@ -324,7 +367,7 @@ export function ProfileEditor({ name }: { name: string }) {
         preview
         profile={{
           ...r,
-          display_name: name,
+          display_name: nickname,
           bio: visible(info.bio_visibility) ? info.bio : "",
           website: visible(info.website_visibility) ? info.website : "",
           website_name: info.website_name,
@@ -336,10 +379,16 @@ export function ProfileEditor({ name }: { name: string }) {
 }
 
 export function Devices() {
-  const query =
-    useData<{ id: string; current: boolean; last_seen_at: number }[]>(
-      "/users/me/sessions",
-    );
+  const query = useData<
+    {
+      id: string;
+      current: boolean;
+      last_seen_at: number;
+      auth_time: number;
+      device: string;
+      ip: string;
+    }[]
+  >("/users/me/sessions");
   const [error, set] = useState("");
   return (
     <section className="space-y-3 rounded-2xl border bg-card p-6">
@@ -350,8 +399,11 @@ export function Devices() {
           className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-sm"
         >
           <span>
-            {s.current ? "当前设备" : "其他设备"} ·{" "}
-            {new Date(s.last_seen_at * 1000).toLocaleString()}
+            {s.current ? "当前设备" : "其他设备"} · {s.device} {s.ip}
+            <br />
+            登录于 {new Date(s.auth_time * 1000).toLocaleString()}
+            <br />
+            最近活跃 {new Date(s.last_seen_at * 1000).toLocaleString()}
           </span>
           {!s.current && (
             <Button
@@ -370,6 +422,24 @@ export function Devices() {
           )}
         </div>
       ))}
+      {query.data?.some((s) => !s.current) && (
+        <Button
+          variant="outline"
+          onClick={async () => {
+            try {
+              for (const s of query.data ?? [])
+                if (!s.current)
+                  await api("/users/me/sessions/" + s.id, { method: "DELETE" });
+            } catch (e) {
+              set(message(e));
+            } finally {
+              await query.refetch();
+            }
+          }}
+        >
+          退出其他设备
+        </Button>
+      )}
       <p role="alert">{query.error ? message(query.error) : error}</p>
     </section>
   );

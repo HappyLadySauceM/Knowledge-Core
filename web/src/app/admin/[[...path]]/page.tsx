@@ -25,6 +25,7 @@ export default async function Page({
         "links",
         "users",
         "settings",
+        "security",
         "ai",
         "mcp",
         "updates",

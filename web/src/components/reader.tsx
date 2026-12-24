@@ -1,10 +1,9 @@
 "use client";
-import { useQueryClient } from "@tanstack/react-query";
-import { ProfileHover, Website, usePublicProfile } from "./profile-hover";
+import { ProfileHover, usePublicProfile } from "./profile-hover";
 import { Avatar, type Reader } from "./profile-card";
 import { useData } from "./desk-data";
 import { ProfileEditor, Devices } from "./profile-editor";
-import { useState, type FormEvent } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserRound, LogOut, LayoutDashboard } from "lucide-react";
@@ -106,56 +105,39 @@ export function ReaderMenu({ signedIn }: { signedIn: boolean }) {
   );
 }
 
-const field = "mt-2 block w-full rounded-lg border bg-background px-3 py-2.5";
+import {
+  authorize,
+  providers,
+  ProviderName,
+  Records,
+  Recheck,
+  type Provider,
+  type Options,
+} from "./access";
+import {
+  ContactRound,
+  Link2,
+  ShieldCheck,
+  PanelsTopLeft,
+  MonitorSmartphone,
+  History,
+} from "lucide-react";
+
+const tabs = [
+  ["基本资料", ContactRound],
+  ["社交资料", Link2],
+  ["账号安全", ShieldCheck],
+  ["第三方账号", PanelsTopLeft],
+  ["登录设备", MonitorSmartphone],
+  ["安全记录", History],
+] as const;
+const field =
+  "mt-2 block w-full rounded-lg border bg-background px-3 py-2.5 text-sm";
+const panel = "space-y-4 rounded-2xl border bg-card p-5 sm:p-6";
 export function ReaderAccount() {
-  const client = useQueryClient();
-  const profile = useData<Reader>("/users/me/profile");
-  const session = useSession(),
-    user = session.data;
   const { logout, error } = useLogout();
-  const [busy, setBusy] = useState(false),
-    [notice, setNotice] = useState("");
-  async function save(e: FormEvent<HTMLFormElement>, password: boolean) {
-    e.preventDefault();
-    const form = e.currentTarget,
-      data = new FormData(form);
-    if (password && data.get("new_password") !== data.get("confirm")) {
-      setNotice("两次输入的新密码不一致。");
-      return;
-    }
-    setBusy(true);
-    setNotice("");
-    try {
-      if (password) {
-        await api("/users/me/password", {
-          method: "POST",
-          body: {
-            current_password: data.get("current_password"),
-            new_password: data.get("new_password"),
-          },
-        });
-        form.reset();
-      } else
-        await api("/users/me", {
-          method: "PATCH",
-          body: { display_name: data.get("display_name") },
-        });
-      await session.refetch();
-      if (!password)
-        await client.invalidateQueries({ queryKey: ["public-profile"] });
-      setNotice(password ? "密码已更新。" : "昵称已保存。");
-    } catch (err) {
-      setNotice(
-        password && err instanceof APIError && err.status === 401
-          ? "当前密码不正确或登录已过期。"
-          : message(err),
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
-    <main className="auth-shell workspace-content mx-auto min-h-dvh max-w-3xl space-y-6 px-5 py-10">
+    <main className="auth-shell reader-center workspace-content mx-auto min-h-dvh max-w-5xl space-y-7 px-4 py-7 sm:px-8">
       <div className="flex items-center justify-between">
         <Link href="/">
           <Brand />
@@ -164,101 +146,353 @@ export function ReaderAccount() {
       </div>
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">个人中心</h1>
-        {user && (
-          <Button variant="ghost" onClick={logout}>
-            <LogOut />
-            退出登录
-          </Button>
-        )}
+        <Button variant="ghost" onClick={logout}>
+          <LogOut />
+          退出登录
+        </Button>
       </div>
-      {session.isPending ? (
-        <p>正在读取账号…</p>
-      ) : !user ? (
-        <Link href="/login?next=%2Faccount">重新登录</Link>
-      ) : (
-        <>
-          <form
-            className="space-y-5 rounded-2xl border bg-card p-6"
-            onSubmit={(e) => save(e, false)}
-          >
-            <div className="flex items-center gap-4">
-              <ProfileHover username={user.username}>
-                <span className="inline-flex">
-                  <Avatar
-                    name={user.display_name}
-                    src={profile.data?.avatar}
-                    size={48}
-                  />
-                </span>
-              </ProfileHover>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <strong>{user.username || user.display_name}</strong>
-                  {profile.data?.info.website_visibility === "public" && (
-                    <Website
-                      url={profile.data.info.website}
-                      label={profile.data.info.website_name}
-                    />
-                  )}
-                </div>
-                <p className="break-all text-sm text-muted-foreground">
-                  {user.email}
-                </p>
-              </div>
-            </div>
-            <label className="block">
-              评论昵称
-              <input
-                className={field}
-                name="display_name"
-                defaultValue={user.display_name}
-                required
-                maxLength={32}
-              />
-            </label>
-            <Button disabled={busy}>保存昵称</Button>
-          </form>
-          <ProfileEditor name={user.display_name} />
-          <form
-            className="space-y-4 rounded-2xl border bg-card p-6"
-            onSubmit={(e) => save(e, true)}
-          >
-            <h2 className="font-semibold">修改密码</h2>
-            {Object.entries({
-              current_password: "当前密码",
-              new_password: "新密码（8–128 位）",
-              confirm: "确认新密码",
-            }).map(([name, label]) => (
-              <label key={name} className="block">
-                {label}
-                <input
-                  className={field}
-                  name={name}
-                  type="password"
-                  autoComplete={
-                    name === "current_password"
-                      ? "current-password"
-                      : "new-password"
-                  }
-                  required
-                  minLength={name === "current_password" ? undefined : 8}
-                  maxLength={128}
-                />
-              </label>
-            ))}
-            <Button disabled={busy}>更新密码</Button>
-          </form>
-          <Devices key={user.security_version} />
-        </>
-      )}
-      {(notice || error) && (
-        <p
-          role="status"
-          className="fixed bottom-6 right-6 max-w-xs rounded-xl border bg-card p-4 shadow-lg"
-        >
-          {error || notice}
-        </p>
-      )}
+      {error && <p role="alert">{error}</p>}
+      <AccountCenter />
     </main>
   );
+}
+export function AccountCenter({ mark }: { mark?: (v: boolean) => void }) {
+  const session = useSession(),
+    user = session.data;
+  const profile = useData<Reader>("/users/me/profile", !!user);
+  const ids = useData<{
+    password: boolean;
+    verified: boolean;
+    bound: Partial<Record<Provider, boolean>>;
+  }>("/users/me/identities", !!user);
+  const options = useData<Options>("/auth/options");
+  const [tab, select] = useState(0),
+    [dirty, change] = useState(false),
+    [notice, show] = useState(""),
+    [busy, wait] = useState(false),
+    [challenge, requireCheck] = useState(false);
+  useEffect(() => {
+    mark?.(dirty);
+    if (!dirty) return;
+    function leave(e: BeforeUnloadEvent) {
+      e.preventDefault();
+      e.returnValue = true;
+    }
+    window.addEventListener("beforeunload", leave);
+    return () => window.removeEventListener("beforeunload", leave);
+  }, [dirty, mark]);
+  if (!user)
+    return session.isPending ? (
+      <p>正在读取账号…</p>
+    ) : (
+      <Link href="/login?next=%2Faccount">重新登录</Link>
+    );
+  async function act(fn: () => Promise<unknown>, ok: string) {
+    if (busy) return;
+    wait(true);
+    show("");
+    try {
+      await fn();
+      change(false);
+      await Promise.all([session.refetch(), ids.refetch()]);
+      show(ok);
+      requireCheck(false);
+    } catch (e) {
+      if (e instanceof APIError && e.status === 403) requireCheck(true);
+      show(
+        e instanceof APIError && e.status === 401
+          ? "当前密码不正确或登录已过期。"
+          : message(e),
+      );
+    } finally {
+      wait(false);
+    }
+  }
+  const emailAddress =
+    user.email === "knowledgecore@knowledge-core.local" ? "" : user.email;
+  const data = ids.data,
+    hasPassword = data?.password;
+  return (
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-center gap-4 rounded-2xl border bg-card p-5">
+        <Avatar src={profile.data?.avatar} name={user.display_name} size={56} />
+        <div className="min-w-0 flex-1">
+          <h2 className="break-all text-lg font-semibold">
+            {user.display_name}
+          </h2>
+          <p className="break-all text-sm text-muted-foreground">
+            @{user.username}
+          </p>
+        </div>
+        <button
+          className="rounded-full bg-muted px-3 py-1.5 text-xs"
+          onClick={() => switchTab(2)}
+        >
+          {data?.verified
+            ? "邮箱已验证"
+            : emailAddress
+              ? "邮箱待验证"
+              : "未绑定邮箱"}
+        </button>
+      </header>
+      <div
+        className={
+          mark
+            ? "space-y-4"
+            : "grid min-w-0 gap-5 md:grid-cols-[11rem_minmax(0,1fr)]"
+        }
+      >
+        <nav
+          aria-label="个人设置分类"
+          className={
+            "flex gap-1 overflow-x-auto self-start rounded-xl border bg-card p-1.5 " +
+            (mark ? "" : "md:sticky md:top-6 md:flex-col")
+          }
+        >
+          {tabs.map(([label, Icon], i) => (
+            <button
+              key={label}
+              aria-pressed={tab === i}
+              onClick={() => switchTab(i)}
+              className={
+                "flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-sm " +
+                (i === tab
+                  ? "bg-primary/10 font-semibold text-primary"
+                  : "text-muted-foreground hover:bg-muted")
+              }
+            >
+              <Icon size={16} />
+              {label}
+            </button>
+          ))}
+        </nav>
+        <div className="min-w-0 space-y-4">
+          {notice && (
+            <p role="status" className="rounded-xl border bg-card p-3 text-sm">
+              {notice}
+            </p>
+          )}
+          {challenge && <Recheck password={hasPassword} />}
+          {tab < 2 && (
+            <ProfileEditor
+              name={user.display_name}
+              mark={change}
+              social={tab === 1}
+            />
+          )}
+          {tab === 0 && (
+            <form
+              className={panel}
+              onChange={() => change(true)}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                void act(async () => {
+                  await api("/users/me/username", {
+                    method: "POST",
+                    body: {
+                      username: f.get("username"),
+                      expected_version: user.security_version,
+                    },
+                  });
+                  window.location.replace(
+                    authPath("/login", mark ? "/admin/account" : "/account"),
+                  );
+                }, "用户名已更新。");
+              }}
+            >
+              <label className="block">
+                用户名
+                <input
+                  className={field}
+                  name="username"
+                  required
+                  minLength={3}
+                  maxLength={64}
+                  defaultValue={user.username}
+                />
+              </label>
+              <p className="text-sm text-muted-foreground">
+                用户名用于登录和个人主页地址。修改后需要重新登录。
+              </p>
+              <Button variant="outline" disabled={busy}>
+                保存用户名
+              </Button>
+            </form>
+          )}
+          {(tab === 2 || tab === 3) && !data && (
+            <p>{ids.error ? message(ids.error) : "正在读取登录方式…"}</p>
+          )}
+          {tab === 2 && data && (
+            <>
+              <form
+                className={panel}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const email = new FormData(e.currentTarget).get("email");
+                  void act(
+                    () =>
+                      api("/users/me/email/verify", {
+                        method: "POST",
+                        body: { email },
+                      }),
+                    "请在当前浏览器打开邮件中的验证链接。",
+                  );
+                }}
+              >
+                <h2 className="font-semibold">登录邮箱</h2>
+                <label className="block">
+                  邮箱地址
+                  <input
+                    className={field}
+                    required
+                    name="email"
+                    type="email"
+                    defaultValue={emailAddress}
+                    readOnly={!!emailAddress || !options.data?.mail}
+                    placeholder="尚未绑定"
+                  />
+                </label>
+                {data.verified ? (
+                  <p>邮箱已验证</p>
+                ) : options.data?.mail ? (
+                  <Button disabled={busy}>发送验证邮件</Button>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    站点暂未启用邮件服务。无法登录时请联系站主。
+                  </p>
+                )}
+              </form>
+              <form
+                className={panel}
+                onChange={() => change(true)}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const form = e.currentTarget,
+                    f = new FormData(form),
+                    password = f.get("new_password");
+                  if (password !== f.get("confirm")) {
+                    show("两次输入的新密码不一致。");
+                    return;
+                  }
+                  void act(async () => {
+                    await api(
+                      hasPassword
+                        ? "/users/me/password"
+                        : "/users/me/password/set",
+                      {
+                        method: "POST",
+                        body: hasPassword
+                          ? {
+                              current_password: f.get("current_password"),
+                              new_password: password,
+                            }
+                          : { password },
+                      },
+                    );
+                    form.reset();
+                  }, "密码已更新。");
+                }}
+              >
+                <h2 className="font-semibold">
+                  {hasPassword ? "修改密码" : "设置密码"}
+                </h2>
+                {hasPassword && (
+                  <label className="block">
+                    当前密码
+                    <input
+                      required
+                      className={field}
+                      type="password"
+                      name="current_password"
+                      autoComplete="current-password"
+                    />
+                  </label>
+                )}
+                <label className="block">
+                  新密码（8–128 位）
+                  <input
+                    className={field}
+                    required
+                    type="password"
+                    name="new_password"
+                    minLength={8}
+                    maxLength={128}
+                    autoComplete="new-password"
+                  />
+                </label>
+                <label className="block">
+                  确认新密码
+                  <input
+                    className={field}
+                    required
+                    type="password"
+                    name="confirm"
+                    autoComplete="new-password"
+                  />
+                </label>
+                <Button disabled={busy}>
+                  {hasPassword ? "更新密码" : "保存密码"}
+                </Button>
+              </form>
+            </>
+          )}
+          {tab === 3 && data && (
+            <section className={panel}>
+              <h2 className="font-semibold">第三方账号</h2>
+              <p className="text-sm text-muted-foreground">
+                保留至少一种可用登录方式。建议设置密码并验证邮箱，方便恢复账号。
+              </p>
+              {(Object.keys(providers) as Provider[]).map((k) => {
+                const bound = data.bound[k],
+                  enabled = options.data?.providers.includes(k);
+                return (
+                  <div
+                    key={k}
+                    className="flex flex-wrap items-center justify-between gap-2 border-t pt-4"
+                  >
+                    <ProviderName id={k} />
+                    <small>
+                      {bound ? "已绑定" : "未绑定"}
+                      {!enabled && " · 站点未启用"}
+                    </small>
+                    <Button
+                      variant="outline"
+                      disabled={busy || (!bound && !enabled)}
+                      onClick={() => {
+                        if (bound && !confirm("确认解除该平台的绑定？")) return;
+                        void act(
+                          () =>
+                            bound
+                              ? api("/users/me/identities/" + k, {
+                                  method: "DELETE",
+                                })
+                              : authorize(k, "bind"),
+                          "绑定状态已更新。",
+                        );
+                      }}
+                    >
+                      {bound ? "解绑" : "绑定"}
+                    </Button>
+                  </div>
+                );
+              })}
+            </section>
+          )}
+          {tab === 4 && <Devices />}
+          {tab === 5 && <Records />}
+        </div>
+      </div>
+    </div>
+  );
+  function switchTab(i: number) {
+    if (i === tab) return;
+    if (dirty && !(i < 2 && tab < 2)) {
+      if (!confirm("放弃尚未保存的修改？")) return;
+      change(false);
+    }
+    select(i);
+    show("");
+    requireCheck(false);
+  }
 }

@@ -11,6 +11,7 @@ export class APIError extends Error {
     public status: number,
     message: string,
     public requestID?: string,
+    public retryAfter?: number,
   ) {
     super(message);
   }
@@ -39,7 +40,9 @@ async function decode<T>(response: Response): Promise<T> {
   if (
     response.status === 401 &&
     typeof window !== "undefined" &&
-    window.location.pathname.startsWith("/admin")
+    window.location.pathname.startsWith("/admin") &&
+    !response.url.endsWith("/auth/reauthenticate") &&
+    !response.url.endsWith("/users/me/password")
   ) {
     window.dispatchEvent(new Event("session-expired"));
   }
@@ -48,6 +51,7 @@ async function decode<T>(response: Response): Promise<T> {
       response.status,
       result.message || "请求失败",
       result.request_id,
+      Number(response.headers.get("Retry-After")),
     );
   return result.data;
 }
@@ -132,6 +136,11 @@ export function message(error: unknown): string {
     return "附件被引用或尚未确认覆盖，请检查引用位置和公开状态。";
   if (error instanceof APIError && error.status === 401)
     return "登录已过期，请重新登录。";
+  if (
+    error instanceof APIError &&
+    error.message === "recent authentication is required"
+  )
+    return "请先验证身份，再执行此操作。";
   if (error instanceof APIError && error.status === 403)
     return "当前账号无权执行此操作，请核对权限。";
   if (error instanceof APIError && error.status === 429)

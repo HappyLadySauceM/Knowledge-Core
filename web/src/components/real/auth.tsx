@@ -1,5 +1,7 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { LoginWays, type Options } from "../access";
+import { useData } from "../desk-data";
+import { useState, useEffect, type FormEvent } from "react";
 import {
   afterLogin,
   authPath,
@@ -28,6 +30,27 @@ export function Login({
   const [username, setUsername] = useState(""),
     [confirm, setConfirm] = useState("");
   const closed = site.data?.registration_closed;
+  const options = useData<Options>("/auth/options");
+  const [notice, inform] = useState(""),
+    [retry, count] = useState(0);
+  useEffect(() => {
+    const status = new URLSearchParams(location.search).get("oauth");
+    if (status)
+      queueMicrotask(() =>
+        inform(
+          status === "link"
+            ? "此邮箱已有账号，请登录后在个人中心绑定。"
+            : status === "closed"
+              ? "注册已关闭或账号存在冲突。"
+              : "授权未完成，请重新登录。",
+        ),
+      );
+  }, []);
+  useEffect(() => {
+    if (retry <= 0) return;
+    const timer = setTimeout(() => count(retry - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [retry]);
   const target = safeDestination(destination);
   const [visible, reveal] = useState(false);
   const [email, setEmail] = useState(""),
@@ -46,11 +69,16 @@ export function Login({
     setError("");
     try {
       clearCredentials();
-      if (register)
-        await api("/auth/register", {
+      if (register) {
+        const registration = await api<{ status: string }>("/auth/register", {
           method: "POST",
           body: { username: username.trim(), email: email.trim(), password },
         });
+        if (registration?.status === "pending") {
+          inform("请查收验证邮件，点击链接并确认注册密码后即可登录。");
+          return;
+        }
+      }
       const result = await api<{ user: User; csrf_token: string }>(
         "/auth/login",
         // The trimmed identifier matches the backend normalization for username and email lookups.
@@ -68,6 +96,7 @@ export function Login({
           : afterLogin(target, result.user.is_owner),
       );
     } catch (e) {
+      if (e instanceof APIError && e.retryAfter) count(e.retryAfter);
       setError(
         register && e instanceof APIError && e.status === 409
           ? "用户名或邮箱已被使用。"
@@ -174,10 +203,26 @@ export function Login({
                 {error}
               </p>
             )}
-            <Button className="min-h-11 w-full" disabled={pending}>
-              {pending ? "请稍候…" : register ? "注册并登录" : "登录"}
+            <Button className="min-h-11 w-full" disabled={pending || retry > 0}>
+              {retry > 0
+                ? retry + " 秒后重试"
+                : pending
+                  ? "请稍候…"
+                  : register
+                    ? options.data?.verify
+                      ? "发送注册验证邮件"
+                      : "注册并登录"
+                    : "登录"}
             </Button>
           </form>
+        )}
+        {notice && (
+          <p role="status" className="mt-3 text-sm">
+            {notice}
+          </p>
+        )}
+        {(!register || !closed) && (
+          <LoginWays options={options.data} register={register} />
         )}
         <div className="mt-6 flex items-center justify-between text-sm">
           {register || !closed ? (
