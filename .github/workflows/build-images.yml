@@ -34,41 +34,46 @@ jobs:
     timeout-minutes: 10
     outputs:
       build: ${{ steps.select.outputs.build }}
+      package: ${{ steps.select.outputs.package }}
       skip: ${{ steps.select.outputs.skip }}
     steps:
       - uses: actions/checkout@v7
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         with:
           fetch-depth: 0
           persist-credentials: false
-      - id: filter
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: dorny/paths-filter@v3
-        with:
-          base: ${{ github.event.before }}
-          filters: |
-            app:
-              - 'cmd/**'
-              - 'api/**'
-              - 'internal/**'
-              - 'pkg/**'
-              - 'sql/**'
-              - 'third_party/**'
-              - 'go.*'
-              - 'Dockerfile'
-              - '.dockerignore'
-              - 'docker-compose*.yaml'
-              - 'Justfile'
-              - 'scripts/**'
-              - 'tools/imageversion/**'
-              - 'web/**'
-              - '.github/workflows/build-images.yml'
       - id: select
+        shell: bash
         env:
-          BUILD: ${{ steps.filter.outputs.app }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           SKIP: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.skip_verify }}
         run: |
-          echo "build=${BUILD:-true}" >> "$GITHUB_OUTPUT"
+          build=true
+          package=false
+          if [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF_TYPE" == tag ]]; then
+            package=true
+          fi
+
+          if [[ "$GITHUB_EVENT_NAME" == pull_request || ( "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ) ]]; then
+            build=false
+            range="$BASE_SHA..$HEAD_SHA"
+            if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then range="$BASE_SHA...$HEAD_SHA"; fi
+            git diff --no-renames --name-only -z "$range" > "$RUNNER_TEMP/changed-files"
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                docs/*|*.md) continue ;;
+                Dockerfile|.dockerignore|docker-compose*.yaml|Justfile|scripts/build/*|tools/imageversion/*|web/scripts/package-standalone.mjs|.github/workflows/build-images.yml)
+                  package=true ;;
+                cmd/*|api/*|internal/*|pkg/*|sql/*|third_party/*|go.*|scripts/*|web/*) ;;
+                *) [[ "$GITHUB_EVENT_NAME" == pull_request ]] || continue ;;
+              esac
+              build=true
+            done < "$RUNNER_TEMP/changed-files"
+          fi
+
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "package=$package" >> "$GITHUB_OUTPUT"
           echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
 
   verify-go:
@@ -143,6 +148,10 @@ jobs:
           pnpm lint
           pnpm test
           pnpm typecheck
+      - name: Web 生产构建
+        if: needs.changes.outputs.package != 'true'
+        working-directory: web
+        run: pnpm build
 
   verify:
     needs: [changes, verify-go, verify-web]
@@ -166,6 +175,7 @@ jobs:
     needs: [changes, verify]
     if: >-
       !cancelled() && needs.changes.outputs.build == 'true' &&
+      needs.changes.outputs.package == 'true' &&
       (needs.verify.result == 'success' || needs.changes.outputs.skip == 'true')
     runs-on: hls-builder
     timeout-minutes: 45
