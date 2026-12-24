@@ -106,26 +106,23 @@ jobs:
           key: next-linux-node24-${{ hashFiles('web/pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: |
             next-linux-node24-${{ hashFiles('web/pnpm-lock.yaml') }}-
+      - name: 安装 Web 依赖
+        working-directory: web
+        run: pnpm install --frozen-lockfile --config.node-linker=hoisted
       - name: 并行校验 Go 和 Web
-        env:
-          SKIP: ${{ needs.changes.outputs.skip }}
+        if: needs.changes.outputs.skip != 'true'
         run: |
-          if [[ "$SKIP" != true ]]; then
-            just verify &
-            go_pid=$!
-          fi
+          just verify &
+          go_pid=$!
           (
             cd web
-            pnpm install --frozen-lockfile --config.node-linker=hoisted
-            if [[ "$SKIP" != true ]]; then
-              pnpm lint
-              pnpm test
-              pnpm typecheck
-            fi
+            pnpm lint
+            pnpm test
+            pnpm typecheck
           ) &
           web_pid=$!
           status=0
-          if [[ "$SKIP" != true ]]; then wait "$go_pid" || status=1; fi
+          wait "$go_pid" || status=1
           wait "$web_pid" || status=1
           if [[ "$status" != 0 ]]; then exit 1; fi
           git diff --exit-code
