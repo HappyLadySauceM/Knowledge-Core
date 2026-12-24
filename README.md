@@ -155,6 +155,7 @@ MCP 使用 `read` 权限调用 `site`，用 `site` 权限通过 `update_site` �
 ```
 
 - `save_draft`、`create_page` 和 `update_page` 支持 `seo_title`、`seo_description` 和 `no_index`，发布后生效。设定 `no_index: true` 会从站点地图及 `/llms.txt` 排除内容。页面仍可公开访问。全站 `no_index` 优先。
+- Web 入口按 User-Agent 拦截 ClaudeBot、Claude-SearchBot 和 Claude-User，返回 403，保留对 `/robots.txt` 的访问。该规则无法识别伪装身份的请求。
 - `block_ai` 通过 `/robots.txt` 请求指定爬虫停止抓取，同时暂停提供 `/llms.txt`。爬虫规则不能限制访问权限。
 - GA4 默认关闭。设置 `measurement_id` 并启用 `ga_enabled` 后，公开内容页将直接加载 Google 标签。建议在对应数据流关闭增强型衡量。授予站点配置权限的 Agent 也能变更统计目标。启用前请确认隐私告知和同意要求。
 

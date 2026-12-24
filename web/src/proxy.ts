@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { backendOrigin } from "@/lib/api/upstream";
 import { afterLogin, authPath, destination } from "@/lib/auth-navigation";
+import { claudeCrawlers } from "@/lib/discovery";
 
 export const config = {
   matcher: [
@@ -9,8 +10,25 @@ export const config = {
     "/admin/:path*",
     "/login",
     "/force-password-change",
+    // Keep ordinary uploads out of the proxy's request body buffer.
+    // 普通上传不经过代理层的请求体缓冲。
+    {
+      source: "/:path*",
+      has: [
+        {
+          type: "header",
+          key: "user-agent",
+          value: ".*[Cc][Ll][Aa][Uu][Dd][Ee].*",
+        },
+      ],
+    },
   ],
 };
+
+const claudeAgent = new RegExp(
+  `(?:^|[^\\w-])(?:${claudeCrawlers.join("|")})(?![\\w-])`,
+  "i",
+);
 
 const headers = {
   "Cache-Control": "private, no-store",
@@ -18,11 +36,23 @@ const headers = {
 };
 
 export async function proxy(request: NextRequest) {
-  const redirect = (location: string) =>
-    NextResponse.redirect(new URL(location, request.url), { headers });
   const { pathname, search, searchParams } = request.nextUrl;
+  if (pathname === "/robots.txt") return NextResponse.next();
+  if (claudeAgent.test(request.headers.get("user-agent") ?? ""))
+    return new NextResponse("Forbidden", { status: 403, headers });
   const login = pathname === "/login" || pathname === "/register";
   const change = pathname === "/force-password-change";
+  if (
+    !login &&
+    !change &&
+    pathname !== "/account" &&
+    pathname !== "/admin" &&
+    !pathname.startsWith("/admin/")
+  )
+    return NextResponse.next();
+
+  const redirect = (location: string) =>
+    NextResponse.redirect(new URL(location, request.url), { headers });
   const target = destination(
     login || change ? searchParams.get("next") : pathname + search,
   );

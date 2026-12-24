@@ -1,5 +1,7 @@
 import type { Site, Article, PageSummary } from "./api/types";
 
+export const claudeCrawlers = ["ClaudeBot", "Claude-SearchBot", "Claude-User"];
+
 export function searchTitle(site: Site, title: string) {
   return (site.discovery?.title_template || "{title} · {site}").replace(
     /\{title\}|\{site\}/g,

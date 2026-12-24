@@ -1106,3 +1106,35 @@ async function mediaBlocks(p: Page) {
     }
   }
 }
+
+test("Claude 爬虫只能读取抓取规则，其他搜索引擎可访问公开内容", async ({
+  request,
+}) => {
+  const get = (path: string, agent: string) =>
+    request.get(path, { headers: { "User-Agent": agent }, maxRedirects: 0 });
+  const rules = await get("/robots.txt", "ClaudeBot");
+  expect(rules.status()).toBe(200);
+  const groups = (await rules.text()).split(/\n\n/);
+  for (const bot of ["ClaudeBot", "Claude-SearchBot", "Claude-User"]) {
+    expect(groups.find((g) => g.includes("User-Agent: " + bot))).toMatch(
+      /^Disallow: \/$/m,
+    );
+    const response = await get(
+      "/posts/demo",
+      `Mozilla/5.0 (compatible; ${bot}/1.0)`,
+    );
+    expect(response.status()).toBe(403);
+    expect(response.headers()["cache-control"]).toContain("no-store");
+  }
+  expect((await get("/rss.xml", "claudebot")).status()).toBe(403);
+  expect((await get("/api/v1/blog/site", "Claude-User")).status()).toBe(403);
+  for (const agent of [
+    "Googlebot",
+    "bingbot",
+    "Baiduspider",
+    "Mozilla/5.0",
+    "NotClaudeBot",
+  ])
+    expect((await get("/", agent)).status()).toBe(200);
+  expect((await get("/admin/posts", "Mozilla/5.0")).status()).toBe(307);
+});
