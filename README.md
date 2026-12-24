@@ -61,15 +61,27 @@ unset BLOG_USER BLOG_PASSWORD
 
 访客可在 `/links` 提交友链申请，站主在 `/admin/links` 审核、分组、调整优先级或暂停展示。站主直接新增的友链立即公开。友链内容预览按优先级从高到低展示公开友链，每批最多 3 条，点击刷新循环切换。站点地址和可选头像地址均使用 HTTPS。
 
+## 单容器部署
+
+组合镜像支持 Linux amd64。启动器在 3000 端口统一接收请求，Next.js 和 Go API 分别监听容器内的回环地址 3001 和 8081。对外配置 HTTPS 反向代理，保留原始 Host 和 Origin，转发到宿主机 `127.0.0.1:3000`。存活检查用 `/livez`，就绪检查用 `/readyz`。
+
+首次安装使用 SQLite、内存缓存和本地媒体。先准备配置文件，确保容器内 UID 10001 能读取配置，能写入宿主机的 data 和 backups 目录。以下命令适用于空的新部署目录。请将示例域名替换为实际站点地址。
+
+```bash
+cp configs/config-example.yaml configs/config.yaml
+sudo install -d -m 0700 -o 10001 -g 10001 data backups
+export KNOWLEDGE_CORE_WEB_ORIGIN=https://blog.example.com
+export KC_TAG=edge
+docker compose -f docker-compose.production.yaml up -d
+```
+
+`edge` 跟随 main。首个稳定版发布后可将 `KC_TAG` 改为具体的稳定版本或使用默认的 `latest`。请在首次对外开放前完成改密。升级前按上文离线备份，随后执行同一 Compose 文件的 `pull` 和 `up -d`。当前阶段通过更换镜像升级。
+
+从双容器迁入时，先在副本上检查数据路径、媒体目录及权限。停掉旧 Web 和 API 并备份后再切换，禁止新旧服务同时写入。配置挂载到 `/etc/knowledge-core`，默认相对数据路径位于 `/var/lib/knowledge-core/data`。使用 PostgreSQL 时保留原数据库连接并先执行迁移，外部 Redis 需显式配置驱动和地址。切换前确认网关只转发到组合容器入口。
+
 ## 构建
 
-- 基础镜像默认走集群内 Zot（`zot.infra-registry.svc.cluster.local:5000/infrastructure/{alpine,nginx,node}`），
-  由 `gitops-infra` 的 `sync-base-images` 工作流同步；本地构建可用
-  `docker build --build-arg BASE_IMAGE=alpine:3.22 .` 覆盖。
-- CI 里前端依赖走 `registry.npmmirror.com`，Go 模块与 pnpm store 用 `actions/cache` 复用，
-  cosign 二进制同样缓存；artifacts 只保留 1 天。
-- 镜像 tag 是 7 位短 SHA，由 gitops 仓库的 Image Updater 自动开 PR；本仓库不再推送 digest 事件。
-- 旧镜像由 Zot 保留策略（每仓库最近 10 个）与 ghcr 保留策略（每包最近 10 个）清理。
+在根目录执行 `just build`，从当前源码生成组合镜像。默认使用 `node:24-alpine`，可通过 `BASE_IMAGE` 指定镜像源。CI 使用集群内 Zot。版本、发布通道和本地 PostgreSQL 部署见[版本管理](docs/versioning.md)。
 
 ## MCP 与 AI 功能
 

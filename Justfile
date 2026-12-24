@@ -25,7 +25,9 @@ help:
 # Package the prebuilt executable into a versioned local Docker image.
 # 将预编译二进制打包为带版本号的本地 Docker 镜像。
 image: binary
-    docker build --platform=linux/amd64 --build-arg APP_VERSION="{{ image_version }}" -t "{{ image }}:{{ image_version }}" .
+    cd web && pnpm install --frozen-lockfile && pnpm build
+    node scripts/build/assemble.mjs "{{ image_version }}"
+    docker build --platform=linux/amd64 --build-arg BASE_IMAGE="{{ base_image }}" -t "{{ image }}:{{ image_version }}" .
 
 # Run the API server with the selected configuration file.
 # 使用指定配置文件运行 API 服务。
@@ -69,3 +71,5 @@ binary_build_command := if os() == "windows" {
 
 image := "knowledge-core"
 image_version := `go run ./tools/imageversion`
+
+base_image := env("BASE_IMAGE", "node:24-alpine")

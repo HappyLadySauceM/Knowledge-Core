@@ -1,4 +1,4 @@
-.git
-node_modules
-web/node_modules
-data
+**
+!bin/
+!bin/.seed/
+!bin/.seed/**

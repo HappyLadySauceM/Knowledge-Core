@@ -1,0 +1,19 @@
+services:
+  knowledge-core:
+    image: ghcr.io/happyladysaucem/knowledge-core:${KC_TAG:-latest}
+    command: ["launcher", "--config", "/etc/knowledge-core/config.yaml"]
+    restart: unless-stopped
+    stop_grace_period: 50s
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GIN_MODE: release
+      KNOWLEDGE_CORE_WEB_ORIGIN: ${KNOWLEDGE_CORE_WEB_ORIGIN:?Set the public HTTPS origin}
+      KNOWLEDGE_CORE_IDENTITY_WEB_BASE_URL: ${KNOWLEDGE_CORE_WEB_ORIGIN}
+      KNOWLEDGE_CORE_AI_ENCRYPTION_KEY: ${KNOWLEDGE_CORE_AI_ENCRYPTION_KEY:-}
+    volumes:
+      - ./configs:/etc/knowledge-core:ro
+      - ./data:/var/lib/knowledge-core/data
+      - ./backups:/var/lib/knowledge-core/backups
+    tmpfs:
+      - /var/lib/knowledge-core/cache:uid=10001,gid=10001,mode=0700
