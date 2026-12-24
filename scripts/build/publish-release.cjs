@@ -1,4 +1,5 @@
 const { createReadStream, statSync, readFileSync } = require("node:fs");
+const { createHash } = require("node:crypto");
 const assert = require("node:assert/strict");
 
 // Keep the release in draft until every asset has been uploaded intact.
@@ -23,6 +24,7 @@ module.exports = async ({ github, context }) => {
   assert.equal(url.origin, "https://uploads.github.com");
   for (const name of [
     archive,
+    "knowledge-core-" + version + "-1panel.tar.gz",
     "manifest.json",
     "manifest.sig",
     "release.pub",
@@ -48,7 +50,11 @@ module.exports = async ({ github, context }) => {
       );
     const asset = await response.json();
     assert.equal(asset.size, size);
-    if (name === archive) assert.equal(asset.digest, "sha256:" + sha256);
+    const digest =
+      name === archive
+        ? sha256
+        : createHash("sha256").update(readFileSync(file)).digest("hex");
+    assert.equal(asset.digest, "sha256:" + digest);
   }
   await github.rest.repos.updateRelease({
     ...repo,

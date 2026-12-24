@@ -1,0 +1,20 @@
+additionalProperties:
+  formFields:
+    - default: https://blog.example.com
+      edit: true
+      envKey: KC_SITE_URL
+      label:
+        zh: 网站访问地址（HTTPS，不含路径）
+        en: Website URL (HTTPS origin)
+      required: true
+      rule: paramExtUrl
+      type: text
+    - default: 3000
+      edit: true
+      envKey: PANEL_APP_PORT_HTTP
+      label:
+        zh: HTTP 端口
+        en: HTTP port
+      required: true
+      rule: paramPort
+      type: number

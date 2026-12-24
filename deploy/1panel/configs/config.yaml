@@ -1,0 +1,13 @@
+database:
+  driver: sqlite
+  path: data/knowledge-core.db
+cache:
+  driver: memory
+media:
+  driver: local
+  local-root: data/media
+identity:
+  enabled: true
+  cookie-secure: true
+swagger:
+  enabled: false

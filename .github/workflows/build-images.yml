@@ -62,6 +62,7 @@ jobs:
             git diff --no-renames --name-only -z "$range" > "$RUNNER_TEMP/changed-files"
             while IFS= read -r -d '' path; do
               case "$path" in
+                deploy/1panel/*) package=true ;;
                 docs/*|*.md) continue ;;
                 Dockerfile|.dockerignore|docker-compose*.yaml|Justfile|scripts/build/*|tools/imageversion/*|web/scripts/package-standalone.mjs|.github/workflows/build-images.yml)
                   package=true ;;
@@ -204,6 +205,8 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "LOCAL_IMAGE=knowledge-core:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
           echo "CREATED=$(git log -1 --format=%cI)" >> "$GITHUB_ENV"
+      - name: 校验并打包 1Panel 本地应用
+        run: node scripts/build/1panel.mjs
       - name: 导出更新验签公钥
         if: github.event_name != 'pull_request' && needs.changes.outputs.skip != 'true' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
         env:
