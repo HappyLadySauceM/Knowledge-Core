@@ -14,10 +14,10 @@
 
 ```bash
 git fetch --tags origin
-make build
+just build
 ```
 
-`make build` 先通过 `make binary` 编译 `linux/amd64` 的 `bin/knowledge-core`，再构建本地 Docker 镜像，默认名称为 `knowledge-core:<版本号>`。该流程不会创建 Git 标签，也不会推送镜像。
+`just build` 先通过 `just binary` 编译 `linux/amd64` 的 `bin/knowledge-core`，再构建 Next.js Standalone、组装生产依赖及版本清单，最后构建本地 Docker 镜像，默认名称为 `knowledge-core:<版本号>`。该流程不会创建 Git 标签，也不会推送镜像。
 
 验证候选镜像后，维护者应在对应提交上创建刚验证过的候选标签。例如当前计算结果为 `v0.1.0-rc.1` 时：
 
@@ -31,16 +31,26 @@ git tag v0.1.0-rc.1
 git tag v0.1.0
 ```
 
-之后在该提交运行 `make build` 会生成 `knowledge-core:v0.1.0`。每个版本系列应先更新 `pkg/version.Version`，然后再生成候选构建。
+之后在该提交运行 `just build` 会生成 `knowledge-core:v0.1.0`。每个版本系列应先更新 `pkg/version.Version`，然后再生成候选构建。
 
 ## Docker Compose
 
-Compose 直接使用仓库根目录的 Dockerfile，而 Dockerfile 只负责复制预构建的二进制。为使二进制采用最新本地版本标签计算结果，每次 Compose 需要重新构建 API 镜像前，先同步标签，再从仓库根目录执行：
+默认生产部署见 [README](../README.md)。本地使用 PostgreSQL 与 Redis 时，先确保宿主机配置指向本地数据库和端口，并使用与 Compose 一致的凭据。构建需要 Go、Node.js 24、pnpm 和 Docker。
 
 ```bash
 git fetch --tags origin
-make binary
+just build
+docker compose up -d postgres redis
+KNOWLEDGE_CORE_DATABASE_DRIVER=postgres bash sql/migrate.sh --config configs/config-example.yaml
 docker compose --profile app up --build -d
 ```
 
-若需要由 Makefile 同时选择版本并构建带版本号的镜像，使用 `make build`。镜像仅构建在本地；推送到镜像仓库应由单独的发布流程完成。
+先等待 PostgreSQL 就绪再执行迁移。开发 Compose 的应用以命名卷保存媒体，数据库和 Redis 沿用原挂载。旧版 Compose 的 api 服务需要先停机，避免和新服务同时写入。直接执行 Docker 构建前必须先准备好 `bin/.seed`，修改源码后重新执行 `just build`。
+
+## 镜像发布
+
+- 统一包为 `ghcr.io/happyladysaucem/knowledge-core`，Zot 路径为 `knowledge-core/app`。原 API、Web 两个包冻结并保留历史版本。外部 GitOps 应切换到组合镜像和 3000 端口，并单独检查 Zot 的保留规则。
+- PR 构建和测试但不发布。main 应用变更发布 7 位提交 SHA，分支最新提交推进 `edge`。仅文档变更不自动构建。手动跳过验证仅用于 main 的本地镜像测试。
+- 稳定标签须与源码版本一致且提交已在 main 历史中。发布对应的 `vX.Y.Z`，只有最高稳定版本推进 `latest`。候选标签不进入稳定通道。已发布的稳定标签拒绝覆盖为不同摘要。
+- 工作流在同一提交组装镜像并执行冒烟测试，发布任务读取通过测试的镜像归档。首次推送 `staging` 后，若新包尚未公开或未关联当前仓库，发布会停止。完成包设置后重跑发布任务。只有 GHCR 匿名核对、Zot 摘要核对和签名通过后才推进正式标签。
+- GHCR 清理仅针对组合包，默认预演。保留最近 10 个开发版本、所有带稳定或通道标签的版本以及无标签清单。先检查预演输出，确认后可手动关闭 dry-run 执行。旧包不参与清理。
