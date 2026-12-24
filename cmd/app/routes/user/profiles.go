@@ -72,7 +72,7 @@ func profiles(api, auth *gin.RouterGroup, s *identity.Service, owners *organizat
 			invalid(c)
 			return
 		}
-		reply(c, nil, s.SaveProfile(c.Request.Context(), p.UserID, in.Version, &in.Info, nil))
+		reply(c, nil, s.SaveProfile(c.Request.Context(), p.UserID, in.Version, &in.Info, nil, in.DisplayName))
 	})
 	auth.POST("/users/me/avatar", limit.RateLimit("avatar-write", 10, time.Minute, nil), func(c *gin.Context) {
 		p, _ := middleware.CurrentPrincipal(c)
@@ -85,7 +85,7 @@ func profiles(api, auth *gin.RouterGroup, s *identity.Service, owners *organizat
 			invalid(c)
 			return
 		}
-		reply(c, nil, s.SaveProfile(c.Request.Context(), p.UserID, in.Version, nil, &avatar))
+		reply(c, nil, s.SaveProfile(c.Request.Context(), p.UserID, in.Version, nil, &avatar, nil))
 	})
 	pub := api.Group("/blog/users", middleware.NoStore())
 	pub.GET("/:name", func(c *gin.Context) {

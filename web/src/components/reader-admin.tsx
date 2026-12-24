@@ -304,7 +304,7 @@ function Detail({
                     {["用户名", "登录邮箱", "昵称"][i]}
                     <input
                       className={field}
-                      required
+                      required={i !== 1 || !!r.email}
                       type={i === 1 ? "email" : "text"}
                       name={name}
                       maxLength={[64, 254, 32][i]}

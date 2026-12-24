@@ -395,3 +395,37 @@ func TestBackendDeniedBatchCountsEveryAttempt(t *testing.T) {
 		})
 	}
 }
+
+func TestAtomicRiskCounters(t *testing.T) {
+	for _, backend := range []string{"memory", "redis"} {
+		t.Run(backend, func(t *testing.T) {
+			s, key := backendStore(t, backend)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			keys := []string{key("pair"), key("account"), key("ip")}
+			var writes sync.WaitGroup
+			for range 6 {
+				writes.Go(func() {
+					if e := s.Update(ctx, keys, time.Minute, func(vals []string) error {
+						for i := range vals {
+							vals[i] += "x"
+						}
+						return nil
+					}); e != nil {
+						t.Error(e)
+					}
+				})
+			}
+			writes.Wait()
+			if e := s.Update(ctx, keys, time.Minute, func(vals []string) error { clear(vals); return ErrInvalid }); !errors.Is(e, ErrInvalid) {
+				t.Fatal(e)
+			}
+			for _, k := range keys {
+				v, e := s.Take(ctx, k)
+				if e != nil || v != "xxxxxx" {
+					t.Fatalf("lost atomic increment: %q, %v", v, e)
+				}
+			}
+		})
+	}
+}

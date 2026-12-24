@@ -24,7 +24,9 @@ import {
   ArrowUpRight,
   LogOut,
 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { AccountCenter } from "./reader";
+import { SecurityAdmin, AccessSettings } from "./security-admin";
+import { ShieldCheck } from "lucide-react";
 import { api, message } from "@/lib/api/client";
 import { useSession } from "@/lib/api/queries";
 import type { Article, Site } from "@/lib/api/types";
@@ -62,6 +64,7 @@ const nav = [
   ["links", "友链管理", Link2],
   ["users", "用户管理", Users],
   ["settings", "站点设置", SettingsIcon],
+  ["security", "安全管理", ShieldCheck],
   ["ai", "AI 设置", Sparkles],
   ["mcp", "MCP 接入", Cable],
   ["updates", "系统更新", RefreshCw],
@@ -337,7 +340,9 @@ export function Admin({ section, id }: { section: string; id?: string }) {
         </header>
         <main className="workspace-content">
           {error && <p role="alert">{error}</p>}
-          {section === "pages" ? (
+          {section === "security" ? (
+            <SecurityAdmin />
+          ) : section === "pages" ? (
             <PageAdmin id={id} layout={show} />
           ) : section === "users" ? (
             <ReaderAdmin />
@@ -441,7 +446,7 @@ function PreferencesDrawer({
                   ? "调整栏目、页面链接与展示顺序"
                   : site
                     ? "管理博客信息、外观与分享内容"
-                    : "管理登录信息与活跃会话"}
+                    : "管理个人资料、登录方式与设备"}
           </SheetDescription>
         </header>
         {page === "updates" ? (
@@ -452,7 +457,7 @@ function PreferencesDrawer({
           <SettingsPage layout={layout} mark={mark} dismiss={dismiss} />
         ) : (
           <div className="sheet-scroll">
-            <Account mark={mark} />
+            <AccountCenter mark={mark} />
           </div>
         )}
       </SheetContent>
@@ -481,6 +486,7 @@ function Settings({
     layout ? { navigation: 6, footer: 4, social: 5 }[layout] : 0,
   );
   const [draft, update] = useState<{ base: Site; value: Site } | null>(null);
+  const [accessDirty, setAccessDirty] = useState(false);
   const v = draft?.value ?? site;
   const { busy, run, notice } = useAction();
   function change(values: Partial<Site>) {
@@ -525,7 +531,7 @@ function Settings({
   return (
     <>
       <div className="bar">
-        {(layout ? [6, 4, 5] : [0, 1, 2, 3, 7, 8]).map((i) => {
+        {(layout ? [6, 4, 5] : [0, 1, 2, 3, 7, 8, 9, 10]).map((i) => {
           const label = [
             "基本信息",
             "站主资料",
@@ -536,15 +542,40 @@ function Settings({
             layoutTabs.navigation,
             "GEO 优化",
             "访问统计",
+            "邮件服务",
+            "登录与注册",
           ][i];
           return (
-            <button key={label} aria-pressed={tab === i} onClick={() => set(i)}>
+            <button
+              key={label}
+              aria-pressed={tab === i}
+              onClick={async () => {
+                if (tab === i) return;
+                if (accessDirty && !(await ask("放弃未保存的配置？"))) return;
+                setAccessDirty(false);
+                mark(!!draft);
+                set(i);
+              }}
+            >
               {label}
             </button>
           );
         })}
       </div>
-      <div className="sheet-scroll settings-layout">
+      {tab >= 9 && (
+        <AccessSettings
+          key={tab}
+          mail={tab === 9}
+          mark={(v) => {
+            setAccessDirty(v);
+            mark(!!draft || v);
+          }}
+        />
+      )}
+      <div
+        style={tab >= 9 ? { display: "none" } : undefined}
+        className="sheet-scroll settings-layout"
+      >
         <form
           id="site-settings"
           className="fields"
@@ -779,7 +810,7 @@ function Settings({
           tab={tab}
         />
       </div>
-      <footer>
+      <footer style={tab >= 9 ? { display: "none" } : undefined}>
         {draft && site.version !== v.version ? (
           <p className="notice" role="alert">
             站点设置已在其他页面更新。请保留修改内容后重新打开设置。
@@ -1010,101 +1041,5 @@ function ImageField({
         />
       )}
     </div>
-  );
-}
-function Account({ mark }: { mark: MarkChanged }) {
-  const user = useSession().data,
-    sessions = useQuery({
-      queryKey: ["sessions"],
-      queryFn: () =>
-        api<{ id: string; last_seen_at: number }[]>("/users/me/sessions"),
-    }),
-    { run, notice, busy } = useAction();
-  const [name, rename] = useState<string>();
-  const [password, editingPassword] = useState(false);
-  useEffect(() => {
-    mark(password || (name !== undefined && name !== user?.username));
-  }, [password, name, user?.username, mark]);
-  if (!user) return null;
-  return (
-    <>
-      {notice}
-      <form
-        className="panel fields"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const username = new FormData(e.currentTarget).get("username");
-          run(async () => {
-            await api("/users/me/username", {
-              method: "POST",
-              body: { username, expected_version: user.security_version },
-            });
-            rename(undefined);
-          });
-        }}
-      >
-        <label>
-          用户名
-          <input
-            name="username"
-            defaultValue={user.username}
-            onChange={(e) => rename(e.target.value)}
-            required
-          />
-        </label>
-        <button className="solid" disabled={busy}>
-          保存用户名
-        </button>
-      </form>
-      <form
-        className="panel fields"
-        onChange={(e) =>
-          editingPassword(
-            Array.from(new FormData(e.currentTarget).values()).some(Boolean),
-          )
-        }
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = e.currentTarget;
-          run(async () => {
-            await api("/users/me/password", {
-              method: "POST",
-              body: Object.fromEntries(new FormData(f)),
-            });
-            f.reset();
-            editingPassword(false);
-          });
-        }}
-      >
-        <label>
-          当前密码
-          <input name="current_password" type="password" required />
-        </label>
-        <label>
-          新密码
-          <input name="new_password" type="password" required />
-        </label>
-        <button className="solid" disabled={busy}>
-          修改密码
-        </button>
-      </form>
-      <section className="panel">
-        <h2>登录会话</h2>
-        {sessions.data?.map((v) => (
-          <div key={v.id} className="line">
-            最近活跃 {new Date(v.last_seen_at * 1000).toLocaleString()}
-            <button
-              onClick={() =>
-                run(() =>
-                  api("/users/me/sessions/" + v.id, { method: "DELETE" }),
-                )
-              }
-            >
-              结束会话
-            </button>
-          </div>
-        ))}
-      </section>
-    </>
   );
 }

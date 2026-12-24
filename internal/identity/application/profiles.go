@@ -74,7 +74,7 @@ func (s *Service) PublicProfile(ctx context.Context, name, viewer string) (Publi
 func (s *Service) CommentAuthors(ctx context.Context, ids []string) (map[string]CommentAuthor, error) {
 	return s.deps.Profiles.Authors(ctx, ids)
 }
-func (s *Service) SaveProfile(ctx context.Context, id string, version int64, p *Profile, avatar *string) error {
+func (s *Service) SaveProfile(ctx context.Context, id string, version int64, p *Profile, avatar, name *string) error {
 	return s.deps.Work.Within(ctx, func(tx Transaction) error {
 		a, e := tx.Accounts.Account(ctx, id, true)
 		if e != nil {
@@ -89,6 +89,14 @@ func (s *Service) SaveProfile(ctx context.Context, id string, version int64, p *
 		}
 		if version != r.Version {
 			return ErrConflict
+		}
+		if name != nil && *name != a.Snapshot().DisplayName {
+			if e = a.Rename(*name); e != nil {
+				return e
+			}
+			if e = tx.Accounts.SaveAccount(ctx, a); e != nil {
+				return e
+			}
 		}
 		if p != nil {
 			if !p.Validate() {
@@ -151,7 +159,7 @@ func (s *Service) ManageReader(ctx context.Context, actor, id, action string, in
 			if e != nil {
 				return e
 			}
-			if e = tx.Tokens.InvalidateTokens(ctx, string(old.Email), domain.PasswordReset, now); e != nil {
+			if e = tx.Tokens.InvalidateTokens(ctx, string(old.ID), domain.PasswordReset, now); e != nil {
 				return e
 			}
 			if e = tx.Tokens.InsertToken(ctx, token); e != nil {
@@ -200,7 +208,7 @@ func (s *Service) ManageReader(ctx context.Context, actor, id, action string, in
 				return e
 			}
 			if a.Snapshot().SecurityVersion != old.SecurityVersion {
-				if e = tx.Tokens.InvalidateTokens(ctx, string(old.Email), domain.PasswordReset, now); e != nil {
+				if e = tx.Tokens.InvalidateTokens(ctx, string(old.ID), domain.PasswordReset, now); e != nil {
 					return e
 				}
 			}
@@ -220,6 +228,7 @@ func (s *Service) ManageReader(ctx context.Context, actor, id, action string, in
 }
 
 type ProfileUpdate struct {
-	Version int64   `json:"version"`
-	Info    Profile `json:"info"`
+	DisplayName *string `json:"display_name"`
+	Version     int64   `json:"version"`
+	Info        Profile `json:"info"`
 }

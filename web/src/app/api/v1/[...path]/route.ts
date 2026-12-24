@@ -38,6 +38,7 @@ async function proxy(
     ...hopHeaders,
     "forwarded",
     "x-forwarded-for",
+    "x-real-ip",
     "x-forwarded-host",
     "x-forwarded-proto",
     "accept-encoding",

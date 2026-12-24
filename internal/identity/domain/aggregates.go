@@ -54,6 +54,7 @@ type AccountState struct {
 	ReaderRegistration                       bool
 	SecurityVersion                          int64
 	PasswordHash, GitHubSubject, GitHubEmail string
+	Others                                   [3]External
 	MustChangePassword                       bool
 }
 
@@ -71,7 +72,7 @@ func RestoreAccount(v AccountState) (Account, error) {
 		return Account{}, ErrConflict
 	}
 	email, err := NewEmail(string(v.Email))
-	if err != nil || email != v.Email {
+	if (err != nil || email != v.Email) && !(v.ReaderRegistration && v.Email == "" && v.VerifiedAt == nil && v.Username != "") {
 		return Account{}, ErrInvalidEmail
 	}
 	if err := ValidateDisplayName(v.DisplayName); err != nil {
@@ -80,8 +81,15 @@ func RestoreAccount(v AccountState) (Account, error) {
 	if v.VerifiedAt != nil && *v.VerifiedAt <= 0 {
 		return Account{}, ErrConflict
 	}
-	if v.PasswordHash == "" && v.GitHubSubject == "" {
+	if v.PasswordHash == "" && len(v.Credentials()) == 0 {
 		return Account{}, ErrConflict
+	}
+	seen := map[string]bool{}
+	for _, x := range v.Credentials() {
+		if !ValidProvider(x.provider) || seen[x.provider] {
+			return Account{}, ErrConflict
+		}
+		seen[x.provider] = true
 	}
 	if v.MustChangePassword && v.PasswordHash == "" {
 		return Account{}, ErrConflict
@@ -282,6 +290,7 @@ func (s *Session) RotateCSRF(value Digest) error {
 }
 
 type TokenState struct {
+	Pending    string
 	ID         TokenID
 	UserID     AccountID
 	Email      Email
@@ -307,7 +316,7 @@ func RestoreToken(v TokenState) (ActionToken, error) {
 	if !ValidID(string(v.ID)) || (v.UserID != "" && !ValidID(string(v.UserID))) || v.ExpiresAt <= 0 || (v.Purpose != EmailVerification && v.Purpose != PasswordReset) || (v.Purpose == PasswordReset && v.UserID == "") {
 		return ActionToken{}, ErrInvalidToken
 	}
-	if email, err := NewEmail(string(v.Email)); err != nil || email != v.Email {
+	if email, err := NewEmail(string(v.Email)); (err != nil || email != v.Email) && !(v.Email == "" && v.Purpose == PasswordReset) {
 		return ActionToken{}, ErrInvalidEmail
 	}
 	if _, err := NewDigest(string(v.Hash)); err != nil {

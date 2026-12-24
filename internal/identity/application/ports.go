@@ -20,6 +20,7 @@ type User struct {
 	MustChangePassword                       bool
 }
 type Session struct {
+	IP, Device                      string
 	ID, UserID                      string
 	AuthTime, ExpiresAt, LastSeenAt int64
 	CSRFHash                        string
@@ -29,8 +30,14 @@ type AuthenticationResult struct {
 	Session                 Session
 	SessionToken, CSRFToken string
 }
-type LoginCommand struct{ Identifier, Password, PreviousCookie string }
-type ChangePasswordCommand struct{ UserID, CurrentPassword, NewPassword string }
+type LoginCommand struct {
+	Source                               Source
+	Identifier, Password, PreviousCookie string
+}
+type ChangePasswordCommand struct {
+	Source                               Source
+	UserID, CurrentPassword, NewPassword string
+}
 type SetUsernameCommand struct {
 	UserID, Username string
 	// ExpectedVersion is the SecurityVersion observed by the caller for optimistic concurrency.
@@ -38,8 +45,14 @@ type SetUsernameCommand struct {
 	ExpectedVersion int64
 }
 type ConfirmRegistrationCommand struct{ Token, Password, DisplayName string }
-type ResetPasswordCommand struct{ Token, Password string }
-type ReauthenticateCommand struct{ UserID, SessionID, Password string }
+type ResetPasswordCommand struct {
+	Source          Source
+	Token, Password string
+}
+type ReauthenticateCommand struct {
+	Source                      Source
+	UserID, SessionID, Password string
+}
 type RevokeSessionCommand struct{ UserID, SessionID string }
 type BeginGitHubCommand struct {
 	Intent, UserID, SessionID string
@@ -51,6 +64,8 @@ type UnlinkGitHubCommand struct {
 	AuthTime int64
 }
 type OAuthFlow struct {
+	Provider                                         string
+	Version                                          int64
 	Intent, UserID, SessionID, Verifier, BrowserHash string
 	ExpiresAt                                        int64
 }
@@ -63,7 +78,7 @@ type AccountRepository interface {
 	Account(context.Context, string, bool) (domain.Account, error)
 	AccountByEmail(context.Context, string) (domain.Account, error)
 	AccountByUsername(context.Context, string) (domain.Account, error)
-	AccountByExternal(context.Context, string) (domain.Account, error)
+	AccountByExternal(context.Context, string, string) (domain.Account, error)
 	InsertAccount(context.Context, domain.Account) error
 	SaveAccount(context.Context, domain.Account) error
 }
@@ -126,6 +141,9 @@ type Tracer interface {
 }
 
 type Dependencies struct {
+	Security      SecurityStore
+	State         AtomicState
+	Access        *AccessConfig
 	Profiles      ProfileRepository
 	Tracer        Tracer
 	Accounts      AccountRepository

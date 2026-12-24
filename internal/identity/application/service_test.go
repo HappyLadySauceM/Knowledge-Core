@@ -54,9 +54,9 @@ func (r *authStore) AccountByUsername(_ context.Context, username string) (domai
 	}
 	return domain.Account{}, domain.ErrNotFound
 }
-func (r *authStore) AccountByExternal(_ context.Context, subject string) (domain.Account, error) {
+func (r *authStore) AccountByExternal(_ context.Context, provider, subject string) (domain.Account, error) {
 	for _, a := range r.accounts {
-		if a.Snapshot().GitHubSubject == subject {
+		if a.Snapshot().Subject(provider) == subject {
 			return a, nil
 		}
 	}

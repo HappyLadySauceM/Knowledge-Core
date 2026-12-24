@@ -112,6 +112,11 @@ func (s *temporaryStore) Allow(ctx context.Context, counters []ephemeral.Counter
 	s.record(ctx, "allow", allowed, err)
 	return allowed, err
 }
+func (s *temporaryStore) AllowDelay(ctx context.Context, c []ephemeral.Counter) (time.Duration, error) {
+	delay, e := s.Store.AllowDelay(ctx, c)
+	s.record(ctx, "allow", delay == 0, e)
+	return delay, e
+}
 func (s *temporaryStore) Ping(ctx context.Context) error {
 	err := s.Store.Ping(ctx)
 	s.record(ctx, "ping", true, err)

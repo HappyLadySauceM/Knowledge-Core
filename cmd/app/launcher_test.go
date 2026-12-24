@@ -15,21 +15,21 @@ import (
 
 func TestLauncherGateway(t *testing.T) {
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/readyz" {
-			http.NotFound(w, r)
-		}
-	}))
-	defer api.Close()
-	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v1/version" {
+		if r.URL.Path == "/readyz" {
 			return
 		}
-		if r.Host != "site.test" || r.Header.Get("Origin") != "https://site.test" || r.URL.RequestURI() != "/api/v1/mcp?a=1" || r.Header.Get("X-Forwarded-For") != "" {
+		if r.Host != "site.test" || r.Header.Get("Origin") != "https://site.test" || r.URL.RequestURI() != "/api/v1/mcp?a=1" || r.Header.Get("X-Forwarded-For") != "bad, 192.0.2.1" {
 			t.Error("incorrect upstream request")
 		}
 		w.Header().Add("Set-Cookie", "a=1; Secure")
 		w.Header().Add("Set-Cookie", "b=2; Secure")
 		_, _ = io.Copy(w, r.Body)
+	}))
+	defer api.Close()
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/version" {
+			t.Error("unexpected web request")
+		}
 	}))
 	defer web.Close()
 	h := gateway(api.URL, web.URL)

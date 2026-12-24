@@ -143,3 +143,32 @@ func TestGitHubDeclinedTokenDoesNotReachProfile(t *testing.T) {
 		t.Fatal("declined exchange reached authenticated API", requests, err)
 	}
 }
+
+func TestSocialProviderExchange(t *testing.T) {
+	for _, provider := range []string{"qq", "wechat", "google"} {
+		t.Run(provider, func(t *testing.T) {
+			client := OAuthClient(provider, application.Channel{ClientID: "client", Secret: "secret", Callback: "https://example.org/callback"}).(*socialClient)
+			link, e := client.AuthorizationURL("state", "pkce")
+			if e != nil || !strings.Contains(link, "state=state") || strings.Contains(link, "secret") {
+				t.Fatal("authorization parameters", e)
+			}
+			client.http.Transport = githubTransport(func(r *http.Request) (*http.Response, error) {
+				body := `{"access_token":"token","openid":"opaque-id","id_token":"invalid"}`
+				if r.URL.Query().Get("access_token") == "token" {
+					body = `{"nickname":"小树"}`
+				}
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header), Request: r}, nil
+			})
+			p, e := client.Exchange(t.Context(), "code", "verifier", "")
+			if provider == "google" {
+				if e == nil {
+					t.Fatal("invalid ID token accepted")
+				}
+				return
+			}
+			if e != nil || p.Subject != "opaque-id" || p.Name != "小树" || p.EmailVerified {
+				t.Fatal("profile", p, e)
+			}
+		})
+	}
+}

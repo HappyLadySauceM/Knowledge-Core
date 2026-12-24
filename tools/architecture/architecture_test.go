@@ -19,6 +19,7 @@ import (
 const module = "github.com/HappyLadySauceM/Knowledge-Core/"
 
 var owners = map[string]string{
+	"identity_settings": "identity", "identity_security_events": "identity", "notification_settings": "notification",
 	"identity_mcp_state": "identity", "identity_mcp_tokens": "identity", "identity_mcp_logs": "identity", "agent_ai_settings": "agent", "agent_ai_limits": "agent", "agent_ai_usage": "agent",
 	"content_pages": "content", "content_page_revisions": "content",
 	"content_friend_links": "content", "content_terms": "content", "content_comments": "content",

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"strings"
 	"syscall"
 	"time"
 
@@ -142,6 +143,16 @@ func waitReady(ctx context.Context, child *childProcess, peerDone <-chan struct{
 }
 
 func gateway(api, web string) http.Handler {
+	backend, _ := url.Parse(api)
+	direct := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
+		r.SetURL(backend)
+		r.Out.Host = r.In.Host
+		r.Out.Header.Del("X-Real-IP")
+		// Append the actual peer. Gin walks this chain only through configured trusted hops.
+		// 追加真实连接对端，Gin 仅沿已配置的可信代理链解析。
+		r.Out.Header["X-Forwarded-For"] = r.In.Header.Values("X-Forwarded-For")
+		r.SetXForwarded()
+	}}
 	target, _ := url.Parse(web)
 	proxy := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
 		r.SetURL(target)
@@ -159,6 +170,10 @@ func gateway(api, web string) http.Handler {
 			}
 			w.WriteHeader(http.StatusOK)
 		default:
+			if strings.HasPrefix(r.URL.Path, "/api/v1/") {
+				direct.ServeHTTP(w, r)
+				return
+			}
 			proxy.ServeHTTP(w, r)
 		}
 	})

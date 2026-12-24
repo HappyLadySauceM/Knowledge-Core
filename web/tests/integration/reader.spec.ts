@@ -19,8 +19,9 @@ test("手机端读者注册、修改资料和密码、退出及回跳", async ({
   await expect(page.getByRole("menuitem", { name: "管理后台" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "个人中心" }).click();
   await page.getByLabel("评论昵称").fill("林间读者");
-  await page.getByRole("button", { name: "保存昵称" }).click();
-  await expect(page.getByText("昵称已保存。")).toBeVisible();
+  await page.getByRole("button", { name: "保存个人资料" }).click();
+  await expect(page.getByText("个人资料已保存")).toBeVisible();
+  await page.getByRole("button", { name: "账号安全" }).click();
   await page.getByLabel("当前密码").fill("Reader-demo#2026!");
   await page.locator("[name=new_password]").fill("Reader-changed#2026!");
   await page.getByLabel("确认新密码").fill("Reader-changed#2026!");
@@ -63,6 +64,7 @@ test("读者资料隐私、后台管理与重置链接", async ({ page: p, brows
   await p.getByLabel("个人简介").fill("只给自己看的简介");
   await p.getByLabel("网站地址").fill("https://example.org");
   await p.getByLabel("网站可见范围").selectOption("public");
+  await p.getByRole("button", { name: "社交资料" }).click();
   await p.getByRole("button", { name: "添加链接" }).click();
   await p.getByLabel("链接地址").fill("https://github.com/example");
   await p.getByLabel("链接1可见范围").selectOption("members");
@@ -113,4 +115,33 @@ test("读者资料隐私、后台管理与重置链接", async ({ page: p, brows
   await p.getByRole("button", { name: "保存新密码" }).click();
   await expect(p.getByText("已更新密码，重新登录")).toBeVisible();
   await a.close();
+});
+
+test("站主配置登录保护、审核记录并解除临时封禁", async ({ page: p }) => {
+  await p.goto("/admin/security");
+  await p.getByLabel("用户名或邮箱").fill("owner@example.com");
+  await p.getByLabel("密码", { exact: true }).fill("Test-owner-password-2026!");
+  await p.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(p.getByText("最近 24 小时")).toBeVisible();
+  await p.getByRole("button", { name: "登录保护" }).click();
+  await expect(p.getByLabel("账号与 IP 失败次数")).toHaveValue("5");
+  await p.getByRole("button", { name: "保存策略" }).click();
+  await expect(p.getByText("安全策略已更新。")).toBeVisible();
+  await p.getByRole("button", { name: "封禁管理" }).click();
+  await p.getByLabel("来源 IP", { exact: true }).fill("192.0.2.9");
+  await p.getByLabel("原因").fill("临时测试");
+  await p.getByRole("button", { name: "确认封禁" }).click();
+  await expect(p.getByText(/192\.0\.2\.9 临时测试/)).toBeVisible();
+  await p.getByRole("button", { name: "解除限制" }).click();
+  await expect(p.getByText("已解除限制。")).toBeVisible();
+  await p.goto("/admin/settings");
+  await p.getByRole("button", { name: "邮件服务" }).click();
+  await expect(p.getByLabel("SMTP 服务器")).toBeVisible();
+  await p.getByRole("button", { name: "登录与注册" }).click();
+  await expect(p.getByLabel("授权回调地址")).toHaveCount(4);
+  await p.getByLabel("Client ID").first().fill("fixture-client");
+  await p.getByLabel("Client Secret").first().fill("fixture-secret");
+  await p.getByRole("button", { name: "保存配置" }).click();
+  await expect(p.getByText("配置已保存。")).toBeVisible();
+  await expect(p.getByLabel("Client Secret").first()).toHaveValue("");
 });
