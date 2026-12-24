@@ -1,0 +1,21 @@
+name: Knowledge-Core
+tags:
+  - 建站
+title: 轻量级个人博客与知识管理系统
+description: 轻量级个人博客与知识管理系统
+additionalProperties:
+  key: knowledge-core
+  name: Knowledge-Core
+  tags:
+    - Website
+  description:
+    zh: 轻量级个人博客与知识管理系统
+    en: Lightweight personal blog and knowledge management system
+  type: website
+  crossVersionUpdate: false
+  limit: 0
+  architectures:
+    - amd64
+  website: https://github.com/HappyLadySauceM/Knowledge-Core
+  github: https://github.com/HappyLadySauceM/Knowledge-Core
+  document: https://github.com/HappyLadySauceM/Knowledge-Core/tree/main/deploy/1panel

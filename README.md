@@ -63,6 +63,8 @@ unset BLOG_USER BLOG_PASSWORD
 
 ## 单容器部署
 
+使用 1Panel v2 时，可从 [GitHub Releases](https://github.com/HappyLadySauceM/Knowledge-Core/releases) 下载带 `-1panel.tar.gz` 后缀的本地应用包，按[安装指南](deploy/1panel/README.md)配置网站地址和端口。
+
 组合镜像支持 Linux amd64。启动器在 3000 端口统一接收请求，Next.js 和 Go API 分别监听容器内的回环地址 3001 和 8081。对外配置 HTTPS 反向代理，保留原始 Host 和 Origin，转发到宿主机 `127.0.0.1:3000`。存活检查用 `/livez`，就绪检查用 `/readyz`。
 
 首次安装使用 SQLite、内存缓存和本地媒体。先准备配置文件，确保容器内 UID 10001 能读取配置，能写入宿主机的 data 和 backups 目录。以下命令适用于空的新部署目录。请将示例域名替换为实际站点地址。
@@ -71,11 +73,11 @@ unset BLOG_USER BLOG_PASSWORD
 cp configs/config-example.yaml configs/config.yaml
 sudo install -d -m 0700 -o 10001 -g 10001 data backups
 export KNOWLEDGE_CORE_WEB_ORIGIN=https://blog.example.com
-export KC_TAG=edge
+export KC_TAG=v1.1.0
 docker compose -f docker-compose.production.yaml up -d
 ```
 
-`edge` 跟随 main。首个稳定版发布后可将 `KC_TAG` 改为具体的稳定版本或使用默认的 `latest`。请在首次对外开放前完成改密。升级前按上文离线备份，随后执行同一 Compose 文件的 `pull` 和 `up -d`。当前阶段通过更换镜像升级。
+`edge` 跟随 main。可将 `KC_TAG` 改为具体的稳定版本或使用默认的 `latest`。请在首次对外开放前完成改密。从 v1.0.0 迁入时需先停机备份，使用新版生产 Compose 和 v1.1.0 镜像首次启用托管启动器。之后可在后台「系统设置 → 系统更新」升级。重建时须保留版本卷，详见[更新与恢复](docs/versioning.md)。
 
 从双容器迁入时，先在副本上检查数据路径、媒体目录及权限。停掉旧 Web 和 API 并备份后再切换，禁止新旧服务同时写入。配置挂载到 `/etc/knowledge-core`，默认相对数据路径位于 `/var/lib/knowledge-core/data`。使用 PostgreSQL 时保留原数据库连接并先执行迁移，外部 Redis 需显式配置驱动和地址。切换前确认网关只转发到组合容器入口。
 
