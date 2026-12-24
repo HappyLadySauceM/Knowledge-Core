@@ -36,6 +36,12 @@ func TestAgentAccessAndLimits(t *testing.T) {
 			if e != nil || grant.Allows("delete") {
 				t.Fatal(e)
 			}
+			if _, err := f.identity.SetUsername(ctx, id.SetUsernameCommand{UserID: actor, Username: "renamed-owner", ExpectedVersion: grant.SecurityVersion}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := access.Verify(ctx, token); err != nil {
+				t.Fatal("username change invalidated token", err)
+			}
 			g.Expires = id.MCPNoExpiry
 			g.Scopes = []string{"read", "media"}
 			if _, e = access.Issue(ctx, actor, grant.ID, g); e != nil {
@@ -44,6 +50,12 @@ func TestAgentAccessAndLimits(t *testing.T) {
 			grant, e = access.Verify(ctx, token)
 			if e != nil || !grant.Allows("media") || grant.Expires != id.MCPNoExpiry {
 				t.Fatal("scope update", e)
+			}
+			if _, err := f.identity.ChangePassword(ctx, id.ChangePasswordCommand{UserID: actor, CurrentPassword: "original passphrase", NewPassword: "new secure passphrase"}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := access.Verify(ctx, token); err != nil {
+				t.Fatal("password change invalidated permanent token", err)
 			}
 			g.Rotate = true
 			next, e := access.Issue(ctx, actor, grant.ID, g)
