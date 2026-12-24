@@ -36,34 +36,40 @@ services:
       retries: 12
     networks: [knowledge-core]
 
-  api:
+  knowledge-core:
     profiles: ["app"]
-    build: .
+    build:
+      context: .
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-node:24-alpine}
     restart: unless-stopped
+    stop_grace_period: 50s
     environment:
       GIN_MODE: release
-      KNOWLEDGE_CORE_SERVER_ADDRESS: 0.0.0.0
+      KNOWLEDGE_CORE_WEB_ORIGIN: ${KNOWLEDGE_CORE_WEB_ORIGIN:-https://localhost:3000}
+      KNOWLEDGE_CORE_IDENTITY_WEB_BASE_URL: ${KNOWLEDGE_CORE_WEB_ORIGIN:-https://localhost:3000}
       KNOWLEDGE_CORE_AI_ENCRYPTION_KEY: ${KNOWLEDGE_CORE_AI_ENCRYPTION_KEY:-}
       KNOWLEDGE_CORE_AI_TRUSTED_BASE_URL: ${KNOWLEDGE_CORE_AI_TRUSTED_BASE_URL:-}
+      KNOWLEDGE_CORE_DATABASE_DRIVER: postgres
       KNOWLEDGE_CORE_DATABASE_HOST: postgres
       KNOWLEDGE_CORE_DATABASE_PORT: 5432
       KNOWLEDGE_CORE_DATABASE_PASSWORD: ${KNOWLEDGE_CORE_DATABASE_PASSWORD:-knowledge_core_local}
+      KNOWLEDGE_CORE_CACHE_DRIVER: redis
       KNOWLEDGE_CORE_CACHE_HOST: redis
       KNOWLEDGE_CORE_CACHE_PORT: 6379
+    volumes:
+      - app-data:/var/lib/knowledge-core/data
     ports:
-      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:3000:3000"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/readyz"]
-      interval: 10s
-      timeout: 3s
-      retries: 6
-      start_period: 10s
     networks: [knowledge-core]
+
+volumes:
+  app-data:
 
 networks:
   knowledge-core:
