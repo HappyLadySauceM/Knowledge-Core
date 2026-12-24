@@ -1000,7 +1000,7 @@ label:has(input[type="file"]:disabled) {
   color: var(--background);
   padding: 4px 8px;
   width: max-content;
-  max-width: 120px;
+  max-width: min(200px, 60cqw);
   opacity: 0;
   pointer-events: none;
   visibility: hidden;
