@@ -10,7 +10,7 @@ const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
 assert.match(version, /^v\d+\.\d+\.\d+$/);
 assert.equal(version, process.env.GITHUB_REF_NAME);
 assert.equal(commit, git("rev-parse", "HEAD"));
-git("merge-base", "--is-ancestor", commit, "refs/remotes/origin/release");
+git("merge-base", "--is-ancestor", commit, "refs/remotes/origin/main");
 const previous = git("tag", "--merged", "HEAD^", "--sort=-version:refname")
   .split("\n")
   .find((tag) => /^v\d+\.\d+\.\d+$/.test(tag));
@@ -59,7 +59,7 @@ async function migrations(dir) {
   );
 }
 const manifest = {
-  source_branch: "release",
+  source_branch: "main",
   version,
   commit,
   notes,

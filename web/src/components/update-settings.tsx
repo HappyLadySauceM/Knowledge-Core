@@ -7,7 +7,8 @@ const descriptions = {
   checking: "正在检查稳定版本…",
   disabled: "部署配置已关闭联网检查。",
   missing_key: "未找到有效的发行公钥，已暂停联网检查。",
-  no_manifest: "release 分支尚无可用的稳定版清单。",
+  no_release: "GitHub Releases 尚未发布正式版。",
+  no_manifest: "最新正式版缺少更新清单。",
   unavailable: "暂时无法获取发行清单或签名，请稍后重试。",
   invalid_signature: "清单签名验证失败，已拒绝本次结果。",
   invalid_manifest: "清单格式或目标平台不符合要求，已拒绝本次结果。",
@@ -69,7 +70,7 @@ export function UpdateSettings() {
             )}
           </section>
           <section className="panel">
-            <h2>稳定通道 · release</h2>
+            <h2>稳定通道 · GitHub Releases</h2>
             <p role="status">
               {busy ? descriptions.checking : descriptions[data.state]}
             </p>

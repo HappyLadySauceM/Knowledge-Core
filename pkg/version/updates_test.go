@@ -62,12 +62,16 @@ func TestStableUpdateCheck(t *testing.T) {
 		{"wrong tag", "v1.10.0", "linux/amd64", "node24-musl", "invalid_manifest"},
 		{"tamper", "v1.10.0", "linux/amd64", "node24-musl", "invalid_signature"},
 		{"redirect", "v1.10.0", "linux/amd64", "node24-musl", "unavailable"},
-		{"missing", "v1.10.0", "linux/amd64", "node24-musl", "no_manifest"},
+		{"missing", "v1.10.0", "linux/amd64", "node24-musl", "no_release"},
+		{"draft", "v1.10.0", "linux/amd64", "node24-musl", "invalid_manifest"},
+		{"prerelease", "v1.10.0", "linux/amd64", "node24-musl", "invalid_manifest"},
+		{"missing manifest", "v1.10.0", "linux/amd64", "node24-musl", "no_manifest"},
+		{"rate limited", "v1.10.0", "linux/amd64", "node24-musl", "unavailable"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := Release{SourceBranch: "release", Version: tc.version, Platform: tc.platform, Runtime: tc.runtime, MinLauncher: 1, MinVersion: "v0.1.0", PublishedAt: time.Now(), Commit: strings.Repeat("a", 40), Size: 10, SHA256: strings.Repeat("0", 64), Archive: "knowledge-core-" + tc.version + "-linux-amd64.tar.gz"}
+			r := Release{SourceBranch: "main", Version: tc.version, Platform: tc.platform, Runtime: tc.runtime, MinLauncher: 1, MinVersion: "v0.1.0", PublishedAt: time.Now(), Commit: strings.Repeat("a", 40), Size: 10, SHA256: strings.Repeat("0", 64), Archive: "knowledge-core-" + tc.version + "-linux-amd64.tar.gz"}
 			if tc.name == "wrong branch" {
-				r.SourceBranch = "main"
+				r.SourceBranch = "release"
 			}
 			if tc.name == "wrong tag" {
 				r.Version = "v1.11.0"
@@ -97,9 +101,20 @@ func TestStableUpdateCheck(t *testing.T) {
 					return
 				}
 				switch req.URL.Path {
-				case "/HappyLadySauceM/Knowledge-Core/refs/heads/release/pkg/version/VERSION":
-					_, _ = w.Write([]byte(tc.version + "\n"))
+				case "/repos/HappyLadySauceM/Knowledge-Core/releases/latest":
+					if req.Host != "api.github.com" {
+						t.Errorf("unexpected release host %q", req.Host)
+					}
+					if tc.name == "rate limited" {
+						w.WriteHeader(403)
+						return
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{"tag_name": tc.version, "draft": tc.name == "draft", "prerelease": tc.name == "prerelease"})
 				case "/HappyLadySauceM/Knowledge-Core/releases/download/" + tc.version + "/manifest.json":
+					if tc.name == "missing manifest" {
+						http.NotFound(w, req)
+						return
+					}
 					_, _ = w.Write(raw)
 				case "/HappyLadySauceM/Knowledge-Core/releases/download/" + tc.version + "/manifest.sig":
 					_, _ = w.Write([]byte(base64.StdEncoding.EncodeToString(sig)))

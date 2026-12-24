@@ -3,7 +3,7 @@ name: "ci: 构建并发布 Knowledge-Core 镜像"
 on:
   pull_request:
   push:
-    branches: [main, release]
+    branches: [main]
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
     inputs:
@@ -196,7 +196,7 @@ jobs:
           version=$(go run ./tools/imageversion)
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$version" == "$GITHUB_REF_NAME" ]]
-            git merge-base --is-ancestor HEAD refs/remotes/origin/release
+            git merge-base --is-ancestor HEAD refs/remotes/origin/main
           fi
           bash scripts/build/build-binary.sh "$version"
           (cd web && pnpm install --frozen-lockfile && pnpm build)
@@ -385,7 +385,7 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             fixed="$GITHUB_REF_NAME"
             channel=latest
-            newest=$(git tag --merged refs/remotes/origin/release --list | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+            newest=$(git tag --merged refs/remotes/origin/main --list | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
             if [[ "$newest" != "$fixed" ]]; then channel=''; fi
             for repo in "$GHCR" "$IMAGE"; do
               tags=$(crane ls "$repo")
