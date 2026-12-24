@@ -24,7 +24,7 @@ func (a *Account) ManageReader(action, username, email, name string) error {
 			return err
 		}
 		e, err := NewEmail(email)
-		if err != nil {
+		if err != nil && !(email == "" && a.state.Email == "") {
 			return err
 		}
 		if err = a.Rename(name); err != nil {

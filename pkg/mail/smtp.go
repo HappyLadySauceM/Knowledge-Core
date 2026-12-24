@@ -1,5 +1,5 @@
-// Package mail provides a bounded STARTTLS-only SMTP transport.
-// Package mail 提供有界且强制 STARTTLS 的 SMTP 传输。
+// Package mail provides a bounded TLS SMTP transport.
+// Package mail 提供有界且强制 TLS 的 SMTP 传输。
 package mail
 
 import (
@@ -19,6 +19,8 @@ import (
 // SMTPOptions defines the SMTP endpoint, authentication mode, sender, and network deadline.
 // SMTPOptions 定义 SMTP 地址、认证模式、发件人和网络截止时间。
 type SMTPOptions struct {
+	ImplicitTLS          bool
+	SenderName           string
 	Host                 string
 	Port                 int
 	Username             string
@@ -42,10 +44,10 @@ type SMTPTransport struct {
 	tracer  Tracer
 }
 
-// NewSMTPTransport validates the selected authentication mode and creates a STARTTLS-only sender.
-// NewSMTPTransport 校验指定的认证模式，并创建强制使用 STARTTLS 的邮件发送器。
+// NewSMTPTransport validates the selected authentication mode and creates a TLS sender.
+// NewSMTPTransport 校验指定的认证模式，并创建强制使用 TLS 的邮件发送器。
 func NewSMTPTransport(options SMTPOptions) (*SMTPTransport, error) {
-	if strings.TrimSpace(options.Host) == "" || strings.ContainsAny(options.Host, "\r\n \t") || options.Port < 1 || options.Port > 65535 || options.Timeout <= 0 {
+	if strings.ContainsAny(options.SenderName, "\r\n") || strings.TrimSpace(options.Host) == "" || strings.ContainsAny(options.Host, "\r\n \t") || options.Port < 1 || options.Port > 65535 || options.Timeout <= 0 {
 		return nil, errors.New("invalid SMTP endpoint or timeout")
 	}
 	from, err := mail.ParseAddress(options.From)
@@ -102,16 +104,22 @@ func (m *SMTPTransport) Send(ctx context.Context, to, subject, body string) (ret
 		}
 	}()
 	defer close(done)
-	client, err := smtp.NewClient(conn, m.options.Host)
+	var channel net.Conn = conn
+	if m.options.ImplicitTLS {
+		channel = tls.Client(conn, &tls.Config{ServerName: m.options.Host, MinVersion: tls.VersionTLS12})
+	}
+	client, err := smtp.NewClient(channel, m.options.Host)
 	if err != nil {
 		return fmt.Errorf("start SMTP client: %w", err)
 	}
 	defer client.Close()
-	if ok, _ := client.Extension("STARTTLS"); !ok {
-		return errors.New("SMTP server does not support STARTTLS")
-	}
-	if err := client.StartTLS(&tls.Config{ServerName: m.options.Host, MinVersion: tls.VersionTLS12}); err != nil {
-		return fmt.Errorf("secure SMTP connection: %w", err)
+	if !m.options.ImplicitTLS {
+		if ok, _ := client.Extension("STARTTLS"); !ok {
+			return errors.New("SMTP server does not support STARTTLS")
+		}
+		if err := client.StartTLS(&tls.Config{ServerName: m.options.Host, MinVersion: tls.VersionTLS12}); err != nil {
+			return fmt.Errorf("secure SMTP connection: %w", err)
+		}
 	}
 	if !m.options.AllowUnauthenticated {
 		if err := client.Auth(smtp.PlainAuth("", m.options.Username, m.options.Password, m.options.Host)); err != nil {
@@ -128,6 +136,7 @@ func (m *SMTPTransport) Send(ctx context.Context, to, subject, body string) (ret
 	if err != nil {
 		return fmt.Errorf("start SMTP message: %w", err)
 	}
+	fromAddress.Name = m.options.SenderName
 	message := []byte("From: " + fromAddress.String() + "\r\nTo: " + toAddress.String() + "\r\nSubject: " + subject + "\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n" + normalizeCRLF(body))
 	if _, err = writer.Write(message); err != nil {
 		return fmt.Errorf("write SMTP message: %w", errors.Join(err, writer.Close()))

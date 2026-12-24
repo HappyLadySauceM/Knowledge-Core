@@ -4,19 +4,15 @@ package svc
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
 	"errors"
 	"fmt"
-	agentapp "github.com/HappyLadySauceM/Knowledge-Core/internal/agent/application"
-	content "github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
-	contentinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/content/infrastructure"
-	notificationcontracts "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/contracts"
-	"github.com/HappyLadySauceM/Knowledge-Core/pkg/ephemeral"
-	sqlitemigrations "github.com/HappyLadySauceM/Knowledge-Core/sql/sqlite"
 	"io"
 	"log/slog"
 	"net"
+	"os"
 	"strconv"
 	"sync"
 	"time"
@@ -25,19 +21,24 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/assembly"
+	agentapp "github.com/HappyLadySauceM/Knowledge-Core/internal/agent/application"
+	content "github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
+	contentinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/content/infrastructure"
 	idapp "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	idinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/infrastructure"
 	mediaapp "github.com/HappyLadySauceM/Knowledge-Core/internal/media/application"
 	mediainfra "github.com/HappyLadySauceM/Knowledge-Core/internal/media/infrastructure"
 	notificationapp "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/application"
+	notificationcontracts "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/contracts"
 	notificationinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/infrastructure"
 	orgapp "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
 	orginfra "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/infrastructure"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/database"
-	"github.com/HappyLadySauceM/Knowledge-Core/pkg/mail"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/ephemeral"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/observability"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/version"
+	sqlitemigrations "github.com/HappyLadySauceM/Knowledge-Core/sql/sqlite"
 )
 
 // ServiceContext groups dependencies shared by handlers and health probes.
@@ -152,6 +153,7 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 		cache = ephemeral.NewRedis(client)
 	}
 	service.Cache = cache
+
 	cache, err = telemetry.InstrumentEphemeral(cache)
 	if err != nil {
 		return nil, err
@@ -197,30 +199,37 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 	}
 	if cfg.Identity.Enabled {
 		var preparer notificationcontracts.EmailPreparer = disabledEmail{}
-		if cfg.Notification.Enabled {
-			key, err := base64.StdEncoding.DecodeString(cfg.Notification.PayloadEncryptionKey)
-			if err != nil {
-				return nil, fmt.Errorf("decode notification payload encryption key: %w", err)
+		key, keyErr := base64.StdEncoding.DecodeString(os.Getenv("KNOWLEDGE_CORE_ACCESS_ENCRYPTION_KEY"))
+		if keyErr != nil || len(key) != 32 {
+			key = nil
+		}
+		n := cfg.Notification
+		m := &notificationinfra.MailManager{DB: db, Key: key, Timeout: n.SendTimeout, Relay: n.SMTPAllowUnauthenticated, Tracer: telemetry.ClientScope("smtp"), Initial: notificationcontracts.MailSettings{Enabled: n.Enabled, Recovery: n.Enabled, Host: n.SMTPHost, Port: n.SMTPPort, Username: n.SMTPUsername, Password: n.SMTPPassword, From: n.SMTPFrom}}
+		if m.Timeout <= 0 {
+			m.Timeout = 10 * time.Second
+		}
+		organizationStore := orginfra.NewStore(db)
+		access := &idapp.AccessConfig{OwnerID: organizationStore.OwnerID, Key: key, Mail: m, Memory: cfg.Cache.Driver == "memory", Proxy: len(cfg.Server.TrustedProxies) > 0, Initial: idapp.Channel{ClientID: cfg.Identity.GitHubClientID, Secret: cfg.Identity.GitHubSecret}, Client: idinfra.OAuthClient, RegistrationOpen: func(ctx context.Context) (bool, error) {
+			site, e := service.Content.Site(ctx)
+			return !site.RegistrationClosed, e
+		}}
+		if n.Enabled || key != nil {
+			payload, err := base64.StdEncoding.DecodeString(n.PayloadEncryptionKey)
+			if err != nil || len(payload) != 32 {
+				if n.Enabled {
+					return nil, errors.New("invalid notification key")
+				}
+				derived := sha256.Sum256(append([]byte("notification-payload:"), key...))
+				payload = derived[:]
 			}
 			outbox := notificationapp.NewTransactionalOutbox(notificationinfra.NewDeliveryWork(db))
-			mailer, err := mail.NewSMTPTransport(mail.SMTPOptions{
-				Tracer:               telemetry.ClientScope("smtp"),
-				Host:                 cfg.Notification.SMTPHost,
-				Port:                 cfg.Notification.SMTPPort,
-				Username:             cfg.Notification.SMTPUsername,
-				Password:             cfg.Notification.SMTPPassword,
-				From:                 cfg.Notification.SMTPFrom,
-				AllowUnauthenticated: cfg.Notification.SMTPAllowUnauthenticated,
-				Timeout:              cfg.Notification.SendTimeout,
-			})
-			if err != nil {
-				return nil, fmt.Errorf("configure SMTP transport: %w", err)
+			if n.WorkerCount <= 0 {
+				n.WorkerCount = 2
 			}
-			notificationService, err := notificationapp.NewService(outbox, mailer, key, notificationapp.WorkerConfig{
-				WorkerCount:  cfg.Notification.WorkerCount,
-				PollInterval: cfg.Notification.PollInterval,
-				SendTimeout:  cfg.Notification.SendTimeout,
-			}, assembly.NotificationObserver{Runtime: telemetry})
+			if n.PollInterval <= 0 {
+				n.PollInterval = time.Second
+			}
+			notificationService, err := notificationapp.NewService(outbox, m, payload, notificationapp.WorkerConfig{WorkerCount: n.WorkerCount, PollInterval: n.PollInterval, SendTimeout: m.Timeout}, assembly.NotificationObserver{Runtime: telemetry})
 			if err != nil {
 				return nil, fmt.Errorf("configure notification services: %w", err)
 			}
@@ -232,11 +241,10 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 			github = idinfra.NewGitHubClient(cfg.Identity.GitHubClientID, cfg.Identity.GitHubSecret, cfg.Identity.GitHubCallback, telemetry.HTTPTransport(nil))
 		}
 		identityStore := idinfra.NewStore(db, cache)
-		identityService, err := idapp.New(idapp.Dependencies{Profiles: identityStore, Tracer: telemetry.Scope("identity"), Accounts: identityStore, Sessions: identityStore, Tokens: identityStore, Flows: identityStore, Work: assembly.NewIdentityWork(db, telemetry), Passwords: idinfra.NewPasswords(), EmailPreparer: preparer, GitHub: github}, cfg.Identity.WebBaseURL, cfg.Identity.SessionIdleTTL, cfg.Identity.SessionMaxTTL)
+		identityService, err := idapp.New(idapp.Dependencies{Security: identityStore, State: cache, Access: access, Profiles: identityStore, Tracer: telemetry.Scope("identity"), Accounts: identityStore, Sessions: identityStore, Tokens: identityStore, Flows: identityStore, Work: assembly.NewIdentityWork(db, telemetry), Passwords: idinfra.NewPasswords(), EmailPreparer: preparer, GitHub: github}, cfg.Identity.WebBaseURL, cfg.Identity.SessionIdleTTL, cfg.Identity.SessionMaxTTL)
 		if err != nil {
 			return nil, fmt.Errorf("configure identity services: %w", err)
 		}
-		organizationStore := orginfra.NewStore(db)
 		service.Identity, service.Organization = identityService, orgapp.New(organizationStore)
 		service.configureAgent()
 	}

@@ -29,6 +29,15 @@ pnpm dev --experimental-https
 
 参阅 [架构](docs/architecture.md)、[领域设计](docs/domain-design.md)、[媒体存储](docs/media-storage.md)、[备份与恢复](docs/backup-restore.md)、[迁移](sql/migrate/README.md) 和 [接口文档](api/swagger/docs/swagger.yaml)。
 
+## 读者账号与登录保护
+
+读者在 `/account` 编辑资料、管理可见性、登录方式和设备。站主从后台「个人设置」进入。初始站主邮箱是占位地址，启用邮件服务后请先绑定并验证可收信的地址。
+
+1. 生成一次独立密钥（`openssl rand -base64 32`），通过 `KNOWLEDGE_CORE_ACCESS_ENCRYPTION_KEY` 注入后端，用于加密保存 SMTP 和第三方应用凭据。各实例共用同一密钥，升级、备份和恢复时保留它及已有通知载荷密钥。不要将密钥放入前端环境或提交到仓库。
+2. 将 `KNOWLEDGE_CORE_WEB_ORIGIN` 和 `KNOWLEDGE_CORE_IDENTITY_WEB_BASE_URL` 设为相同的对外 HTTPS 地址。Compose 会从前者设置后者。后台「站点设置 → 邮件服务」中配置 SMTP 并测试发信，按需开启密码找回、注册验证和安全提醒。
+3. 在「站点设置 → 登录与注册」中将对应回调地址填入 GitHub、Google、QQ 互联或微信开放平台网站应用，录入应用凭据并逐项启用。微信使用电脑网页扫码。强制停用读者唯一登录渠道后，站主可在用户管理中为其签发重置链接，核实身份后私下交付。
+4. 在「安全管理」调整重试及限流阈值、查看事件、解除限制或临时封禁 IP。内存模式的计数器仅对当前进程有效，多实例请共用 Redis。反向代理应覆盖外部传入的转发头，`KNOWLEDGE_CORE_SERVER_TRUSTED_PROXIES` 只填可信代理 IP 或网段。前后端分开部署时，将 `/api/v1/*` 直接代理到 Go 服务，保留 Host、Origin 和真实来源 IP，避免多个读者共用一个限流额度。
+
 ## 本地示例
 
 使用本地默认端口和 HTTPS 开发环境，先登录并完成首次改密。在 web 目录运行以下命令。密码仅在当前终端读取。

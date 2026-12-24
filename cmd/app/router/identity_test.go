@@ -99,6 +99,9 @@ func TestDefaultIdentityHTTPWorkflow(t *testing.T) {
 					token = cookie.Value
 				}
 			}
+			for _, path := range []string{"admin/settings/mail", "admin/settings/auth", "admin/security/policy", "admin/security/events"} {
+				request("GET", path, "", "", cookies, 403)
+			}
 			request("GET", "admin/updates", "", "", cookies, 403)
 			request("GET", "admin/updates/jobs/job", "", "", cookies, 403)
 			request("POST", "admin/updates/install", "{}", token, cookies, 403)
@@ -129,6 +132,17 @@ func TestDefaultIdentityHTTPWorkflow(t *testing.T) {
 			}
 			request("GET", "admin/articles", "", "", cookies, 403)
 			request("POST", "auth/logout", "", token, cookies, 200)
+		}
+		for i := 0; i < 6; i++ {
+			identifier := []string{"reader01", "reader01@example.com"}[i%2]
+			want := 401
+			if i >= 4 {
+				want = 429
+			}
+			retry := request("POST", "auth/login", `{"identifier":"`+identifier+`","password":"incorrect"}`, result.Data.Token, csrf.Result().Cookies(), want)
+			if want == 429 && retry.Header().Get("Retry-After") == "" {
+				t.Fatal("missing retry interval")
+			}
 		}
 	})
 	body := `{"identifier":"owner@example.com","password":"Long!LocalOwner97"}`

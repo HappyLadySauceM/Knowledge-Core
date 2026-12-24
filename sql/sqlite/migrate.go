@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"sort"
 )
@@ -17,8 +18,22 @@ var migrations embed.FS
 
 // Apply migrates within one immediate transaction and rejects changed applied SQL.
 // Apply 在一个立即写事务中迁移，并拒绝已应用 SQL 发生变更。
-func Apply(ctx context.Context, db *sql.DB) error {
-	tx, err := db.BeginTx(ctx, nil)
+func Apply(ctx context.Context, db *sql.DB) (result error) {
+	// Rebuilding users must not cascade deletes into dependent tables. Check all references before commit.
+	// 重建用户表时避免级联删除关联数据，提交前检查全部外键。
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err = conn.ExecContext(ctx, "PRAGMA foreign_keys=OFF"); err != nil {
+		return err
+	}
+	defer func() {
+		_, restoreErr := conn.ExecContext(context.Background(), "PRAGMA foreign_keys=ON")
+		result = errors.Join(result, restoreErr)
+	}()
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -55,6 +70,13 @@ func Apply(ctx context.Context, db *sql.DB) error {
 		if _, err = tx.ExecContext(ctx, "INSERT INTO schema_migrations (name,checksum) VALUES (?,?)", e.Name(), sum); err != nil {
 			return err
 		}
+	}
+	var broken int
+	if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM pragma_foreign_key_check").Scan(&broken); err != nil {
+		return err
+	}
+	if broken != 0 {
+		return fmt.Errorf("SQLite foreign key violations: %d", broken)
 	}
 	return tx.Commit()
 }

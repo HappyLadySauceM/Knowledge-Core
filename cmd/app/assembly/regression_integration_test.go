@@ -15,6 +15,8 @@ import (
 	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	idomain "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
 	idinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/infrastructure"
+	notification "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/contracts"
+	ninfra "github.com/HappyLadySauceM/Knowledge-Core/internal/notification/infrastructure"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -287,5 +289,180 @@ func TestMigrationRejectsInvalidLegacyOwnership(t *testing.T) {
 	var count int64
 	if e := db.Raw("SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='organizations' AND column_name='version'").Scan(&count).Error; e != nil || count != 0 {
 		t.Fatal("failed migration partially applied", e)
+	}
+}
+
+type noMailProvider struct{ githubStub }
+
+func (noMailProvider) Exchange(context.Context, string, string, string) (identity.GitHubProfile, error) {
+	return identity.GitHubProfile{Subject: "opaque-subject", Name: "读者"}, nil
+}
+
+func TestReaderFederationAndLoginProtection(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			f := organizationFixture(t, backend)
+			cache := ephemeral.NewMemory(200)
+			defer cache.Close()
+			settings := &identity.AccessConfig{Key: make([]byte, 32), RegistrationOpen: func(context.Context) (bool, error) { return true, nil }, Client: func(string, identity.Channel) identity.GitHubProvider { return noMailProvider{} }}
+			s, e := identity.New(identity.Dependencies{Accounts: f.ids, Profiles: f.ids, Sessions: f.ids, Tokens: f.ids, Security: f.ids, State: cache, Flows: idinfra.NewStore(f.db, cache), Access: settings, Work: assembly.NewIdentityWork(f.db, nil), Passwords: passwordStub{}, EmailPreparer: f.mail}, "https://example.com", 30*time.Minute, 24*time.Hour)
+			check := func(e error) {
+				t.Helper()
+				if e != nil {
+					t.Fatal(e)
+				}
+			}
+			check(e)
+			cfg, e := s.AuthSettings(f.ctx)
+			check(e)
+			for key := range cfg.Channels {
+				cfg.Channels[key] = identity.Channel{Enabled: true, ClientID: "app", Secret: "sample"}
+			}
+			_, e = s.SaveAuth(f.ctx, cfg)
+			check(e)
+			cfg, e = s.AuthSettings(f.ctx)
+			check(e)
+			if cfg.Channels["qq"].Secret != "" || !cfg.Channels["qq"].HasSecret {
+				t.Fatal("secret response")
+			}
+			begin := func(provider string) identity.CompleteGitHubCommand {
+				link, browser, e := s.BeginOAuth(f.ctx, provider, identity.OAuthLogin, identity.Session{})
+				check(e)
+				u, e := url.Parse(link)
+				check(e)
+				return identity.CompleteGitHubCommand{State: u.Query().Get("state"), Browser: browser, Code: "sample"}
+			}
+			var reader identity.AuthenticationResult
+			for name := range cfg.Channels {
+				cmd := begin(name)
+				r, _, e := s.CompleteOAuth(f.ctx, name, cmd)
+				check(e)
+				if r.User.Email != "" || r.User.Username == "" {
+					t.Fatal("missing optional-email reader")
+				}
+				if _, _, e = s.CompleteOAuth(f.ctx, name, cmd); !errors.Is(e, identity.ErrInvalidToken) {
+					t.Fatal("replayed callback", e)
+				}
+				again, _, e := s.CompleteOAuth(f.ctx, name, begin(name))
+				check(e)
+				if r.User.ID != again.User.ID {
+					t.Fatal("duplicate account")
+				}
+				if name == "qq" {
+					reader = r
+				}
+			}
+			c := cfg.Channels["qq"]
+			c.Enabled = false
+			cfg.Channels["qq"] = c
+			num, e := s.SaveAuth(f.ctx, cfg)
+			check(e)
+			if num != 1 {
+				t.Fatalf("affected %d", num)
+			}
+			if _, e = s.Unbind(f.ctx, reader.Session, "qq"); !errors.Is(e, identity.ErrConflict) {
+				t.Fatal("removed only credential", e)
+			}
+			owner := string(f.account(t, "admin@example.com").Snapshot().ID)
+			link, e := s.ManageReader(f.ctx, owner, reader.User.ID, "reset-password", identity.ReaderEdit{})
+			check(e)
+			check(s.ResetPassword(f.ctx, identity.ResetPasswordCommand{Token: strings.Split(link, "token=")[1], Password: "Valid-passphrase#2026"}))
+			_, e = s.SaveAuth(f.ctx, cfg)
+			check(e)
+			if _, _, e = s.BeginOAuth(f.ctx, "qq", identity.OAuthLogin, identity.Session{}); !errors.Is(e, identity.ErrUnavailable) {
+				t.Fatal("disabled channel available")
+			}
+			p := identity.DefaultPolicy()
+			p.Pair = 2
+			p.Account = 4
+			p.IPs = 2
+			check(s.SavePolicy(f.ctx, p))
+			login := func(ip, pass string) error {
+				_, e := s.Login(f.ctx, identity.LoginCommand{Source: identity.Source{IP: ip}, Identifier: reader.User.Username, Password: pass})
+				return e
+			}
+			var limited *identity.Throttled
+			for _, ip := range []string{"192.0.2.1", "192.0.2.2"} {
+				if !errors.Is(login(ip, "wrong"), identity.ErrInvalidCredentials) {
+					t.Fatal("first failure")
+				}
+				if !errors.As(login(ip, "wrong"), &limited) {
+					t.Fatal("missing pair lock")
+				}
+			}
+			if !errors.As(login("192.0.2.3", "Valid-passphrase#2026"), &limited) {
+				t.Fatal("missing account lock")
+			}
+			check(s.Unlock(f.ctx, owner, identity.Source{IP: "192.0.2.4"}, "", reader.User.ID))
+			check(login("192.0.2.1", "Valid-passphrase#2026"))
+			check(s.Ban(f.ctx, owner, identity.Source{IP: "192.0.2.4"}, "192.0.2.5", "test", 15))
+			if _, e = s.RequestLimit(f.ctx, "192.0.2.5", "blog-comment", 15); !errors.As(e, &limited) {
+				t.Fatal("manual ban missing", e)
+			}
+		})
+	}
+}
+
+func TestReaderVerificationAndReset(t *testing.T) {
+	for _, db := range []string{"sqlite", "postgres"} {
+		t.Run(db, func(t *testing.T) {
+			f := organizationFixture(t, db)
+			check := func(e error) {
+				t.Helper()
+				if e != nil {
+					t.Fatal(e)
+				}
+			}
+			m := &ninfra.MailManager{DB: f.db, Key: make([]byte, 32), Timeout: time.Second}
+			cfg := notification.MailSettings{Enabled: true, Verify: true, Recovery: true, Host: "mail.example.org", Port: 587, Username: "noreply", Password: "smtp-credential", From: "noreply@example.org"}
+			check(m.Save(f.ctx, cfg))
+			view, e := m.Settings(f.ctx)
+			check(e)
+			if !view.HasPassword || view.Password != "" {
+				t.Fatal("incorrect password redaction")
+			}
+			check(m.Save(f.ctx, view))
+			if e = m.Save(f.ctx, view); e == nil {
+				t.Fatal("stale write")
+			}
+			s, e := identity.New(identity.Dependencies{Accounts: f.ids, Profiles: f.ids, Sessions: f.ids, Tokens: f.ids, Security: f.ids, Flows: f.ids, Access: &identity.AccessConfig{Mail: m, RegistrationOpen: func(context.Context) (bool, error) { return true, nil }}, Work: assembly.NewIdentityWork(f.db, nil), Passwords: passwordStub{}, EmailPreparer: f.mail}, "https://example.com", 30*time.Minute, 24*time.Hour)
+			check(e)
+			owner := string(f.account(t, idomain.BootstrapEmail).Snapshot().ID)
+			check(s.VerifyAddress(f.ctx, owner, "real-owner@example.org", "", ""))
+			verify := f.mail.token(t)
+			if e = s.ConfirmAddress(f.ctx, verify, "", ""); !errors.Is(e, identity.ErrInvalidToken) {
+				t.Fatal("missing user accepted", e)
+			}
+			check(s.ConfirmAddress(f.ctx, verify, owner, ""))
+			saved, e := f.ids.AccountByEmail(f.ctx, "real-owner@example.org")
+			check(e)
+			if saved.Snapshot().VerifiedAt == nil || string(saved.Snapshot().ID) != owner {
+				t.Fatal("owner address not verified")
+			}
+			const email = "new-reader@example.org"
+			const pass = "Secret-1234-demo"
+			check(s.VerifyAddress(f.ctx, "", email, "new-reader", pass))
+			if _, e = f.ids.AccountByEmail(f.ctx, email); !errors.Is(e, identity.ErrNotFound) {
+				t.Fatal("account created before verification")
+			}
+			token := f.mail.token(t)
+			if e = s.ConfirmAddress(f.ctx, token, "", "wrong"); !errors.Is(e, identity.ErrInvalidCredentials) {
+				t.Fatal("invalid confirmation accepted")
+			}
+			check(s.ConfirmAddress(f.ctx, token, "", pass))
+			if e = s.ConfirmAddress(f.ctx, token, "", pass); !errors.Is(e, identity.ErrInvalidToken) {
+				t.Fatal("verification reused", e)
+			}
+			u, e := s.Login(f.ctx, identity.LoginCommand{Identifier: email, Password: pass})
+			check(e)
+			if u.User.EmailVerifiedAt == nil {
+				t.Fatal("missing verification")
+			}
+			check(s.RequestPasswordReset(f.ctx, email))
+			check(s.ResetPassword(f.ctx, identity.ResetPasswordCommand{Token: f.mail.token(t), Password: "Changed-pass#2026"}))
+			if _, _, e = s.Authenticate(f.ctx, u.SessionToken); e == nil {
+				t.Fatal("old session survived reset")
+			}
+		})
 	}
 }

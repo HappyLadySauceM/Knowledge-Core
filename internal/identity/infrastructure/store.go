@@ -12,6 +12,7 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/contracts"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/ephemeral"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -60,6 +61,7 @@ type credentialRow struct {
 func (credentialRow) TableName() string { return "password_credentials" }
 
 type tokenRow struct {
+	Pending    string
 	ID         string  `gorm:"primaryKey;type:uuid"`
 	UserID     *string `gorm:"type:uuid"`
 	Email      string
@@ -123,9 +125,9 @@ func (s *Store) AccountByUsername(ctx context.Context, username string) (domain.
 	}
 	return s.restoreAccount(ctx, r)
 }
-func (s *Store) AccountByExternal(ctx context.Context, subject string) (domain.Account, error) {
+func (s *Store) AccountByExternal(ctx context.Context, provider, subject string) (domain.Account, error) {
 	var r identityRow
-	if err := s.db.WithContext(ctx).First(&r, "provider='github' AND subject=?", subject).Error; err != nil {
+	if err := s.db.WithContext(ctx).First(&r, "provider=? AND subject=?", provider, subject).Error; err != nil {
 		return domain.Account{}, missing(err)
 	}
 	return s.Account(ctx, r.UserID, false)
@@ -136,8 +138,19 @@ func (s *Store) restoreAccount(ctx context.Context, r userRow) (domain.Account, 
 		return domain.Account{}, err
 	}
 	var ext identityRow
-	if err := s.db.WithContext(ctx).First(&ext, "user_id=? AND provider='github'", r.ID).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+	var all []identityRow
+	if err := s.db.WithContext(ctx).Where("user_id=?", r.ID).Find(&all).Error; err != nil {
 		return domain.Account{}, err
+	}
+	var others [3]domain.External
+	i := 0
+	for _, x := range all {
+		if x.Provider == "github" {
+			ext = x
+		} else if i < len(others) {
+			others[i] = domain.ExternalCredential(x.Provider, x.Subject, x.Email)
+			i++
+		}
 	}
 	var verified *int64
 	if r.EmailVerifiedAt != nil {
@@ -148,7 +161,7 @@ func (s *Store) restoreAccount(ctx context.Context, r userRow) (domain.Account, 
 	if r.Username != nil {
 		username = *r.Username
 	}
-	return domain.RestoreAccount(domain.AccountState{ID: domain.AccountID(r.ID), Email: domain.Email(r.NormalizedEmail), Username: username, DisplayName: r.DisplayName, Status: domain.AccountStatus(r.Status), VerifiedAt: verified, ReaderRegistration: r.ReaderRegistration, SecurityVersion: r.SecurityVersion, PasswordHash: c.PasswordHash, GitHubSubject: ext.Subject, GitHubEmail: ext.Email, MustChangePassword: r.MustChangePassword})
+	return domain.RestoreAccount(domain.AccountState{ID: domain.AccountID(r.ID), Email: domain.Email(r.NormalizedEmail), Username: username, DisplayName: r.DisplayName, Status: domain.AccountStatus(r.Status), VerifiedAt: verified, ReaderRegistration: r.ReaderRegistration, SecurityVersion: r.SecurityVersion, PasswordHash: c.PasswordHash, Others: others, GitHubSubject: ext.Subject, GitHubEmail: ext.Email, MustChangePassword: r.MustChangePassword})
 }
 func (s *Store) InsertAccount(ctx context.Context, a domain.Account) error {
 	v := a.Snapshot()
@@ -163,7 +176,11 @@ func (s *Store) InsertAccount(ctx context.Context, a domain.Account) error {
 		username = &v.Username
 	}
 	r := userRow{ID: string(v.ID), Email: string(v.Email), Username: username, NormalizedEmail: string(v.Email), DisplayName: v.DisplayName, Status: string(v.Status), EmailVerifiedAt: verified, ReaderRegistration: v.ReaderRegistration, SecurityVersion: v.SecurityVersion, MustChangePassword: v.MustChangePassword, CreatedAt: now, UpdatedAt: now}
-	if err := s.db.WithContext(ctx).Create(&r).Error; err != nil {
+	q := s.db.WithContext(ctx)
+	if v.Email == "" {
+		q = q.Omit("Email", "NormalizedEmail")
+	}
+	if err := q.Create(&r).Error; err != nil {
 		return conflict(err)
 	}
 	return s.saveCredentials(ctx, v, now)
@@ -182,11 +199,13 @@ func (s *Store) SaveAccount(ctx context.Context, a domain.Account) (notification
 		username = v.Username
 	}
 	updates := map[string]any{"display_name": v.DisplayName, "security_version": v.SecurityVersion, "status": v.Status, "must_change_password": v.MustChangePassword, "username": username, "updated_at": now}
-	if v.ReaderRegistration {
+	if v.Email != "" {
 		updates["email"] = v.Email
 		updates["normalized_email"] = v.Email
 		if v.VerifiedAt == nil {
 			updates["email_verified_at"] = nil
+		} else {
+			updates["email_verified_at"] = time.Unix(*v.VerifiedAt, 0).UTC()
 		}
 	}
 	r := s.db.WithContext(ctx).Model(&userRow{}).Where("id=? AND security_version=?", v.ID, a.LoadedSecurityVersion()).Updates(updates)
@@ -210,13 +229,24 @@ func (s *Store) saveCredentials(ctx context.Context, v domain.AccountState, now 
 			return err
 		}
 	}
-	if v.GitHubSubject == "" {
-		return s.db.WithContext(ctx).Where("user_id=? AND provider='github'", v.ID).Delete(&identityRow{}).Error
+	q := s.db.WithContext(ctx).Where("user_id=?", v.ID)
+	var keep []string
+	for _, x := range v.Credentials() {
+		id, err := cryptoutil.NewID()
+		if err != nil {
+			return err
+		}
+		provider, subject, email := x.Values()
+		r := identityRow{ID: id, UserID: string(v.ID), Provider: provider, Subject: subject, Email: email, CreatedAt: now}
+		if err := s.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "user_id"}, {Name: "provider"}}, DoUpdates: clause.AssignmentColumns([]string{"subject", "email"})}).Create(&r).Error; err != nil {
+			return conflict(err)
+		}
+		keep = append(keep, provider)
 	}
-	// A single GitHub credential uses its aggregate ID; existing rows retain their ID on conflict.
-	// 唯一的 GitHub 凭据使用聚合 ID；已存在的记录在冲突更新时保留原 ID。
-	r := identityRow{ID: string(v.ID), UserID: string(v.ID), Provider: "github", Subject: v.GitHubSubject, Email: v.GitHubEmail, CreatedAt: now}
-	return conflict(s.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "user_id"}, {Name: "provider"}}, DoUpdates: clause.AssignmentColumns([]string{"subject", "email"})}).Create(&r).Error)
+	if len(keep) > 0 {
+		q = q.Where("provider NOT IN ?", keep)
+	}
+	return q.Delete(&identityRow{}).Error
 }
 func (s *Store) Session(ctx context.Context, id string, lock bool) (domain.Session, error) {
 	var r sessionRow
@@ -300,7 +330,7 @@ func (s *Store) Token(ctx context.Context, hash string, lock bool) (domain.Actio
 		n := r.ConsumedAt.Unix()
 		consumed = &n
 	}
-	return domain.RestoreToken(domain.TokenState{ID: domain.TokenID(r.ID), UserID: uid, Email: domain.Email(r.Email), Purpose: domain.TokenPurpose(r.Purpose), Hash: domain.Digest(r.TokenHash), ExpiresAt: r.ExpiresAt.Unix(), ConsumedAt: consumed})
+	return domain.RestoreToken(domain.TokenState{Pending: r.Pending, ID: domain.TokenID(r.ID), UserID: uid, Email: domain.Email(r.Email), Purpose: domain.TokenPurpose(r.Purpose), Hash: domain.Digest(r.TokenHash), ExpiresAt: r.ExpiresAt.Unix(), ConsumedAt: consumed})
 }
 func (s *Store) InsertToken(ctx context.Context, t domain.ActionToken) error {
 	v := t.Snapshot()
@@ -309,14 +339,14 @@ func (s *Store) InsertToken(ctx context.Context, t domain.ActionToken) error {
 		n := string(v.UserID)
 		uid = &n
 	}
-	return conflict(s.db.WithContext(ctx).Create(&tokenRow{ID: string(v.ID), UserID: uid, Email: string(v.Email), Purpose: string(v.Purpose), TokenHash: string(v.Hash), ExpiresAt: time.Unix(v.ExpiresAt, 0).UTC(), CreatedAt: time.Now().UTC()}).Error)
+	return conflict(s.db.WithContext(ctx).Create(&tokenRow{Pending: v.Pending, ID: string(v.ID), UserID: uid, Email: string(v.Email), Purpose: string(v.Purpose), TokenHash: string(v.Hash), ExpiresAt: time.Unix(v.ExpiresAt, 0).UTC(), CreatedAt: time.Now().UTC()}).Error)
 }
 func (s *Store) SaveToken(ctx context.Context, t domain.ActionToken) error {
 	v := t.Snapshot()
 	if v.ConsumedAt == nil {
 		return domain.ErrInvalidToken
 	}
-	r := s.db.WithContext(ctx).Model(&tokenRow{}).Where("id=? AND consumed_at IS NULL", v.ID).Update("consumed_at", time.Unix(*v.ConsumedAt, 0).UTC())
+	r := s.db.WithContext(ctx).Model(&tokenRow{}).Where("id=? AND consumed_at IS NULL", v.ID).Updates(map[string]any{"consumed_at": time.Unix(*v.ConsumedAt, 0).UTC(), "pending": ""})
 	if r.Error != nil {
 		return r.Error
 	}
@@ -325,8 +355,14 @@ func (s *Store) SaveToken(ctx context.Context, t domain.ActionToken) error {
 	}
 	return nil
 }
-func (s *Store) InvalidateTokens(ctx context.Context, email string, p domain.TokenPurpose, now time.Time) error {
-	return s.db.WithContext(ctx).Model(&tokenRow{}).Where("email=? AND purpose=? AND consumed_at IS NULL", email, p).Update("consumed_at", now).Error
+func (s *Store) InvalidateTokens(ctx context.Context, target string, p domain.TokenPurpose, now time.Time) error {
+	q := s.db.WithContext(ctx).Model(&tokenRow{}).Where("purpose=? AND consumed_at IS NULL", p)
+	if p == domain.PasswordReset {
+		q = q.Where("user_id=?", target)
+	} else {
+		q = q.Where("email=?", target)
+	}
+	return q.Updates(map[string]any{"consumed_at": now, "pending": ""}).Error
 }
 func (s *Store) AccountProfile(ctx context.Context, id string) (contracts.AccountProfile, error) {
 	var r userRow

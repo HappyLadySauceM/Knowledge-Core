@@ -161,6 +161,14 @@ func (s *Service) Run(ctx context.Context, log *slog.Logger) {
 			workers.Wait()
 			return
 		}
+		if gate, ok := s.transport.(interface{ Enabled(context.Context) bool }); ok && !gate.Enabled(ctx) {
+			<-slots
+			if !wait(ctx, s.pollInterval) {
+				workers.Wait()
+				return
+			}
+			continue
+		}
 		claimStarted := time.Now()
 		message, err := s.outbox.Claim(ctx)
 		if err != nil {
@@ -350,6 +358,7 @@ func loadTemplates() (map[TemplateID]templateDefinition, error) {
 		name      string
 		injectTTL bool
 	}{
+		{"security-alert", "KnowledgeCore security alert", "security-alert.tmpl", false},
 		{TemplateEmailVerification, "Verify your email address", "email-verification.tmpl", true},
 		{TemplatePasswordReset, "Reset your password", "password-reset.tmpl", true},
 		{TemplateOrganizationInvite, "Organization invitation", "organization-invitation.tmpl", false},

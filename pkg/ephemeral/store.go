@@ -40,9 +40,11 @@ type Counter struct {
 // Cancellation after a Redis command is sent cannot prove that the server made no change.
 // Redis 命令发出后发生取消，不能证明服务端未产生变更。
 type Store interface {
+	Update(context.Context, []string, time.Duration, func([]string) error) error
 	Set(context.Context, string, string, time.Duration) error
 	Take(context.Context, string) (string, error)
 	Allow(context.Context, []Counter) (bool, error)
+	AllowDelay(context.Context, []Counter) (time.Duration, error)
 	Ping(context.Context) error
 	Close() error
 }
@@ -125,20 +127,24 @@ func (m *Memory) Take(ctx context.Context, key string) (string, error) {
 	return e.value, nil
 }
 func (m *Memory) Allow(ctx context.Context, counters []Counter) (bool, error) {
+	delay, e := m.AllowDelay(ctx, counters)
+	return e == nil && delay == 0, e
+}
+func (m *Memory) AllowDelay(ctx context.Context, counters []Counter) (time.Duration, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.check(ctx); err != nil {
-		return false, err
+		return 0, err
 	}
 	if err := validateCounters(counters); err != nil {
-		return false, err
+		return 0, err
 	}
 	now := time.Now()
 	missing := 0
 	for _, c := range counters {
 		e, ok := m.entries[c.Key]
 		if ok && e.expires.After(now) && !e.counter {
-			return false, ErrType
+			return 0, ErrType
 		}
 		if !ok {
 			missing++
@@ -153,24 +159,24 @@ func (m *Memory) Allow(ctx context.Context, counters []Counter) (bool, error) {
 			}
 		}
 		if len(m.entries)+missing > m.capacity {
-			return false, ErrCapacity
+			return 0, ErrCapacity
 		}
 	}
-	allowed := true
+	var retry time.Duration
 	for _, c := range counters {
 		e := m.entries[c.Key]
 		if !e.expires.After(now) {
 			e = entry{counter: true, expires: now.Add(c.Window.Truncate(time.Millisecond))}
 		}
 		if e.count >= c.Limit {
-			allowed = false
+			retry = max(retry, e.expires.Sub(now))
 		}
 		if e.count < math.MaxInt64 {
 			e.count++
 		}
 		m.entries[c.Key] = e
 	}
-	return allowed, nil
+	return retry, nil
 }
 func (m *Memory) Ping(ctx context.Context) error {
 	m.mu.Lock()
@@ -304,7 +310,7 @@ for i=1,#KEYS do
 end
 local blocked=0
 for i=1,#KEYS do
- if not less(counts[i],ARGV[(i-1)*2+1]) then blocked=1 end
+ if not less(counts[i],ARGV[(i-1)*2+1]) then blocked=math.max(blocked,1,redis.call('PTTL',KEYS[i])) end
  if fresh[i] then
   redis.call('HSET',KEYS[i],'count',0)
   redis.call('PEXPIRE',KEYS[i],ARGV[(i-1)*2+2])
@@ -315,11 +321,15 @@ return blocked
 `)
 
 func (r *Redis) Allow(ctx context.Context, counters []Counter) (bool, error) {
+	delay, e := r.AllowDelay(ctx, counters)
+	return e == nil && delay == 0, e
+}
+func (r *Redis) AllowDelay(ctx context.Context, counters []Counter) (time.Duration, error) {
 	if err := r.check(ctx); err != nil {
-		return false, err
+		return 0, err
 	}
 	if err := validateCounters(counters); err != nil {
-		return false, err
+		return 0, err
 	}
 	keys := make([]string, 0, len(counters))
 	args := make([]any, 0, 2*len(counters))
@@ -329,9 +339,9 @@ func (r *Redis) Allow(ctx context.Context, counters []Counter) (bool, error) {
 	}
 	blocked, err := allowScript.Run(ctx, r.client, keys, args...).Int64()
 	if err != nil {
-		return false, redisError(err)
+		return 0, redisError(err)
 	}
-	return blocked == 0, nil
+	return time.Duration(blocked) * time.Millisecond, nil
 }
 func (r *Redis) Ping(ctx context.Context) error {
 	if err := r.check(ctx); err != nil {
@@ -350,4 +360,91 @@ func (r *Redis) Close() error {
 		}
 	})
 	return r.closeErr
+}
+
+// Update changes related temporary values atomically. The callback may run again on Redis contention.
+// Update 原子修改关联临时值，Redis 写冲突时可能重新计算。
+func (m *Memory) Update(ctx context.Context, keys []string, ttl time.Duration, f func([]string) error) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if e := m.check(ctx); e != nil {
+		return e
+	}
+	now := time.Now()
+	if len(m.entries)+len(keys) > m.capacity {
+		m.sweep(now)
+	}
+	missing := 0
+	vals := make([]string, len(keys))
+	for i, k := range keys {
+		if e := validateState(k, ttl); e != nil {
+			return e
+		}
+		v, ok := m.entries[k]
+		if !ok {
+			missing++
+		}
+		if v.expires.After(now) {
+			if v.counter {
+				return ErrType
+			}
+			vals[i] = v.value
+		}
+	}
+	if len(m.entries)+missing > m.capacity {
+		return ErrCapacity
+	}
+	if err := f(vals); err != nil {
+		return err
+	}
+	for i, k := range keys {
+		if vals[i] == "" {
+			delete(m.entries, k)
+		} else {
+			m.entries[k] = entry{value: vals[i], expires: now.Add(ttl)}
+		}
+	}
+	return nil
+}
+func (r *Redis) Update(ctx context.Context, keys []string, ttl time.Duration, f func([]string) error) error {
+	if e := r.check(ctx); e != nil {
+		return e
+	}
+	for _, k := range keys {
+		if e := validateState(k, ttl); e != nil {
+			return e
+		}
+	}
+	for attempt := 0; attempt < 12; attempt++ {
+		err := r.client.Watch(ctx, func(tx *redis.Tx) error {
+			raw, e := tx.MGet(ctx, keys...).Result()
+			if e != nil {
+				return e
+			}
+			vals := make([]string, len(keys))
+			for i, v := range raw {
+				if v != nil {
+					vals[i] = v.(string)
+				}
+			}
+			if e = f(vals); e != nil {
+				return e
+			}
+			_, e = tx.TxPipelined(ctx, func(p redis.Pipeliner) error {
+				for i, k := range keys {
+					if vals[i] == "" {
+						p.Del(ctx, k)
+					} else {
+						p.Set(ctx, k, vals[i], ttl)
+					}
+				}
+				return nil
+			})
+			return e
+		}, keys...)
+		if !errors.Is(err, redis.TxFailedErr) {
+			return redisError(err)
+		}
+	}
+	return redis.TxFailedErr
 }

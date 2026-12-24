@@ -117,6 +117,12 @@ func (s *Store) RequireEmptyDeployment(ctx context.Context) error {
 	return nil
 }
 
+func (s *Store) OwnerID(ctx context.Context) (string, error) {
+	var id string
+	err := s.db.WithContext(ctx).Table("organizations o").Select("m.user_id").Joins("JOIN memberships m ON m.organization_id=o.id AND m.id=o.owner_membership_id").Where("m.status='active'").Row().Scan(&id)
+	return id, err
+}
+
 // OrganizationCount reads deployment cardinality for startup validation without mutating organizations.
 // OrganizationCount 读取部署的组织数量用于启动校验，不修改组织数据。
 func (s *Store) OrganizationCount(ctx context.Context) (int64, error) {

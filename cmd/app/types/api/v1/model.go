@@ -49,6 +49,8 @@ type UserResponse struct {
 	MustChangePassword bool   `json:"must_change_password"`
 }
 type SessionResponse struct {
+	IP         string `json:"ip"`
+	Device     string `json:"device"`
 	Current    bool   `json:"current"`
 	ID         string `json:"id"`
 	AuthTime   int64  `json:"auth_time"`
@@ -69,4 +71,9 @@ type ReaderRegistrationRequest struct {
 }
 type ProfileRequest struct {
 	DisplayName string `json:"display_name"`
+}
+
+type EmailConfirmation struct {
+	Token    string `json:"token"`
+	Password string `json:"password"`
 }

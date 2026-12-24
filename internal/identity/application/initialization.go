@@ -28,7 +28,7 @@ func (s *Service) EnsureDefaultOwner(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	result, err := s.initializeOwner(ctx, InitializeCommand{
-		Email: "KnowledgeCore@knowledge-core.local", Username: "KnowledgeCore",
+		Email: domain.BootstrapEmail, Username: "KnowledgeCore",
 		DisplayName: "KnowledgeCore", OrganizationName: "KnowledgeCore",
 	}, true)
 	return result.UserID != "", err

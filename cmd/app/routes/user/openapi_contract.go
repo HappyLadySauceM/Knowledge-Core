@@ -32,6 +32,7 @@ func csrfContract() {}
 // @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
 // @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
+// @Failure 429 {object} common.BaseResponse "Retry-After indicates the delay in seconds"
 // @Router /api/v1/auth/login [post]
 func loginContract(_ v1.LoginRequest) {}
 
@@ -267,3 +268,216 @@ func profileOperation10() {}
 // @Success 200 {object} common.BaseResponse
 // @Router /api/v1/admin/users/{id}/reset-password [post]
 func profileOperation11() {}
+
+// @Summary 查询可用登录方式
+// @Tags identity
+// @Produce json
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/auth/options [get]
+func publicOptionsContract() {}
+
+// @Summary 开始第三方登录
+// @Tags identity
+// @Produce json
+// @Param provider path string true "登录平台" Enums(github, google, qq, wechat)
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/auth/oauth/{provider}/start [post]
+func startOAuthContract() {}
+
+// @Summary 处理第三方回调
+// @Tags identity
+// @Produce json
+// @Param provider path string true "登录平台" Enums(github, google, qq, wechat)
+// @Param state query string true "state"
+// @Param code query string true "code"
+// @Success 303 "返回站内页面"
+// @Router /api/v1/auth/oauth/{provider}/callback [get]
+func finishOAuthContract() {}
+
+// @Summary 查询登录凭据状态
+// @Tags identity
+// @Produce json
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/users/me/identities [get]
+func listIdentitiesContract() {}
+
+// @Summary 绑定第三方账号
+// @Tags identity
+// @Produce json
+// @Param provider path string true "登录平台" Enums(github, google, qq, wechat)
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/users/me/identities/{provider}/bind [post]
+func bindIdentityContract() {}
+
+// @Summary 通过已绑定平台验证身份
+// @Tags identity
+// @Produce json
+// @Param provider path string true "登录平台" Enums(github, google, qq, wechat)
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/users/me/identities/{provider}/reauthenticate [post]
+func recheckIdentityContract() {}
+
+// @Summary 解除第三方绑定
+// @Tags identity
+// @Produce json
+// @Param provider path string true "登录平台" Enums(github, google, qq, wechat)
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/users/me/identities/{provider} [delete]
+func unbindIdentityContract() {}
+
+// @Summary 发送邮箱验证邮件
+// @Tags identity
+// @Produce json
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Param request body v1.EmailRequest true "请求参数"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/users/me/email/verify [post]
+func requestVerificationContract() {}
+
+// @Summary 确认邮箱验证
+// @Tags identity
+// @Produce json
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Param request body v1.EmailConfirmation true "请求参数"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/auth/email/confirm [post]
+func confirmEmailContract() {}
+
+// @Summary 设置首次密码
+// @Tags identity
+// @Produce json
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Param request body v1.ReauthenticateRequest true "请求参数"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/users/me/password/set [post]
+func setPasswordContract() {}
+
+// @Summary 查看个人安全记录
+// @Tags identity
+// @Produce json
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/users/me/security-events [get]
+func mySecurityEventsContract() {}
+
+// @Summary 读取邮件服务配置
+// @Tags identity
+// @Produce json
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/settings/mail [get]
+func readMailContract() {}
+
+// @Summary 保存邮件服务配置
+// @Tags identity
+// @Produce json
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Param request body contracts.MailSettings true "请求参数"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/settings/mail [put]
+func saveMailContract() {}
+
+// @Summary 发送测试邮件
+// @Tags identity
+// @Produce json
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Param request body mailTest true "请求参数"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/settings/mail/test [post]
+func testMailContract() {}
+
+// @Summary 读取第三方登录配置
+// @Tags identity
+// @Produce json
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/settings/auth [get]
+func readAuthContract() {}
+
+// @Summary 保存第三方登录配置
+// @Tags identity
+// @Produce json
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Param request body identity.AuthSettings true "请求参数"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/settings/auth [put]
+func saveAuthContract() {}
+
+// @Summary 查询安全策略
+// @Tags identity
+// @Produce json
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/security/policy [get]
+func readPolicyContract() {}
+
+// @Summary 保存安全策略
+// @Tags identity
+// @Produce json
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Param request body identity.Policy true "请求参数"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/security/policy [put]
+func savePolicyContract() {}
+
+// @Summary 查询安全概览
+// @Tags identity
+// @Produce json
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/security/overview [get]
+func securityOverviewContract() {}
+
+// @Summary 分页查看安全事件
+// @Tags identity
+// @Produce json
+// @Param q query string false "用户名、用户 ID 或 IP"
+// @Param kind query string false "事件类型"
+// @Param offset query int false "偏移量"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/security/events [get]
+func listSecurityEventsContract() {}
+
+// @Summary 查询生效中的限制
+// @Tags identity
+// @Produce json
+// @Param q query string false "用户名、用户 ID 或 IP"
+// @Param kind query string false "事件类型"
+// @Param offset query int false "偏移量"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/security/restrictions [get]
+func listRestrictionsContract() {}
+
+// @Summary 临时封禁来源地址
+// @Tags identity
+// @Produce json
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Param request body restrictionRequest true "请求参数"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/security/restrictions [post]
+func banIPContract() {}
+
+// @Summary 解除指定限制
+// @Tags identity
+// @Produce json
+// @Param id path string true "标识"
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/security/restrictions/{id} [delete]
+func releaseRestrictionContract() {}
+
+// @Summary 解除账号登录限制
+// @Tags identity
+// @Produce json
+// @Param id path string true "标识"
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Success 200 {object} common.BaseResponse
+// @Router /api/v1/admin/security/users/{id}/unlock [post]
+func unlockUserContract() {}

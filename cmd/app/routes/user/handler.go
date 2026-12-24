@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/middleware"
@@ -47,6 +48,21 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 			common.Fail(c, common.NewForbidden("registration closed", nil))
 			return
 		}
+		if service.AccessEnabled() {
+			m, e := service.Mail().Settings(c.Request.Context())
+			if e != nil {
+				fail(c, identity.ErrUnavailable)
+				return
+			}
+			if m.Verify {
+				if e = service.VerifyAddress(c.Request.Context(), "", in.Email, in.Username, in.Password); e != nil {
+					fail(c, e)
+					return
+				}
+				common.Success(c, v1.MessageResponse{Status: "pending"})
+				return
+			}
+		}
 		if err = service.RegisterReader(c.Request.Context(), in.Username, in.Email, in.Password); err != nil {
 			fail(c, err)
 			return
@@ -68,23 +84,31 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		}
 		common.Success(c, out)
 	}
-	public.POST("/auth/login", limiter.Limit("identity-login", 30, 10, time.Minute, 15*time.Minute, 0), func(c *gin.Context) {
+	public.POST("/auth/login", limiter.RateLimit("identity-login", 30, time.Minute, nil), func(c *gin.Context) {
 		var in v1.LoginRequest
 		if !common.DecodeJSON(c, &in) {
 			return
 		}
 		old := optionalCookie(c, middleware.SessionCookie)
-		result, err := service.Login(c.Request.Context(), identity.LoginCommand{Identifier: in.Identifier, Password: in.Password, PreviousCookie: old})
+		result, err := service.Login(c.Request.Context(), identity.LoginCommand{Source: source(c), Identifier: in.Identifier, Password: in.Password, PreviousCookie: old})
 		if err != nil {
 			fail(c, err)
 			return
 		}
+		trackSession(c, service, result, "login", "password")
 		respondUser(c, result.User, &result)
 	})
 	public.POST("/auth/password/forgot", limiter.Limit("identity-reset", 30, 5, time.Hour, time.Hour, time.Minute), func(c *gin.Context) {
 		var in v1.EmailRequest
 		if !common.DecodeJSON(c, &in) {
 			return
+		}
+		if service.AccessEnabled() {
+			m, e := service.Mail().Settings(c.Request.Context())
+			if e != nil || !m.Enabled || !m.Recovery {
+				fail(c, identity.ErrUnavailable)
+				return
+			}
 		}
 		if err := service.RequestPasswordReset(c.Request.Context(), in.Email); err != nil {
 			fail(c, err)
@@ -97,7 +121,7 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		if !common.DecodeJSON(c, &in) {
 			return
 		}
-		if err := service.ResetPassword(c.Request.Context(), identity.ResetPasswordCommand{Token: in.Token, Password: in.NewPassword}); err != nil {
+		if err := service.ResetPassword(c.Request.Context(), identity.ResetPasswordCommand{Source: source(c), Token: in.Token, Password: in.NewPassword}); err != nil {
 			fail(c, err)
 			return
 		}
@@ -107,6 +131,7 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 	auth := api.Group("")
 	auth.Use(middleware.NoStore(), middleware.IdentityAuth(service), middleware.SameOriginCSRF(cfg.WebBaseURL))
 	profiles(api, auth, service, owners, limiter)
+	accessRoutes(public, auth, service, owners, limiter, cfg)
 	auth.GET(middleware.IdentityRoute(middleware.IdentityPathMe), func(c *gin.Context) {
 		p, ok := middleware.RequirePrincipal(c)
 		if !ok {
@@ -146,7 +171,7 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		}
 		out := make([]v1.SessionResponse, 0, len(sessions))
 		for _, v := range sessions {
-			out = append(out, v1.SessionResponse{Current: v.ID == p.SessionID, ID: v.ID, AuthTime: v.AuthTime, LastSeenAt: v.LastSeenAt, ExpiresAt: v.ExpiresAt})
+			out = append(out, v1.SessionResponse{IP: v.IP, Device: v.Device, Current: v.ID == p.SessionID, ID: v.ID, AuthTime: v.AuthTime, LastSeenAt: v.LastSeenAt, ExpiresAt: v.ExpiresAt})
 		}
 		common.Success(c, out)
 	})
@@ -201,7 +226,8 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		}
 		respondUser(c, u, nil)
 	})
-	auth.POST(middleware.IdentityRoute(middleware.IdentityPathMePassword), limiter.RateLimit("identity-password-change", 10, 15*time.Minute, nil), func(c *gin.Context) {
+	passwordQuota := limiter.RateLimit("user-password", 10, 15*time.Minute, func(c *gin.Context) string { return principal(c).UserID })
+	auth.POST(middleware.IdentityRoute(middleware.IdentityPathMePassword), limiter.RateLimit("identity-password-change", 20, 15*time.Minute, nil), passwordQuota, func(c *gin.Context) {
 		p, ok := middleware.RequirePrincipal(c)
 		if !ok {
 			return
@@ -210,17 +236,18 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		if !common.DecodeJSON(c, &in) {
 			return
 		}
-		result, err := service.ChangePassword(c.Request.Context(), identity.ChangePasswordCommand{UserID: p.UserID, CurrentPassword: in.CurrentPassword, NewPassword: in.NewPassword})
+		result, err := service.ChangePassword(c.Request.Context(), identity.ChangePasswordCommand{Source: source(c), UserID: p.UserID, CurrentPassword: in.CurrentPassword, NewPassword: in.NewPassword})
 		if err != nil {
 			fail(c, err)
 			return
 		}
 		clearCookies(c, cfg)
+		trackSession(c, service, result, "password", "")
 		setSessionCookies(c, cfg, result)
 
 		common.Success(c, gin.H{"csrf_token": result.CSRFToken})
 	})
-	auth.POST("/auth/reauthenticate", limiter.RateLimit("identity-reauthenticate", 20, 15*time.Minute, nil), func(c *gin.Context) {
+	auth.POST("/auth/reauthenticate", limiter.RateLimit("identity-reauthenticate", 20, 15*time.Minute, nil), passwordQuota, func(c *gin.Context) {
 		p, ok := middleware.RequirePrincipal(c)
 		if !ok {
 			return
@@ -229,12 +256,13 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		if !common.DecodeJSON(c, &in) {
 			return
 		}
-		result, err := service.Reauthenticate(c.Request.Context(), identity.ReauthenticateCommand{UserID: p.UserID, SessionID: p.SessionID, Password: in.Password})
+		result, err := service.Reauthenticate(c.Request.Context(), identity.ReauthenticateCommand{Source: source(c), UserID: p.UserID, SessionID: p.SessionID, Password: in.Password})
 		if err != nil {
 			fail(c, err)
 			return
 		}
 		clearCookies(c, cfg)
+		trackSession(c, service, result, "reauth", "")
 		setSessionCookies(c, cfg, result)
 
 		common.Success(c, gin.H{"csrf_token": result.CSRFToken})
@@ -315,6 +343,12 @@ func userResponse(u identity.User) v1.UserResponse {
 	return v1.UserResponse{SecurityVersion: u.SecurityVersion, ID: u.ID, Username: u.Username, Email: u.Email, DisplayName: u.DisplayName, MustChangePassword: u.MustChangePassword}
 }
 func fail(c *gin.Context, err error) {
+	var t *identity.Throttled
+	if errors.As(err, &t) {
+		c.Header("Retry-After", strconv.FormatInt(t.Seconds, 10))
+		common.Fail(c, common.NewTooManyRequests("too many requests", nil))
+		return
+	}
 	if common.FailCommon(c, err) {
 		return
 	}

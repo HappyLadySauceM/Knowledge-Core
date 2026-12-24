@@ -10,7 +10,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -58,16 +60,57 @@ type Authenticator interface {
 
 // IdentityLimiter binds the temporary-state port, keeping route registration independent of backend types.
 // IdentityLimiter 绑定临时状态端口，使路由注册不依赖后端类型。
-type IdentityLimiter struct{ cache ephemeral.Store }
+type IdentityLimiter struct {
+	cache   ephemeral.Store
+	service *identity.Service
+}
 
-func NewIdentityLimiter(cache ephemeral.Store) *IdentityLimiter {
-	return &IdentityLimiter{cache: cache}
+func NewIdentityLimiter(cache ephemeral.Store, svc ...*identity.Service) *IdentityLimiter {
+	l := &IdentityLimiter{cache: cache}
+	if len(svc) > 0 {
+		l.service = svc[0]
+	}
+	return l
 }
 func (l *IdentityLimiter) Limit(scope string, ipLimit, accountLimit int64, ipWindow, accountWindow, minInterval time.Duration) gin.HandlerFunc {
-	return RateLimitIdentity(l.cache, scope, ipLimit, accountLimit, ipWindow, accountWindow, minInterval)
+	return l.dynamic(scope, ipLimit, func(n int64) gin.HandlerFunc {
+		return RateLimitIdentity(l.cache, scope, n, accountLimit, ipWindow, accountWindow, minInterval)
+	})
 }
 func (l *IdentityLimiter) RateLimit(scope string, limit int64, window time.Duration, key func(*gin.Context) string) gin.HandlerFunc {
-	return RateLimit(l.cache, scope, limit, window, key)
+	return l.dynamic(scope, limit, func(n int64) gin.HandlerFunc { return RateLimit(l.cache, scope, n, window, key) })
+}
+
+func SourceIP(c *gin.Context) string {
+	a, e := netip.ParseAddr(c.ClientIP())
+	if e != nil {
+		return c.ClientIP()
+	}
+	return a.Unmap().String()
+}
+func (l *IdentityLimiter) dynamic(scope string, n int64, handler func(int64) gin.HandlerFunc) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		limit := n
+		if l.service != nil {
+			var e error
+			limit, e = l.service.RequestLimit(c.Request.Context(), SourceIP(c), scope, n)
+			if e != nil {
+				var t *identity.Throttled
+				if errors.As(e, &t) {
+					c.Header("Retry-After", strconv.FormatInt(t.Seconds, 10))
+					common.Fail(c, common.NewTooManyRequests("too many requests", nil))
+				} else {
+					common.Fail(c, common.NewUnavailable("request limiter is unavailable", nil))
+				}
+				c.Abort()
+				return
+			}
+		}
+		handler(limit)(c)
+		if c.IsAborted() && c.Writer.Status() == 429 && l.service != nil {
+			l.service.Track(c.Request.Context(), identity.Source{IP: SourceIP(c)}, identity.SecurityEvent{Kind: "limited", Level: "medium", Detail: scope})
+		}
+	}
 }
 
 // NoStore prevents caching and referrer leakage on identity and organization responses.
@@ -205,22 +248,23 @@ func RateLimit(cache ephemeral.Store, prefix string, limit int64, window time.Du
 			c.Abort()
 			return
 		}
-		value := c.ClientIP()
+		value := SourceIP(c)
 		if key != nil {
 			value = key(c)
 		}
 		value = strings.TrimSpace(value)
 		if value == "" {
-			value = c.ClientIP()
+			value = SourceIP(c)
 		}
 		redisKey := rateKey(prefix, "request", value)
-		allowed, err := cache.Allow(c.Request.Context(), []ephemeral.Counter{{Key: redisKey, Limit: limit, Window: window}})
+		delay, err := cache.AllowDelay(c.Request.Context(), []ephemeral.Counter{{Key: redisKey, Limit: limit, Window: window}})
 		if err != nil {
 			common.Fail(c, common.NewUnavailable("request limiter is unavailable", err))
 			c.Abort()
 			return
 		}
-		if !allowed {
+		if delay > 0 {
+			c.Header("Retry-After", strconv.FormatInt(int64((delay+time.Second-1)/time.Second), 10))
 			common.Fail(c, common.NewTooManyRequests("too many requests", nil))
 			c.Abort()
 			return
@@ -264,7 +308,7 @@ func RateLimitIdentity(cache ephemeral.Store, prefix string, ipLimit, accountLim
 			c.Abort()
 			return
 		}
-		counters := []ephemeral.Counter{{Key: rateKey(prefix, "ip", c.ClientIP()), Limit: ipLimit, Window: ipWindow}}
+		counters := []ephemeral.Counter{{Key: rateKey(prefix, "ip", SourceIP(c)), Limit: ipLimit, Window: ipWindow}}
 		// Login sends identifier while the remaining credential endpoints keep email; either
 		// non-empty value feeds the per-account counters so brute-force bounds hold everywhere.
 		// 登录发送 identifier，其余凭据端点仍用 email；任一非空值都参与账号维度计数，
@@ -279,13 +323,14 @@ func RateLimitIdentity(cache ephemeral.Store, prefix string, ipLimit, accountLim
 				counters = append(counters, ephemeral.Counter{Key: rateKey(prefix, "interval", account), Limit: 1, Window: minimumInterval})
 			}
 		}
-		allowed, err := cache.Allow(c.Request.Context(), counters)
+		delay, err := cache.AllowDelay(c.Request.Context(), counters)
 		if err != nil {
 			common.Fail(c, common.NewUnavailable("request limiter is unavailable", err))
 			c.Abort()
 			return
 		}
-		if !allowed {
+		if delay > 0 {
+			c.Header("Retry-After", strconv.FormatInt(int64((delay+time.Second-1)/time.Second), 10))
 			common.Fail(c, common.NewTooManyRequests("too many requests", nil))
 			c.Abort()
 			return

@@ -9,6 +9,7 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/routes/media"
 	"log/slog"
 	"net/http"
+	"os"
 	"sync/atomic"
 
 	"github.com/gin-gonic/gin"
@@ -61,6 +62,10 @@ func New(cfg config.Config, log *slog.Logger, service *svc.ServiceContext) (*Ser
 	engine := gin.New()
 	engine.HandleMethodNotAllowed = true
 	engine.MaxMultipartMemory = 1 << 20
+	engine.RemoteIPHeaders = []string{"X-Forwarded-For"}
+	if os.Getenv("KNOWLEDGE_CORE_COMBINED") == "1" {
+		cfg.Server.TrustedProxies = append(cfg.Server.TrustedProxies, "127.0.0.1")
+	}
 	if len(cfg.Server.TrustedProxies) == 0 {
 		if err := engine.SetTrustedProxies(nil); err != nil {
 			return nil, errors.New("disable trusted proxy headers")
@@ -82,10 +87,10 @@ func New(cfg config.Config, log *slog.Logger, service *svc.ServiceContext) (*Ser
 		middleware.LimitConcurrency(cfg.Server.MaxConcurrentRequests),
 	)
 	system.Register(engine, service, &r.read, cfg.Server.HealthCheckTimeout)
-	content.Register(engine, service.Content, service.Identity, cfg.Identity, service.Organization, middleware.NewIdentityLimiter(service.Cache), service.Media)
+	content.Register(engine, service.Content, service.Identity, cfg.Identity, service.Organization, middleware.NewIdentityLimiter(service.Cache, service.Identity), service.Media)
 	media.Register(engine, service.Media, service.Identity, cfg.Identity, service.Organization)
 	if cfg.Identity.Enabled {
-		limiter := middleware.NewIdentityLimiter(service.Cache)
+		limiter := middleware.NewIdentityLimiter(service.Cache, service.Identity)
 		r.Updates = version.NewChecker()
 		admin := engine.Group("/api/v1/admin/updates", middleware.NoStore(), middleware.IdentityAuth(service.Identity), middleware.SiteOwner(service.Organization), middleware.SameOriginCSRF(cfg.Identity.WebBaseURL))
 		system.RegisterUpdates(admin, r.Updates)
