@@ -27,6 +27,7 @@ export default async function Page({
         "settings",
         "ai",
         "mcp",
+        "updates",
         "account",
       ].includes(path[0]))
   )

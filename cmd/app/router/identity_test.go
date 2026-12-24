@@ -22,6 +22,7 @@ import (
 // TestDefaultIdentityHTTPWorkflow covers real SQLite/Argon2 authentication, CSRF, cancellation and revocation through HTTP.
 // TestDefaultIdentityHTTPWorkflow 经 HTTP 验证真实 SQLite/Argon2 认证、CSRF、取消和撤销。
 func TestDefaultIdentityHTTPWorkflow(t *testing.T) {
+	t.Setenv("KNOWLEDGE_CORE_UPDATE_CHECK", "false")
 	cfg := appoptions.NewOptions().RuntimeConfig()
 	cfg.Database.Path = filepath.Join(t.TempDir(), "identity.db")
 	service, err := svc.NewServiceContext(context.Background(), cfg)
@@ -98,6 +99,7 @@ func TestDefaultIdentityHTTPWorkflow(t *testing.T) {
 					token = cookie.Value
 				}
 			}
+			request("GET", "admin/updates", "", "", cookies, 403)
 			request("PATCH", "users/me", `{"display_name":"小读者"}`, token, cookies, 200)
 			me := request("GET", "users/me", "", "", cookies, 200)
 			if !strings.Contains(me.Body.String(), `"is_owner":false`) || !strings.Contains(me.Body.String(), "小读者") {
@@ -159,6 +161,19 @@ func TestDefaultIdentityHTTPWorkflow(t *testing.T) {
 	}
 	if csrfToken == "" {
 		t.Fatal("authenticated CSRF cookie missing")
+	}
+	for _, tc := range []struct {
+		method, token string
+		want          int
+	}{{"GET", "", 200}, {"POST", "", 403}, {"POST", csrfToken, 200}} {
+		path := "/api/v1/admin/updates"
+		if tc.method == "POST" {
+			path += "/check"
+		}
+		response := call(context.Background(), tc.method, path, "", tc.token, cfg.Identity.WebBaseURL, cookies)
+		if response.Code != tc.want || (tc.want == 200 && !strings.Contains(response.Body.String(), `"state":"disabled"`)) {
+			t.Fatalf("%s %d %s", path, response.Code, response.Body)
+		}
 	}
 	for _, path := range []string{"/api/v1/users/me", "/api/v1/auth/csrf"} {
 		ctx, cancel := context.WithCancel(context.Background())

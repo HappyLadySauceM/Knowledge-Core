@@ -3018,6 +3018,81 @@
                 }
             }
         },
+        "/api/v1/admin/updates": {
+            "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "system"
+                ],
+                "summary": "查询系统更新状态",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/version.UpdateStatus"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/updates/check": {
+            "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "system"
+                ],
+                "summary": "检查稳定版本",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/version.UpdateStatus"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/uploads": {
             "post": {
                 "security": [
@@ -6566,6 +6641,93 @@
                     "type": "string"
                 },
                 "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "version.Info": {
+            "type": "object",
+            "properties": {
+                "build_date": {
+                    "type": "string"
+                },
+                "commit": {
+                    "type": "string"
+                },
+                "go_version": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "version.Release": {
+            "type": "object",
+            "properties": {
+                "archive": {
+                    "type": "string"
+                },
+                "commit": {
+                    "type": "string"
+                },
+                "min_launcher": {
+                    "type": "integer"
+                },
+                "min_version": {
+                    "type": "string"
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "platform": {
+                    "type": "string"
+                },
+                "published_at": {
+                    "type": "string"
+                },
+                "runtime": {
+                    "type": "string"
+                },
+                "sha256": {
+                    "type": "string"
+                },
+                "size": {
+                    "type": "integer"
+                },
+                "source_branch": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "version.UpdateStatus": {
+            "type": "object",
+            "properties": {
+                "checked_at": {
+                    "type": "string"
+                },
+                "checking": {
+                    "type": "boolean"
+                },
+                "combined": {
+                    "type": "boolean"
+                },
+                "current": {
+                    "$ref": "#/definitions/version.Info"
+                },
+                "latest": {
+                    "$ref": "#/definitions/version.Release"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "verified_at": {
                     "type": "string"
                 }
             }

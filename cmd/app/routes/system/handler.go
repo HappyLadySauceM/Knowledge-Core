@@ -100,3 +100,29 @@ func versionHandler(c *gin.Context) {
 		Name: info.Name, Version: info.Version, Commit: info.Commit, BuildDate: info.BuildDate, GoVersion: info.GoVersion,
 	})
 }
+
+// RegisterUpdates exposes release checks to the authenticated site owner.
+// RegisterUpdates 为通过认证的站主注册版本检查接口。
+func RegisterUpdates(group *gin.RouterGroup, checker *version.Checker) {
+	group.GET("", updateStatusHandler(checker))
+	group.POST("/check", updateCheckHandler(checker))
+}
+
+// @Summary 查询系统更新状态
+// @Tags system
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=version.UpdateStatus}
+// @Router /api/v1/admin/updates [get]
+func updateStatusHandler(checker *version.Checker) gin.HandlerFunc {
+	return func(c *gin.Context) { common.Success(c, checker.Status()) }
+}
+
+// @Summary 检查稳定版本
+// @Tags system
+// @Security SessionCookie
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Success 200 {object} common.BaseResponse{data=version.UpdateStatus}
+// @Router /api/v1/admin/updates/check [post]
+func updateCheckHandler(checker *version.Checker) gin.HandlerFunc {
+	return func(c *gin.Context) { common.Success(c, checker.Check(c.Request.Context())) }
+}

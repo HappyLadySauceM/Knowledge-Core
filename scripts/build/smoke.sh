@@ -22,7 +22,9 @@ const request = (path, options = {}) => fetch('http://127.0.0.1:3000' + path, {
   redirect: 'manual', signal: AbortSignal.timeout(10000), ...options
 });
 const version = (await (await request('/api/v1/version')).json()).data;
+assert.deepEqual(await (await request('/build-info.json')).json(), manifest);
 assert.equal(version.version, manifest.version);
+assert.ok(Number.isFinite(Date.parse(version.build_date)));
 assert.equal(version.commit, manifest.commit.slice(0, 7));
 const home = await request('/');
 assert.equal(home.status, 200);

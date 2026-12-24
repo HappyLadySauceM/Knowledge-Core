@@ -126,6 +126,10 @@ func run(ctx context.Context, rt runtime) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("configure HTTP routes: %w", err)
 	}
+	if routes.Updates != nil {
+		stopUpdates := routes.Updates.Start(ctx)
+		defer stopUpdates()
+	}
 	stopWatching := rt.watchConfiguration(ctx)
 	defer stopWatching()
 	address := net.JoinHostPort(cfg.Server.Address, strconv.Itoa(cfg.Server.Port))

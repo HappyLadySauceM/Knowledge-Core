@@ -9,6 +9,7 @@ import { SocialEditor, FooterEditor, BottomEditor } from "./footer-editor";
 import type { Friend } from "@/lib/api/types";
 import { useState, useEffect, useRef } from "react";
 import {
+  RefreshCw,
   Sparkles,
   Cable,
   LayoutGrid,
@@ -47,6 +48,7 @@ import {
 import type { PageSummary } from "@/lib/api/types";
 import { NavigationEditor } from "./footer-editor";
 import { Writer } from "./writer";
+import { UpdateSettings } from "./update-settings";
 import { AgentSettings } from "./agent-settings";
 const nav = [
   ["", "控制台", LayoutGrid],
@@ -62,6 +64,7 @@ const nav = [
   ["settings", "站点设置", SettingsIcon],
   ["ai", "AI 设置", Sparkles],
   ["mcp", "MCP 接入", Cable],
+  ["updates", "系统更新", RefreshCw],
   ["account", "个人设置", UserRound],
 ] as const;
 import { Overview } from "./overview";
@@ -82,7 +85,8 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { file } from "./blog-home";
 import { brandForeground } from "@/lib/brand";
-type Preferences = LayoutTab | "settings" | "account" | "ai" | "mcp";
+type Preferences =
+  LayoutTab | "settings" | "account" | "ai" | "mcp" | "updates";
 type OpenPreferences = (page: Preferences) => void;
 function Commands({ show }: { show: OpenPreferences }) {
   const [open, set] = useState(false),
@@ -136,6 +140,7 @@ function Commands({ show }: { show: OpenPreferences }) {
                 onClick={(event) => {
                   set(false);
                   if (
+                    path === "updates" ||
                     path === "ai" ||
                     path === "mcp" ||
                     path === "account" ||
@@ -174,6 +179,7 @@ export function Admin({ section, id }: { section: string; id?: string }) {
     session = useSession(),
     guard = useGuard();
   const direct =
+    section === "updates" ||
     section === "ai" ||
     section === "mcp" ||
     section === "settings" ||
@@ -248,6 +254,7 @@ export function Admin({ section, id }: { section: string; id?: string }) {
               onClick={(event) => {
                 set(false);
                 if (
+                  path === "updates" ||
                   path === "ai" ||
                   path === "mcp" ||
                   path === "account" ||
@@ -408,7 +415,7 @@ function PreferencesDrawer({
     >
       <SheetContent
         className={
-          agent
+          agent || page === "updates"
             ? "preferences agent-settings"
             : site
               ? "preferences site-settings"
@@ -424,18 +431,22 @@ function PreferencesDrawer({
             {layout ? "全站布局" : nav.find((n) => n[0] === page)?.[1]}
           </SheetTitle>
           <SheetDescription>
-            {agent
-              ? page === "ai"
-                ? "连接模型服务，控制生成与问答用量"
-                : "为外部助手分配管理权限"
-              : layout
-                ? "调整栏目、页面链接与展示顺序"
-                : site
-                  ? "管理博客信息、外观与分享内容"
-                  : "管理登录信息与活跃会话"}
+            {page === "updates"
+              ? "查看当前版本和稳定版发布记录"
+              : agent
+                ? page === "ai"
+                  ? "连接模型服务，控制生成与问答用量"
+                  : "为外部助手分配管理权限"
+                : layout
+                  ? "调整栏目、页面链接与展示顺序"
+                  : site
+                    ? "管理博客信息、外观与分享内容"
+                    : "管理登录信息与活跃会话"}
           </SheetDescription>
         </header>
-        {agent ? (
+        {page === "updates" ? (
+          <UpdateSettings />
+        ) : agent ? (
           <AgentSettings page={page} mark={mark} />
         ) : site ? (
           <SettingsPage layout={layout} mark={mark} dismiss={dismiss} />

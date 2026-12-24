@@ -3,7 +3,7 @@ name: "ci: 构建并发布 Knowledge-Core 镜像"
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, release]
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
     inputs:
@@ -196,7 +196,7 @@ jobs:
           version=$(go run ./tools/imageversion)
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$version" == "$GITHUB_REF_NAME" ]]
-            git merge-base --is-ancestor HEAD origin/main
+            git merge-base --is-ancestor HEAD refs/remotes/origin/release
           fi
           bash scripts/build/build-binary.sh "$version"
           (cd web && pnpm install --frozen-lockfile && pnpm build)
@@ -204,6 +204,17 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "LOCAL_IMAGE=knowledge-core:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
           echo "CREATED=$(git log -1 --format=%cI)" >> "$GITHUB_ENV"
+      - name: 导出更新验签公钥
+        if: github.event_name != 'pull_request' && needs.changes.outputs.skip != 'true' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
+        env:
+          COSIGN_KEY: ${{ secrets.COSIGN_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: cosign public-key --key env://COSIGN_KEY > bin/.seed/release.pub
+      - name: 从同一份程序目录打包稳定发行版
+        if: github.ref_type == 'tag'
+        run: |
+          node scripts/build/release.mjs
+          cp bin/.seed/release.pub dist/release.pub
       - name: 准备发布目录
         run: |
           config="$RUNNER_TEMP/knowledge-core-docker"
@@ -260,6 +271,15 @@ jobs:
           overwrite: true
           retention-days: 1
           if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: github.ref_type == 'tag'
+        with:
+          name: stable-${{ github.run_id }}
+          path: ./dist
+          compression-level: 0
+          overwrite: true
+          retention-days: 1
+          if-no-files-found: error
       - name: 清理本次构建镜像
         if: always() && env.LOCAL_IMAGE != ''
         run: docker image rm "$LOCAL_IMAGE" || true
@@ -270,7 +290,7 @@ jobs:
     runs-on: hls-builder
     timeout-minutes: 30
     permissions:
-      contents: read
+      contents: write
       packages: write
     container:
       image: *ubuntu
@@ -347,6 +367,17 @@ jobs:
           printf '%s' "$COSIGN_KEY" > "$key"
           unset COSIGN_KEY
           cosign sign --key "$key" --yes --tlog-upload=false "$IMAGE@$DIGEST"
+      - uses: actions/download-artifact@v8
+        if: github.ref_type == 'tag'
+        with:
+          name: stable-${{ github.run_id }}
+          path: ./dist
+      - name: 签名并核对稳定版清单
+        if: github.ref_type == 'tag'
+        env:
+          COSIGN_KEY: ${{ secrets.COSIGN_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: bash scripts/build/sign-manifest.sh
       - name: 同步固定标签和发布通道
         run: |
           fixed="${GITHUB_SHA:0:7}"
@@ -354,7 +385,7 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             fixed="$GITHUB_REF_NAME"
             channel=latest
-            newest=$(git tag --list | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+            newest=$(git tag --merged refs/remotes/origin/release --list | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
             if [[ "$newest" != "$fixed" ]]; then channel=''; fi
             for repo in "$GHCR" "$IMAGE"; do
               tags=$(crane ls "$repo")
@@ -372,3 +403,16 @@ jobs:
               test "$(crane digest "$repo:$tag")" = "$DIGEST"
             done
           done
+          if [[ "$channel" == latest ]]; then
+            echo "PROMOTE_STABLE=true" >> "$GITHUB_ENV"
+          else
+            echo "PROMOTE_STABLE=false" >> "$GITHUB_ENV"
+          fi
+      - name: 发布已签名的 GitHub Release
+        if: github.ref_type == 'tag'
+        uses: actions/github-script@v9
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          script: |
+            await require('./scripts/build/publish-release.cjs')({github, context});

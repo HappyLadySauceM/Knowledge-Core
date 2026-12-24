@@ -1001,6 +1001,63 @@ definitions:
       version:
         type: string
     type: object
+  version.Info:
+    properties:
+      build_date:
+        type: string
+      commit:
+        type: string
+      go_version:
+        type: string
+      name:
+        type: string
+      version:
+        type: string
+    type: object
+  version.Release:
+    properties:
+      archive:
+        type: string
+      commit:
+        type: string
+      min_launcher:
+        type: integer
+      min_version:
+        type: string
+      notes:
+        type: string
+      platform:
+        type: string
+      published_at:
+        type: string
+      runtime:
+        type: string
+      sha256:
+        type: string
+      size:
+        type: integer
+      source_branch:
+        type: string
+      version:
+        type: string
+    type: object
+  version.UpdateStatus:
+    properties:
+      checked_at:
+        type: string
+      checking:
+        type: boolean
+      combined:
+        type: boolean
+      current:
+        $ref: '#/definitions/version.Info'
+      latest:
+        $ref: '#/definitions/version.Release'
+      state:
+        type: string
+      verified_at:
+        type: string
+    type: object
 info:
   contact: {}
   description: |-
@@ -2821,6 +2878,46 @@ paths:
       summary: 创建分类或标签
       tags:
       - content
+  /api/v1/admin/updates:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/version.UpdateStatus'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: 查询系统更新状态
+      tags:
+      - system
+  /api/v1/admin/updates/check:
+    post:
+      parameters:
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/version.UpdateStatus'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: 检查稳定版本
+      tags:
+      - system
   /api/v1/admin/uploads:
     post:
       consumes:

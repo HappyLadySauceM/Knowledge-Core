@@ -22,13 +22,15 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/svc"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/version"
 )
 
 // ServerRouter owns one HTTP engine and its readiness state.
 // ServerRouter 管理单个 HTTP 引擎及其就绪状态。
 type ServerRouter struct {
-	Engine *gin.Engine
-	read   atomic.Bool
+	Engine  *gin.Engine
+	Updates *version.Checker
+	read    atomic.Bool
 }
 
 // New constructs routes and security middleware without global router mutation.
@@ -84,6 +86,9 @@ func New(cfg config.Config, log *slog.Logger, service *svc.ServiceContext) (*Ser
 	media.Register(engine, service.Media, service.Identity, cfg.Identity, service.Organization)
 	if cfg.Identity.Enabled {
 		limiter := middleware.NewIdentityLimiter(service.Cache)
+		r.Updates = version.NewChecker()
+		admin := engine.Group("/api/v1/admin/updates", middleware.NoStore(), middleware.IdentityAuth(service.Identity), middleware.SiteOwner(service.Organization), middleware.SameOriginCSRF(cfg.Identity.WebBaseURL))
+		system.RegisterUpdates(admin, r.Updates)
 		user.Register(engine, service.Identity, limiter, cfg.Identity, service.Organization, service.Content)
 		agent.Services{AI: service.AI, MCP: service.MCP, Content: service.Content, Media: service.Media}.Register(engine, cfg.Identity.WebBaseURL, service.Organization, limiter)
 	}

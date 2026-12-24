@@ -2,12 +2,23 @@
 // Package version 提供注入到 API 二进制文件中的构建信息。
 package version
 
-import "runtime"
+import (
+	_ "embed"
+	"runtime"
+	"strings"
+)
+
+// Version is the source version unless overridden at link time.
+// Version 默认取源码版本，构建时可通过链接参数覆盖。
+//
+//go:embed VERSION
+var Version string
+
+func init() { Version = strings.TrimSpace(Version) }
 
 // Build metadata may be supplied through Go linker flags when building an image.
 // 构建镜像时可以通过 Go 链接器参数设置构建信息。
 var (
-	Version   = "v0.1.0"
 	Commit    = "unknown"
 	BuildDate = "unknown"
 )

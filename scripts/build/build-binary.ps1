@@ -22,7 +22,8 @@ try {
     $env:CGO_ENABLED = '0'
     $env:GOOS = 'linux'
     $env:GOARCH = 'amd64'
-    $LdFlags = "-s -w -X github.com/HappyLadySauceM/Knowledge-Core/pkg/version.Version=$Version -X github.com/HappyLadySauceM/Knowledge-Core/pkg/version.Commit=$Commit"
+    $BuildDate = (& git log -1 --format=%cI).Trim()
+    $LdFlags = "-s -w -X github.com/HappyLadySauceM/Knowledge-Core/pkg/version.Version=$Version -X github.com/HappyLadySauceM/Knowledge-Core/pkg/version.Commit=$Commit -X github.com/HappyLadySauceM/Knowledge-Core/pkg/version.BuildDate=$BuildDate"
     & go build -trimpath -buildvcs=false "-ldflags=$LdFlags" -o 'bin/knowledge-core' './cmd'
     if ($LASTEXITCODE -ne 0) {
         throw 'Go build failed.'
