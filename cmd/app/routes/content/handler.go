@@ -175,7 +175,7 @@ func (h handler) site(c *gin.Context) {
 		IcpNumber:          v.IcpNumber,
 		PoliceNumber:       v.PoliceNumber,
 		Copyright:          v.Copyright,
-		AboutPageID:        v.AboutPageID, Navigation: navigation, BottomLinks: toLinks(v.BottomLinks),
+		Navigation:         navigation, BottomLinks: toLinks(v.BottomLinks),
 		SocialLinks: socials,
 		FooterLinks: links,
 		Avatar:      v.Avatar, Nickname: v.Nickname, Bio: v.Bio, Slogan: v.Slogan, Subtitle: v.Subtitle, Announcement: v.Announcement, Github: v.Github, Website: v.Website, Closed: v.Closed, Icon: v.Icon, Title: v.Title, Description: v.Description, LogoAssetID: v.LogoAssetID, BrandColor: v.BrandColor, Theme: v.Theme, SEOTitle: v.SEOTitle, SEODescription: v.SEODescription, ShareImageAssetID: v.ShareImageAssetID, Version: v.Version})
@@ -212,7 +212,7 @@ func (h handler) saveSite(c *gin.Context) {
 		IcpNumber:          in.IcpNumber,
 		PoliceNumber:       in.PoliceNumber,
 		Copyright:          in.Copyright,
-		AboutPageID:        in.AboutPageID, Navigation: fromLinks(in.Navigation), BottomLinks: fromLinks(in.BottomLinks),
+		Navigation:         fromLinks(in.Navigation), BottomLinks: fromLinks(in.BottomLinks),
 		SocialLinks: socials,
 		FooterLinks: links,
 		Avatar:      in.Avatar, Nickname: in.Nickname, Bio: in.Bio, Slogan: in.Slogan, Subtitle: in.Subtitle, Announcement: in.Announcement, Github: in.Github, Website: in.Website, Closed: in.Closed, Icon: in.Icon, Title: in.Title, Description: in.Description, LogoAssetID: in.LogoAssetID, BrandColor: in.BrandColor, Theme: in.Theme, SEOTitle: in.SEOTitle, SEODescription: in.SEODescription, ShareImageAssetID: in.ShareImageAssetID, Version: in.ExpectedVersion})

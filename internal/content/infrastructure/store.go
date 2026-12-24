@@ -61,13 +61,12 @@ type revisionRow struct {
 func (revisionRow) TableName() string { return "content_revisions" }
 
 type siteRow struct {
-	Discovery          *application.Discovery `gorm:"serializer:json"`
-	FoundedOn          string                 `json:"founded_on"`
-	RegistrationClosed bool                   `json:"registration_closed"`
-	IcpNumber          string                 `json:"icp_number"`
-	PoliceNumber       string                 `json:"police_number"`
-	Copyright          string                 `json:"copyright"`
-	AboutPageID        string
+	Discovery          *application.Discovery   `gorm:"serializer:json"`
+	FoundedOn          string                   `json:"founded_on"`
+	RegistrationClosed bool                     `json:"registration_closed"`
+	IcpNumber          string                   `json:"icp_number"`
+	PoliceNumber       string                   `json:"police_number"`
+	Copyright          string                   `json:"copyright"`
 	Navigation         []application.FooterLink `gorm:"serializer:json"`
 	BottomLinks        []application.FooterLink `gorm:"serializer:json"`
 	SocialLinks        []application.SocialLink `gorm:"serializer:json"`
@@ -340,7 +339,7 @@ func (s *Store) Site(ctx context.Context) (application.Site, error) {
 		IcpNumber:          r.IcpNumber,
 		PoliceNumber:       r.PoliceNumber,
 		Copyright:          r.Copyright,
-		AboutPageID:        r.AboutPageID, Navigation: r.Navigation, BottomLinks: r.BottomLinks,
+		Navigation:         r.Navigation, BottomLinks: r.BottomLinks,
 		SocialLinks: r.SocialLinks,
 		FooterLinks: r.FooterLinks,
 		Avatar:      r.Avatar, Nickname: r.Nickname, Bio: r.Bio, Slogan: r.Slogan, Subtitle: r.Subtitle, Announcement: r.Announcement, Github: r.Github, Website: r.Website, Closed: r.Closed, Icon: r.Icon, Title: r.Title, Description: r.Description, LogoAssetID: r.LogoAssetID, BrandColor: r.BrandColor, Theme: r.Theme, SEOTitle: r.SEOTitle, SEODescription: r.SEODescription, ShareImageAssetID: r.ShareImageAssetID, Version: r.Version}, err
@@ -349,13 +348,13 @@ func (s *Store) SaveSite(ctx context.Context, in application.Site) error {
 	if in.FooterLinks == nil {
 		in.FooterLinks = []application.FooterLink{}
 	}
-	r := s.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"discovery", "registration_closed", "founded_on", "icp_number", "police_number", "copyright", "about_page_id", "navigation", "bottom_links", "footer_links", "social_links", "avatar", "nickname", "bio", "slogan", "subtitle", "announcement", "github", "website", "closed", "icon", "title", "description", "logo_asset_id", "brand_color", "theme", "seo_title", "seo_description", "share_image_asset_id", "version"}), Where: clause.Where{Exprs: []clause.Expression{clause.Eq{Column: clause.Column{Table: "content_site", Name: "version"}, Value: in.Version}}}}).Create(&siteRow{
+	r := s.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"discovery", "registration_closed", "founded_on", "icp_number", "police_number", "copyright", "navigation", "bottom_links", "footer_links", "social_links", "avatar", "nickname", "bio", "slogan", "subtitle", "announcement", "github", "website", "closed", "icon", "title", "description", "logo_asset_id", "brand_color", "theme", "seo_title", "seo_description", "share_image_asset_id", "version"}), Where: clause.Where{Exprs: []clause.Expression{clause.Eq{Column: clause.Column{Table: "content_site", Name: "version"}, Value: in.Version}}}}).Create(&siteRow{
 		Discovery: in.Discovery, FoundedOn: in.FoundedOn,
 		RegistrationClosed: in.RegistrationClosed,
 		IcpNumber:          in.IcpNumber,
 		PoliceNumber:       in.PoliceNumber,
 		Copyright:          in.Copyright,
-		AboutPageID:        in.AboutPageID, Navigation: in.Navigation, BottomLinks: in.BottomLinks,
+		Navigation:         in.Navigation, BottomLinks: in.BottomLinks,
 		SocialLinks: in.SocialLinks,
 		FooterLinks: in.FooterLinks,
 		Avatar:      in.Avatar, Nickname: in.Nickname, Bio: in.Bio, Slogan: in.Slogan, Subtitle: in.Subtitle, Announcement: in.Announcement, Github: in.Github, Website: in.Website, Closed: in.Closed, Icon: in.Icon, ID: 1, Title: in.Title, Description: in.Description, LogoAssetID: in.LogoAssetID, BrandColor: in.BrandColor, Theme: in.Theme, SEOTitle: in.SEOTitle, SEODescription: in.SEODescription, ShareImageAssetID: in.ShareImageAssetID, Version: in.Version + 1})

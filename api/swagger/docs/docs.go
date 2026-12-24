@@ -6392,9 +6392,6 @@ const docTemplate = `{
                 "title"
             ],
             "properties": {
-                "about_page_id": {
-                    "type": "string"
-                },
                 "announcement": {
                     "type": "string"
                 },
@@ -6501,9 +6498,6 @@ const docTemplate = `{
         "v1.SiteResponse": {
             "type": "object",
             "properties": {
-                "about_page_id": {
-                    "type": "string"
-                },
                 "announcement": {
                     "type": "string"
                 },

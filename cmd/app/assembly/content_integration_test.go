@@ -334,7 +334,7 @@ func TestPagePublication(t *testing.T) {
 				t.Fatal(e)
 			}
 			change("publish")
-			site := content.Site{Version: 1, Title: "首页", AboutPageID: c.ID, FooterLinks: []content.FooterLink{{Label: "朋友", PageID: c.ID}}}
+			site := content.Site{Version: 1, Title: "首页", FooterLinks: []content.FooterLink{{Label: "朋友", PageID: c.ID}}}
 			if e := s.SaveSite(f.ctx, actor, org, site); e != nil {
 				t.Fatal(e)
 			}
@@ -364,7 +364,6 @@ func TestPagePublication(t *testing.T) {
 			}
 			site.Version = 2
 			site.FooterLinks = nil
-			site.AboutPageID = ""
 			if e = s.SaveSite(f.ctx, actor, org, site); e != nil {
 				t.Fatal(e)
 			}

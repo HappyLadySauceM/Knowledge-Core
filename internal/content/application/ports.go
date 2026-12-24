@@ -86,7 +86,6 @@ type Site struct {
 	IcpNumber          string       `json:"icp_number"`
 	PoliceNumber       string       `json:"police_number"`
 	Copyright          string       `json:"copyright"`
-	AboutPageID        string       `json:"about_page_id"`
 	Navigation         []FooterLink `json:"navigation"`
 	BottomLinks        []FooterLink `json:"bottom_links"`
 	SocialLinks        []SocialLink `json:"social_links"`

@@ -10,7 +10,7 @@ export function PageAnalytics({ id }: { id: string }) {
   useEffect(() => {
     if (
       !/^G-[A-Z0-9]{4,24}$/.test(id) ||
-      !/^\/(?:posts\/[^/]+|pages\/[^/]+|(?:categories|tags)(?:\/[^/]+)?|archives|links|about)?$/.test(
+      !/^\/(?:posts\/[^/]+|pages\/[^/]+|(?:categories|tags)(?:\/[^/]+)?|archives|links)?$/.test(
         path,
       )
     )

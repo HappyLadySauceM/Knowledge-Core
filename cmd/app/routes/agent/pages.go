@@ -30,7 +30,7 @@ func (a *access) pageTools(s *mcp.Server) {
 	c := a.Content
 	o := content.PageOwner{Org: a.site, Actor: a.t.Actor}
 	add(s, a, "read", "list_builtin_pages", "内置页面目录。用 url 绑定，edit_id 用于 get_page、update_page 和 publish_page，首次 version=0，固定 slug 为 _links。Markdown 独立行 {{friends}} 展示实时友链与申请表。", func(ctx context.Context, _ struct{}) (any, error) {
-		return []map[string]string{{"label": "首页", "url": "/"}, {"label": "归档", "url": "/archives"}, {"label": "分类", "url": "/categories"}, {"label": "标签", "url": "/tags"}, {"label": "搜索", "url": "/search"}, {"label": "友链", "url": "/links", "edit_id": content.LinksPageID}, {"label": "关于", "url": "/about"}, {"label": "订阅", "url": "/rss.xml"}, {"label": "站点地图", "url": "/sitemap.xml"}}, nil
+		return []map[string]string{{"label": "首页", "url": "/"}, {"label": "归档", "url": "/archives"}, {"label": "分类", "url": "/categories"}, {"label": "标签", "url": "/tags"}, {"label": "搜索", "url": "/search"}, {"label": "友链", "url": "/links", "edit_id": content.LinksPageID}, {"label": "订阅", "url": "/rss.xml"}, {"label": "站点地图", "url": "/sitemap.xml"}}, nil
 	})
 	add(s, a, "read", "list_pages", "查看页面列表与发布状态", func(ctx context.Context, _ struct{}) (any, error) { return c.Pages(ctx, o, "") })
 	add(s, a, "read", "get_page", "获取页面源码，revision 省略时读取最新草稿", func(ctx context.Context, p pageQuery) (any, error) { return c.Page(ctx, o, p.ID, p.Revision) })
@@ -113,7 +113,6 @@ type sitePatch struct {
 	IcpNumber          *string               `json:"icp_number,omitempty"`
 	PoliceNumber       *string               `json:"police_number,omitempty"`
 	Copyright          *string               `json:"copyright,omitempty"`
-	AboutPageID        *string               `json:"about_page_id,omitempty"`
 	Navigation         *[]content.FooterLink `json:"navigation,omitempty"`
 	BottomLinks        *[]content.FooterLink `json:"bottom_links,omitempty"`
 	SocialLinks        *[]content.SocialLink `json:"social_links,omitempty"`
@@ -203,9 +202,6 @@ func (p sitePatch) apply(v *content.Site) {
 	}
 	if p.Copyright != nil {
 		v.Copyright = *p.Copyright
-	}
-	if p.AboutPageID != nil {
-		v.AboutPageID = *p.AboutPageID
 	}
 	if p.BottomLinks != nil {
 		v.BottomLinks = *p.BottomLinks

@@ -44,34 +44,28 @@ export const builtins = [
   ["分类", "/categories"],
   ["标签", "/tags"],
   ["归档", "/archives"],
-  ["关于", "/about"],
   ["友链", "/links"],
   ["搜索", "/search"],
   ["订阅", "/rss.xml"],
   ["站点地图", "/sitemap.xml"],
 ] as const;
-export const defaultBottom: SiteLink[] = [
-  { label: "关于", url: "/about", group: "" },
-];
 export const defaultNav: SiteLink[] = builtins
-  .slice(0, 5)
+  .slice(0, 4)
   .map(([label, url]) => ({ label, url, group: "" }));
 
 export function publishedSite(site: Site, pages: PageSummary[]): Site {
   const index = new Map(pages.map((v) => [v.id, v.slug]));
-  const about = index.has(site.about_page_id) ? site.about_page_id : "";
   const resolve = (links: SiteLink[]) =>
     links.flatMap((l) => {
       if (l.hidden) return [];
       const slug = l.page_id && index.get(l.page_id);
-      if ((l.page_id && !slug) || (!about && l.url === "/about")) return [];
+      if (l.page_id && !slug) return [];
       return [{ ...l, url: slug ? "/pages/" + slug : l.url }];
     });
   return {
     ...site,
-    about_page_id: about,
     navigation: resolve(site.navigation ?? defaultNav),
-    bottom_links: resolve(site.bottom_links ?? defaultBottom),
+    bottom_links: resolve(site.bottom_links ?? []),
     footer_links: resolve(site.footer_links ?? []),
   };
 }

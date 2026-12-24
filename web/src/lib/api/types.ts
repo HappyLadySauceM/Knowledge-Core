@@ -61,7 +61,6 @@ export type Site = {
   footer_links: SiteLink[];
   navigation: SiteLink[] | null;
   bottom_links?: SiteLink[] | null;
-  about_page_id: string;
   avatar: string;
   nickname: string;
   bio: string;

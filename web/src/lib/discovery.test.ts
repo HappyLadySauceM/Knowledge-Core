@@ -3,10 +3,9 @@ import type { Site, Article, PageSummary } from "./api/types";
 import { indexEntries, searchTitle, graph } from "./discovery";
 const site = {
   title: "知识库",
-  about_page_id: "about",
   discovery: { title_template: "{title} | {site}" },
 } as Site;
-it("仅索引允许收录的公开地址，关于页保留一个规范路径", () => {
+it("仅索引允许收录的公开地址，自定义页面使用公开别名", () => {
   const pages = [
     { id: "about", slug: "info" },
     { id: "special", slug: "_links", no_index: true },
@@ -21,7 +20,7 @@ it("仅索引允许收录的公开地址，关于页保留一个规范路径", (
     "/categories",
     "/tags",
     "/archives",
-    "/about",
+    "/pages/info",
     "/posts/shown",
   ]);
   expect(

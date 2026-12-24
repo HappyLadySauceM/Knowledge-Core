@@ -572,9 +572,7 @@ test("站主资料、搜索、批量发布和移动导航", async ({ page: p }) 
   await expect(p.getByText("已保存")).toBeVisible();
   await p.keyboard.press("Escape");
   await p.goto("/admin/pages");
-  await p.getByRole("button", { name: "设为关于页" }).click();
-  await p.getByRole("button", { name: "确认", exact: true }).click();
-  await expect(p.getByText("解除关于页绑定")).toBeVisible();
+  await expect(p.getByRole("button", { name: "设为关于页" })).toHaveCount(0);
   await p.getByRole("button", { name: "页脚管理" }).click();
   await expect(p.getByText("动态友链")).toHaveCount(0);
   await expect(p.locator(".site-end .friend-rotation")).toHaveCount(0);
@@ -594,6 +592,12 @@ test("站主资料、搜索、批量发布和移动导航", async ({ page: p }) 
     .selectOption("/links");
   await expect(p.locator(".friend-rotation")).toHaveCount(0);
   await p.getByLabel("展示方式").last().selectOption("preview");
+  await p.getByRole("button", { name: "添加底部链接" }).click();
+  await p
+    .locator(".bottom-editor")
+    .getByLabel("目标页面")
+    .last()
+    .selectOption(pageId);
   await p
     .locator(".bottom-editor")
     .getByLabel("链接名称")
@@ -651,9 +655,9 @@ test("站主资料、搜索、批量发布和移动导航", async ({ page: p }) 
   );
   await expect(p.locator(".profile h2")).toHaveText("林间");
   await expect(p.locator('footer a[href="/rss.xml"]')).toBeVisible();
-  await expect(p.locator('footer .footer-base a[href="/about"]')).toHaveText(
-    "关于本站",
-  );
+  await expect(
+    p.locator('footer .footer-base a[href="/pages/profile"]'),
+  ).toHaveText("关于本站");
   await expect(
     p.locator('footer a[href="/admin"], footer a[href="/sitemap.xml"]'),
   ).toHaveCount(0);
@@ -688,9 +692,9 @@ test("站主资料、搜索、批量发布和移动导航", async ({ page: p }) 
   await p.setViewportSize({ width: 320, height: 780 });
   await p.getByRole("button", { name: "文库" }).click();
   await expect(p.locator("header .menu-pop a")).toHaveCount(2);
-  await p.locator("header nav").getByText("关于", { exact: true }).click();
-  await expect(p.locator(".about-page h1")).toHaveText("关于林间");
-  await expect(p.locator(".about-page strong")).toContainText("春日与山林");
+  await p.locator("header nav").getByText("介绍", { exact: true }).click();
+  await expect(p.locator(".custom-page h1")).toHaveText("关于林间");
+  await expect(p.locator(".custom-page strong")).toContainText("春日与山林");
   expect(
     await p.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);

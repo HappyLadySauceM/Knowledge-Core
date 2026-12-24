@@ -3,7 +3,6 @@ import { useState } from "react";
 import {
   builtins,
   defaultNav,
-  defaultBottom,
   navigationGroups,
   linksPageID,
 } from "@/lib/pages";
@@ -620,7 +619,7 @@ export function BottomEditor({
   pages: PageSummary[];
   change: (v: Partial<Site>) => void;
 }) {
-  const rows = site.bottom_links ?? defaultBottom;
+  const rows = site.bottom_links ?? [];
   const save = (bottom_links: Links) => change({ bottom_links });
   return (
     <div className="bottom-editor grid gap-3 border-t pt-4">

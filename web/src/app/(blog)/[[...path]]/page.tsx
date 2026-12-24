@@ -35,7 +35,6 @@ const labels: Record<string, string> = {
   categories: "分类",
   tags: "标签",
   archives: "归档",
-  about: "关于",
   links: "友链",
   search: "搜索",
 };
@@ -52,25 +51,23 @@ async function post(slug: string) {
     throw e;
   }
 }
-async function loadPage(part: string, slug: string | undefined, about: string) {
+async function loadPage(part: string, slug: string | undefined) {
   if (part === "links") {
     if (!(await pages()).some((p) => p.slug === "_links")) return null;
     return publicPage("_links");
   }
   if (part === "pages" && slug === "_links") notFound();
-  if (part !== "about" && part !== "pages") return null;
-  const key =
-    part === "about" ? (await pages()).find((p) => p.id === about)?.slug : slug;
-  if (!key) notFound();
+  if (part !== "pages") return null;
+  if (!slug) notFound();
   try {
-    return await publicPage(key);
+    return await publicPage(slug);
   } catch (e) {
     if (e instanceof PublicAPIError && e.status === 404) notFound();
     throw e;
   }
 }
-function canonical(path: string[], page: string | undefined, about: boolean) {
-  const base = about ? "/about" : "/" + path.map(encodeURIComponent).join("/");
+function canonical(path: string[], page: string | undefined) {
+  const base = "/" + path.map(encodeURIComponent).join("/");
   return (
     origin() +
     base +
@@ -91,7 +88,7 @@ export async function generateMetadata({
     site = await publicSite(),
     d = site.discovery;
   const a = part === "posts" && slug ? await post(slug) : null;
-  const page = await loadPage(part, slug, site.about_page_id);
+  const page = await loadPage(part, slug);
   const title =
     page?.seo_title ||
     page?.title ||
@@ -109,11 +106,7 @@ export async function generateMetadata({
     site.description;
   const image = a?.cover || site.share_image_asset_id;
   const images = image ? [origin() + file(image)] : [];
-  const url = canonical(
-    path,
-    (await searchParams).page,
-    !!page && page.id === site.about_page_id && part === "pages",
-  );
+  const url = canonical(path, (await searchParams).page);
   return {
     metadataBase: new URL(origin()),
     title: { absolute: full },
@@ -179,7 +172,7 @@ export default async function Blog({ params, searchParams }: Props) {
       part !== "posts" &&
       part !== "pages") ||
     ((part === "pages" || part === "posts") && !slug) ||
-    (slug && ["archives", "search", "about", "links"].includes(part))
+    (slug && ["archives", "search", "links"].includes(part))
   )
     notFound();
   const [config, all, names, friends, directory] = await Promise.all([
@@ -190,7 +183,7 @@ export default async function Blog({ params, searchParams }: Props) {
     pages(),
   ]);
   const site = publishedSite(config, directory);
-  const custom = await loadPage(part, slug, site.about_page_id);
+  const custom = await loadPage(part, slug);
   const content = custom ? (
     <PageContent
       page={custom}
@@ -252,11 +245,7 @@ export default async function Blog({ params, searchParams }: Props) {
   const a = part === "posts" ? await post(slug) : null,
     index = all.findIndex((v) => v.id === a?.id);
   const d = site.discovery;
-  const url = canonical(
-    path,
-    query.page,
-    !!custom && custom.id === site.about_page_id && part === "pages",
-  );
+  const url = canonical(path, query.page);
   const image = a?.cover || site.share_image_asset_id;
   const metadata = part !== "search" && (
     <>
@@ -332,14 +321,7 @@ export default async function Blog({ params, searchParams }: Props) {
         {part === "links" && !custom ? (
           <FriendPage site={site} friends={friends} origin={origin()} />
         ) : custom ? (
-          part === "about" && custom.format === "markdown" ? (
-            <div className="feed">
-              {content}
-              <Rail site={site} all={all} names={names} />
-            </div>
-          ) : (
-            content
-          )
+          content
         ) : a ? (
           <div className="story">
             <article>

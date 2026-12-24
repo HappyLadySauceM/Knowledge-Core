@@ -889,8 +889,6 @@ function References({ asset }: { asset: Asset }) {
                         ? "公开页面"
                         : "页面修订 " + r.slot.split(":")[1]}
                     </Badge>
-                  ) : r.slot === "about" ? (
-                    <Badge variant="secondary">关于页面</Badge>
                   ) : r.slot === "appearance" ? (
                     <Badge variant="secondary">站点外观</Badge>
                   ) : (

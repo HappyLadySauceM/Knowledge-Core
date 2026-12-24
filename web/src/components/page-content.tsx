@@ -14,7 +14,7 @@ export function PageContent({
 }) {
   if (page.format === "markdown")
     return (
-      <article className="about-page">
+      <article className="custom-page">
         <h1>{page.title}</h1>
         <Markdown
           source={page.source}
