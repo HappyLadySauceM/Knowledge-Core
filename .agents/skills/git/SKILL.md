@@ -54,6 +54,18 @@ description: 在 Knowledge-Core 仓库提交、改写提交（amend/rebase/squas
 - 格式化、重命名与行为改动分开提交。
 - 不提交调试输出、临时文件、生成物、密钥与本地配置；不提交 WIP 中间态。
 
+## 开发工作树
+
+每项新功能或新 Agent 窗口首次改代码前，执行以下步骤。同一窗口继续同一任务时复用自己的工作树。
+
+1. 用 `git status --short --branch` 和 `git worktree list` 核对现有改动、分支和工作树。
+2. 执行 `git fetch origin main`，成功后以 `origin/main` 为基线。拉取失败先排查并重试，
+   不使用过期的本地分支开工。
+3. 按下方命名规则选用未占用的分支和仓库外的独立目录，执行
+   `git worktree add --no-track -b <branch> <path> origin/main`。
+4. 进入新目录，确认 `git rev-parse HEAD origin/main` 输出相同且工作区干净。
+   修改、生成、测试和提交均在该目录执行。不得切换、暂存、重置或清理其他工作树的改动。
+
 ## 分支与 PR
 
 - 不直接提交或 push 到 `main`：每个任务先开分支，改完开 PR，`main` 只接受合并结果。
@@ -64,13 +76,15 @@ description: 在 Knowledge-Core 仓库提交、改写提交（amend/rebase/squas
   同一功能的后续修改继续追加到原分支。
 - PR 标题复用同一条提交信息格式；正文写清动机、影响面与验证方式。
 - 合并方式固定 Squash and merge，禁止 merge commit 与 rebase merge：优先开启自动合并
-  `gh pr merge --auto --squash --delete-branch`。
+  `gh pr merge --auto --squash`。
 - 仓库未开启 auto-merge 或 auto-merge 不可用时，由 agent 自己跟踪检查状态，通过后立即
-  手动执行 `gh pr merge --squash --delete-branch`，不要停在「PR 已创建」就结束。
+  手动执行 `gh pr merge --squash`，不要停在「PR 已创建」就结束。
 - 一条分支上的多个提交会被压成一个，PR 标题必须能独立概括整条分支；需要保留多个提交
   就拆成多个 PR。
-- 合并后清理本地：`git switch main && git pull --ff-only && git branch -d <branch>`，
-  远端源分支由 `--delete-branch` 删除，本地不保留已合并分支与临时文件。
+- 确认 PR 已合并且本地分支仍指向 PR 最后一个提交，检查任务工作树干净后，从外部执行
+  `git worktree remove <path>`。只清理本任务创建的工作树和分支。若远端源分支仍在且未更新，
+  用 `git push origin --delete <branch>` 删除。Squash 合并后可用 `git branch -D <branch>`
+  清理已核对的本地分支。执行 `git fetch origin main` 更新远端跟踪引用，保留其他窗口的检出状态。
 - 例外：仓库文档写明必须人工审批的改动保持人工合并，例如 prod 镜像更新与 Renovate 的版本升级。
 - 合并前保持分支与目标分支同步，优先 rebase，避免无意义的 merge 提交。
 
