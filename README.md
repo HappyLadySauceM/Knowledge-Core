@@ -16,6 +16,8 @@
 
 ![Knowledge Core 博客首页，山谷背景上方是分类、标签和归档导航](docs/assets/readme/home.webp)
 
+![博客内容页，展示精选文章、分类导航、最新文章和侧栏热门标签](docs/assets/readme/content.webp)
+
 </div>
 
 ## 试试这样对你的 Agent 说
