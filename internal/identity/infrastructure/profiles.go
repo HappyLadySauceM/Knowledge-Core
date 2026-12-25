@@ -28,12 +28,11 @@ func (s *Store) ListReaders(ctx context.Context, q, status string, oldest bool, 
 	base := func() *gorm.DB {
 		return s.db.WithContext(ctx).Table("users").Where("users.reader_registration=?", true)
 	}
-	if err := base().Count(&out.Registered).Error; err != nil {
+	var counts struct{ Registered, Disabled int64 }
+	if err := base().Select("COUNT(*) AS registered, COUNT(CASE WHEN status = ? THEN 1 END) AS disabled", "disabled").Scan(&counts).Error; err != nil {
 		return out, err
 	}
-	if err := base().Where("status=?", "disabled").Count(&out.Disabled).Error; err != nil {
-		return out, err
-	}
+	out.Registered, out.Disabled = counts.Registered, counts.Disabled
 	db := base()
 	if status != "" {
 		db = db.Where("users.status=?", status)
@@ -42,7 +41,9 @@ func (s *Store) ListReaders(ctx context.Context, q, status string, oldest bool, 
 		key := "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(strings.ToLower(q)) + "%"
 		db = db.Where("(lower(users.username) LIKE ? ESCAPE '!' OR lower(users.email) LIKE ? ESCAPE '!' OR lower(users.display_name) LIKE ? ESCAPE '!')", key, key, key)
 	}
-	if err := db.Count(&out.Total).Error; err != nil {
+	if q == "" && status == "" {
+		out.Total = out.Registered
+	} else if err := db.Count(&out.Total).Error; err != nil {
 		return out, err
 	}
 	if oldest {

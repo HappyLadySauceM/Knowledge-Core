@@ -87,9 +87,14 @@ func (s *Service) List(ctx context.Context, q Query) (rows []AssetView, err erro
 		}
 		for _, a := range items {
 			if a.CanRead(q.ActorID, role) {
-				item, e := assetView(ctx, tx, q.ActorID, view(a))
-				if e != nil {
-					return e
+				item := view(a)
+				// List excludes all assets with sources when no groups are readable.
+				// 无可读分组时，列表查询已排除所有带来源限制的媒体。
+				if len(q.ReadableGroups) > 0 {
+					item, e = assetView(ctx, tx, q.ActorID, item)
+					if e != nil {
+						return e
+					}
 				}
 				rows = append(rows, item)
 			}
