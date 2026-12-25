@@ -27,7 +27,10 @@ async function proxy(
         segment === "..",
     )
   )
-    return new Response("Invalid API path", { status: 400 });
+    return new Response("Invalid API path", {
+      status: 400,
+      headers: { "Cache-Control": "private, no-store" },
+    });
   const target = new URL(
     "/api/v1/" + path.map(encodeURIComponent).join("/"),
     backendOrigin(),
@@ -70,7 +73,14 @@ async function proxy(
       outgoing.delete(name);
     for (const cookie of upstream.headers.getSetCookie())
       outgoing.append("set-cookie", cookie);
-    outgoing.set("Cache-Control", "no-store");
+    const publicFile =
+      (request.method === "GET" || request.method === "HEAD") &&
+      path.length === 3 &&
+      path[0] === "files" &&
+      path[2] === "bytes" &&
+      (upstream.status === 200 || upstream.status === 304);
+    if (!publicFile || !outgoing.has("Cache-Control"))
+      outgoing.set("Cache-Control", "private, no-store");
     const body = upstream.body;
     return new Response(body, {
       status: upstream.status,

@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { SafeLink as Link } from "./providers";
 import type { Article, Comment } from "@/lib/api/types";
-import { useData, useStats, useTerms } from "./desk-data";
+import { useData, useStats, useTerms, LoadingRows } from "./desk-data";
 import { message } from "@/lib/api/client";
 export function NewPost() {
   return (
@@ -162,14 +162,15 @@ export function Overview() {
       "/admin/comments?page=1&status=pending&limit=4",
     );
   const d = stats.data;
-  if (!d) return stats.error ? message(stats.error) : "正在读取统计…";
   const categories = new Map(
     terms.data
       ?.filter((t) => t.kind === "categories")
       .map((t) => [t.slug, t.name]),
   );
 
-  const groups = Object.entries(d.categories || {}).sort((a, b) => b[1] - a[1]);
+  const groups = Object.entries(d?.categories || {}).sort(
+    (a, b) => b[1] - a[1],
+  );
   const total = groups.reduce((s, v) => s + v[1], 0);
   const colors = groups.map(
     (_, i) =>
@@ -191,83 +192,98 @@ export function Overview() {
         <div>
           <small>
             <CalendarDays size={14} />
-            {new Date(stats.dataUpdatedAt).toLocaleDateString("zh-CN", {
-              year: "numeric",
-              month: "long",
-              day: "numeric",
-              weekday: "long",
-            })}
+            {d &&
+              new Date(stats.dataUpdatedAt).toLocaleDateString("zh-CN", {
+                year: "numeric",
+                month: "long",
+                day: "numeric",
+                weekday: "long",
+              })}
           </small>
           <h1>内容概览</h1>
         </div>
         <NewPost />
-        {d.pending_links > 0 && (
+        {d && d.pending_links > 0 && (
           <Link href="/admin/links" className="pending-links">
             {d.pending_links} 条友链待审核 ↗
           </Link>
         )}
       </section>
-      <div className="stats">
-        {(
-          [
-            ["已发布", d.published, FileText, "posts?status=published"],
-            ["草稿箱", d.drafts, NotebookPen, "posts?status=draft"],
-            ["待审评论", d.pending, MessageSquare, "comments"],
-            ["媒体文件", d.media, Images, "media"],
-          ] as const
-        ).map(([label, n, Icon, path]) => (
-          <Link className="panel" href={"/admin/" + path} key={label}>
-            <Icon className="stat-icon" />
-            <div>
-              {label}
-              <strong>{n.toLocaleString()}</strong>
-            </div>
-            <ArrowUpRight size={16} />
-          </Link>
-        ))}
-      </div>
-      <div className="overview">
-        <Trend trend={d.trend || {}} />
-        <section className="panel">
-          <div className="row">
-            <h2>
-              <ChartPie />
-              分类分布
-            </h2>
-            <Link href="/admin/categories">
-              管理分类 <ArrowUpRight size={15} />
+      {!d ? (
+        stats.error ? (
+          <p role="alert">{message(stats.error)}</p>
+        ) : (
+          <LoadingRows label="正在读取统计…" />
+        )
+      ) : (
+        <div className="stats">
+          {(
+            [
+              ["已发布", d.published, FileText, "posts?status=published"],
+              ["草稿箱", d.drafts, NotebookPen, "posts?status=draft"],
+              ["待审评论", d.pending, MessageSquare, "comments"],
+              ["媒体文件", d.media, Images, "media"],
+            ] as const
+          ).map(([label, n, Icon, path]) => (
+            <Link className="panel" href={"/admin/" + path} key={label}>
+              <Icon className="stat-icon" />
+              <div>
+                {label}
+                <strong>{n.toLocaleString()}</strong>
+              </div>
+              <ArrowUpRight size={16} />
             </Link>
-          </div>
-          <small>含草稿及未分类文章</small>
-          <div className="distribution">
-            <div
-              className="ring"
-              style={{
-                background: stops
-                  ? "conic-gradient(" + stops + ")"
-                  : "var(--muted)",
-              }}
-            >
-              <b>
-                {total}
-                <small>文章总数</small>
-              </b>
-            </div>
-            <div className="grow">
-              {!groups.length && <small>还没有文章</small>}
-              {groups.map(([k, n], i) => (
-                <div className="row" key={k}>
-                  <i style={{ background: colors[i] }} />
-                  <span className="grow">
-                    {categories.get(k) || k || "未分类"}
-                  </span>
-                  <b>{n}</b>
-                  <small>{total ? +((n * 100) / total).toFixed(1) : 0}%</small>
+          ))}
+        </div>
+      )}
+      <div className="overview">
+        {d && (
+          <>
+            <Trend trend={d.trend || {}} />
+            <section className="panel">
+              <div className="row">
+                <h2>
+                  <ChartPie />
+                  分类分布
+                </h2>
+                <Link href="/admin/categories">
+                  管理分类 <ArrowUpRight size={15} />
+                </Link>
+              </div>
+              <small>含草稿及未分类文章</small>
+              <div className="distribution">
+                <div
+                  className="ring"
+                  style={{
+                    background: stops
+                      ? "conic-gradient(" + stops + ")"
+                      : "var(--muted)",
+                  }}
+                >
+                  <b>
+                    {total}
+                    <small>文章总数</small>
+                  </b>
                 </div>
-              ))}
-            </div>
-          </div>
-        </section>
+                <div className="grow">
+                  {!groups.length && <small>还没有文章</small>}
+                  {groups.map(([k, n], i) => (
+                    <div className="row" key={k}>
+                      <i style={{ background: colors[i] }} />
+                      <span className="grow">
+                        {categories.get(k) || k || "未分类"}
+                      </span>
+                      <b>{n}</b>
+                      <small>
+                        {total ? +((n * 100) / total).toFixed(1) : 0}%
+                      </small>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+          </>
+        )}
         <section className="panel">
           <div className="row">
             <h2>
@@ -291,6 +307,7 @@ export function Overview() {
               <ArrowUpRight size={16} />
             </Link>
           ))}
+          {posts.isPending && <LoadingRows label="正在读取文章…" />}
           {posts.error
             ? message(posts.error)
             : posts.data &&
@@ -321,9 +338,11 @@ export function Overview() {
               </div>
             </div>
           ))}
+          {comments.isPending && <LoadingRows label="正在读取评论…" />}
           {comments.error
             ? message(comments.error)
-            : !d.pending && (
+            : comments.data &&
+              !comments.data.rows.length && (
                 <div className="overview-empty">
                   <CheckCheck />
                   <span>没有待审核的评论</span>

@@ -47,7 +47,7 @@ import {
 } from "@/lib/pages";
 import type { PageSummary } from "@/lib/api/types";
 import { NavigationEditor } from "./footer-editor";
-import { Writer } from "./writer";
+import dynamic from "next/dynamic";
 import { UpdateSettings } from "./update-settings";
 import { AgentSettings } from "./agent-settings";
 const sections: Record<string, string> = {
@@ -55,6 +55,9 @@ const sections: Record<string, string> = {
   posts: "内容管理",
   settings: "系统设置",
 };
+const Writer = dynamic(() => import("./writer").then((m) => m.Writer), {
+  loading: () => <p role="status">正在加载编辑器…</p>,
+});
 const nav = [
   ["", "控制台", LayoutGrid],
   ["calls", "调用详情", ChartNoAxesCombined],
@@ -75,7 +78,8 @@ import { CallDetails } from "./call-details";
 import { DeskHeading } from "./desk-heading";
 import { Overview } from "./overview";
 import { Articles, Terms, Comments } from "./management";
-import { ask, useAction, useData } from "./desk-data";
+import { useQueryClient } from "@tanstack/react-query";
+import { ask, useAction, useData, prefetchSection } from "./desk-data";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "./ui/sheet";
 import { Modal } from "./ui/modal";
 import {
@@ -183,6 +187,7 @@ export function Admin({ section, id }: { section: string; id?: string }) {
   const [drawer, display] = useState<Preferences | null>(
     direct ? section : null,
   );
+  const client = useQueryClient();
   const router = useRouter();
   const opener = useRef<HTMLElement | null>(null);
   function show(page: Preferences) {
@@ -243,6 +248,7 @@ export function Admin({ section, id }: { section: string; id?: string }) {
             {sections[path] && <p>{sections[path]}</p>}
             <Link
               title={name}
+              onNavigate={() => prefetchSection(client, path)}
               aria-current={path === key ? "page" : undefined}
               href={"/admin" + (path ? "/" + path : "")}
               onClick={(event) => {

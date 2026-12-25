@@ -272,7 +272,9 @@ func (h handler) serve(c *gin.Context, public bool) {
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Content-Security-Policy", "default-src 'none'; sandbox")
 	c.Header("ETag", `"g`+strconv.FormatInt(v.Generation, 10)+`-`+v.Digest+`"`)
-	if public {
+	if public && v.Kind == "image" {
+		c.Header("Cache-Control", "private, max-age=60, must-revalidate")
+	} else if public {
 		c.Header("Cache-Control", "public, max-age=0, must-revalidate")
 	} else {
 		c.Header("Cache-Control", "private, no-store")

@@ -25,10 +25,14 @@ import type { Site, Friend, Asset } from "@/lib/api/types";
 import { api, message } from "@/lib/api/client";
 import type { ManagedPage, PageInput, PageSummary } from "@/lib/api/types";
 import { SafeLink as Link, useGuard } from "./providers";
-import { useData, useAction, ask } from "./desk-data";
+import { useData, useAction, ask, LoadingRows } from "./desk-data";
 import { Button } from "./ui/button";
 import { PageContent } from "./page-content";
-import MarkdownEditor from "./markdown-editor";
+import dynamic from "next/dynamic";
+
+const MarkdownEditor = dynamic(() => import("./markdown-editor"), {
+  loading: () => <p role="status">正在加载编辑器…</p>,
+});
 
 function PagePreview({ page }: { page: PageInput }) {
   const pages = useData<PageSummary[]>(
@@ -250,7 +254,7 @@ function Directory({ layout }: { layout: (tab: LayoutTab) => void }) {
       {query.error ? (
         message(query.error)
       ) : !pages ? (
-        "正在加载页面…"
+        <LoadingRows label="正在加载页面…" />
       ) : !pages.length ? (
         <div className="panel empty">
           {q

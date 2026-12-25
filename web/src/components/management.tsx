@@ -12,6 +12,8 @@ import { NewPost, StateBadge } from "./overview";
 import {
   ask,
   Pager,
+  LoadingRows,
+  articleListPath,
   useData,
   useAction,
   useTerms,
@@ -36,10 +38,7 @@ export function Articles() {
   const { run, busy, notice } = useAction(),
     terms = useTerms();
   const data = useData<{ rows: Article[]; total: number }>(
-    "/admin/articles?page=1&limit=10&offset=" +
-      page * 10 +
-      "&" +
-      new URLSearchParams(filters),
+    articleListPath(filters, page),
   );
   const rows = data.data?.rows || [],
     selected = rows.filter((a) => checked.includes(a.id));
@@ -260,11 +259,13 @@ export function Articles() {
         </table>
         {!rows.length && (
           <div className="empty">
-            {data.error
-              ? message(data.error)
-              : data.isPending
-                ? "加载中…"
-                : "暂无匹配文章"}
+            {data.error ? (
+              message(data.error)
+            ) : data.isPending ? (
+              <LoadingRows label="加载中…" />
+            ) : (
+              "暂无匹配文章"
+            )}
           </div>
         )}
       </div>
@@ -530,11 +531,13 @@ export function Comments() {
       ))}
       {!data.data?.rows.length && (
         <p className="panel empty">
-          {data.error
-            ? message(data.error)
-            : data.isPending
-              ? "加载中…"
-              : "暂无评论"}
+          {data.error ? (
+            message(data.error)
+          ) : data.isPending ? (
+            <LoadingRows label="加载中…" />
+          ) : (
+            "暂无评论"
+          )}
         </p>
       )}
       <Pager
@@ -743,7 +746,12 @@ export function Terms({ kind }: { kind: Term["kind"] }) {
             <span>
               /{t.slug}
               <b>
-                {count(t)} 篇 {!!t.priority && " · 推荐 " + t.priority}
+                {stats.data
+                  ? count(t) + " 篇"
+                  : stats.error
+                    ? "统计不可用"
+                    : "统计中…"}{" "}
+                {!!t.priority && " · 推荐 " + t.priority}
               </b>
             </span>
           </button>
@@ -751,11 +759,13 @@ export function Terms({ kind }: { kind: Term["kind"] }) {
       </div>
       {!rows?.length && (
         <div className="empty">
-          {data.error
-            ? message(data.error)
-            : data.isLoading
-              ? "加载中…"
-              : "暂无匹配" + title}
+          {data.error ? (
+            message(data.error)
+          ) : data.isLoading ? (
+            <LoadingRows label="加载中…" />
+          ) : (
+            "暂无匹配" + title
+          )}
         </div>
       )}
       <ConfigSheet

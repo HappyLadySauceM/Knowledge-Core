@@ -242,9 +242,13 @@ func (s *Store) List(ctx context.Context, in application.ArticleQuery) ([]applic
 		if err != nil {
 			return nil, err
 		}
-		v.SourceGroups, err = s.SourceGroups(ctx, in.OrganizationID, v.ID, "draft")
-		if err != nil {
-			return nil, err
+		// Without readable groups, sourceFilter already excludes every restricted draft.
+		// 无可读分组时，sourceFilter 已排除所有带来源限制的草稿。
+		if len(in.ReadableGroups) > 0 {
+			v.SourceGroups, err = s.SourceGroups(ctx, in.OrganizationID, v.ID, "draft")
+			if err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, v)
 	}

@@ -201,7 +201,7 @@ export async function assetBytes(
 ): Promise<Blob> {
   const response = await fetch(url, {
     credentials: "same-origin",
-    cache: "no-store",
+    cache: url.startsWith("/api/v1/files/") ? "default" : "no-store",
     signal,
   });
   if (!response.ok) {
