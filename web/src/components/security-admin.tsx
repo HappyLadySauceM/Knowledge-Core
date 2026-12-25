@@ -5,7 +5,15 @@ import { api, APIError, message } from "@/lib/api/client";
 import { useData, ask } from "./desk-data";
 import { ProviderName, Recheck, Records, type Provider } from "./access";
 import { Button } from "./ui/button";
-import { ShieldCheck, Mail, Copy } from "lucide-react";
+import {
+  ShieldCheck,
+  Mail,
+  Copy,
+  KeyRound,
+  Network,
+  History,
+  ChevronRight,
+} from "lucide-react";
 
 type MailConfig = {
   Ready: boolean;
@@ -350,40 +358,18 @@ export function AccessSettings({
     </div>
   );
 }
-const labels = {
-  Pair: "账号与 IP 失败次数",
-  PairMinutes: "账号统计窗口（分钟）",
-  LockMinutes: "基础锁定（分钟）",
-  Repeat: "24 小时重复触发次数",
-  RepeatMinutes: "重复锁定（分钟）",
-  Account: "跨 IP 失败次数",
-  IPs: "跨 IP 来源数",
-  Source: "单 IP 失败次数",
-  Accounts: "涉及账号数",
-  SourceMinutes: "IP 统计窗口（分钟）",
-  SourceLock: "IP 锁定（分钟）",
-  SourceRepeat: "触发全天封禁次数",
-  Days: "记录保留天数（7–180）",
-};
-const rates: Record<string, string> = {
-  "identity-login": "密码登录 / 分钟",
-  "identity-register": "注册 / 小时",
-  "identity-verify": "验证邮件 / 小时",
-  "identity-reset": "找回密码 / 小时",
-  "identity-reset-complete": "重置或验证提交 / 小时",
-  "oauth-start": "授权发起 / 分钟",
-  "oauth-callback": "授权回调 / 分钟",
-  "oauth-bind": "绑定与解绑 / 15 分钟",
-  "identity-password-change": "改密 / 15 分钟",
-  "identity-reauthenticate": "身份验证 / 15 分钟",
-  "blog-comment": "评论 / 分钟",
-  "blog-links": "友链申请 / 分钟",
-  "mail-test": "测试邮件 / 小时",
-};
-type Policy = Record<keyof typeof labels, number> & {
+type Policy = {
   Version: number;
-  Rates: Record<string, number>;
+  Pair: number;
+  PairMinutes: number;
+  LockMinutes: number;
+  Source: number;
+  Accounts: number;
+  SourceMinutes: number;
+  SourceLock: number;
+  Days: number;
 };
+
 export function SecurityAdmin() {
   const [tab, set] = useState(0);
   const summary = useData<{
@@ -403,100 +389,163 @@ export function SecurityAdmin() {
         安全管理
       </h1>
       <nav className="flex flex-wrap gap-2">
-        {["安全概览", "登录保护", "IP 限流", "封禁管理", "安全事件"].map(
-          (t, i) => (
-            <Button
-              key={t}
-              variant={tab === i ? "default" : "outline"}
-              onClick={() => set(i)}
-            >
-              {t}
-            </Button>
-          ),
-        )}
+        {["安全概览", "封禁管理", "安全事件"].map((t, i) => (
+          <Button
+            key={t}
+            aria-pressed={tab === i}
+            variant={tab === i ? "default" : "outline"}
+            onClick={() => set(i)}
+          >
+            {t}
+          </Button>
+        ))}
       </nav>
       {feedback}
-      {summary.error || policy.error ? (
-        <p role="alert">{message(summary.error || policy.error)}</p>
-      ) : !s || !p ? (
-        <p>正在加载…</p>
-      ) : tab === 0 ? (
-        <>
-          <section className={panel}>
-            <h2 className="font-semibold">最近 24 小时</h2>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-              {[
-                ["login", "登录成功"],
-                ["failed", "验证失败"],
-                ["limited", "请求限流"],
-                ["locks", "当前账号限制"],
-                ["ips", "当前 IP 限制"],
-              ].map(([k, label]) => (
-                <div key={k} className="rounded-xl bg-muted p-4">
-                  <p className="text-sm">{label}</p>
-                  <strong className="text-2xl">{s.counts[k] ?? 0}</strong>
-                </div>
-              ))}
-            </div>
-            <p>当前来源 IP · {s.ip}</p>
-            <p>
-              {s.memory
-                ? "内存模式，重启后临时计数会清空。多实例部署请使用 Redis。"
-                : "Redis 共享限流已启用。"}
-            </p>
-            {!s.proxy && (
-              <p>
-                未配置可信代理。如果站点通过反向代理访问，请核对来源地址，避免多名访客共享额度。
-              </p>
-            )}
-          </section>
-          <Records admin />
-        </>
-      ) : tab === 1 || tab === 2 ? (
-        <form
-          key={tab + "-" + p.Version}
-          className={panel}
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            const values = Object.fromEntries(
-              [...f].map(([k, v]) => [k, Number(v)]),
-            );
-            void run(async () => {
-              await api("/admin/security/policy", {
-                method: "PUT",
-                body: tab === 1 ? { ...p, ...values } : { ...p, Rates: values },
-              });
-              return "安全策略已更新。";
-            });
-          }}
-        >
-          <p>
-            {tab === 1
-              ? "先限制账号与来源 IP 的组合，跨 IP 持续失败时再暂停该账号的密码登录。第三方登录和找回密码仍可用。"
-              : "按来源 IP 分别计数。账号与邮件地址的独立限制仍然生效。"}
-          </p>
-          <div className={grid}>
-            {Object.entries(tab === 1 ? labels : rates).map(([k, label]) => (
-              <label key={k}>
-                {label}
-                <input
-                  type="number"
-                  name={k}
-                  required
-                  min={k === "Days" ? 7 : 1}
-                  max={k === "Days" ? 180 : tab === 1 ? 1440 : 10000}
-                  className={input}
-                  defaultValue={
-                    tab === 1 ? p[k as keyof typeof labels] : p.Rates[k]
-                  }
-                />
-              </label>
-            ))}
-          </div>
-          <Button disabled={busy}>保存策略</Button>
-        </form>
-      ) : tab === 3 ? (
+      {tab === 0 ? (
+        summary.error || policy.error ? (
+          <p role="alert">{message(summary.error || policy.error)}</p>
+        ) : !s || !p ? (
+          <p>正在加载…</p>
+        ) : (
+          <>
+            <section className={panel}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold">最近 24 小时</h2>
+                <Button variant="link" size="sm" onClick={() => set(2)}>
+                  查看安全事件
+                  <ChevronRight />
+                </Button>
+              </div>
+              <div className="grid grid-cols-3 gap-2 sm:gap-4">
+                {[
+                  ["login", "登录成功"],
+                  ["failed", "验证失败"],
+                  ["limited", "请求限流"],
+                ].map(([k, label]) => (
+                  <div key={k} className="rounded-xl bg-muted p-3 sm:p-4">
+                    <p className="text-xs text-muted-foreground sm:text-sm">
+                      {label}
+                    </p>
+                    <strong className="text-2xl tabular-nums">
+                      {s.counts[k] ?? 0}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span>
+                  当前限制 · 账号 {s.counts.locks ?? 0} 项，IP{" "}
+                  {s.counts.ips ?? 0} 项
+                </span>
+                <Button variant="outline" size="sm" onClick={() => set(1)}>
+                  管理限制
+                </Button>
+              </div>
+            </section>
+            <section className={panel}>
+              <h2 className="font-semibold">自动防护</h2>
+              <div className="divide-y text-sm">
+                {[
+                  {
+                    icon: KeyRound,
+                    title: "登录保护",
+                    text: `同一账号在同一 IP 下，${p.PairMinutes} 分钟内登录失败 ${p.Pair} 次，将暂时限制密码登录 ${p.LockMinutes} 分钟。多次触发或更换 IP 后持续失败，系统会进一步限制登录。`,
+                  },
+                  {
+                    icon: Network,
+                    title: "IP 限流",
+                    text: `登录、注册、邮件和评论等请求按来源 IP 分别限流。同一 IP 在 ${p.SourceMinutes} 分钟内对至少 ${p.Accounts} 个账号累计登录失败 ${p.Source} 次，将限制该来源 ${p.SourceLock} 分钟。`,
+                  },
+                  {
+                    icon: History,
+                    title: "安全事件",
+                    text: `记录登录、验证失败和限制操作，保留 ${p.Days} 天。`,
+                  },
+                ].map(({ icon: Icon, title, text }) => (
+                  <div
+                    className="flex gap-3 py-4 first:pt-0 last:pb-0"
+                    key={title}
+                  >
+                    <span className="h-fit rounded-lg bg-primary/10 p-2 text-primary">
+                      <Icon size={18} />
+                    </span>
+                    <div>
+                      <h3 className="font-medium">{title}</h3>
+                      <p className="mt-1 leading-6 text-muted-foreground">
+                        {text}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <details className="border-t pt-4 text-sm">
+                <summary className="w-fit cursor-pointer font-medium text-primary">
+                  调整登录次数和记录保留时间
+                </summary>
+                <form
+                  key={p.Version}
+                  className="mt-4 space-y-4"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const fields = new FormData(e.currentTarget);
+                    const Pair = Number(fields.get("Pair")),
+                      Days = Number(fields.get("Days"));
+                    void run(async () => {
+                      await api("/admin/security/policy", {
+                        method: "PUT",
+                        body: { ...p, Pair, Days },
+                      });
+                      return "安全策略已更新。";
+                    });
+                  }}
+                >
+                  <div className={grid}>
+                    <label>
+                      登录失败次数（同一账号与 IP）
+                      <input
+                        className={input}
+                        name="Pair"
+                        type="number"
+                        required
+                        min={1}
+                        max={1440}
+                        defaultValue={p.Pair}
+                      />
+                    </label>
+                    <label>
+                      记录保留天数（7–180）
+                      <input
+                        className={input}
+                        name="Days"
+                        type="number"
+                        required
+                        min={7}
+                        max={180}
+                        defaultValue={p.Days}
+                      />
+                    </label>
+                  </div>
+                  <Button disabled={busy}>保存策略</Button>
+                </form>
+              </details>
+            </section>
+            <section className={panel + " text-sm"}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold">来源 IP · {s.ip}</h2>
+                <span className="text-muted-foreground">
+                  {s.memory ? "内存计数 · 重启后清空" : "Redis 共享计数"}
+                </span>
+              </div>
+              {!s.proxy && (
+                <p className="text-muted-foreground">
+                  未配置可信代理。若使用反向代理，请核对来源
+                  IP，避免访客共用限额。
+                </p>
+              )}
+            </section>
+          </>
+        )
+      ) : tab === 1 ? (
         <>
           <form
             className={panel}
