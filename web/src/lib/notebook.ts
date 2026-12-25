@@ -1,3 +1,4 @@
+import { checkZipDirectory } from "./preview-security";
 import { parse, stringify } from "yaml";
 import { Unzip, UnzipInflate, zipSync, strToU8 } from "fflate";
 import {
@@ -55,12 +56,16 @@ export function checkPath(path: string) {
   )
     throw Error("不安全的文件路径 " + path);
 }
-export function unpack(bytes: Uint8Array) {
-  const files = new Map<string, Uint8Array>(),
+export function unpack(
+  bytes: Uint8Array,
+  include = (path: string) => /\.md$/i.test(path) || supported.test(path),
+) {
+  const files = new Map<string, Uint8Array<ArrayBuffer>>(),
     paths = new Set<string>();
   let total = 0;
   const zip = new Unzip((entry) => {
-    const path = entry.name.normalize("NFC");
+    const path = entry.name.normalize("NFC").replace(/^(?:\.\/)+/, "");
+    if (!path && entry.name === "./") return;
     checkPath(path);
     if (paths.has(path) || paths.size >= 4096)
       throw Error("压缩包有重复文件或超过 4096 个条目");
@@ -69,7 +74,7 @@ export function unpack(bytes: Uint8Array) {
       path.endsWith("/") ||
       path.startsWith("__MACOSX/") ||
       path.split("/").some((c) => c.startsWith(".")) ||
-      !(/\.md$/i.test(path) || supported.test(path))
+      !include(path)
     )
       return;
     let size = 0;
@@ -348,4 +353,30 @@ export async function exportNote(note: Note, terms: Term[], bundle: boolean) {
   link.download = base + (bundle ? ".zip" : ".md");
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+
+export const projectLimit = 20 * MiB;
+export async function projectFiles(file: Blob) {
+  if (file.size > projectLimit) throw Error("项目 ZIP 不能超过 20 MiB");
+  const buffer = await file.arrayBuffer();
+  checkZipDirectory(buffer);
+  const files = unpack(new Uint8Array(buffer), () => true);
+  const entries = [...files.keys()].filter((path) =>
+    path.endsWith("/index.html"),
+  );
+  const entry = files.has("index.html")
+    ? "index.html"
+    : entries.sort((a, b) => a.length - b.length)[0];
+  if (!entry || !files.get(entry)?.length)
+    throw Error("项目中缺少 index.html，请压缩构建输出目录");
+  const root = entry.slice(0, -"index.html".length);
+  const project = new Map<string, Uint8Array>();
+  for (const [path, bytes] of files) {
+    if (!path.startsWith(root) || path.includes("//"))
+      throw Error("请仅打包 index.html 所在目录的内容");
+    if (/\.wasm$/i.test(path) && !WebAssembly.validate(bytes))
+      throw Error("无效的 WASM 文件 " + path);
+    project.set(path.slice(root.length), bytes);
+  }
+  return project;
 }

@@ -1472,6 +1472,57 @@
   }
 }
 
+.with-hero > header {
+  pointer-events: none;
+  position: absolute;
+  inset: 0 0 auto;
+  padding-inline: clamp(16px, 2vw, 40px);
+  z-index: 10;
+  border: none;
+  background: linear-gradient(#10294270, transparent);
+  color: white;
+  text-shadow: 0 1px 4px #143757aa;
+}
+.with-hero > header :is(a, button, .menu-group) {
+  pointer-events: auto;
+}
+.with-hero > header .wordmark svg {
+  display: none;
+}
+.with-hero > header .site-menu {
+  margin-left: auto;
+}
+.with-hero > header .menu-pop {
+  color: var(--foreground);
+  text-shadow: none;
+}
+.journal.with-hero > header .site-menu > a:is([aria-current], :hover),
+.journal.with-hero > header .wordmark:hover {
+  color: white;
+  background: #ffffff24;
+}
+.home-hero {
+  position: relative;
+  min-height: 100svh;
+  background: #589cae;
+}
+.home-hero > .custom-page {
+  min-height: 100svh;
+  padding-block: max(150px, 16svh);
+  border-radius: 0;
+}
+.journal .hero-down {
+  position: absolute;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  left: 50%;
+  translate: -50%;
+  color: white;
+  filter: drop-shadow(0 2px 4px #14375788);
+  padding: 8px;
+}
+.journal .hero-down:hover {
+  transform: translateY(4px);
+}
 #articles {
   scroll-margin-top: 20px;
 }

@@ -9,9 +9,11 @@ import { FriendPage } from "@/components/friends";
 import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
+import { defaultHero, heroSlug } from "@/lib/home-hero";
 import {
   Search,
   ArrowUpRight,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
@@ -253,15 +255,43 @@ export default async function Blog({ params, searchParams }: Props) {
   const site = publishedSite(config, directory);
   const custom = await loadPage(part, slug);
   const showIntro = !part || part === "categories";
-  const content = custom ? (
-    <PageContent
-      page={custom}
-      posts={all.map(({ title, slug }) => ({ title, slug }))}
-      friendBlock={
-        <FriendPage embedded site={site} friends={friends} origin={origin()} />
-      }
-    />
-  ) : null;
+  async function publishedHero(slug: string) {
+    try {
+      return await publicPage(slug);
+    } catch (error) {
+      if (error instanceof PublicAPIError && error.status === 404) return null;
+      throw error;
+    }
+  }
+  let display = custom;
+  if (showIntro && directory.some((p) => p.slug === heroSlug))
+    display = await publishedHero(heroSlug);
+  if (display?.format === "hero-link") {
+    const target = directory.find(
+      (p) => p.id === display?.source && p.slug !== heroSlug,
+    );
+    const linked = target && (await publishedHero(target.slug));
+    display =
+      linked && linked.id === target?.id && linked.format !== "hero-link"
+        ? linked
+        : null;
+  }
+  const content =
+    custom || showIntro ? (
+      <PageContent
+        page={display ?? defaultHero(site.title, site.subtitle)}
+        hero={showIntro}
+        posts={all.map(({ title, slug }) => ({ title, slug }))}
+        friendBlock={
+          <FriendPage
+            embedded
+            site={site}
+            friends={friends}
+            origin={origin()}
+          />
+        }
+      />
+    ) : null;
 
   const signedIn = (await cookies()).has("__Host-kc_session");
   const name = (kind: string, key: string) =>
@@ -361,7 +391,7 @@ export default async function Blog({ params, searchParams }: Props) {
     new URLSearchParams({ page: String(n), ...(q ? { q } : {}) }) +
     "#articles";
   return (
-    <div className="journal">
+    <div className={showIntro ? "journal with-hero" : "journal"}>
       {metadata}
       <header>
         <Link className="wordmark" href="/">
@@ -389,7 +419,15 @@ export default async function Blog({ params, searchParams }: Props) {
           <ThemeToggle />
         </div>
       </header>
-      <main>
+      {showIntro && (
+        <div className="home-hero">
+          {content}
+          <a className="hero-down" href="#feed" aria-label="向下浏览文章">
+            <ChevronDown size={34} />
+          </a>
+        </div>
+      )}
+      <main id="feed">
         {part === "links" && !custom ? (
           <FriendPage site={site} friends={friends} origin={origin()} />
         ) : custom ? (

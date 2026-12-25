@@ -166,7 +166,7 @@ export type PageInput = {
   no_index?: boolean;
   title: string;
   slug: string;
-  format: "markdown" | "html";
+  format: "markdown" | "html" | "bundle" | "hero-link";
   layout: "site" | "standalone";
   source: string;
   seo_title?: string;

@@ -17,9 +17,11 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import { builtins, linksPageID, layoutTabs, type LayoutTab } from "@/lib/pages";
+import { defaultHero, heroSlug } from "@/lib/home-hero";
 import { PageIcon } from "./site-navigation";
 import { FriendPage } from "./friends";
-import type { Site, Friend } from "@/lib/api/types";
+import { projectFiles, uploadNoteAsset } from "@/lib/notebook";
+import type { Site, Friend, Asset } from "@/lib/api/types";
 import { api, message } from "@/lib/api/client";
 import type { ManagedPage, PageInput, PageSummary } from "@/lib/api/types";
 import { SafeLink as Link, useGuard } from "./providers";
@@ -29,14 +31,37 @@ import { PageContent } from "./page-content";
 import MarkdownEditor from "./markdown-editor";
 
 function PagePreview({ page }: { page: PageInput }) {
+  const pages = useData<PageSummary[]>(
+    "/blog/pages",
+    page.format === "hero-link",
+  );
+  const target =
+    page.format === "hero-link" &&
+    pages.data?.find((p) => p.id === page.source && p.slug !== heroSlug);
+  const linked = useData<PageInput>(
+    "/blog/pages/" + (target ? target.slug : ""),
+    !!target,
+  );
+  const display = page.format === "hero-link" ? linked.data : page;
   const show =
-    page.format === "markdown" && page.source.includes("{{friends}}");
+    display?.format === "markdown" && display.source.includes("{{friends}}");
   const site = useData<Site>("/blog/site", show);
   const friends = useData<Friend[]>("/blog/links", show);
+  if (!display || display.format === "hero-link")
+    return (
+      <p className="p-4">
+        {linked.error
+          ? message(linked.error)
+          : target
+            ? "加载中…"
+            : "请选择已发布的页面"}
+      </p>
+    );
   return (
     <PageContent
-      page={page}
+      page={display}
       preview
+      hero={page.slug === heroSlug}
       friendBlock={
         show && site.data && friends.data ? (
           <div inert>
@@ -84,6 +109,8 @@ export function PageAdmin({
   const query = useSearchParams();
   const copy = id === "new" ? query.get("copy") : null;
   const preview = query.get("preview");
+  const newHero = id === "new" && !copy && query.get("template") === heroSlug;
+  const site = useData<Site>("/admin/site", newHero);
   const source = copy || (id === "new" ? undefined : id);
   const data = useData<ManagedPage>(
     path +
@@ -92,6 +119,8 @@ export function PageAdmin({
       (preview ? "?revision=" + encodeURIComponent(preview) : ""),
     !!source,
   );
+  if (newHero && !site.data)
+    return site.error ? message(site.error) : "正在加载站点…";
   if (!id) return <Directory layout={layout} />;
   if (source && !data.data)
     return data.error ? message(data.error) : "正在加载页面…";
@@ -107,7 +136,12 @@ export function PageAdmin({
     );
   return (
     <Editor
-      key={id + copy}
+      key={id + copy + newHero}
+      template={
+        newHero && site.data
+          ? defaultHero(site.data.title, site.data.subtitle)
+          : blank
+      }
       initial={id === "new" ? undefined : data.data}
       copy={copy ? data.data : undefined}
     />
@@ -123,6 +157,7 @@ function Directory({ layout }: { layout: (tab: LayoutTab) => void }) {
     ([name, url]) =>
       !["/rss.xml", "/sitemap.xml"].includes(url) && matches(name + url),
   );
+  const hero = query.data?.find((p) => p.slug === heroSlug);
   const example = query.data?.find((p) => p.id === linksPageID);
   const pages = query.data
     ?.filter((p) => p.id !== linksPageID)
@@ -187,6 +222,15 @@ function Directory({ layout }: { layout: (tab: LayoutTab) => void }) {
                   </div>
                 </div>
                 <div className="flex items-center gap-3 text-sm text-primary">
+                  {url === "/" && query.data && (
+                    <Link
+                      href={
+                        path + "/" + (hero?.id ?? "new?template=" + heroSlug)
+                      }
+                    >
+                      编辑首页大屏
+                    </Link>
+                  )}
                   {url === "/links" && (
                     <>
                       <Link href={path + "/new?copy=" + linksPageID}>复制</Link>
@@ -251,9 +295,11 @@ function Directory({ layout }: { layout: (tab: LayoutTab) => void }) {
                     访问 <ArrowUpRight className="inline" size={14} />
                   </a>
                 )}
-                <Link href={path + "/new?copy=" + p.id}>
-                  <Copy size={14} className="inline" /> 复制
-                </Link>
+                {p.format !== "hero-link" && (
+                  <Link href={path + "/new?copy=" + p.id}>
+                    <Copy size={14} className="inline" /> 复制
+                  </Link>
+                )}
                 <Link href={path + "/" + p.id}>编辑</Link>
               </div>
             </div>
@@ -265,9 +311,11 @@ function Directory({ layout }: { layout: (tab: LayoutTab) => void }) {
 }
 
 function Editor({
+  template,
   initial,
   copy,
 }: {
+  template: PageInput;
   initial?: ManagedPage;
   copy?: PageInput;
 }) {
@@ -280,11 +328,17 @@ function Editor({
       ? fields(initial)
       : copy
         ? { ...fields(copy), title: copy.title + " 副本", slug: "" }
-        : blank,
+        : template,
   );
   const [mobile, phone] = useState(false),
     [history, toggle] = useState(false);
   const [preview, show] = useState(v);
+  const pages = useData<PageSummary[]>("/blog/pages", v.format === "hero-link");
+  const bundle = useData<Asset>(
+    "/admin/files/" + (v.format === "bundle" ? v.source.slice(6) : ""),
+    v.format === "bundle" && !!v.source,
+  );
+  const sources = useRef({ code: "", bundle: "", "hero-link": "" });
   const { run, busy, notice } = useAction();
   const form = useRef<HTMLFormElement>(null);
   const dirty =
@@ -330,16 +384,42 @@ function Editor({
       !(await ask(
         {
           reset: "将默认友链示例恢复为新草稿？发布后才会替换线上内容。",
-          unpublish: builtin
-            ? "撤回后 /links 将展示默认示例。"
-            : "撤回后，导航和页脚中的关联入口将隐藏。",
+          unpublish:
+            saved.slug === heroSlug
+              ? "撤回后首页和分类页将恢复默认大屏。"
+              : builtin
+                ? "撤回后 /links 将展示默认示例。"
+                : "撤回后，导航和页脚中的关联入口将隐藏。",
           delete: "永久删除页面及所有修订？请先解除站点绑定。",
           restore: "将修订 " + revision + " 恢复为新草稿？线上页面保持不变。",
         }[name],
       ))
     )
       return;
+    if (name === "publish" && saved.format === "bundle") {
+      if (!bundle.data) return;
+      if (
+        bundle.data.visibility === "private" &&
+        !(await ask(
+          "发布会公开整个项目 ZIP，撤回页面后附件仍可下载。请确认包内不含密钥、私有数据或不应公开的源码。",
+        ))
+      )
+        return;
+    }
     run(async () => {
+      if (
+        name === "publish" &&
+        saved.format === "bundle" &&
+        bundle.data?.visibility === "private"
+      ) {
+        await api("/admin/files/" + bundle.data.id, {
+          method: "PATCH",
+          body: {
+            visibility: "public",
+            expected_generation: bundle.data.generation,
+          },
+        });
+      }
       const row = await api<ManagedPage>(
         name === "delete" ? base : base + "/" + name,
         {
@@ -395,6 +475,7 @@ function Editor({
               !saved?.revision ||
               dirty ||
               busy ||
+              (saved.format === "bundle" && !bundle.data) ||
               saved.published_revision === saved.revision
             }
             onClick={() => action("publish", saved?.revision)}
@@ -459,7 +540,11 @@ function Editor({
               required
               pattern="[a-z0-9][a-z0-9\-]{0,99}"
               placeholder="例如 portfolio"
-              readOnly={builtin}
+              readOnly={
+                builtin ||
+                saved?.slug === heroSlug ||
+                template.slug === heroSlug
+              }
               value={builtin ? "/links" : v.slug}
               onChange={(e) => change({ slug: e.target.value })}
             />
@@ -468,12 +553,20 @@ function Editor({
             内容格式
             <select
               value={v.format}
-              onChange={(e) =>
-                change({ format: e.target.value as PageInput["format"] })
-              }
+              onChange={(e) => {
+                const format = e.target.value as PageInput["format"];
+                const slot = (kind: PageInput["format"]) =>
+                  kind === "html" || kind === "markdown" ? "code" : kind;
+                sources.current[slot(v.format)] = v.source;
+                change({ format, source: sources.current[slot(format)] ?? "" });
+              }}
             >
               <option value="markdown">Markdown</option>
               <option value="html">HTML</option>
+              <option value="bundle">H5 / WASM 项目（ZIP）</option>
+              {v.slug === heroSlug && (
+                <option value="hero-link">引用已发布页面</option>
+              )}
             </select>
           </label>
           <label>
@@ -489,6 +582,11 @@ function Editor({
             </select>
           </label>
         </fieldset>
+        {v.slug === heroSlug && (
+          <p className="mt-4 text-sm text-muted-foreground">
+            发布后替换首页和分类页的首屏，撤回后恢复默认样式。导航和下滑箭头会覆盖画面，请将交互控件放在中间区域。页面布局仅影响独立访问。
+          </p>
+        )}
         <details className="mt-4">
           <summary className="cursor-pointer text-sm text-muted-foreground">
             搜索优化 · {builtin ? "/links" : "/pages/" + v.slug}
@@ -525,30 +623,92 @@ function Editor({
       </form>
       <div className="grid min-w-0 gap-4 xl:grid-cols-2">
         <section className="panel min-w-0">
-          <div className="row">
-            <h2>页面源码</h2>
-            <small>
-              {new Blob([v.source]).size.toLocaleString()} / 524,288 字节
-            </small>
-          </div>
-          <p className="my-3 text-sm text-muted-foreground">
-            {v.format === "html"
-              ? "支持内联样式与脚本。页面在沙箱中运行，可通过 asset:附件ID 引用公开媒体。"
-              : "单独一行写入 {{friends}} 可嵌入实时友链和申请表单。"}
-          </p>
-          <div
-            inert={busy}
-            className="flex h-[60dvh] overflow-hidden rounded-xl border"
-          >
-            <MarkdownEditor
-              key={v.format}
-              language={v.format}
-              editorRef={null}
-              value={v.source}
-              onSave={submit}
-              onChange={(source) => change({ source })}
-            />
-          </div>
+          {v.format === "bundle" ? (
+            <>
+              <h2>H5 / WASM 项目</h2>
+              <p className="my-3 text-sm text-muted-foreground">
+                上传包含 index.html 的静态构建目录 ZIP，最大 20
+                MiB。请将脚本、样式和 WASM
+                等资源一起打包，使用相对路径。沙箱不支持外部网络请求。
+              </p>
+              <label>
+                上传项目 ZIP
+                <input
+                  disabled={busy}
+                  type="file"
+                  accept=".zip,application/zip"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    run(async () => {
+                      await projectFiles(file);
+                      const asset = await uploadNoteAsset(file);
+                      change({ source: "asset:" + asset.id });
+                    });
+                  }}
+                />
+              </label>
+              {bundle.data && (
+                <p className="mt-4">
+                  {bundle.data.name} ·{" "}
+                  {bundle.data.visibility === "private" ? "私有" : "公开"}
+                </p>
+              )}
+              {bundle.error && <p role="alert">{message(bundle.error)}</p>}
+            </>
+          ) : v.format === "hero-link" ? (
+            <>
+              <label>
+                大屏来源
+                <select
+                  value={v.source}
+                  disabled={busy}
+                  onChange={(e) => change({ source: e.target.value })}
+                >
+                  <option value="">选择已发布页面</option>
+                  {pages.data
+                    ?.filter((p) => p.slug !== heroSlug && p.slug !== "_links")
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.title} · {p.slug}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <p className="my-3 text-sm text-muted-foreground">
+                始终展示来源页面最新发布的版本。来源撤回或删除后恢复默认大屏。
+              </p>
+              {pages.error && <p role="alert">{message(pages.error)}</p>}
+            </>
+          ) : (
+            <>
+              <div className="row">
+                <h2>页面源码</h2>
+                <small>
+                  {new Blob([v.source]).size.toLocaleString()} / 524,288 字节
+                </small>
+              </div>
+              <p className="my-3 text-sm text-muted-foreground">
+                {v.format === "html"
+                  ? "支持内联样式、脚本和 WebAssembly。页面在沙箱中运行，可通过 asset:附件ID 引用公开媒体。"
+                  : "单独一行写入 {{friends}} 可嵌入实时友链和申请表单。"}
+              </p>
+              <div
+                inert={busy}
+                className="flex h-[60dvh] overflow-hidden rounded-xl border"
+              >
+                <MarkdownEditor
+                  key={v.format}
+                  language={v.format}
+                  editorRef={null}
+                  value={v.source}
+                  onSave={submit}
+                  onChange={(source) => change({ source })}
+                />
+              </div>
+            </>
+          )}
         </section>
         <section className="panel min-w-0">
           <div className="row">

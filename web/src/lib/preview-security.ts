@@ -1,7 +1,7 @@
 import { Unzip, UnzipInflate } from "fflate";
-// Reject oversized or encrypted ZIP containers before Office libraries inflate them.
-// 在 Office 库解压前拒绝过大或加密的 ZIP 容器。
-export function checkOfficeZip(buffer: ArrayBuffer) {
+// Reject oversized or encrypted ZIP containers before inflation.
+// 在解压前拒绝过大或加密的 ZIP 容器。
+export function checkZipDirectory(buffer: ArrayBuffer) {
   const bytes = new Uint8Array(buffer),
     view = new DataView(buffer);
   let end = -1;
@@ -11,7 +11,7 @@ export function checkOfficeZip(buffer: ArrayBuffer) {
       break;
     }
   }
-  if (end < 0) throw new Error("文件不是有效的 DOCX/XLSX 文档。");
+  if (end < 0) throw new Error("文件不是有效的 ZIP 压缩包。");
   const count = view.getUint16(end + 10, true),
     start = view.getUint32(end + 16, true);
   if (
@@ -43,6 +43,10 @@ export function checkOfficeZip(buffer: ArrayBuffer) {
       view.getUint16(offset + 32, true);
     if (offset > end) throw new Error("文档目录损坏。");
   }
+}
+export function checkOfficeZip(buffer: ArrayBuffer) {
+  checkZipDirectory(buffer);
+  const bytes = new Uint8Array(buffer);
   // Verify actual expansion too: container size declarations are untrusted.
   // 同时核对实际展开大小：容器声明的大小不可信。
   let expanded = 0,

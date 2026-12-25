@@ -67,3 +67,23 @@ func TestPublicSitePages(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectPageSources(t *testing.T) {
+	const id = "11111111-1111-4111-8111-111111111111"
+	for _, tc := range []struct {
+		format, slug, source string
+		valid                bool
+	}{
+		{"bundle", "demo", "asset:" + id, true},
+		{"bundle", "demo", id, false},
+		{"bundle", "demo", "asset:" + id + "/other", false},
+		{"hero-link", "home-hero", id, true},
+		{"hero-link", "demo", id, false},
+		{"hero-link", "home-hero", "https://example.com", false},
+	} {
+		v := PageRevisionState{Title: "Demo", Layout: "site", Format: tc.format, Slug: tc.slug, Source: tc.source}
+		if (v.Validate() == nil) != tc.valid {
+			t.Errorf("unexpected validation for %+v", tc)
+		}
+	}
+}
