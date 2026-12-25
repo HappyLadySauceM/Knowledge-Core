@@ -153,9 +153,10 @@ func batchContract(_ v1.AssetBatchRequest) {}
 // @Tags media
 // @Security SessionCookie
 // @Param id path string true "Attachment"
+// @Param thumb query int false "图片缩略图最大边长，原图较小或无法缩放时返回原图" Enums(160,640,1600)
 // @Param Range header string false "Byte range"
 // @Success 200,206,304 {file} binary
-// @Failure 401,403,404,416,503 {object} common.BaseResponse
+// @Failure 400,401,403,404,416,503 {object} common.BaseResponse
 // @Router /api/v1/admin/files/{id}/bytes [get]
 func bytesContract() {}
 
@@ -164,8 +165,9 @@ func bytesContract() {}
 // @Summary 读取当前公开附件
 // @Tags media
 // @Param id path string true "Attachment"
+// @Param thumb query int false "图片缩略图最大边长，原图较小或无法缩放时返回原图" Enums(160,640,1600)
 // @Param Range header string false "Byte range"
 // @Success 200,206,304 {file} binary
-// @Failure 404,416,503 {object} common.BaseResponse
+// @Failure 400,404,416,503 {object} common.BaseResponse
 // @Router /api/v1/files/{id}/bytes [get]
 func publicBytesContract() {}

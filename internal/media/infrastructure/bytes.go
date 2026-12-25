@@ -170,6 +170,11 @@ func (s *LocalBytes) Delete(ctx context.Context, key string) error {
 	if !objectKeyPattern.MatchString(key) {
 		return application.ErrInvalid
 	}
+	for _, edge := range displaySizes {
+		if err := s.root.Remove(displayName(key, edge)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return errBytes
+		}
+	}
 	e := s.root.Remove(key)
 	if e != nil && !errors.Is(e, os.ErrNotExist) {
 		return errBytes
@@ -282,6 +287,11 @@ func (s *S3Bytes) Open(ctx context.Context, key string) (io.ReadSeekCloser, erro
 func (s *S3Bytes) Delete(ctx context.Context, key string) error {
 	if !objectKeyPattern.MatchString(key) {
 		return application.ErrInvalid
+	}
+	for _, edge := range displaySizes {
+		if err := s.client.RemoveObject(ctx, s.bucket, displayName(key, edge), minio.RemoveObjectOptions{}); err != nil {
+			return errBytes
+		}
 	}
 	if e := s.client.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{}); e != nil {
 		return errBytes

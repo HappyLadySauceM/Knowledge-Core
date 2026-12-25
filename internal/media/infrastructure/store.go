@@ -104,6 +104,9 @@ func (s *Store) Load(ctx context.Context, org, id string) (domain.Asset, error) 
 }
 func (s *Store) readable(ctx context.Context, q application.Query) *gorm.DB {
 	db := s.db.WithContext(ctx).Model(&assetRow{}).Where("organization_id = ?", q.OrganizationID)
+	if q.IDs != nil {
+		db = db.Where("id IN ?", q.IDs)
+	}
 	if !q.IncludeAll {
 		db = db.Where("visibility = ? OR owner_id = ?", "public", q.ActorID)
 	}

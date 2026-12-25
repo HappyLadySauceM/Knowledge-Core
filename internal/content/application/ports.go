@@ -18,6 +18,7 @@ var ErrNotFound = domain.ErrNotFound
 // ArticleView is a detached result; it contains no persistence model.
 // ArticleView 是独立结果，不包含持久化模型。
 type ArticleView struct {
+	BodyLength     int
 	SEOTitle       string
 	SEODescription string
 	NoIndex        bool
@@ -53,6 +54,7 @@ type ArticleCommand struct {
 	ExpectedRevision                                                     int64
 }
 type ArticleQuery struct {
+	Compact                           bool
 	Revision                          int64
 	Sort                              string
 	ReadableGroups                    []string

@@ -19,6 +19,7 @@ type Store struct{ db *gorm.DB }
 func NewStore(db *gorm.DB) *Store { return &Store{db: db} }
 
 type articleRow struct {
+	BodyLength     int `gorm:"->;-:migration"`
 	SEOTitle       string
 	SEODescription string
 	NoIndex        bool
@@ -222,6 +223,13 @@ func (s *Store) CountArticles(ctx context.Context, in application.ArticleQuery) 
 }
 func (s *Store) List(ctx context.Context, in application.ArticleQuery) ([]application.ArticleView, error) {
 	q := s.articles(ctx, in)
+	if in.Compact {
+		// Keep full-text filtering in WHERE without copying every matching body to the API.
+		// 保留正文搜索条件，避免把列表中每篇文章的全文传到接口层。
+		q = q.Select(`id, organization_id, owner_id, editor_id, title, slug, category, tags, visibility,
+            revision, published_revision, version, autosave, cover, cover_position, featured,
+            closed, published_at, seo_title, seo_description, no_index, length(body) AS body_length`)
+	}
 	switch in.Sort {
 	case "title":
 		q = q.Order("title,id")
@@ -242,6 +250,7 @@ func (s *Store) List(ctx context.Context, in application.ArticleQuery) ([]applic
 		if err != nil {
 			return nil, err
 		}
+		v.BodyLength = r.BodyLength
 		// Without readable groups, sourceFilter already excludes every restricted draft.
 		// 无可读分组时，sourceFilter 已排除所有带来源限制的草稿。
 		if len(in.ReadableGroups) > 0 {

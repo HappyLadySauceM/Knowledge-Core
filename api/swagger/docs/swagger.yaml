@@ -846,8 +846,12 @@ definitions:
         type: boolean
       cover:
         type: string
+      cover_generation:
+        type: integer
       cover_position:
         type: string
+      cover_public:
+        type: boolean
       featured:
         type: integer
       id:
@@ -1653,6 +1657,14 @@ paths:
       - description: 传 1 返回 rows 和 total
         in: query
         name: page
+        type: integer
+      - description: 分页时传 1 省略正文、摘要和自定义属性
+        in: query
+        name: compact
+        type: integer
+      - description: 精简分页时传 1 批量返回封面版本和公开状态
+        in: query
+        name: covers
         type: integer
       - description: 搜索标题与正文
         in: query
@@ -2616,6 +2628,14 @@ paths:
         name: id
         required: true
         type: string
+      - description: 图片缩略图最大边长，原图较小或无法缩放时返回原图
+        enum:
+        - 160
+        - 640
+        - 1600
+        in: query
+        name: thumb
+        type: integer
       - description: Byte range
         in: header
         name: Range
@@ -2633,6 +2653,10 @@ paths:
           description: Not Modified
           schema:
             type: file
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
         "401":
           description: Unauthorized
           schema:
@@ -4888,6 +4912,14 @@ paths:
         name: id
         required: true
         type: string
+      - description: 图片缩略图最大边长，原图较小或无法缩放时返回原图
+        enum:
+        - 160
+        - 640
+        - 1600
+        in: query
+        name: thumb
+        type: integer
       - description: Byte range
         in: header
         name: Range
@@ -4905,6 +4937,10 @@ paths:
           description: Not Modified
           schema:
             type: file
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/common.BaseResponse'
         "404":
           description: Not Found
           schema:
