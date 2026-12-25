@@ -1,7 +1,8 @@
 "use client";
 import { useState, useId } from "react";
-import { Cable, Sparkles, RefreshCcw, ArrowUpRight } from "lucide-react";
-import { SafeLink as Link } from "./providers";
+import { RefreshCcw, Search } from "lucide-react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Charts, impacts, type Report } from "./call-charts";
 import {
   Dialog,
   DialogContent,
@@ -18,7 +19,7 @@ import {
   CircleX,
 } from "lucide-react";
 import { useData } from "./desk-data";
-import { message } from "@/lib/api/client";
+import { api, message } from "@/lib/api/client";
 
 export function DailyPlot({
   days,
@@ -129,14 +130,12 @@ export function DailyPlot({
     </>
   );
 }
-type Usage = {
-  Day: string;
-  Kind: string;
-  Calls: number;
-  Tokens: number;
-  Failures: number;
-};
 type Entry = {
+  Source: "AI" | "MCP";
+  DurationMS: number | null;
+  Tokens: number;
+  InputTokens: number | null;
+  OutputTokens: number | null;
   TokenID: string;
   ID: string;
   Name: string;
@@ -152,177 +151,6 @@ const kindNames: Record<string, string> = {
   summary: "文章摘要",
   test: "连接测试",
 };
-export function AgentActivity() {
-  const usage = useData<Usage[]>("/admin/ai/usage");
-  const [event, inspect] = useState<Entry>();
-  const logs = useData<Entry[]>("/admin/mcp/logs");
-  const [days, period] = useState(30);
-  const since = new Date(usage.dataUpdatedAt - (days - 1) * 86400000)
-    .toISOString()
-    .slice(0, 10);
-  const rows = usage.data?.filter((row) => row.Day >= since) ?? [];
-  const total = (key: "Calls" | "Tokens" | "Failures") =>
-    rows.reduce((sum, row) => sum + row[key], 0).toLocaleString();
-  return (
-    <>
-      <section className="panel activity">
-        <div className="row">
-          <h2>
-            <Sparkles size={18} />
-            AI 调用统计
-          </h2>
-          <div className="flex items-center gap-2">
-            <Link href="/admin/calls" aria-label="AI 调用详情">
-              详情 <ArrowUpRight size={14} />
-            </Link>
-            <select
-              aria-label="AI 统计周期"
-              value={days}
-              onChange={(e) => period(Number(e.target.value))}
-            >
-              <option value={1}>今天</option>
-              <option value={7}>近 7 天</option>
-              <option value={30}>近 30 天</option>
-            </select>
-            <button
-              aria-label="刷新 AI 统计"
-              disabled={usage.isFetching}
-              onClick={() => void usage.refetch()}
-            >
-              <RefreshCcw size={15} />
-            </button>
-          </div>
-        </div>
-        {usage.error ? (
-          <p role="alert">{message(usage.error)}</p>
-        ) : !usage.data ? (
-          <p className="empty">正在加载…</p>
-        ) : (
-          <>
-            <div className="usage-summary">
-              {(
-                [
-                  ["调用次数", "Calls"],
-                  ["Token 消耗", "Tokens"],
-                  ["失败次数", "Failures"],
-                ] as const
-              ).map(([label, key]) => (
-                <div key={key}>
-                  <small>{label}</small>
-                  <strong>{total(key)}</strong>
-                </div>
-              ))}
-            </div>
-            {rows.length ? (
-              <>
-                {" "}
-                {days > 1 && (
-                  <div className="compact-plot">
-                    <DailyPlot
-                      key={days}
-                      days={days}
-                      end={usage.dataUpdatedAt}
-                      trend={daily(rows, "Calls")}
-                      label="调用"
-                      unit="次"
-                    />
-                  </div>
-                )}
-                <div className="activity-list">
-                  <table aria-label="AI 调用明细">
-                    <thead>
-                      <tr>
-                        <th>日期 (UTC)</th>
-                        <th>功能</th>
-                        <th>调用</th>
-                        <th>Token</th>
-                        <th>失败</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map((r) => (
-                        <tr key={r.Day + r.Kind}>
-                          <td>{r.Day}</td>
-                          <td>{kindNames[r.Kind] ?? r.Kind}</td>
-                          <td>{r.Calls}</td>
-                          <td>{r.Tokens.toLocaleString()}</td>
-                          <td>{r.Failures}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            ) : (
-              <p className="empty">该时段暂无 AI 调用</p>
-            )}
-          </>
-        )}
-      </section>
-      <section className="panel activity">
-        <div className="row">
-          <h2>
-            <Cable size={18} />
-            MCP 最近调用
-          </h2>
-          <div className="flex items-center gap-2">
-            <Link href="/admin/calls/mcp" aria-label="MCP 调用详情">
-              详情 <ArrowUpRight size={14} />
-            </Link>
-            <button
-              aria-label="刷新调用记录"
-              disabled={logs.isFetching}
-              onClick={() => void logs.refetch()}
-            >
-              <RefreshCcw size={15} />
-            </button>
-          </div>
-        </div>
-        {logs.error ? (
-          <p role="alert">{message(logs.error)}</p>
-        ) : !logs.data?.length ? (
-          <p className="empty">
-            {logs.data ? "暂无 MCP 调用记录" : "正在加载…"}
-          </p>
-        ) : (
-          <div className="activity-list mcp-history">
-            {logs.data.map((l) => (
-              <button
-                type="button"
-                key={l.ID}
-                className="mcp-event w-full text-left"
-                onClick={() => inspect(l)}
-              >
-                <span className="min-w-0">
-                  <strong>
-                    {operation(l.Operation)} · {l.Operation}
-                  </strong>
-                  <small>
-                    密钥 {l.Name} · {l.TokenID.slice(0, 8)} ·{" "}
-                    {new Date(l.Created * 1000).toLocaleString()}
-                  </small>
-                  {(l.TargetName || l.Target) && (
-                    <small>目标 · {l.TargetName || l.Target}</small>
-                  )}
-                  {!l.Success && (
-                    <small className="failed">
-                      {l.Failure || "未记录失败原因"}
-                    </small>
-                  )}
-                </span>
-                <span className={l.Success ? "ok" : "failed"}>
-                  {l.Success ? "成功" : "失败"}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-      {event && <CallDialog entry={event} close={() => inspect(undefined)} />}
-    </>
-  );
-}
-
 const operations: Record<string, string> = {
   dashboard: "查看控制台",
   articles: "搜索文章",
@@ -373,77 +201,163 @@ const operations: Record<string, string> = {
 };
 function operation(name: string): string {
   if (name.startsWith("batch_")) return "批量" + operation(name.slice(6));
-  return operations[name] ?? "调用工具";
+  return Object.hasOwn(operations, name) ? operations[name] : "调用工具";
 }
 
-type ModelCall = {
-  ID: string;
-  Created: number;
-  Kind: string;
-  Model: string;
-  DurationMS: number;
-  Tokens: number;
-  Success: boolean;
+type Filters = Record<string, string>;
+const dayMS = 86400000;
+const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+const filterNames: Filters = {
+  source: "来源",
+  status: "结果",
+  token: "密钥",
+  operation: "操作",
+  hour: "时段",
+  impact: "影响",
+  group: "类型",
+  failure: "失败原因",
+  latency: "耗时",
+  q: "搜索",
+  day: "日期",
+  target: "文章",
 };
-type Count = Pick<Usage, "Day" | "Calls" | "Failures"> &
-  Partial<Pick<Usage, "Tokens">>;
-type Metric = "Calls" | "Failures" | "Tokens";
-function daily(rows: Count[], metric: Metric) {
-  const trend: Record<string, number> = {};
-  for (const row of rows)
-    trend[row.Day] = (trend[row.Day] ?? 0) + (row[metric] ?? 0);
-  return trend;
-}
+const statusNames: Filters = { ok: "成功", failed: "失败" };
+const label = (key: string) =>
+  Object.hasOwn(kindNames, key)
+    ? kindNames[key]
+    : operation(key) === "调用工具"
+      ? key
+      : operation(key);
 
-export function CallDetails({ mcp }: { mcp: boolean }) {
-  const [days, period] = useState(30);
-  const [page, setPage] = useState(1);
+export function CallDetails() {
+  const [today] = useState(() => iso(Date.now()));
+  const endTime = Date.parse(today),
+    oldest = iso(endTime - 364 * dayMS);
+  const [period, setPeriod] = useState("30");
+  const [range, setRange] = useState({
+    start: iso(endTime - 29 * dayMS),
+    end: today,
+  });
+  const [filters, setFilters] = useState<Filters>({});
+  const [pages, go] = useState<string[]>([""]);
   const [event, inspect] = useState<Entry>();
-  const [token, filter] = useState("");
-  const [metric, select] = useState<Metric>("Calls");
-  const base = mcp ? "/admin/mcp" : "/admin/ai";
-  const query = token ? "token_id=" + encodeURIComponent(token) : "";
-  const usage = useData<Count[]>(base + "/usage" + (query ? "?" + query : ""));
-  const calls = useData<{ Rows: (ModelCall | Entry)[]; More: boolean }>(
-    base + "/calls?days=" + days + "&page=" + page + (query ? "&" + query : ""),
+  const [search, setSearch] = useState("");
+  const { day, ...params } = filters;
+  const start = day || range.start,
+    end = day || range.end;
+  const dates = Array.from(
+    { length: 1 + (Date.parse(end) - Date.parse(start)) / dayMS },
+    (_, i) => iso(Date.parse(start) + i * dayMS),
   );
-  const since = new Date(usage.dataUpdatedAt - (days - 1) * 86400000)
-    .toISOString()
-    .slice(0, 10);
-  const rows = usage.data?.filter((r) => r.Day >= since) ?? [];
-  const total = (key: Metric) =>
-    rows.reduce((sum, r) => sum + (r[key] ?? 0), 0);
-  const count = total("Calls"),
-    failures = total("Failures");
-  const labels = {
-    Calls: "调用次数",
-    Tokens: "Token 消耗",
-    Failures: "失败次数",
-  };
-  function choose(id: string) {
-    filter(id);
-    setPage(1);
+  const url =
+    "/admin/calls?" +
+    new URLSearchParams({ ...params, start, end, cursor: pages.at(-1)! });
+  const result = useQuery({
+    queryKey: [url],
+    queryFn: ({ signal }) =>
+      api<Report & { Rows: Entry[]; Next: string }>(url, { signal }),
+    placeholderData: keepPreviousData,
+  });
+  const keys = useData<{
+    tokens: { ID: string; Name: string; LastUsed: number }[];
+  }>("/admin/mcp/tokens");
+  const data = result.data;
+  const options = new Map(keys.data?.tokens.map((k) => [k.ID, k.Name]));
+  for (const [id, k] of Object.entries(data?.Keys ?? {}))
+    if (!options.has(id)) options.set(id, k.Name);
+  function apply(next: Filters) {
+    go([""]);
+    setFilters(
+      Object.fromEntries(Object.entries(next).filter(([, v]) => v !== "")),
+    );
   }
+  function pick(change: Filters) {
+    const next = { ...filters, ...change };
+    if (change.operation)
+      next.source = kindNames[change.operation] ? "AI" : "MCP";
+    if (change.token || change.group || change.impact || change.target)
+      next.source = "MCP";
+    if (next.source && next.source !== filters.source) {
+      if (next.source === "AI")
+        for (const key of ["group", "token", "impact", "target"])
+          delete next[key];
+      if (!change.operation) delete next.operation;
+    }
+    if (change.status === "ok") delete next.failure;
+    if (change.failure) next.status = "failed";
+    apply(next);
+  }
+  function reset() {
+    apply({});
+    setSearch("");
+  }
+  function changeRange(start: string, end: string) {
+    setRange({ start, end });
+    pick({ day: "" });
+  }
+  function chip(key: string, value: string) {
+    switch (key) {
+      case "status":
+        return statusNames[value];
+      case "token":
+        return (options.get(value) ?? "密钥") + " · " + value.slice(-6);
+      case "operation":
+        return label(value);
+      case "impact":
+        return impacts[value];
+      case "hour":
+        return value + ":00 UTC";
+      case "latency":
+        return value === "measured" ? "已有采样" : value;
+      default:
+        return value;
+    }
+  }
+  const count = data ? data.Current.AI + data.Current.MCP - data.Legacy : 0;
   return (
-    <div className="call-details">
-      <div className="row">
-        <nav aria-label="调用类型">
-          <Link aria-current={!mcp ? "page" : undefined} href="/admin/calls">
-            <Sparkles size={16} />
-            AI 调用
-          </Link>
-          <Link aria-current={mcp ? "page" : undefined} href="/admin/calls/mcp">
-            <Cable size={16} />
-            MCP 调用
-          </Link>
-        </nav>
-        <div className="flex items-center gap-2">
+    <div className="call-details" id="monitor-start">
+      <div className="row monitor-title">
+        <div>
+          <h1>调用监控与审计</h1>
+          <small>UTC · 最近 365 天 · 环比上一个等长周期</small>
+        </div>
+        <div className="monitor-actions">
+          {period === "custom" && (
+            <>
+              <input
+                aria-label="开始日期"
+                type="date"
+                min={oldest}
+                max={range.end}
+                value={range.start}
+                onChange={(e) => {
+                  if (e.target.value && e.target.validity.valid)
+                    changeRange(e.target.value, range.end);
+                }}
+              />
+              <input
+                aria-label="结束日期"
+                type="date"
+                min={range.start}
+                max={today}
+                value={range.end}
+                onChange={(e) => {
+                  if (e.target.value && e.target.validity.valid)
+                    changeRange(range.start, e.target.value);
+                }}
+              />
+            </>
+          )}
           <select
             aria-label="调用统计周期"
-            value={days}
+            value={period}
             onChange={(e) => {
-              period(+e.target.value);
-              setPage(1);
+              setPeriod(e.target.value);
+              if (e.target.value !== "custom")
+                changeRange(
+                  iso(endTime - (+e.target.value - 1) * dayMS),
+                  today,
+                );
             }}
           >
             {[7, 30, 90, 365].map((n) => (
@@ -451,110 +365,175 @@ export function CallDetails({ mcp }: { mcp: boolean }) {
                 近 {n} 天
               </option>
             ))}
+            <option value="custom">自定义日期</option>
           </select>
           <button
             aria-label="刷新调用详情"
-            disabled={calls.isFetching || usage.isFetching}
+            disabled={result.isFetching}
             onClick={() => {
-              void calls.refetch();
-              void usage.refetch();
+              void result.refetch();
+              void keys.refetch();
             }}
           >
             <RefreshCcw size={16} />
           </button>
         </div>
       </div>
-      {token && (
-        <button className="key-filter" onClick={() => choose("")}>
-          密钥 ID · {token} × 清除筛选
-        </button>
-      )}
-      <section className="panel">
-        <div className="row">
-          <h2>调用趋势</h2>
-          <select
-            aria-label="趋势指标"
-            value={metric}
-            onChange={(e) => select(e.target.value as Metric)}
-          >
-            <option value="Calls">调用次数</option>
-            {!mcp && <option value="Tokens">Token 消耗</option>}
-            <option value="Failures">失败次数</option>
-          </select>
-        </div>
-        {usage.error ? (
-          <p role="alert">{message(usage.error)}</p>
-        ) : !usage.data ? (
-          <p className="empty">正在加载…</p>
-        ) : (
-          <>
-            <div className="usage-summary">
-              <div>
-                <small>调用次数</small>
-                <strong>{count.toLocaleString()}</strong>
-              </div>
-              <div>
-                <small>{mcp ? "成功率" : "Token 消耗"}</small>
-                <strong>
-                  {mcp
-                    ? count
-                      ? ((1 - failures / count) * 100).toFixed(1) + "%"
-                      : "—"
-                    : total("Tokens").toLocaleString()}
-                </strong>
-              </div>
-              <div>
-                <small>失败次数</small>
-                <strong>{failures.toLocaleString()}</strong>
-              </div>
-            </div>
-            <DailyPlot
-              key={days}
-              days={days}
-              end={usage.dataUpdatedAt}
-              trend={daily(rows, metric)}
-              label={labels[metric]}
-              unit={metric === "Tokens" ? "" : "次"}
-            />
-          </>
+      <div className="monitor-filters">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            pick({ q: search.trim() });
+          }}
+        >
+          <input
+            type="search"
+            value={search}
+            maxLength={120}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              if (!e.target.value) pick({ q: "" });
+            }}
+            aria-label="搜索调用"
+            placeholder="搜索目标、密钥、模型或工具名"
+          />
+          <button aria-label="提交搜索">
+            <Search size={16} />
+          </button>
+        </form>
+        <select
+          aria-label="调用来源"
+          value={filters.source || ""}
+          onChange={(e) => {
+            const source = e.target.value;
+            apply({
+              source,
+              q: filters.q || "",
+              day: day || "",
+              status: filters.status || "",
+            });
+          }}
+        >
+          <option value="">全部来源</option>
+          <option>AI</option>
+          <option>MCP</option>
+        </select>
+        <select
+          aria-label="筛选密钥"
+          value={filters.token || ""}
+          onChange={(e) => pick({ token: e.target.value })}
+        >
+          <option value="">全部密钥</option>
+          {[...options].map(([id, name]) => (
+            <option key={id} value={id}>
+              {name} · {id.slice(-6)}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="筛选操作"
+          value={filters.operation || ""}
+          onChange={(e) => pick({ operation: e.target.value })}
+        >
+          <option value="">全部操作</option>
+          {[
+            ...new Set([
+              ...Object.keys(kindNames),
+              ...Object.keys(operations),
+              ...Object.keys(data?.Tools ?? {}),
+              ...(filters.operation ? [filters.operation] : []),
+            ]),
+          ].map((k) => (
+            <option key={k} value={k}>
+              {label(k)}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="调用结果"
+          value={filters.status || ""}
+          onChange={(e) => pick({ status: e.target.value, failure: "" })}
+        >
+          <option value="">全部结果</option>
+          <option value="ok">成功</option>
+          <option value="failed">失败</option>
+        </select>
+        <a href="#call-records">查看记录 · {count.toLocaleString()} ↓</a>
+        {Object.keys(filters).length > 0 && (
+          <div className="monitor-chips">
+            {Object.entries(filters).map(([k, v]) => (
+              <button
+                key={k}
+                onClick={() => {
+                  if (k === "q") setSearch("");
+                  apply({ ...filters, [k]: "" });
+                }}
+              >
+                {filterNames[k]} · {chip(k, v)} ×
+              </button>
+            ))}
+            <button onClick={reset}>清除筛选</button>
+          </div>
         )}
-      </section>
-      <section className="panel">
-        <h2>{mcp ? "MCP" : "AI"} 调用记录</h2>
-        <small>
-          按 UTC 统计，保留最近 365 天。
-          {mcp
-            ? "点击记录查看详情，点击密钥筛选。"
-            : "仅展示启用明细记录后已完成的调用，历史汇总仍计入趋势。"}
-        </small>
-        {calls.error ? (
-          <p role="alert">{message(calls.error)}</p>
-        ) : !calls.data ? (
-          <p className="empty">正在加载…</p>
-        ) : (
-          <>
-            {calls.data.Rows.length ? (
-              <div className="activity-list">
-                <table aria-label="逐次调用记录">
+      </div>
+      {result.error ? (
+        <p role="alert">{message(result.error)}</p>
+      ) : !data ? (
+        <p className="empty">正在加载调用统计…</p>
+      ) : (
+        <div aria-busy={result.isPlaceholderData}>
+          {data.Legacy > 0 && (
+            <small>
+              含 {data.Legacy} 次仅保留每日汇总的历史 AI
+              调用，明细和时段不含这些记录。
+            </small>
+          )}
+          <Charts
+            tokens={
+              Object.keys(filters).every(
+                (k) =>
+                  k === "day" || (k === "source" && filters.source === "MCP"),
+              )
+                ? keys.data?.tokens
+                : undefined
+            }
+            data={data}
+            dates={dates}
+            pick={pick}
+            label={label}
+          />
+          <section className="panel" id="call-records">
+            <div className="row">
+              <h2>调用记录 · {count.toLocaleString()}</h2>
+              <a href="#monitor-start">返回图表 ↑</a>
+            </div>
+            <small>按时间倒序 · 点击密钥筛选，点击 MCP 记录查看变更详情</small>
+            {data.Rows.length ? (
+              <div className="activity-list" key={url}>
+                <table aria-label="统一调用记录">
                   <thead>
                     <tr>
                       {[
                         "时间 (UTC)",
-                        ...(mcp
-                          ? ["密钥名称 / ID", "操作 / 工具", "目标名称 / ID"]
-                          : ["功能", "模型", "Token", "耗时"]),
+                        "来源",
+                        "密钥 / 模型",
+                        "操作 / 功能",
+                        "目标 / Token",
+                        "耗时",
                         "结果",
-                      ].map((v) => (
-                        <th key={v}>{v}</th>
+                      ].map((t) => (
+                        <th key={t}>{t}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {calls.data.Rows.map((r) => (
+                    {data.Rows.map((r) => (
                       <tr
-                        key={r.ID}
-                        className={"TokenID" in r ? "call-row" : undefined}
-                        onClick={"TokenID" in r ? () => inspect(r) : undefined}
+                        key={r.Source + r.ID}
+                        className={r.Source === "MCP" ? "call-row" : undefined}
+                        onClick={
+                          r.Source === "MCP" ? () => inspect(r) : undefined
+                        }
                       >
                         <td>
                           {new Date(r.Created * 1000)
@@ -562,14 +541,21 @@ export function CallDetails({ mcp }: { mcp: boolean }) {
                             .slice(0, 19)
                             .replace("T", " ")}
                         </td>
-                        {"TokenID" in r ? (
+                        <td>
+                          <span
+                            className={r.Source === "AI" ? "model-label" : ""}
+                          >
+                            {r.Source}
+                          </span>
+                        </td>
+                        {r.Source === "MCP" ? (
                           <>
                             <td>
                               <button
                                 className="key-filter"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  choose(r.TokenID);
+                                  pick({ token: r.TokenID });
                                 }}
                               >
                                 {r.Name}
@@ -579,10 +565,6 @@ export function CallDetails({ mcp }: { mcp: boolean }) {
                             <td>
                               <button
                                 className="show-call"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  inspect(r);
-                                }}
                                 aria-label={
                                   "查看详情 · " + operation(r.Operation)
                                 }
@@ -600,20 +582,28 @@ export function CallDetails({ mcp }: { mcp: boolean }) {
                           </>
                         ) : (
                           <>
-                            <td>{kindNames[r.Kind] ?? r.Kind}</td>
-                            <td>{r.Model}</td>
-                            <td>{r.Tokens.toLocaleString()}</td>
-                            <td>{r.DurationMS.toLocaleString()} ms</td>
+                            <td>{r.Name}</td>
+                            <td>{label(r.Operation)}</td>
+                            <td>
+                              {r.Tokens || r.InputTokens !== null
+                                ? r.Tokens.toLocaleString() + " Token"
+                                : "未上报"}
+                              <small>
+                                输入 {r.InputTokens ?? "—"} · 输出{" "}
+                                {r.OutputTokens ?? "—"}
+                              </small>
+                            </td>
                           </>
                         )}
+                        <td>
+                          {r.DurationMS === null ? "—" : r.DurationMS + " ms"}
+                        </td>
                         <td>
                           <span className={r.Success ? "ok" : "failed"}>
                             {r.Success ? "成功" : "失败"}
                           </span>
-                          {"TokenID" in r && !r.Success && (
-                            <small className="failure-text">
-                              {r.Failure || "未记录失败原因"}
-                            </small>
+                          {!r.Success && (
+                            <small className="failure-text">{r.Failure}</small>
                           )}
                         </td>
                       </tr>
@@ -622,30 +612,32 @@ export function CallDetails({ mcp }: { mcp: boolean }) {
                 </table>
               </div>
             ) : (
-              <p className="empty">该时段暂无调用明细</p>
+              <p className="empty">暂无符合条件的调用记录</p>
             )}
-            {(page > 1 || calls.data.More) && (
+            {(pages.length > 1 || data.Next) && (
               <footer>
-                <button disabled={page === 1} onClick={() => setPage(page - 1)}>
+                <button
+                  disabled={pages.length === 1 || result.isFetching}
+                  onClick={() => go(pages.slice(0, -1))}
+                >
                   上一页
                 </button>
-                第 {page} 页
+                第 {pages.length} 页
                 <button
-                  disabled={!calls.data.More}
-                  onClick={() => setPage(page + 1)}
+                  disabled={!data.Next || result.isFetching}
+                  onClick={() => go([...pages, data.Next])}
                 >
                   下一页
                 </button>
               </footer>
             )}
-          </>
-        )}
-      </section>
+          </section>
+        </div>
+      )}
       {event && <CallDialog entry={event} close={() => inspect(undefined)} />}
     </div>
   );
 }
-
 function CallDialog({ entry, close }: { entry: Entry; close: () => void }) {
   const [full, setFull] = useState(false);
   const changes = useData<Change[] | null>(

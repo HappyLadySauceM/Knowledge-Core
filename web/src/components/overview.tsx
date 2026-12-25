@@ -8,7 +8,7 @@ import {
   ArrowUpRight,
   Plus,
 } from "lucide-react";
-import { DailyPlot, AgentActivity } from "./call-details";
+import { DailyPlot } from "./call-details";
 import { SafeLink as Link } from "./providers";
 import type { Article, Comment } from "@/lib/api/types";
 import { useData, useStats, useTerms } from "./desk-data";
@@ -199,7 +199,6 @@ export function Overview() {
             ? message(comments.error)
             : !d.pending && <p className="empty">没有待审核的评论</p>}
         </section>
-        <AgentActivity />
       </div>
     </>
   );
