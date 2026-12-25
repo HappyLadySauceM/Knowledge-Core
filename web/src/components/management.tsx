@@ -22,7 +22,7 @@ import {
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "./ui/sheet";
 import { colorFor } from "@/lib/headings";
 import { Hash, Folder, ArrowUpRight } from "lucide-react";
-import Image from "next/image";
+import { imageBytes, MediaImage } from "@/components/media-image";
 
 export function Articles() {
   const params = useSearchParams();
@@ -200,12 +200,15 @@ export function Articles() {
                 <td>
                   <Link className="grow" href={"/admin/posts/" + a.id}>
                     {a.cover && (
-                      <Image
+                      <MediaImage
                         className="list-cover"
                         width={62}
                         height={42}
-                        unoptimized
-                        src={"/api/v1/admin/files/" + a.cover + "/bytes"}
+                        src={imageBytes({
+                          id: a.cover,
+                          generation: a.cover_generation,
+                          visibility: a.cover_public ? "public" : "private",
+                        })}
                         alt=""
                       />
                     )}
@@ -596,7 +599,7 @@ export function Terms({ kind }: { kind: Term["kind"] }) {
     [sort, order] = useState("count"),
     [color, paint] = useState("");
   const linked = useData<{ rows: Article[]; total: number }>(
-    "/admin/articles?page=1&limit=100&" +
+    "/admin/articles?page=1&compact=1&limit=100&" +
       (kind === "tags" ? "tag" : "category") +
       "=" +
       item?.slug,

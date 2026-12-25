@@ -78,9 +78,10 @@ export function NavigationLink({
       path.startsWith("/categories/") ||
       path === "/tags" ||
       path === "/archives");
-  if (!toFeed) return <Link {...props} href={href} />;
+  if (!toFeed) return <Link prefetch={false} {...props} href={href} />;
   return (
     <Link
+      prefetch={false}
       {...props}
       href={href}
       scroll={false}

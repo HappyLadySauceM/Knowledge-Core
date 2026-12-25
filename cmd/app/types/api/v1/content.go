@@ -25,9 +25,11 @@ type ArticleRequest struct {
 	ExpectedRevision int64    `json:"expected_revision"`
 }
 type ArticleResponse struct {
-	SEOTitle       string `json:"seo_title"`
-	SEODescription string `json:"seo_description"`
-	NoIndex        bool   `json:"no_index"`
+	CoverGeneration int64  `json:"cover_generation,omitempty"`
+	CoverPublic     bool   `json:"cover_public,omitempty"`
+	SEOTitle        string `json:"seo_title"`
+	SEODescription  string `json:"seo_description"`
+	NoIndex         bool   `json:"no_index"`
 
 	WordCount     int        `json:"word_count"`
 	Autosave      bool       `json:"autosave,omitempty"`

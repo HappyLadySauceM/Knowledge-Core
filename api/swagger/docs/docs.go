@@ -317,6 +317,18 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "integer",
+                        "description": "分页时传 1 省略正文、摘要和自定义属性",
+                        "name": "compact",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "精简分页时传 1 批量返回封面版本和公开状态",
+                        "name": "covers",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "搜索标题与正文",
                         "name": "q",
@@ -1941,6 +1953,17 @@ const docTemplate = `{
                         "required": true
                     },
                     {
+                        "enum": [
+                            160,
+                            640,
+                            1600
+                        ],
+                        "type": "integer",
+                        "description": "图片缩略图最大边长，原图较小或无法缩放时返回原图",
+                        "name": "thumb",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "Byte range",
                         "name": "Range",
@@ -1964,6 +1987,12 @@ const docTemplate = `{
                         "description": "Not Modified",
                         "schema": {
                             "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
                         }
                     },
                     "401": {
@@ -5575,6 +5604,17 @@ const docTemplate = `{
                         "required": true
                     },
                     {
+                        "enum": [
+                            160,
+                            640,
+                            1600
+                        ],
+                        "type": "integer",
+                        "description": "图片缩略图最大边长，原图较小或无法缩放时返回原图",
+                        "name": "thumb",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "Byte range",
                         "name": "Range",
@@ -5598,6 +5638,12 @@ const docTemplate = `{
                         "description": "Not Modified",
                         "schema": {
                             "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/common.BaseResponse"
                         }
                     },
                     "404": {
@@ -7656,8 +7702,14 @@ const docTemplate = `{
                 "cover": {
                     "type": "string"
                 },
+                "cover_generation": {
+                    "type": "integer"
+                },
                 "cover_position": {
                     "type": "string"
+                },
+                "cover_public": {
+                    "type": "boolean"
                 },
                 "featured": {
                     "type": "integer"

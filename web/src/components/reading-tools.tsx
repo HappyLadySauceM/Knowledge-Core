@@ -15,6 +15,7 @@ export function Opening() {
   ) : null;
 }
 import Image from "next/image";
+import { MediaImage } from "@/components/media-image";
 import type { Article } from "@/lib/api/types";
 export function QuickSearch() {
   const [open, set] = useState(false);
@@ -83,15 +84,14 @@ export function CoverImage({
   }, [near]);
   if (!src || failed) return <span className="missing-cover">{title[0]}</span>;
   const image = (
-    <Image
+    <MediaImage
       fill
-      unoptimized
+      edge={hero ? 1600 : 640}
       alt=""
       style={{ objectPosition: position || "center" }}
       src={src}
       decoding="async"
       loading={hero ? "eager" : "lazy"}
-      onLoad={(e) => e.currentTarget.setAttribute("data-ready", "")}
       onError={() => fail(true)}
     />
   );
@@ -128,7 +128,7 @@ export function Spotlight({
       onFocus={() => pause(true)}
       onBlur={() => pause(false)}
     >
-      <Link href={"/posts/" + a.slug} key={a.slug}>
+      <Link prefetch={false} href={"/posts/" + a.slug} key={a.slug}>
         <Opening />
         {a.cover && (
           <CoverImage
@@ -198,7 +198,7 @@ export function ReadingTools({
         e.target.closest(".story article") &&
         !e.target.closest("a")
       )
-        zoom(e.target.src);
+        zoom(e.target.dataset.original || e.target.src);
     };
     update();
     window.addEventListener("scroll", update);
@@ -278,9 +278,9 @@ export function ReadingTools({
       >
         {src && (
           <Image
+            unoptimized
             width={1400}
             height={840}
-            unoptimized
             src={src}
             alt="放大图片"
             className="max-h-[65vh] object-contain"

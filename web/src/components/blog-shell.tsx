@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { MediaImage } from "@/components/media-image";
 import { Layers } from "lucide-react";
 import type { Article, Site, Term, PageSummary, Friend } from "@/lib/api/types";
 import { HomeHeader } from "./home-hero";
@@ -38,11 +38,10 @@ export function BlogShell({
         <NavigationLink className="wordmark" href="/">
           {!site.logo_asset_id && <Layers />}
           {site.logo_asset_id && (
-            <Image
+            <MediaImage
               width={34}
               height={34}
               src={file(site.logo_asset_id)}
-              unoptimized
               alt=""
             />
           )}

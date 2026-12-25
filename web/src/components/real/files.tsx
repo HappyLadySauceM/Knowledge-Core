@@ -1,8 +1,8 @@
 "use client";
 import { UploadWindow } from "./upload-window";
 import { ReferenceCard } from "../reference-card";
-import { ask, LoadingRows } from "../desk-data";
-import Image from "next/image";
+import { invalidateMedia, ask, LoadingRows } from "../desk-data";
+import { imageBytes, MediaImage } from "@/components/media-image";
 import { useState, useRef, useEffect, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, assetBytes, message, uploadBytes } from "@/lib/api/client";
@@ -32,7 +32,7 @@ import {
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "../ui/sheet";
 import { Modal } from "../ui/modal";
 import { useGuard } from "../providers";
-import { FilePreview, fileBytes, imageBytes } from "./file-preview";
+import { FilePreview, fileBytes } from "./file-preview";
 const MiB = 1024 * 1024;
 const kinds = {
   image: "图片",
@@ -40,6 +40,27 @@ const kinds = {
   archive: "压缩包",
   other: "其他",
 };
+function useFiles(
+  userID: string | undefined,
+  q: string,
+  kind: string,
+  visibility: string,
+  offset: number,
+) {
+  const params = new URLSearchParams({
+    q,
+    kind,
+    visibility,
+    offset: String(offset),
+    limit: "50",
+  }).toString();
+  return useQuery({
+    queryKey: ["files", userID, params],
+    enabled: !!userID,
+    staleTime: 15_000,
+    queryFn: ({ signal }) => api<Asset[]>("/admin/files?" + params, { signal }),
+  });
+}
 export function AssetPicker({
   onPick,
   onClose,
@@ -55,21 +76,13 @@ export function AssetPicker({
   const user = useSession(),
     [offset, setOffset] = useState(0),
     [search, setSearch] = useState("");
-  const query = useQuery({
-    enabled: !!user.data,
-    queryKey: ["files", user.data?.id, "picker", offset, search, publicImage],
-    queryFn: ({ signal }) =>
-      api<Asset[]>(
-        "/admin/files?" +
-          new URLSearchParams({
-            q: search,
-            offset: String(offset),
-            limit: "50",
-            ...(publicImage ? { kind: "image", visibility: "public" } : {}),
-          }),
-        { signal },
-      ),
-  });
+  const query = useFiles(
+    user.data?.id,
+    search,
+    publicImage ? "image" : "",
+    publicImage ? "public" : "",
+    offset,
+  );
   return (
     <Sheet
       open
@@ -109,14 +122,11 @@ export function AssetPicker({
                 <div key={a.id}>
                   <button onClick={() => onPick(a)} title={a.name}>
                     {a.kind === "image" ? (
-                      <Image
-                        unoptimized
+                      <MediaImage
                         alt=""
                         width={240}
                         height={150}
                         src={imageBytes(a)}
-                        loading="lazy"
-                        decoding="async"
                       />
                     ) : (
                       <FileText />
@@ -204,27 +214,10 @@ export function Files() {
     return () => guard.setDirty(false);
   }, [busy, guard]);
   const path = "/admin";
-  const query = useQuery({
-    queryKey: ["files", user.data?.id, q, kind, visibility, offset],
-    enabled: !!user.data,
-    queryFn: ({ signal }) =>
-      api<Asset[]>(
-        path +
-          "/files?" +
-          new URLSearchParams({
-            q,
-            kind,
-            visibility,
-            offset: String(offset),
-            limit: "50",
-          }),
-        { signal },
-      ),
-  });
+  const query = useFiles(user.data?.id, q, kind, visibility, offset);
   async function refresh() {
     setSelected([]);
-    void client.invalidateQueries({ queryKey: ["/admin/dashboard"] });
-    await client.invalidateQueries({ queryKey: ["files"] });
+    await invalidateMedia(client);
   }
   async function action(work: () => Promise<unknown>) {
     if (busy) return;
@@ -468,14 +461,11 @@ export function Files() {
                         className="thumbnail"
                         onClick={() => inspect(a.id)}
                       >
-                        <Image
+                        <MediaImage
                           src={imageBytes(a)}
-                          loading="lazy"
-                          decoding="async"
                           alt={a.name}
                           width={380}
                           height={190}
-                          unoptimized
                         />
                       </button>
                     )}
@@ -569,12 +559,9 @@ export function Files() {
                               title="放大预览"
                               onClick={() => setPreview(a)}
                             >
-                              <Image
+                              <MediaImage
                                 alt={a.name}
                                 src={imageBytes(a)}
-                                loading="lazy"
-                                decoding="async"
-                                unoptimized
                                 width={460}
                                 height={320}
                                 className="w-full rounded-xl max-h-80 object-contain bg-muted"

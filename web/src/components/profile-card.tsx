@@ -1,5 +1,5 @@
 "use client";
-import Image from "next/image";
+import { MediaImage } from "@/components/media-image";
 import { Globe, Copy, Share2 } from "lucide-react";
 import { useState } from "react";
 import { platforms } from "./social";
@@ -52,12 +52,11 @@ export function Avatar({
   size?: number;
 }) {
   return src ? (
-    <Image
+    <MediaImage
       alt=""
       src={src}
       width={size}
       height={size}
-      unoptimized
       className="shrink-0 rounded-full object-cover"
       style={{ width: size, height: size }}
     />

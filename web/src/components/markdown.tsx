@@ -16,7 +16,7 @@ import {
   wikiTarget,
 } from "@/lib/headings";
 import { Modal } from "./ui/modal";
-import Image from "next/image";
+import { MediaImage } from "@/components/media-image";
 export { headingID, headings } from "@/lib/headings";
 function textOf(node: ReactNode): string {
   return Children.toArray(node)
@@ -217,8 +217,7 @@ function InlineImage({ src, alt }: { src: string; alt: string }) {
   if (error || !src || !/^https?:\/\/|^\/(?!\/)/i.test(src))
     return <span className="missing-image">图片不可用 · {alt}</span>;
   return (
-    <Image
-      unoptimized
+    <MediaImage
       src={src}
       alt={alt.replace(/\|\d+$/, "") || "图片"}
       width={800}

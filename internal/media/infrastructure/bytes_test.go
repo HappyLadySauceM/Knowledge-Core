@@ -1,9 +1,14 @@
 package infrastructure
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/jpeg"
+	"image/png"
 	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -96,6 +101,93 @@ func TestOfficeCategories(t *testing.T) {
 		}
 		if got := r.info(tc.name).Kind; got != tc.kind {
 			t.Errorf("%s: got %s, want %s", tc.name, got, tc.kind)
+		}
+	}
+}
+
+// TestDisplayReuseAndCleanup checks durable thumbnails without modifying the source.
+// TestDisplayReuseAndCleanup 验证缩略图持久化、复用、清理且不修改原件。
+func TestDisplayReuseAndCleanup(t *testing.T) {
+	ctx := t.Context()
+	store, err := NewLocalBytes(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := image.NewGray(image.Rect(0, 0, 1200, 600))
+	for i := range src.Pix {
+		src.Pix[i] = byte(i)
+	}
+	var raw bytes.Buffer
+	if err = jpeg.Encode(&raw, src, nil); err != nil {
+		t.Fatal(err)
+	}
+	info, err := store.Put(ctx, localKey, "photo.jpg", int64(raw.Len()), bytes.NewReader(raw.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = store.OpenDisplay(ctx, localKey, 161, info); !errors.Is(err, application.ErrInvalid) {
+		t.Fatal(err)
+	}
+	for _, edge := range displaySizes {
+		name := displayName(localKey, edge)
+		var first os.FileInfo
+		for range 2 {
+			stream, mime, err := store.OpenDisplay(ctx, localKey, edge, info)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := jpeg.DecodeConfig(stream)
+			stream.Close()
+			width := min(1200, edge)
+			if err != nil || mime != "image/jpeg" || cfg.Width != width || cfg.Height != width/2 {
+				t.Fatal(edge, cfg, mime, err)
+			}
+			stat, err := store.root.Stat(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (edge < 1200 && stat.Size() == 0) || stat.Size() >= info.Size || (first != nil && !os.SameFile(first, stat)) {
+				t.Fatalf("unexpected cached object %v", stat)
+			}
+			first = stat
+		}
+	}
+	source, err := store.root.ReadFile(localKey)
+	if err != nil || !bytes.Equal(source, raw.Bytes()) {
+		t.Fatal("original was changed", err)
+	}
+	if err = store.Delete(ctx, localKey); err != nil {
+		t.Fatal(err)
+	}
+	if empty, err := store.Empty(ctx); err != nil || !empty {
+		t.Fatal("orphaned thumbnails", err)
+	}
+}
+
+// TestDisplayTransparencyAndFallback keeps alpha and avoids enlarging small originals.
+// TestDisplayTransparencyAndFallback 验证展示副本保留透明度且不会放大小图。
+func TestDisplayTransparencyAndFallback(t *testing.T) {
+	src := image.NewNRGBA(image.Rect(0, 0, 480, 240))
+	for i := 3; i < len(src.Pix); i += 4 {
+		src.Pix[i] = 128
+	}
+	var raw bytes.Buffer
+	if err := png.Encode(&raw, src); err != nil {
+		t.Fatal(err)
+	}
+	info := application.ObjectInfo{MIME: "image/png", Size: int64(raw.Len())}
+	data := renderDisplay(bytes.NewReader(raw.Bytes()), 160, info)
+	scaled, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, _, alpha := scaled.At(0, 0).RGBA()
+	if scaled.Bounds() != image.Rect(0, 0, 160, 80) || alpha != 128*257 {
+		t.Fatal(scaled.Bounds(), alpha)
+	}
+	for _, edge := range []int{640, 1600} {
+		if len(renderDisplay(bytes.NewReader(raw.Bytes()), edge, info)) != 0 {
+			t.Fatal("small image should use the original", edge)
 		}
 	}
 }

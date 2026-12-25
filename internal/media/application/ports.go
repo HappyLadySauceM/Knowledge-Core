@@ -27,6 +27,7 @@ type AssetView struct {
 	Size, Generation                                                  int64
 }
 type Query struct {
+	IDs                                               []string
 	ActorID, OrganizationID, Search, Kind, Visibility string
 	Offset, Limit                                     int
 	IncludeAll                                        bool
@@ -75,6 +76,7 @@ type ReferenceView struct {
 type BlobStore interface {
 	Put(context.Context, string, string, int64, io.Reader) (ObjectInfo, error)
 	Open(context.Context, string) (io.ReadSeekCloser, error)
+	OpenDisplay(context.Context, string, int, ObjectInfo) (io.ReadSeekCloser, string, error)
 	Delete(context.Context, string) error
 	Close() error
 }

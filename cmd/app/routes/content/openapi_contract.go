@@ -22,6 +22,8 @@ var _ common.BaseResponse
 // @Failure 404 {object} common.BaseResponse
 // @Failure 504 {object} common.BaseResponse
 // @Param page query int false "传 1 返回 rows 和 total"
+// @Param compact query int false "分页时传 1 省略正文、摘要和自定义属性"
+// @Param covers query int false "精简分页时传 1 批量返回封面版本和公开状态"
 // @Param q query string false "搜索标题与正文"
 // @Param status query string false "draft、published 或 changed"
 // @Param sort query string false "oldest、published 或 title"

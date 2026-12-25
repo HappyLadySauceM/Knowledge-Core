@@ -8,6 +8,7 @@ import (
 	org "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/contracts"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
 	"io"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -57,7 +58,7 @@ func authorize(ctx context.Context, tx Transaction, actor, organization, id stri
 	return a, nil
 }
 func (s *Service) readable(ctx context.Context, q Query, read func(Transaction, Query, string) error) error {
-	if q.Offset < 0 || q.Limit < 0 || q.Limit > 100 {
+	if len(q.IDs) > 100 || q.Offset < 0 || q.Limit < 0 || q.Limit > 100 {
 		return ErrInvalid
 	}
 	if q.Limit == 0 {
@@ -365,6 +366,16 @@ func (s *Service) Delete(ctx context.Context, c Mutation) error {
 	})
 }
 func (s *Service) Open(ctx context.Context, actor, organization, id string, public bool) (result AssetView, stream io.ReadSeekCloser, err error) {
+	return s.OpenDisplay(ctx, actor, organization, id, public, 0, nil)
+}
+
+// DisplaySizes bounds the number of cached objects per original.
+// DisplaySizes 限制每份原件的缓存副本数量。
+func DisplaySizes() []int { return []int{160, 640, 1600} }
+
+// OpenDisplay returns a nil stream on a cache hit only after checking access.
+// OpenDisplay 在校验权限后才判断缓存命中，命中时返回空流。
+func (s *Service) OpenDisplay(ctx context.Context, actor, organization, id string, public bool, edge int, unchanged func(AssetView) bool) (result AssetView, stream io.ReadSeekCloser, err error) {
 	var key string
 	err = s.work.Within(ctx, func(tx Transaction) error {
 		var a domain.Asset
@@ -389,7 +400,18 @@ func (s *Service) Open(ctx context.Context, actor, organization, id string, publ
 		key = a.Snapshot().ObjectKey
 		return nil
 	})
-	if err == nil {
+	if err != nil {
+		return
+	}
+	if edge != 0 {
+		if result.Kind != "image" || !slices.Contains(DisplaySizes(), edge) {
+			return result, nil, ErrInvalid
+		}
+		if unchanged != nil && unchanged(result) {
+			return
+		}
+		stream, result.MIME, err = s.blobs.OpenDisplay(ctx, key, edge, ObjectInfo{MIME: result.MIME, Size: result.Size})
+	} else {
 		stream, err = s.blobs.Open(ctx, key)
 	}
 	return

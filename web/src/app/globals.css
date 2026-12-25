@@ -1207,3 +1207,15 @@ label:has(input[type="file"]:disabled) {
   background: color-mix(in srgb, var(--primary) 8%, transparent);
   border-radius: 5px;
 }
+
+img[data-display]:not([data-ready]) {
+  background-color: var(--muted);
+}
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  img[data-display] {
+    transition: opacity 180ms ease-out;
+  }
+  img[data-display]:not([data-ready]) {
+    opacity: 0.4;
+  }
+}

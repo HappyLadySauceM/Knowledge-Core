@@ -44,10 +44,12 @@ export function PageContent({
         height={height}
       />
     );
-  const source = page.source.replace(
-    /asset:([\da-f-]{36})/gi,
-    "/api/v1/files/$1/bytes",
-  );
+  const source = page.source
+    .replace(
+      /(<img\s[^>]*?\bsrc\s*=\s*["']?)asset:([\da-f-]{36})(?=["'\s>])/gi,
+      "$1/api/v1/files/$2/bytes?thumb=1600",
+    )
+    .replace(/asset:([\da-f-]{36})/gi, "/api/v1/files/$1/bytes");
   const policy =
     "default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src data:; connect-src 'none'; frame-src 'none'; worker-src 'none'";
   const doc =

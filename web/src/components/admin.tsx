@@ -93,7 +93,7 @@ import {
   ImageIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
+import { MediaImage } from "@/components/media-image";
 import { file } from "./blog-home";
 import { brandForeground } from "@/lib/brand";
 type Preferences = LayoutTab | "updates";
@@ -102,7 +102,7 @@ function Commands({ show }: { show: OpenPreferences }) {
   const [open, set] = useState(false),
     [q, search] = useState("");
   const results = useData<{ rows: Article[] }>(
-    "/admin/articles?page=1&limit=5&q=" + encodeURIComponent(q),
+    "/admin/articles?page=1&compact=1&limit=5&q=" + encodeURIComponent(q),
     open,
   );
   useEffect(() => {
@@ -956,8 +956,7 @@ function SitePreview({
         <h2>分享卡片预览</h2>
         <div className="share-card">
           {site.share_image_asset_id && (
-            <Image
-              unoptimized
+            <MediaImage
               width={600}
               height={315}
               src={file(site.share_image_asset_id)}
@@ -981,11 +980,10 @@ function SitePreview({
         <div className="browser-preview">
           <div className="preview-tab">
             {site.icon ? (
-              <Image
+              <MediaImage
                 src={file(site.icon)}
                 width={16}
                 height={16}
-                unoptimized
                 alt="浏览器标签页图标"
               />
             ) : (
@@ -996,10 +994,9 @@ function SitePreview({
           </div>
           <div className="wordmark">
             {site.logo_asset_id ? (
-              <Image
+              <MediaImage
                 width={34}
                 height={34}
-                unoptimized
                 src={file(site.logo_asset_id)}
                 alt="页头 Logo"
               />
@@ -1043,13 +1040,7 @@ function ImageField({
       <input type="hidden" name={name} value={id} />
       <div className="asset-swatch">
         {id ? (
-          <Image
-            unoptimized
-            alt={title}
-            src={file(id)}
-            width={48}
-            height={48}
-          />
+          <MediaImage alt={title} src={file(id)} width={48} height={48} />
         ) : name === "logo_asset_id" ? (
           <Layers />
         ) : name === "icon" ? (

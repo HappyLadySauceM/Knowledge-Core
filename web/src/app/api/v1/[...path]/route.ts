@@ -73,13 +73,18 @@ async function proxy(
       outgoing.delete(name);
     for (const cookie of upstream.headers.getSetCookie())
       outgoing.append("set-cookie", cookie);
-    const publicFile =
+    const imageVariant =
+      path.length === 4 &&
+      path[0] === "admin" &&
+      path[1] === "files" &&
+      path[3] === "bytes" &&
+      target.searchParams.has("thumb");
+    const cacheableFile =
       (request.method === "GET" || request.method === "HEAD") &&
-      path.length === 3 &&
-      path[0] === "files" &&
-      path[2] === "bytes" &&
+      (imageVariant ||
+        (path.length === 3 && path[0] === "files" && path[2] === "bytes")) &&
       (upstream.status === 200 || upstream.status === 304);
-    if (!publicFile || !outgoing.has("Cache-Control"))
+    if (!cacheableFile || !outgoing.has("Cache-Control"))
       outgoing.set("Cache-Control", "private, no-store");
     const body = upstream.body;
     return new Response(body, {

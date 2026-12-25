@@ -19,9 +19,19 @@ export function readerListPath(
     new URLSearchParams({ q, status, sort, offset: String(offset) })
   );
 }
+const coverList = "/admin/articles?page=1&compact=1&covers=1&";
+export function invalidateMedia(client: QueryClient) {
+  return client.invalidateQueries({
+    predicate: ({ queryKey }) =>
+      queryKey[0] === "files" ||
+      queryKey[0] === "/admin/dashboard" ||
+      String(queryKey[0]).startsWith(coverList),
+  });
+}
 export function articleListPath(filters: Record<string, string>, page: number) {
   return (
-    "/admin/articles?page=1&limit=10&offset=" +
+    coverList +
+    "limit=10&offset=" +
     page * 10 +
     "&" +
     new URLSearchParams(filters)
@@ -42,7 +52,7 @@ const initialQueries: Record<string, string[]> = {
   "": [
     "/admin/dashboard",
     "/blog/terms",
-    "/admin/articles?page=1&limit=5",
+    "/admin/articles?page=1&compact=1&limit=5",
     "/admin/comments?page=1&status=pending&limit=4",
   ],
 };

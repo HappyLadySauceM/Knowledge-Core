@@ -17,7 +17,10 @@ import (
 	"unicode/utf8"
 )
 
-type handler struct{ service *application.Service }
+type handler struct {
+	service *application.Service
+	assets  *media.Service
+}
 
 // Register shares the same services with public readers and authenticated editors.
 // Register 为公开读者与经过认证的编辑者接入同一组服务。
@@ -25,7 +28,7 @@ func Register(engine *gin.Engine, service *application.Service, auth *identity.S
 	if service == nil {
 		return
 	}
-	h := handler{service}
+	h := handler{service, assets}
 	public := engine.Group("/api/v1/blog")
 	public.GET("/articles", h.published)
 	public.GET("/articles/:slug", h.publishedOne)
@@ -68,7 +71,7 @@ func fail(c *gin.Context, err error) {
 	}
 }
 func article(v application.ArticleView) v1.ArticleResponse {
-	count := utf8.RuneCountInString(v.Body)
+	count := max(v.BodyLength, utf8.RuneCountInString(v.Body))
 	return v1.ArticleResponse{WordCount: count, Autosave: v.Autosave, Minutes: max(1, (count+449)/450), Cover: v.Cover, Summary: v.Summary, Properties: v.Properties, SEOTitle: v.SEOTitle, SEODescription: v.SEODescription, NoIndex: v.NoIndex, CoverPosition: v.CoverPosition, Featured: v.Featured, Closed: v.Closed, PublishedAt: v.PublishedAt, ID: v.ID, Title: v.Title, Slug: v.Slug, Body: v.Body, Category: v.Category, Tags: v.Tags, Revision: v.Revision, PublishedRevision: v.PublishedRevision, Version: v.Version}
 }
 func articles(rows []application.ArticleView) []v1.ArticleResponse {
@@ -234,12 +237,38 @@ func (h handler) list(c *gin.Context) {
 	q.Search, q.Category, q.Tag, q.Status = c.Query("q"), c.Query("category"), c.Query("tag"), c.Query("status")
 	q.Sort = c.Query("sort")
 	if c.Query("page") == "1" {
+		q.Compact = c.Query("compact") == "1"
 		rows, total, err := h.service.ArticlePage(c.Request.Context(), q)
 		if err != nil {
 			fail(c, err)
 			return
 		}
-		common.Success(c, gin.H{"rows": articles(rows), "total": total})
+		out := articles(rows)
+		if q.Compact && c.Query("covers") == "1" && h.assets != nil {
+			var ids []string
+			for i := range out {
+				if out[i].Cover != "" {
+					ids = append(ids, out[i].Cover)
+				}
+			}
+			if len(ids) > 0 {
+				assets, err := h.assets.List(c.Request.Context(), media.Query{ActorID: q.ActorID, OrganizationID: q.OrganizationID, IDs: ids, Kind: "image", Limit: len(ids)})
+				if err != nil {
+					fail(c, err)
+					return
+				}
+				byID := make(map[string]media.AssetView, len(assets))
+				for _, asset := range assets {
+					byID[asset.ID] = asset
+				}
+				for i := range out {
+					cover := byID[out[i].Cover]
+					out[i].CoverGeneration = cover.Generation
+					out[i].CoverPublic = cover.Visibility == "public"
+				}
+			}
+		}
+		common.Success(c, gin.H{"rows": out, "total": total})
 		return
 	}
 	rows, err := h.service.List(c.Request.Context(), q)

@@ -261,23 +261,53 @@ func (h handler) batch(c *gin.Context) {
 func (h handler) bytes(c *gin.Context)       { h.serve(c, false) }
 func (h handler) publicBytes(c *gin.Context) { h.serve(c, true) }
 func (h handler) serve(c *gin.Context, public bool) {
-	v, body, e := h.service.Open(c.Request.Context(), actor(c), c.GetString("site"), c.Param("id"), public)
+	thumb := c.Query("thumb")
+	var size int
+	if thumb != "" {
+		size, _ = strconv.Atoi(thumb)
+		if size == 0 || strconv.Itoa(size) != thumb {
+			fail(c, application.ErrInvalid)
+			return
+		}
+	}
+	etag := func(v application.AssetView) string {
+		tag := "g" + strconv.FormatInt(v.Generation, 10) + "-" + v.Digest
+		if thumb != "" {
+			tag += "-thumb1-" + thumb
+		}
+		return `"` + tag + `"`
+	}
+	unchanged := func(v application.AssetView) bool {
+		return c.GetHeader("If-None-Match") == etag(v) && c.GetHeader("If-Match") == ""
+	}
+	v, body, e := h.service.OpenDisplay(c.Request.Context(), actor(c), c.GetString("site"), c.Param("id"), public, size, unchanged)
 	if e != nil {
 		fail(c, e)
 		return
 	}
-	defer body.Close()
-	c.Header("Content-Type", v.MIME)
-	c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": v.Name}))
-	c.Header("X-Content-Type-Options", "nosniff")
-	c.Header("Content-Security-Policy", "default-src 'none'; sandbox")
-	c.Header("ETag", `"g`+strconv.FormatInt(v.Generation, 10)+`-`+v.Digest+`"`)
+	c.Header("ETag", etag(v))
 	if public && v.Kind == "image" {
 		c.Header("Cache-Control", "private, max-age=60, must-revalidate")
 	} else if public {
 		c.Header("Cache-Control", "public, max-age=0, must-revalidate")
+	} else if thumb != "" {
+		c.Header("Cache-Control", "private, no-cache, must-revalidate")
+		c.Writer.Header().Add("Vary", "Cookie")
 	} else {
 		c.Header("Cache-Control", "private, no-store")
 	}
+	if body == nil {
+		c.Status(http.StatusNotModified)
+		return
+	}
+	defer body.Close()
+	c.Header("Content-Type", v.MIME)
+	if thumb != "" {
+		c.Header("Content-Disposition", "inline")
+	} else {
+		c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": v.Name}))
+	}
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("Content-Security-Policy", "default-src 'none'; sandbox")
 	http.ServeContent(c.Writer, c.Request, v.Name, time.Time{}, body)
 }
