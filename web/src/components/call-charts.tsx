@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useId } from "react";
+import { useState, useId } from "react";
 import {
   Sparkles,
   Cable,
@@ -92,22 +92,6 @@ const rate = (v: Totals) =>
 const latency = (v: Totals) => (v.Measured ? v.TimeMS / v.Measured : null);
 const num = (n: number) =>
   n.toLocaleString("zh-CN", { maximumFractionDigits: 1 });
-function Animated({ value }: { value: number }) {
-  const [amount, set] = useState(value);
-  useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      return;
-    }
-    const start = performance.now();
-    let frame = requestAnimationFrame(function update(now) {
-      const t = Math.min(1, (now - start) / 420);
-      set(t === 1 ? value : Math.round(value * (1 - (1 - t) ** 3)));
-      if (t < 1) frame = requestAnimationFrame(update);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [value]);
-  return <>{num(amount)}</>;
-}
 function path(values: number[], max: number, w = 600, h = 180) {
   return values
     .map(
@@ -183,7 +167,7 @@ function Summary({
                 "—"
               ) : (
                 <>
-                  <Animated key={current} value={current} />
+                  {num(current)}
                   {unit}
                   {Icon === KeyRound && keyTotal !== undefined && (
                     <small> / {keyTotal}</small>

@@ -323,7 +323,7 @@ function Access({ mark }: Mark) {
   }
   return (
     <div className="min-w-0">
-      <fieldset disabled={busy} className="agent-fields">
+      <fieldset disabled={busy} className="agent-fields mcp-fields">
         <section className="panel">
           <h2>
             <PlugZap />

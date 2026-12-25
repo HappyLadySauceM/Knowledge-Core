@@ -1516,7 +1516,7 @@ a.reference-card:is(:hover, :focus-visible) {
   margin: auto;
   font-variant-numeric: tabular-nums;
   --ai: #6974eb;
-  --gap: 16px;
+  --gap: 12px;
 }
 .call-details [aria-busy="true"] {
   opacity: 0.55;
@@ -1544,7 +1544,7 @@ a.reference-card:is(:hover, :focus-visible) {
 .monitor-legend {
   flex-wrap: wrap;
 }
-.call-details :is(h2 svg, a, .row button) {
+.call-details :is(h2 svg, a:not(.solid), .row button) {
   color: var(--primary);
 }
 .call-details .panel {
@@ -1552,9 +1552,9 @@ a.reference-card:is(:hover, :focus-visible) {
   margin: 0;
   padding: 20px;
 }
-.call-details .row button,
+.monitor-actions button,
 .call-details footer button,
-.monitor-filters form,
+.monitor-search,
 .monitor-actions input {
   border: 1px solid var(--border);
   background: var(--card);
@@ -1575,10 +1575,10 @@ a.reference-card:is(:hover, :focus-visible) {
   }
 }
 .monitor-filters {
-  margin: 16px 0;
+  margin: 4px 0;
   font-size: 13px;
 }
-.monitor-filters form {
+.monitor-search {
   display: flex;
   gap: 8px;
   min-width: 0;
@@ -1586,7 +1586,7 @@ a.reference-card:is(:hover, :focus-visible) {
   align-items: center;
   color: var(--muted-foreground);
 }
-.monitor-filters form input {
+.monitor-search input {
   border: none;
   background: none;
   padding: 0;
@@ -1636,12 +1636,17 @@ a.reference-card:is(:hover, :focus-visible) {
 .monitor-trio {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+.main-trend .panel,
+#call-records.panel,
+.call-volume.panel {
+  padding: 14px 18px;
+}
 .monitor-summary .panel {
   --tone: var(--primary);
   text-align: left;
   position: relative;
   overflow: hidden;
-  padding: 16px;
+  padding: 10px 14px;
   background: linear-gradient(
     120deg,
     var(--card) 38%,
@@ -1666,7 +1671,7 @@ a.reference-card:is(:hover, :focus-visible) {
   font-size: clamp(21px, 1.55vw, 28px);
   letter-spacing: -0.7px;
   line-height: 1.25;
-  margin: 10px 0;
+  margin: 3px 0;
   overflow-wrap: anywhere;
 }
 .monitor-summary small {
@@ -1682,7 +1687,7 @@ a.reference-card:is(:hover, :focus-visible) {
   stroke-width: 2.5;
   fill: none;
 }
-.monitor-filters form:focus-within {
+.monitor-search:focus-within {
   border-color: var(--tone, var(--primary));
   box-shadow: 0 5px 20px #1d415409;
 }
@@ -1702,7 +1707,7 @@ a.reference-card:is(:hover, :focus-visible) {
 }
 .trend-box {
   display: flex;
-  margin: 26px 6px 16px 0;
+  margin: 18px 6px 10px 0;
   gap: 14px;
 }
 .trend-axis {
@@ -1716,7 +1721,7 @@ a.reference-card:is(:hover, :focus-visible) {
 .trend-box svg {
   min-width: 0;
   width: 100%;
-  height: 190px;
+  height: 100px;
   overflow: visible;
   cursor: crosshair;
 }
@@ -1732,12 +1737,12 @@ a.reference-card:is(:hover, :focus-visible) {
   justify-content: space-between;
   gap: 6%;
   margin-top: 14px;
-  min-height: 244px;
+  min-height: 144px;
 }
 .monitor-pie > div {
   position: relative;
   width: 45%;
-  max-width: 242px;
+  max-width: 154px;
 }
 .monitor-pie circle {
   pointer-events: visibleStroke;
@@ -1759,7 +1764,7 @@ a.reference-card:is(:hover, :focus-visible) {
 .monitor-pie li > div {
   font-size: 13px;
   width: 100%;
-  padding: 7px 4px;
+  padding: 2px 4px;
   border-radius: 7px;
 }
 .monitor-pie b {
@@ -1909,9 +1914,6 @@ a.reference-card:is(:hover, :focus-visible) {
 #call-records a {
   font-size: 13px;
 }
-.call-details td .model-label {
-  color: var(--ai);
-}
 @container (max-width:1090px) {
   .monitor-summary {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1934,7 +1936,7 @@ a.reference-card:is(:hover, :focus-visible) {
   .monitor-pie ul {
     max-width: 300px;
   }
-  .monitor-actions input {
+  .monitor-actions input[type="date"] {
     max-width: 46%;
   }
 }
@@ -1944,14 +1946,20 @@ a.reference-card:is(:hover, :focus-visible) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .monitor-pie {
-    flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
   .monitor-pie > div {
-    width: 60%;
+    width: 38%;
   }
-  .monitor-pie ul,
-  .monitor-filters form {
+  .monitor-pie li > div {
+    gap: 4px;
+    padding-inline: 0;
+    font-size: 12px;
+  }
+  .monitor-pie small {
+    width: 42px;
+  }
+  .monitor-search {
     width: 100%;
     flex-basis: 100%;
   }
@@ -2002,7 +2010,7 @@ a.reference-card:is(:hover, :focus-visible) {
 }
 .call-details .activity-list :is(th, td) {
   text-align: left;
-  padding: 14px 10px;
+  padding: 9px 10px;
 }
 .call-details td:not(:first-child) {
   white-space: normal;
@@ -2650,5 +2658,278 @@ a.reference-card:is(:hover, :focus-visible) {
   }
   .diff-bar button {
     padding: 4px 6px;
+  }
+}
+
+.desk-welcome.desk-heading {
+  min-height: 84px;
+  padding: 14px 22px;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+}
+.desk-heading h1 {
+  margin: 0 0 3px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 22px;
+}
+.desk-heading h1 svg {
+  color: var(--primary);
+}
+.desk-heading small {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.desk-heading .landscape {
+  width: min(46%, 490px);
+}
+.desk-heading .solid {
+  font-size: 14px;
+  color: var(--primary-foreground);
+}
+.config-page {
+  max-width: 1320px;
+  margin: auto;
+  container-type: inline-size;
+}
+.config-page > * + * {
+  margin-top: 16px;
+}
+.config-page > nav {
+  background: var(--card);
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  gap: 4px;
+}
+.config-page > nav :is(button, a) {
+  flex: 1 0 auto;
+  border: none;
+  box-shadow: none;
+  border-radius: 9px;
+  background: none;
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+.config-page > nav :is(button, a):hover {
+  background: var(--muted);
+}
+.config-page > nav :is([aria-pressed="true"], [aria-current="page"]) {
+  background: var(--accent);
+  color: var(--primary);
+  font-weight: 650;
+}
+.config-page :is(section, form).panel,
+.access-panels section,
+.security-page > section {
+  box-shadow: 0 3px 12px #20384905;
+}
+.config-page .agent-fields,
+.access-panels,
+.protection-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.config-page .agent-fields .panel {
+  margin: 0;
+}
+.config-page .agent-fields > :empty {
+  display: none;
+}
+.config-page .agent-item {
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+}
+.config-page .site-preview,
+.access-panels section {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.access-panels > :not(section) {
+  grid-column: 1/-1;
+  overflow-wrap: anywhere;
+}
+.access-panels > button {
+  justify-self: end;
+}
+.access-panels input[type="checkbox"] {
+  accent-color: var(--primary);
+}
+.access-panels section > label:has([type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  background: var(--muted);
+  border-radius: 9px;
+  font-size: 14px;
+}
+.security-totals > div {
+  color: var(--primary);
+  background: var(--accent);
+}
+.security-totals > div:nth-child(2) {
+  color: var(--destructive);
+  background: color-mix(in srgb, currentColor 7%, var(--card));
+}
+.security-totals > div:last-child {
+  color: #b16b13;
+  background: color-mix(in srgb, currentColor 8%, var(--card));
+}
+.protection-grid > div {
+  padding-block: 0;
+}
+@container (min-width:860px) {
+  .config-page .settings-layout {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+  .site-settings .site-basics:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: center;
+  }
+  .site-basics > :is(small, a) {
+    grid-column: 1/-1;
+  }
+  .site-basics > label:has([role="switch"]) {
+    background: var(--muted);
+    padding: 12px;
+    border-radius: 10px;
+  }
+  .config-page .site-preview {
+    position: sticky;
+    top: 80px;
+  }
+  .access-panels,
+  #models .agent-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mail-panels {
+    grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  }
+  #models .agent-fields > :first-child {
+    grid-row: span 2;
+  }
+  .config-page .mcp-fields {
+    grid-template-columns: minmax(320px, 2fr) minmax(0, 3fr);
+  }
+  .config-page .mcp-fields > :last-child {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+  }
+  .protection-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px;
+  }
+}
+.monitor-actions,
+.time-window,
+.time-window label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.monitor-actions button {
+  color: var(--primary);
+}
+.monitor-actions button:hover {
+  background: var(--accent);
+}
+.time-window label {
+  color: var(--muted-foreground);
+}
+.time-window input {
+  color: var(--foreground);
+  max-width: 100%;
+}
+.call-details .call-volume {
+  margin-bottom: 12px;
+}
+.volume-columns {
+  display: flex;
+  gap: 2px;
+  height: 72px;
+  margin: 10px 0 5px;
+  border-bottom: 1px solid var(--border);
+  background: repeating-linear-gradient(
+    to top,
+    transparent 0 23px,
+    var(--border) 23px 24px
+  );
+}
+.volume-columns > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column-reverse;
+}
+.volume-columns > div:hover {
+  background: var(--accent);
+}
+.call-volume i {
+  background: var(--primary);
+}
+.call-volume .monitor-legend span:last-child i,
+.volume-columns i:last-child {
+  background: var(--destructive);
+}
+.volume-columns i[data-active] {
+  min-height: 2px;
+}
+@container (max-width:980px) {
+  .monitor-filters {
+    margin: 12px 0;
+  }
+  .monitor-actions {
+    width: 100%;
+  }
+  .monitor-actions > button {
+    margin-left: auto;
+  }
+  .monitor-actions:has(.time-window) .time-window {
+    order: 1;
+    width: 100%;
+  }
+  .monitor-actions:has(.time-window) .time-window button {
+    flex-grow: 1;
+  }
+  .monitor-actions:has(.time-window) label {
+    flex-grow: 1;
+  }
+  .time-window input {
+    flex-grow: 1;
+    min-width: 0;
+  }
+}
+@container (max-width:540px) {
+  .desk-welcome.desk-heading {
+    padding: 14px;
+  }
+  .desk-heading .landscape {
+    opacity: 0.25;
+  }
+  .monitor-summary {
+    gap: 6px;
+  }
+  .monitor-summary .panel {
+    padding: 9px;
+  }
+  .monitor-summary > div > svg {
+    display: none;
+  }
+  .call-volume .monitor-ticks {
+    font-size: 10px;
+  }
+  .config-page > nav :is(button, a) {
+    padding: 8px;
+    font-size: 13px;
   }
 }

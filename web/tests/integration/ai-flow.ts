@@ -415,20 +415,45 @@ export async function agentFlow(p: Page) {
   ).toHaveCount(0);
   await p.getByRole("link", { name: "调用详情", exact: true }).click();
   await expect(p.locator("aside").getByText("调用详情")).toBeVisible();
-  const calls = p.getByRole("table", { name: "统一调用记录" });
   const chart = p.getByRole("region", { name: "MCP 调用类型分布" });
   await expect(chart.getByRole("img")).toBeVisible();
-  await expect(calls).toContainText("delete_article");
-  await p.getByRole("button", { name: "下一页", exact: true }).click();
-  await expect(p.getByText("第 2 页", { exact: false })).toBeVisible();
-  await expect(calls).not.toContainText("delete_article");
-  await p.getByRole("button", { name: "上一页", exact: true }).click();
-  await expect(calls).toContainText("delete_article");
+  await expect(p.locator("#call-records, a[href='#call-records']")).toHaveCount(
+    0,
+  );
+  await expect(
+    p.getByRole("heading", { name: "MCP 密钥调用排行" }),
+  ).toBeVisible();
   await chart.getByRole("listitem").filter({ hasText: "删除" }).click();
   await p.getByRole("slider").click();
   await p.getByRole("slider").press("Enter");
   await p.getByText("活跃密钥", { exact: true }).click();
   await expect(p.getByRole("button", { name: "清除筛选" })).toHaveCount(0);
+  await p.getByLabel("调用统计周期").selectOption("365");
+  await expect(p.getByRole("slider")).toHaveAttribute("aria-valuemax", "365");
+  await p.getByLabel("调用来源").selectOption("AI");
+  await expect(p.locator(".monitor-trio")).toContainText("站内问答");
+  await expect(p.locator(".monitor-trio")).toContainText("文章摘要");
+  await expect(chart.getByRole("img")).toHaveCount(0);
+  await p.getByRole("button", { name: "清除筛选" }).click();
+  await p.getByLabel("调用结果").selectOption("failed");
+  await expect(p.locator(".monitor-failures")).toContainText("版本冲突");
+  await p.getByRole("button", { name: "清除筛选" }).click();
+  await p.getByLabel("调用统计周期").selectOption("custom");
+  const today = await p.getByLabel("结束日期").inputValue();
+  await p.getByLabel("开始日期").fill(today);
+  await expect(p.getByRole("slider")).toHaveAttribute("aria-valuemax", "1");
+  await expect(chart.getByRole("img")).toBeVisible();
+  await expect(p.locator("aside").getByText("写文章")).toHaveCount(0);
+
+  await p.getByRole("link", { name: "查看 MCP 调用记录" }).click();
+  const calls = p.getByRole("table", { name: "MCP 调用记录" });
+  await expect(calls).toContainText("delete_article");
+  await expect(calls.locator("tbody tr").first()).toBeInViewport();
+  await p.getByRole("button", { name: "下一页", exact: true }).click();
+  await expect(p.getByText("第 2 页", { exact: false })).toBeVisible();
+  await expect(calls).not.toContainText("delete_article");
+  await p.getByRole("button", { name: "上一页", exact: true }).click();
+  await expect(calls).toContainText("delete_article");
   await expect(calls).toContainText("update_page");
   await p.getByLabel("筛选 MCP 类型").selectOption("删除");
   await expect(p.getByText("类型 · 删除 ×")).toBeVisible();
@@ -529,25 +554,35 @@ export async function agentFlow(p: Page) {
   await p.keyboard.press("Escape");
   await deletion.getByRole("button", { name: /Codex/ }).click();
   await expect(p.getByText(/清除筛选/)).toBeVisible();
-  await p.getByLabel("调用统计周期").selectOption("365");
-  await expect(p.getByRole("slider")).toHaveAttribute("aria-valuemax", "365");
-  await expect(deletion).toBeVisible();
   await p.getByRole("button", { name: "清除筛选" }).click();
-  await p.getByLabel("调用来源").selectOption("AI");
-  await expect(calls).toContainText("站内问答");
-  await expect(calls).toContainText("文章摘要");
-  await expect(calls).toContainText("输入 12 · 输出 6");
-  await expect(calls).not.toContainText("delete_article");
-  await p.getByRole("button", { name: "清除筛选" }).click();
-  await p.getByLabel("调用结果").selectOption("failed");
-  await expect(calls).toContainText("版本冲突");
-  await expect(calls).not.toContainText("delete_article");
-  await p.getByRole("button", { name: "清除筛选" }).click();
-  await p.getByLabel("调用统计周期").selectOption("custom");
-  const today = await p.getByLabel("结束日期").inputValue();
-  await p.getByLabel("开始日期").fill(today);
-  await expect(p.getByRole("slider")).toHaveAttribute("aria-valuemax", "1");
   await expect(calls).toContainText("delete_article");
+  await expect(p.getByLabel("调用来源")).toHaveCount(0);
+  await p.getByLabel("MCP 时间范围").selectOption("300");
+  await p.getByLabel("筛选 MCP 类型").selectOption("删除");
+  await expect(calls).not.toContainText("update_page");
+  await expect(calls).toContainText("delete_article");
+  const timestamp = (
+    await calls
+      .locator("tbody tr")
+      .filter({ hasText: "delete_article" })
+      .first()
+      .locator("td")
+      .first()
+      .innerText()
+  ).replace(" ", "T");
+  await p.getByLabel("MCP 时间范围").selectOption("custom");
+  for (const label of ["开始时间 (UTC)", "结束时间 (UTC)"])
+    await p.getByLabel(label).fill(timestamp.replace(/:00$/, ""));
+  await p.setViewportSize({ width: 390, height: 844 });
+  expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  await p.setViewportSize({ width: 1440, height: 1000 });
+  await p.getByRole("button", { name: "应用时间" }).click();
+  await expect(p.locator(".volume-columns > div")).toHaveCount(1);
+  await expect(calls).toContainText("delete_article");
+  await p.getByRole("button", { name: "清除筛选" }).click();
+  await expect(calls).not.toContainText("站内问答");
   await p.goto("/admin/mcp");
   await p.getByRole("button", { name: "撤销", exact: true }).click();
   await p.getByRole("button", { name: "确认", exact: true }).click();

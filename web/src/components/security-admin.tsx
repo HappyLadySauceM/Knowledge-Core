@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api, APIError, message } from "@/lib/api/client";
 import { useData, ask } from "./desk-data";
 import { ProviderName, Recheck, Records, type Provider } from "./access";
+import { DeskHeading } from "./desk-heading";
 import { Button } from "./ui/button";
 import {
   ShieldCheck,
@@ -143,7 +144,7 @@ export function AccessSettings({
     });
   return (
     <div className="min-w-0">
-      <div className="mx-auto max-w-3xl space-y-4 pb-6">
+      <div className={mail ? "access-panels mail-panels" : "access-panels"}>
         {!v.Ready && (
           <p className="rounded-lg bg-muted p-3 text-sm">
             请在服务器设置 KNOWLEDGE_CORE_ACCESS_ENCRYPTION_KEY，使用 Base64
@@ -383,11 +384,16 @@ export function SecurityAdmin() {
   const p = policy.data,
     s = summary.data;
   return (
-    <div className="mx-auto max-w-5xl space-y-5 p-4 md:p-7">
-      <h1 className="flex items-center gap-2 text-2xl font-semibold">
-        <ShieldCheck />
-        安全管理
-      </h1>
+    <div className="config-page security-page">
+      <DeskHeading
+        title={
+          <>
+            <ShieldCheck />
+            安全管理
+          </>
+        }
+        description="查看登录风险、管理受限账号与 IP，调整自动防护策略"
+      />
       <nav className="flex flex-wrap gap-2">
         {["安全概览", "封禁管理", "安全事件"].map((t, i) => (
           <Button
@@ -416,7 +422,7 @@ export function SecurityAdmin() {
                   <ChevronRight />
                 </Button>
               </div>
-              <div className="grid grid-cols-3 gap-2 sm:gap-4">
+              <div className="security-totals grid grid-cols-3 gap-2 sm:gap-4">
                 {[
                   ["login", "登录成功"],
                   ["failed", "验证失败"],
@@ -444,7 +450,7 @@ export function SecurityAdmin() {
             </section>
             <section className={panel}>
               <h2 className="font-semibold">自动防护</h2>
-              <div className="divide-y text-sm">
+              <div className="protection-grid text-sm">
                 {[
                   {
                     icon: KeyRound,
