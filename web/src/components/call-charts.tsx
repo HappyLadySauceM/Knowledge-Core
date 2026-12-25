@@ -52,7 +52,6 @@ export type Report = {
   P95: number;
   P99: number;
 };
-export type Select = (filters: Record<string, string>) => void;
 export const impacts: Record<string, string> = {
   create: "新增文章",
   edit: "修改文章",
@@ -121,74 +120,60 @@ function Summary({
   keyTotal,
   data,
   days,
-  pick,
 }: {
   data: Report;
   keyTotal?: number;
   days: Daily[];
-  pick: Select;
 }) {
   const cards: {
     title: string;
     icon: typeof Activity;
     get: (d: Totals) => number | null;
-    filter: Record<string, string>;
     unit?: string;
   }[] = [
     {
       title: "AI 调用",
       icon: Sparkles,
       get: (d) => d.AI,
-      filter: { source: "AI" },
     },
     {
       title: "Token 消耗",
       icon: Coins,
       get: (d) => (d.AI && !d.Reported ? null : d.Tokens),
-      filter: { source: "AI" },
     },
     {
       title: "MCP 调用",
       icon: Cable,
       get: (d) => d.MCP,
-      filter: { source: "MCP" },
     },
     {
       title: "活跃密钥",
       icon: KeyRound,
       get: (d) => d.Active,
-      filter: { source: "MCP" },
     },
     {
       title: "调用成功率",
       icon: CheckCircle2,
       get: rate,
       unit: "%",
-      filter: { status: "ok" },
     },
     {
       title: "平均响应",
       icon: Timer,
       get: latency,
       unit: " ms",
-      filter: { latency: "measured" },
     },
   ];
   return (
     <div className="monitor-summary">
-      {cards.map(({ title, icon: Icon, get, unit, filter }) => {
+      {cards.map(({ title, icon: Icon, get, unit }) => {
         const current = get(data.Current),
           previous = get(data.Previous),
           values = days.map((d) => get(d) ?? 0);
         const delta =
           previous && current !== null ? (current / previous - 1) * 100 : 0;
         return (
-          <button
-            className="panel"
-            key={title}
-            onClick={() => pick(filter)}
-            title={title + " · 筛选相关调用"}
-          >
+          <div className="panel" key={title}>
             <span>
               <Icon size={16} />
               {title}
@@ -224,23 +209,21 @@ function Summary({
             >
               <path d={path(values, Math.max(1, ...values), 100, 28)} />
             </svg>
-          </button>
+          </div>
         );
       })}
     </div>
   );
 }
 
-type Series = { dates: string[]; days: Daily[]; pick: Select };
-function Trend({ dates, days, pick }: Series) {
+type Series = { dates: string[]; days: Daily[] };
+function Trend({ dates, days }: Series) {
   const [hover, set] = useState<number>();
   const id = useId(),
     i = Math.min(hover ?? days.length - 1, days.length - 1);
   const max = Math.max(1, ...days.map((d) => Math.max(d.AI, d.MCP)));
   const x = days.length === 1 ? 300 : (600 * i) / (days.length - 1);
-  function point(
-    e: React.PointerEvent<SVGSVGElement> | React.MouseEvent<SVGSVGElement>,
-  ) {
+  function point(e: React.PointerEvent<SVGSVGElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
     return Math.max(
       0,
@@ -259,12 +242,12 @@ function Trend({ dates, days, pick }: Series) {
         </h2>
         <div className="monitor-legend">
           {(["AI", "MCP"] as const).map((source) => (
-            <button key={source} onClick={() => pick({ source })}>
+            <span key={source}>
               <i
                 style={{ background: source === "AI" ? colors[1] : colors[0] }}
               />
               {source} {num(days[i][source])}
-            </button>
+            </span>
           ))}
         </div>
       </div>
@@ -283,7 +266,7 @@ function Trend({ dates, days, pick }: Series) {
           preserveAspectRatio="none"
           tabIndex={0}
           role="slider"
-          aria-label="AI 与 MCP 每日调用次数，回车筛选日期"
+          aria-label="AI 与 MCP 每日调用次数，方向键查看"
           aria-valuemin={1}
           aria-valuemax={days.length}
           aria-valuenow={i + 1}
@@ -292,7 +275,6 @@ function Trend({ dates, days, pick }: Series) {
           }
           onPointerMove={(e) => set(point(e))}
           onPointerLeave={() => set(undefined)}
-          onClick={(e) => pick({ day: dates[point(e)] })}
           onKeyDown={(e) => {
             if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
               e.preventDefault();
@@ -303,7 +285,6 @@ function Trend({ dates, days, pick }: Series) {
                 ),
               );
             }
-            if (e.key === "Enter") pick({ day: dates[i] });
           }}
         >
           {[0, 90, 180].map((y) => (
@@ -378,7 +359,7 @@ function Trend({ dates, days, pick }: Series) {
 }
 const sorted = (groups: Counts) =>
   Object.entries(groups).sort((a, b) => b[1] - a[1]);
-function Pie({ groups, pick }: { groups: Counts; pick: Select }) {
+function Pie({ groups }: { groups: Counts }) {
   const [focus, set] = useState("");
   const rows = sorted(groups),
     total = rows.reduce((a, [, n]) => a + n, 0);
@@ -419,7 +400,6 @@ function Pie({ groups, pick }: { groups: Counts; pick: Select }) {
                     transform="rotate(-90 60 60)"
                     onPointerEnter={() => set(k)}
                     onPointerLeave={() => set("")}
-                    onClick={() => pick({ group: k })}
                   />
                 );
               })}
@@ -432,18 +412,15 @@ function Pie({ groups, pick }: { groups: Counts; pick: Select }) {
           <ul>
             {rows.map(([k, n], i) => (
               <li key={k}>
-                <button
-                  onFocus={() => set(k)}
-                  onBlur={() => set("")}
+                <div
                   onPointerEnter={() => set(k)}
                   onPointerLeave={() => set("")}
-                  onClick={() => pick({ group: k })}
                 >
                   <i style={{ background: colors[i] }} />
                   {k}
                   <b>{num(n)}</b>
                   <small>{num((100 * n) / total)}%</small>
-                </button>
+                </div>
               </li>
             ))}
           </ul>
@@ -457,10 +434,8 @@ function NoData() {
 }
 function Bars({
   items,
-  select,
 }: {
   items: { key: string; name: string; n: number; detail?: string }[];
-  select: (k: string) => void;
 }) {
   const max = Math.max(1, ...items.map((v) => v.n));
   return !items.length ? (
@@ -468,23 +443,19 @@ function Bars({
   ) : (
     <div className="monitor-bars">
       {items.map(({ name, n, key, detail }) => (
-        <button
-          key={key}
-          onClick={() => select(key)}
-          title={name + " · " + key}
-        >
+        <div key={key} title={name + " · " + key}>
           <span>{name}</span>
           <b>{num(n)} 次</b>
           <i>
             <em style={{ width: (n * 100) / max + "%" }} />
           </i>
           {detail && <small>{detail}</small>}
-        </button>
+        </div>
       ))}
     </div>
   );
 }
-function Columns({ dates, days, pick }: Series) {
+function Columns({ dates, days }: Series) {
   const max = Math.max(1, ...days.map((d) => d.Tokens)),
     split = days.reduce((a, d) => a + d.Split, 0);
   const input = days.reduce((a, d) => a + d.Input, 0),
@@ -514,7 +485,7 @@ function Columns({ dates, days, pick }: Series) {
       )}
       <div className="monitor-columns">
         {days.map((d, i) => (
-          <button
+          <div
             key={dates[i]}
             title={
               dates[i] +
@@ -523,8 +494,8 @@ function Columns({ dates, days, pick }: Series) {
               " Token" +
               (d.Split ? " · 输入 " + d.Input + " · 输出 " + d.Output : "")
             }
+            role="img"
             aria-label={dates[i] + " 消耗 " + d.Tokens + " Token"}
-            onClick={() => pick({ day: dates[i], source: "AI" })}
           >
             {[
               d.Input,
@@ -539,7 +510,7 @@ function Columns({ dates, days, pick }: Series) {
                 }}
               />
             ))}
-          </button>
+          </div>
         ))}
       </div>
       <div className="monitor-ticks">
@@ -549,7 +520,7 @@ function Columns({ dates, days, pick }: Series) {
     </section>
   );
 }
-function Calendar({ dates, days, pick }: Series) {
+function Calendar({ dates, days }: Series) {
   const short = dates.length <= 35;
   const max = Math.max(1, ...days.map((d) => d.AI + d.MCP)),
     offset = (new Date(dates[0]).getUTCDay() + 6) % 7;
@@ -581,11 +552,11 @@ function Calendar({ dates, days, pick }: Series) {
             const n = days[i].AI + days[i].MCP;
             const label = date + " · " + n + " 次";
             return (
-              <button
+              <div
                 key={date}
                 title={label}
+                role="img"
                 aria-label={label}
-                onClick={() => pick({ day: date })}
                 style={{
                   gridRow: short
                     ? 2 + Math.floor((i + offset) / 7)
@@ -603,7 +574,7 @@ function Calendar({ dates, days, pick }: Series) {
                 }}
               >
                 {short && date.slice(8)}
-              </button>
+              </div>
             );
           })}
         </div>
@@ -615,18 +586,16 @@ function Calendar({ dates, days, pick }: Series) {
 export function Charts({
   data,
   dates,
-  pick,
   label,
   tokens,
 }: {
   tokens?: { ID: string; Name: string; LastUsed: number }[];
   data: Report;
   dates: string[];
-  pick: Select;
   label: (k: string) => string;
 }) {
   const days = dates.map((d) => data.Days[d] ?? empty),
-    series = { days, dates, pick };
+    series = { days, dates };
   const keys = Object.entries(data.Keys).sort(
     (a, b) => b[1].Calls - a[1].Calls,
   );
@@ -641,11 +610,10 @@ export function Charts({
         keyTotal={idle ? keys.length + idle.length : undefined}
         data={data}
         days={days}
-        pick={pick}
       />
       <div className="monitor-pair main-trend">
         <Trend {...series} />
-        <Pie groups={data.Groups} pick={pick} />
+        <Pie groups={data.Groups} />
       </div>
       <div className="monitor-pair">
         <section className="panel">
@@ -680,7 +648,6 @@ export function Charts({
                   : "从未使用",
               })),
             ]}
-            select={(token) => pick({ token })}
           />
         </section>
         <Columns {...series} />
@@ -694,14 +661,14 @@ export function Charts({
           </h2>
           <div className="monitor-columns">
             {data.Hours.map((n, i) => (
-              <button
+              <div
                 key={i}
                 title={i + " 时 · " + n + " 次"}
+                role="img"
                 aria-label={i + " 时 " + n + " 次"}
-                onClick={() => pick({ hour: String(i) })}
               >
                 <i style={{ height: (n * 100) / peak + "%" }} />
-              </button>
+              </div>
             ))}
           </div>
           <div className="monitor-ticks">
@@ -717,20 +684,18 @@ export function Charts({
             <GitCompareArrows size={17} />
             MCP 内容变更
           </h2>
-          <button onClick={() => pick({ impact: "sensitive" })}>
-            敏感操作 · {data.Impact.sensitive || 0} 次 ↗
-          </button>
+          <small>敏感操作 · {data.Impact.sensitive || 0} 次</small>
         </div>
         <div className="impact-counts">
           {Object.entries(impacts)
             .filter(([k]) => k !== "sensitive" && k !== "lines")
             .map(([k, v]) => (
-              <button key={k} onClick={() => pick({ impact: k })}>
+              <div key={k}>
                 <small>{v}</small>
                 <strong>{data.Impact[k] ?? 0}</strong>
-              </button>
+              </div>
             ))}
-          <button onClick={() => pick({ impact: "lines" })}>
+          <div>
             <small>正文与源码 · 行</small>
             <strong>
               {data.Compared ? (
@@ -741,7 +706,7 @@ export function Charts({
                 "—"
               )}
             </strong>
-          </button>
+          </div>
         </div>
         <small>
           按成功操作计数 · {data.Compared} 份完整文本差异
@@ -758,15 +723,14 @@ export function Charts({
               name: v.Name || key,
               n: v.Edits,
             }))}
-            select={(target) => pick({ target, impact: "edit" })}
           />
         </section>
         {(
           [
-            ["MCP 高频工具", data.Tools, "MCP"],
-            ["AI 功能分布", data.Kinds, "AI"],
+            ["MCP 高频工具", data.Tools],
+            ["AI 功能分布", data.Kinds],
           ] as const
-        ).map(([title, counts, source]) => (
+        ).map(([title, counts]) => (
           <section className="panel" key={title}>
             <h2>{title}</h2>
             <Bars
@@ -775,7 +739,6 @@ export function Charts({
                 n,
                 name: label(key),
               }))}
-              select={(operation) => pick({ source, operation })}
             />
           </section>
         ))}
@@ -784,9 +747,7 @@ export function Charts({
         <section className="panel monitor-failures">
           <div className="row">
             <h2>失败原因</h2>
-            <button onClick={() => pick({ status: "failed" })}>
-              全部失败 · {data.Current.Failures} ↗
-            </button>
+            <small>全部失败 · {data.Current.Failures}</small>
           </div>
           <Bars
             items={sorted(data.Failures).map(([key, n]) => ({
@@ -794,7 +755,6 @@ export function Charts({
               name: key,
               n,
             }))}
-            select={(failure) => pick({ failure })}
           />
         </section>
         <section className="panel">
@@ -814,7 +774,6 @@ export function Charts({
                 name: key,
                 n: data.Latency[key],
               }))}
-            select={(latency) => pick({ latency })}
           />
         </section>
       </div>

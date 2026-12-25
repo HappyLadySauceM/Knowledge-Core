@@ -1,5 +1,5 @@
 "use client";
-import { useState, useId } from "react";
+import { useState } from "react";
 import { RefreshCcw, Search } from "lucide-react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Charts, impacts, type Report } from "./call-charts";
@@ -21,115 +21,6 @@ import {
 import { useData } from "./desk-data";
 import { api, message } from "@/lib/api/client";
 
-export function DailyPlot({
-  days,
-  end,
-  trend,
-  label,
-  unit,
-}: {
-  days: number;
-  end: number;
-  trend: Record<string, number>;
-  label: string;
-  unit: string;
-}) {
-  const [idx, hover] = useState<number>();
-  const area = useId();
-  const today = new Date(end);
-  const dates = Array.from({ length: days }, (_, i) =>
-    new Date(today.getTime() - (days - 1 - i) * 86400000)
-      .toISOString()
-      .slice(0, 10),
-  );
-  const points = dates.map((k) => trend[k] || 0),
-    max = Math.max(2, ...points);
-  const x = (i: number) => 6 + (i * 588) / (days - 1),
-    y = (v: number) => 165 - (150 * v) / max;
-  const line = points.map((v, i) => x(i) + "," + y(v)).join(" ");
-  const selected = idx !== undefined && dates[idx] ? idx : days - 1;
-  return (
-    <>
-      <small>
-        {dates[selected]} · {label} {points[selected].toLocaleString()} {unit} /
-        周期内共 {points.reduce((a, b) => a + b, 0).toLocaleString()} {unit}
-      </small>
-      <svg
-        className="plot"
-        viewBox="0 0 600 180"
-        preserveAspectRatio="none"
-        role="slider"
-        tabIndex={0}
-        aria-valuemin={1}
-        aria-valuemax={days}
-        aria-valuenow={selected + 1}
-        aria-valuetext={dates[selected] + label + points[selected] + unit}
-        onKeyDown={(e) => {
-          if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
-            e.preventDefault();
-            hover(
-              Math.max(
-                0,
-                Math.min(days - 1, selected + (e.key === "ArrowLeft" ? -1 : 1)),
-              ),
-            );
-          }
-        }}
-        aria-label={"每日" + label + "数量"}
-        onPointerLeave={() => hover(undefined)}
-        onPointerMove={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          hover(
-            Math.round(((e.clientX - rect.left) / rect.width) * (days - 1)),
-          );
-        }}
-      >
-        <defs>
-          <linearGradient id={area} x2="0" y2="1">
-            <stop stopColor="currentColor" stopOpacity=".22" />
-            <stop offset="1" stopColor="currentColor" stopOpacity=".02" />
-          </linearGradient>
-        </defs>
-        {[15, 65, 115, 165].map((j) => (
-          <path
-            d={"M6 " + j + "h588"}
-            key={j}
-            stroke="var(--border)"
-            strokeDasharray="4 4"
-          />
-        ))}
-        <polygon points={"6,165 " + line + " 594,165"} fill={`url(#${area})`} />
-        <polyline
-          points={line}
-          stroke="currentColor"
-          strokeWidth="2"
-          fill="none"
-        />
-        <path
-          stroke="currentColor"
-          strokeOpacity=".4"
-          strokeDasharray="3 4"
-          d={`M${x(selected)} 10V165`}
-        />
-        <circle
-          stroke="var(--card)"
-          strokeWidth="2"
-          cx={x(selected)}
-          cy={y(points[selected])}
-          r="5"
-          fill="currentColor"
-        />
-      </svg>
-      <div className="row">
-        {dates.map((d, i) =>
-          i % Math.ceil((days - 1) / 5) === 0 || i === days - 1 ? (
-            <small key={d}>{d.slice(5)}</small>
-          ) : null,
-        )}
-      </div>
-    </>
-  );
-}
 type Entry = {
   Source: "AI" | "MCP";
   DurationMS: number | null;
@@ -212,14 +103,9 @@ const filterNames: Filters = {
   status: "结果",
   token: "密钥",
   operation: "操作",
-  hour: "时段",
   impact: "影响",
   group: "类型",
-  failure: "失败原因",
-  latency: "耗时",
   q: "搜索",
-  day: "日期",
-  target: "文章",
 };
 const statusNames: Filters = { ok: "成功", failed: "失败" };
 const label = (key: string) =>
@@ -242,16 +128,14 @@ export function CallDetails() {
   const [pages, go] = useState<string[]>([""]);
   const [event, inspect] = useState<Entry>();
   const [search, setSearch] = useState("");
-  const { day, ...params } = filters;
-  const start = day || range.start,
-    end = day || range.end;
+  const { start, end } = range;
   const dates = Array.from(
     { length: 1 + (Date.parse(end) - Date.parse(start)) / dayMS },
     (_, i) => iso(Date.parse(start) + i * dayMS),
   );
   const url =
     "/admin/calls?" +
-    new URLSearchParams({ ...params, start, end, cursor: pages.at(-1)! });
+    new URLSearchParams({ ...filters, start, end, cursor: pages.at(-1)! });
   const result = useQuery({
     queryKey: [url],
     queryFn: ({ signal }) =>
@@ -275,16 +159,12 @@ export function CallDetails() {
     const next = { ...filters, ...change };
     if (change.operation)
       next.source = kindNames[change.operation] ? "AI" : "MCP";
-    if (change.token || change.group || change.impact || change.target)
-      next.source = "MCP";
+    if (change.token || change.group || change.impact) next.source = "MCP";
     if (next.source && next.source !== filters.source) {
       if (next.source === "AI")
-        for (const key of ["group", "token", "impact", "target"])
-          delete next[key];
+        for (const key of ["group", "token", "impact"]) delete next[key];
       if (!change.operation) delete next.operation;
     }
-    if (change.status === "ok") delete next.failure;
-    if (change.failure) next.status = "failed";
     apply(next);
   }
   function reset() {
@@ -293,7 +173,7 @@ export function CallDetails() {
   }
   function changeRange(start: string, end: string) {
     setRange({ start, end });
-    pick({ day: "" });
+    go([""]);
   }
   function chip(key: string, value: string) {
     switch (key) {
@@ -305,10 +185,6 @@ export function CallDetails() {
         return label(value);
       case "impact":
         return impacts[value];
-      case "hour":
-        return value + ":00 UTC";
-      case "latency":
-        return value === "measured" ? "已有采样" : value;
       default:
         return value;
     }
@@ -409,7 +285,6 @@ export function CallDetails() {
             apply({
               source,
               q: filters.q || "",
-              day: day || "",
               status: filters.status || "",
             });
           }}
@@ -429,6 +304,39 @@ export function CallDetails() {
               {name} · {id.slice(-6)}
             </option>
           ))}
+        </select>
+        <select
+          aria-label="筛选 MCP 类型"
+          value={filters.group || filters.impact || ""}
+          onChange={(e) => {
+            const v = e.target.value;
+            const impact = Object.hasOwn(impacts, v);
+            pick({ impact: impact ? v : "", group: impact ? "" : v });
+          }}
+        >
+          <option value="">全部类型</option>
+          <optgroup label="MCP 调用类型">
+            {[
+              "查询",
+              "创建",
+              "修改",
+              "发布",
+              "撤回",
+              "删除",
+              "上传",
+              "摘要",
+              "其他",
+            ].map((g) => (
+              <option key={g}>{g}</option>
+            ))}
+          </optgroup>
+          <optgroup label="MCP 内容变更">
+            {Object.entries(impacts).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </optgroup>
         </select>
         <select
           aria-label="筛选操作"
@@ -452,7 +360,7 @@ export function CallDetails() {
         <select
           aria-label="调用结果"
           value={filters.status || ""}
-          onChange={(e) => pick({ status: e.target.value, failure: "" })}
+          onChange={(e) => pick({ status: e.target.value })}
         >
           <option value="">全部结果</option>
           <option value="ok">成功</option>
@@ -491,15 +399,13 @@ export function CallDetails() {
           <Charts
             tokens={
               Object.keys(filters).every(
-                (k) =>
-                  k === "day" || (k === "source" && filters.source === "MCP"),
+                (k) => k === "source" && filters.source === "MCP",
               )
                 ? keys.data?.tokens
                 : undefined
             }
             data={data}
             dates={dates}
-            pick={pick}
             label={label}
           />
           <section className="panel" id="call-records">
