@@ -1,5 +1,5 @@
 import { Admin } from "@/components/admin";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 export const viewport = { interactiveWidget: "resizes-content" };
 export const metadata = {
   title: "博客管理",
@@ -11,12 +11,14 @@ export default async function Page({
   params: Promise<{ path?: string[] }>;
 }) {
   const { path = [] } = await params;
+  if (path.length === 1 && path[0] === "account") redirect("/account");
+  if (path.length === 1 && path[0] === "mcp") redirect("/admin/ai/mcp");
   if (
     path.length > 2 ||
     (path[1] &&
       path[0] !== "posts" &&
       path[0] !== "pages" &&
-      !(path[0] === "calls" && path[1] === "mcp")) ||
+      !((path[0] === "calls" || path[0] === "ai") && path[1] === "mcp")) ||
     (path[0] &&
       ![
         "calls",
@@ -31,9 +33,7 @@ export default async function Page({
         "settings",
         "security",
         "ai",
-        "mcp",
         "updates",
-        "account",
       ].includes(path[0]))
   )
     notFound();

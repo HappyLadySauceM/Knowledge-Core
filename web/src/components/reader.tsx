@@ -156,7 +156,7 @@ export function ReaderAccount() {
     </main>
   );
 }
-export function AccountCenter({ mark }: { mark?: (v: boolean) => void }) {
+function AccountCenter() {
   const session = useSession(),
     user = session.data;
   const profile = useData<Reader>("/users/me/profile", !!user);
@@ -172,7 +172,6 @@ export function AccountCenter({ mark }: { mark?: (v: boolean) => void }) {
     [busy, wait] = useState(false),
     [challenge, requireCheck] = useState(false);
   useEffect(() => {
-    mark?.(dirty);
     if (!dirty) return;
     function leave(e: BeforeUnloadEvent) {
       e.preventDefault();
@@ -180,7 +179,7 @@ export function AccountCenter({ mark }: { mark?: (v: boolean) => void }) {
     }
     window.addEventListener("beforeunload", leave);
     return () => window.removeEventListener("beforeunload", leave);
-  }, [dirty, mark]);
+  }, [dirty]);
   if (!user)
     return session.isPending ? (
       <p>正在读取账号…</p>
@@ -235,19 +234,10 @@ export function AccountCenter({ mark }: { mark?: (v: boolean) => void }) {
               : "未绑定邮箱"}
         </button>
       </header>
-      <div
-        className={
-          mark
-            ? "space-y-4"
-            : "grid min-w-0 gap-5 md:grid-cols-[11rem_minmax(0,1fr)]"
-        }
-      >
+      <div className="grid min-w-0 gap-5 md:grid-cols-[11rem_minmax(0,1fr)]">
         <nav
           aria-label="个人设置分类"
-          className={
-            "flex gap-1 overflow-x-auto self-start rounded-xl border bg-card p-1.5 " +
-            (mark ? "" : "md:sticky md:top-6 md:flex-col")
-          }
+          className="flex gap-1 overflow-x-auto self-start rounded-xl border bg-card p-1.5 md:sticky md:top-6 md:flex-col"
         >
           {tabs.map(([label, Icon], i) => (
             <button
@@ -295,9 +285,7 @@ export function AccountCenter({ mark }: { mark?: (v: boolean) => void }) {
                       expected_version: user.security_version,
                     },
                   });
-                  window.location.replace(
-                    authPath("/login", mark ? "/admin/account" : "/account"),
-                  );
+                  window.location.replace(authPath("/login", "/account"));
                 }, "用户名已更新。");
               }}
             >

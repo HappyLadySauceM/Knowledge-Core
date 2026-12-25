@@ -11,7 +11,6 @@ import { useState, useEffect, useRef } from "react";
 import {
   RefreshCw,
   Sparkles,
-  Cable,
   LayoutGrid,
   ChartNoAxesCombined,
   FileText,
@@ -21,11 +20,10 @@ import {
   MessageSquare,
   Images,
   Settings as SettingsIcon,
-  UserRound,
   ArrowUpRight,
   LogOut,
 } from "lucide-react";
-import { AccountCenter } from "./reader";
+import { Button } from "./ui/button";
 import { SecurityAdmin, AccessSettings } from "./security-admin";
 import { ShieldCheck } from "lucide-react";
 import { api, message } from "@/lib/api/client";
@@ -67,10 +65,8 @@ const nav = [
   ["users", "用户管理", Users],
   ["settings", "站点设置", SettingsIcon],
   ["security", "安全管理", ShieldCheck],
-  ["ai", "AI 设置", Sparkles],
-  ["mcp", "MCP 接入", Cable],
+  ["ai", "AI 与 MCP", Sparkles],
   ["updates", "系统更新", RefreshCw],
-  ["account", "个人设置", UserRound],
 ] as const;
 import { CallDetails } from "./call-details";
 import { Overview } from "./overview";
@@ -91,8 +87,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { file } from "./blog-home";
 import { brandForeground } from "@/lib/brand";
-type Preferences =
-  LayoutTab | "settings" | "account" | "ai" | "mcp" | "updates";
+type Preferences = LayoutTab | "updates";
 type OpenPreferences = (page: Preferences) => void;
 function Commands({ show }: { show: OpenPreferences }) {
   const [open, set] = useState(false),
@@ -140,18 +135,12 @@ function Commands({ show }: { show: OpenPreferences }) {
         />
         <div className="commands">
           {nav
-            .filter(([, name]) => name.includes(q))
+            .filter(([, name]) => name.toLowerCase().includes(q.toLowerCase()))
             .map(([path, name, Icon]) => (
               <Link
                 onClick={(event) => {
                   set(false);
-                  if (
-                    path === "updates" ||
-                    path === "ai" ||
-                    path === "mcp" ||
-                    path === "account" ||
-                    path === "settings"
-                  ) {
+                  if (path === "updates") {
                     event.preventDefault();
                     show(path);
                   }
@@ -179,17 +168,12 @@ function Commands({ show }: { show: OpenPreferences }) {
   );
 }
 export function Admin({ section, id }: { section: string; id?: string }) {
-  const [folded, fold] = useState(Boolean(id)),
+  const [folded, fold] = useState(Boolean(id) && section !== "ai"),
     [open, set] = useState(false),
     [error, fail] = useState(""),
     session = useSession(),
     guard = useGuard();
-  const direct =
-    section === "updates" ||
-    section === "ai" ||
-    section === "mcp" ||
-    section === "settings" ||
-    section === "account";
+  const direct = section === "updates";
   const [drawer, display] = useState<Preferences | null>(
     direct ? section : null,
   );
@@ -259,13 +243,7 @@ export function Admin({ section, id }: { section: string; id?: string }) {
               href={"/admin" + (path ? "/" + path : "")}
               onClick={(event) => {
                 set(false);
-                if (
-                  path === "updates" ||
-                  path === "ai" ||
-                  path === "mcp" ||
-                  path === "account" ||
-                  path === "settings"
-                ) {
+                if (path === "updates") {
                   event.preventDefault();
                   show(path);
                 }
@@ -278,14 +256,7 @@ export function Admin({ section, id }: { section: string; id?: string }) {
         ))}
       </nav>
       <ProfileHover username={session.data?.username}>
-        <Link
-          href="/admin/account"
-          onClick={(e) => {
-            e.preventDefault();
-            show("account");
-          }}
-          className="identity"
-        >
+        <Link href="/account" className="identity">
           {portrait}
           <span>
             {username}
@@ -326,12 +297,8 @@ export function Admin({ section, id }: { section: string; id?: string }) {
           <ThemeToggle />
           <ProfileHover username={session.data?.username}>
             <Link
-              href="/admin/account"
-              onClick={(e) => {
-                e.preventDefault();
-                show("account");
-              }}
-              aria-label={"个人设置 · " + username}
+              href="/account"
+              aria-label={"个人中心 · " + username}
               className="account-portrait"
             >
               {portrait}
@@ -343,7 +310,17 @@ export function Admin({ section, id }: { section: string; id?: string }) {
         </header>
         <main className="workspace-content">
           {error && <p role="alert">{error}</p>}
-          {section === "security" ? (
+          {section === "settings" || section === "ai" ? (
+            <PreferencesPage
+              page={
+                section === "settings"
+                  ? "settings"
+                  : id === "mcp"
+                    ? "mcp"
+                    : "ai"
+              }
+            />
+          ) : section === "security" ? (
             <SecurityAdmin />
           ) : section === "calls" ? (
             <CallDetails mcp={id === "mcp"} />
@@ -391,6 +368,42 @@ export function Admin({ section, id }: { section: string; id?: string }) {
   );
 }
 type MarkChanged = (changed: boolean) => void;
+function PreferencesPage({ page }: { page: "settings" | "ai" | "mcp" }) {
+  const guard = useGuard();
+  useEffect(() => () => guard.setDirty(false), [guard]);
+  const site = page === "settings";
+  return (
+    <div className="preferences settings-page mx-auto max-w-5xl space-y-5 p-4 md:p-7">
+      <h1 className="flex items-center gap-2 text-2xl font-semibold">
+        {site ? <SettingsIcon /> : <Sparkles />}
+        {site ? "站点设置" : "AI 与 MCP"}
+      </h1>
+      {site ? (
+        <SettingsPage mark={(dirty) => guard.setDirty(dirty)} />
+      ) : (
+        <>
+          <nav aria-label="AI 与 MCP" className="flex flex-wrap gap-2">
+            {(["ai", "mcp"] as const).map((tab) => (
+              <Button
+                key={tab}
+                asChild
+                variant={page === tab ? "default" : "outline"}
+              >
+                <Link
+                  href={tab === "ai" ? "/admin/ai" : "/admin/ai/mcp"}
+                  aria-current={page === tab ? "page" : undefined}
+                >
+                  {tab === "ai" ? "AI 设置" : "MCP 接入"}
+                </Link>
+              </Button>
+            ))}
+          </nav>
+          <AgentSettings page={page} mark={(dirty) => guard.setDirty(dirty)} />
+        </>
+      )}
+    </div>
+  );
+}
 function PreferencesDrawer({
   page,
   close,
@@ -400,12 +413,6 @@ function PreferencesDrawer({
   close: () => void;
   restore: () => void;
 }) {
-  const agent = page === "ai" || page === "mcp";
-  const layout =
-    page === "navigation" || page === "footer" || page === "social"
-      ? page
-      : undefined;
-  const site = page === "settings" || !!layout;
   const [dirty, mark] = useState(false);
   const guard = useGuard();
   useEffect(() => {
@@ -425,11 +432,9 @@ function PreferencesDrawer({
     >
       <SheetContent
         className={
-          agent || page === "updates"
+          page === "updates"
             ? "preferences agent-settings"
-            : site
-              ? "preferences site-settings"
-              : "preferences account-settings"
+            : "preferences site-settings"
         }
         onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -438,32 +443,18 @@ function PreferencesDrawer({
       >
         <header>
           <SheetTitle>
-            {layout ? "全站布局" : nav.find((n) => n[0] === page)?.[1]}
+            {page === "updates" ? "系统更新" : "全站布局"}
           </SheetTitle>
           <SheetDescription>
             {page === "updates"
               ? "查看当前版本和稳定版发布记录"
-              : agent
-                ? page === "ai"
-                  ? "连接模型服务，控制生成与问答用量"
-                  : "为外部助手分配管理权限"
-                : layout
-                  ? "调整栏目、页面链接与展示顺序"
-                  : site
-                    ? "管理博客信息、外观与分享内容"
-                    : "管理个人资料、登录方式与设备"}
+              : "调整栏目、页面链接与展示顺序"}
           </SheetDescription>
         </header>
         {page === "updates" ? (
           <UpdateSettings />
-        ) : agent ? (
-          <AgentSettings page={page} mark={mark} />
-        ) : site ? (
-          <SettingsPage layout={layout} mark={mark} dismiss={dismiss} />
         ) : (
-          <div className="sheet-scroll">
-            <AccountCenter mark={mark} />
-          </div>
+          <SettingsPage layout={page} mark={mark} dismiss={dismiss} />
         )}
       </SheetContent>
     </Sheet>
@@ -473,7 +464,7 @@ const defaultBrand = "#425aef";
 type SettingsControls = {
   layout?: LayoutTab;
   mark: MarkChanged;
-  dismiss: () => void;
+  dismiss?: () => void;
 };
 function SettingsPage(props: SettingsControls) {
   const site = useData<Site>("/admin/site");
@@ -535,7 +526,10 @@ function Settings({
   ] as const;
   return (
     <>
-      <div className="bar">
+      <nav
+        aria-label={layout ? "全站布局" : "站点设置"}
+        className={layout ? "bar" : "flex flex-wrap gap-2"}
+      >
         {(layout ? [6, 4, 5] : [0, 1, 2, 3, 7, 8, 9, 10]).map((i) => {
           const label = [
             "基本信息",
@@ -551,7 +545,8 @@ function Settings({
             "登录与注册",
           ][i];
           return (
-            <button
+            <Button
+              variant={layout ? "ghost" : tab === i ? "default" : "outline"}
               key={label}
               aria-pressed={tab === i}
               onClick={async () => {
@@ -563,10 +558,10 @@ function Settings({
               }}
             >
               {label}
-            </button>
+            </Button>
           );
         })}
-      </div>
+      </nav>
       {tab >= 9 && (
         <AccessSettings
           key={tab}
@@ -579,11 +574,19 @@ function Settings({
       )}
       <div
         style={tab >= 9 ? { display: "none" } : undefined}
-        className="sheet-scroll settings-layout"
+        className={
+          layout
+            ? "sheet-scroll settings-layout"
+            : "settings-layout site-settings"
+        }
       >
         <form
           id="site-settings"
-          className="fields"
+          className={
+            layout
+              ? "fields"
+              : "fields self-start rounded-2xl border bg-card p-5"
+          }
           onInvalidCapture={(e) => {
             const node = e.target as HTMLInputElement;
             const page = groups.findIndex((group) =>
@@ -823,9 +826,24 @@ function Settings({
         ) : (
           notice
         )}
-        <button disabled={busy} onClick={dismiss}>
-          取消
-        </button>
+        {dismiss ? (
+          <button disabled={busy} onClick={dismiss}>
+            取消
+          </button>
+        ) : (
+          <Button
+            variant="outline"
+            disabled={busy || !draft}
+            onClick={async () => {
+              if (await ask("确定放弃未保存的站点设置吗？")) {
+                update(null);
+                mark(false);
+              }
+            }}
+          >
+            放弃修改
+          </Button>
+        )}
         <button
           className="solid"
           form="site-settings"

@@ -73,7 +73,7 @@ function Models({ config, mark }: Mark & { config: Config }) {
   const locked = busy || testing;
   return (
     <>
-      <div className="sheet-scroll">
+      <div className="min-w-0">
         <form
           id="models"
           onSubmit={(e) => {
@@ -315,7 +315,7 @@ function Access({ mark }: Mark) {
     });
   }
   return (
-    <div className="sheet-scroll">
+    <div className="min-w-0">
       <fieldset disabled={busy} className="agent-fields">
         <section className="panel">
           <h2>
