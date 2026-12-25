@@ -66,6 +66,15 @@ definitions:
       Tokens:
         type: integer
     type: object
+  application.CallBucket:
+    properties:
+      Failed:
+        type: integer
+      Start:
+        type: integer
+      Success:
+        type: integer
+    type: object
   application.Channel:
     properties:
       Callback:
@@ -548,6 +557,10 @@ definitions:
         type: object
       Unclassified:
         type: integer
+      Volume:
+        items:
+          $ref: '#/definitions/application.CallBucket'
+        type: array
     type: object
   application.Social:
     properties:
@@ -2191,12 +2204,12 @@ paths:
   /api/v1/admin/calls:
     get:
       parameters:
-      - description: UTC 起始日期
+      - description: UTC 起始日期，MCP 可传 YYYY-MM-DDTHH:mm:ssZ
         in: query
         name: start
         required: true
         type: string
-      - description: UTC 结束日期（含）
+      - description: UTC 结束日期（含），格式同 start
         in: query
         name: end
         required: true

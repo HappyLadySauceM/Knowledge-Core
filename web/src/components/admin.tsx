@@ -14,7 +14,6 @@ import {
   LayoutGrid,
   ChartNoAxesCombined,
   FileText,
-  PenLine,
   Folder,
   Tags,
   MessageSquare,
@@ -51,11 +50,15 @@ import { NavigationEditor } from "./footer-editor";
 import { Writer } from "./writer";
 import { UpdateSettings } from "./update-settings";
 import { AgentSettings } from "./agent-settings";
+const sections: Record<string, string> = {
+  "": "工作台",
+  posts: "内容管理",
+  settings: "系统设置",
+};
 const nav = [
   ["", "控制台", LayoutGrid],
   ["calls", "调用详情", ChartNoAxesCombined],
   ["posts", "全部文章", FileText],
-  ["posts/new", "写文章", PenLine],
   ["pages", "页面管理", Layers],
   ["categories", "分类管理", Folder],
   ["tags", "标签管理", Tags],
@@ -69,6 +72,7 @@ const nav = [
   ["updates", "系统更新", RefreshCw],
 ] as const;
 import { CallDetails } from "./call-details";
+import { DeskHeading } from "./desk-heading";
 import { Overview } from "./overview";
 import { Articles, Terms, Comments } from "./management";
 import { ask, useAction, useData } from "./desk-data";
@@ -190,17 +194,17 @@ export function Admin({ section, id }: { section: string; id?: string }) {
     display(null);
     if (direct) router.replace("/admin");
   }
-  const key = direct
-    ? ""
-    : section === "posts" && id === "new"
-      ? "posts/new"
-      : section;
+  const key = direct ? "" : section;
   const title =
-    section === "pages" && id
-      ? "编辑页面"
-      : section === "posts" && id && id !== "new"
-        ? "编辑文章"
-        : nav.find((n) => n[0] === key)?.[1];
+    section === "calls" && id === "mcp"
+      ? "MCP 调用记录"
+      : section === "pages" && id
+        ? "编辑页面"
+        : section === "posts" && id
+          ? id === "new"
+            ? "写文章"
+            : "编辑文章"
+          : nav.find((n) => n[0] === key)?.[1];
   useEffect(() => {
     const expire = () =>
       location.replace("/login?next=" + encodeURIComponent(location.pathname));
@@ -234,11 +238,9 @@ export function Admin({ section, id }: { section: string; id?: string }) {
         </span>
       </Link>
       <nav>
-        {nav.map(([path, name, Icon], i) => (
+        {nav.map(([path, name, Icon]) => (
           <div key={path}>
-            {[0, 2, 11].includes(i) && (
-              <p>{{ 0: "工作台", 2: "内容管理", 11: "系统设置" }[i]}</p>
-            )}
+            {sections[path] && <p>{sections[path]}</p>}
             <Link
               title={name}
               aria-current={path === key ? "page" : undefined}
@@ -325,7 +327,7 @@ export function Admin({ section, id }: { section: string; id?: string }) {
           ) : section === "security" ? (
             <SecurityAdmin />
           ) : section === "calls" ? (
-            <CallDetails />
+            <CallDetails mcpOnly={id === "mcp"} />
           ) : section === "pages" ? (
             <PageAdmin id={id} layout={show} />
           ) : section === "users" ? (
@@ -375,11 +377,37 @@ function PreferencesPage({ page }: { page: "settings" | "ai" | "mcp" }) {
   useEffect(() => () => guard.setDirty(false), [guard]);
   const site = page === "settings";
   return (
-    <div className="preferences settings-page mx-auto max-w-5xl space-y-5 p-4 md:p-7">
-      <h1 className="flex items-center gap-2 text-2xl font-semibold">
-        {site ? <SettingsIcon /> : <Sparkles />}
-        {site ? "站点设置" : "AI 与 MCP"}
-      </h1>
+    <div className="preferences settings-page config-page">
+      <DeskHeading
+        title={
+          site ? (
+            <>
+              <SettingsIcon />
+              站点设置
+            </>
+          ) : (
+            <>
+              <Sparkles />
+              AI 与 MCP
+            </>
+          )
+        }
+        description={
+          site
+            ? "管理站点信息、外观、搜索展示与用户接入"
+            : "配置模型服务、站内 AI 功能与远程工具权限"
+        }
+      >
+        {!site && (
+          <Link
+            className="solid"
+            href={page === "mcp" ? "/admin/calls/mcp" : "/admin/calls"}
+          >
+            {page === "mcp" ? "查看 MCP 调用记录" : "查看调用详情"}
+            <ArrowUpRight size={16} />
+          </Link>
+        )}
+      </DeskHeading>
       {site ? (
         <SettingsPage mark={(dirty) => guard.setDirty(dirty)} />
       ) : (
@@ -621,7 +649,11 @@ function Settings({
               !!layout === (i >= 4 && i <= 6) && (
                 <fieldset
                   key={i}
-                  className="w-full space-y-4"
+                  className={
+                    i === 0
+                      ? "w-full site-basics space-y-4 @min-[860px]:space-y-0"
+                      : "w-full space-y-4"
+                  }
                   disabled={busy}
                   hidden={tab !== i}
                 >

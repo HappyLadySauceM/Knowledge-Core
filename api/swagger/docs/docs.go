@@ -1193,14 +1193,14 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "UTC 起始日期",
+                        "description": "UTC 起始日期，MCP 可传 YYYY-MM-DDTHH:mm:ssZ",
                         "name": "start",
                         "in": "query",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "UTC 结束日期（含）",
+                        "description": "UTC 结束日期（含），格式同 start",
                         "name": "end",
                         "in": "query",
                         "required": true
@@ -6473,6 +6473,20 @@ const docTemplate = `{
                 }
             }
         },
+        "application.CallBucket": {
+            "type": "object",
+            "properties": {
+                "Failed": {
+                    "type": "integer"
+                },
+                "Start": {
+                    "type": "integer"
+                },
+                "Success": {
+                    "type": "integer"
+                }
+            }
+        },
         "application.Channel": {
             "type": "object",
             "properties": {
@@ -7202,6 +7216,12 @@ const docTemplate = `{
                 },
                 "Unclassified": {
                     "type": "integer"
+                },
+                "Volume": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/application.CallBucket"
+                    }
                 }
             }
         },

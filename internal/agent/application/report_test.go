@@ -53,3 +53,30 @@ func TestReportTimeline(t *testing.T) {
 		t.Fatalf("incorrect filtered results %+v", failed)
 	}
 }
+
+func TestMCPVolumeAcrossPages(t *testing.T) {
+	s := Service{}
+	read := func(cursor string) Report {
+		r, err := s.ReportCalls(t.Context(), 100, 100, 103, Filter{Source: "MCP", Operation: "publish", Cursor: cursor}, func(visit func(Event)) error {
+			visit(Event{Source: "MCP", Operation: "publish", Created: 102})
+			visit(Event{Source: "MCP", Operation: "site", Created: 101})
+			for i := range 21 {
+				visit(Event{ID: fmt.Sprintf("%02d", i), Source: "MCP", Operation: "publish", Created: 100, Success: true})
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	first := read("")
+	if first.Next == "" {
+		t.Fatal("expected second page")
+	}
+	for _, r := range []Report{first, read(first.Next)} {
+		if len(r.Volume) != 3 || r.Volume[0].Success != 21 || r.Volume[1].Failed != 0 || r.Volume[2] != (CallBucket{Start: 102, Failed: 1}) {
+			t.Fatalf("unexpected volume %+v", r.Volume)
+		}
+	}
+}

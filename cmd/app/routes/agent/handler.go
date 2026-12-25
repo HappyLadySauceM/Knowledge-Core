@@ -402,24 +402,31 @@ func putMcpUploadsBytesContract() {}
 // @Summary 查询调用监控与审计
 // @Tags agent
 // @Security SessionCookie
-// @Param start query string true "UTC 起始日期"
-// @Param end query string true "UTC 结束日期（含）"
+// @Param start query string true "UTC 起始日期，MCP 可传 YYYY-MM-DDTHH:mm:ssZ"
+// @Param end query string true "UTC 结束日期（含），格式同 start"
 // @Param filter query ai.Filter false "联动筛选"
 // @Success 200 {object} common.BaseResponse{data=ai.Report}
 // @Router /api/v1/admin/calls [get]
 func (s Services) callReport(c *gin.Context) {
 	var filter ai.Filter
-	start, e1 := time.Parse(time.DateOnly, c.Query("start"))
-	last, e2 := time.Parse(time.DateOnly, c.Query("end"))
+	layout, step := time.DateOnly, 24*time.Hour
+	precise := len(c.Query("start")) > len(time.DateOnly)
+	if precise {
+		layout, step = "2006-01-02T15:04:05Z", time.Second
+	}
+	start, e1 := time.Parse(layout, c.Query("start"))
+	last, e2 := time.Parse(layout, c.Query("end"))
 	today := time.Now().UTC().Truncate(24 * time.Hour)
 	oldest := today.AddDate(0, 0, -364)
-	if e1 != nil || e2 != nil || start.Before(oldest) || last.After(today) || last.Before(start) || c.ShouldBindQuery(&filter) != nil {
+	end := last.Add(step)
+	if e1 != nil || e2 != nil || start.Nanosecond() != 0 || last.Nanosecond() != 0 ||
+		start.Before(oldest) || end.After(today.AddDate(0, 0, 1)) || last.Before(start) ||
+		c.ShouldBindQuery(&filter) != nil || (precise && filter.Source != "MCP") {
 		common.Fail(c, common.NewBadRequest("请检查日期和筛选条件", nil))
 		return
 	}
-	end := last.AddDate(0, 0, 1)
 	from := start.Add(-end.Sub(start))
-	if from.Before(oldest) {
+	if precise || from.Before(oldest) {
 		from = start
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 20*time.Second)

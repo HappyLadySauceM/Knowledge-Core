@@ -71,7 +71,14 @@ type ArticleStats struct {
 	Name  string `json:"Name"`
 	Edits int    `json:"Edits"`
 }
+type CallBucket struct {
+	Start   int64 `json:"Start"`
+	Success int   `json:"Success"`
+	Failed  int   `json:"Failed"`
+}
+
 type Report struct {
+	Volume       []CallBucket             `json:"Volume,omitempty"`
 	Comparable   bool                     `json:"Comparable"`
 	Current      Totals                   `json:"Current"`
 	Previous     Totals                   `json:"Previous"`
@@ -197,6 +204,14 @@ func (s *Service) ReportCalls(ctx context.Context, from, start, end int64, f Fil
 	f.Search = strings.ToLower(strings.TrimSpace(f.Search))
 	r := Report{Days: map[string]*Daily{}, Keys: map[string]*KeyStats{}, Groups: map[string]int{}, Tools: map[string]int{}, Kinds: map[string]int{}, Failures: map[string]int{}, Latency: map[string]int{}, Impact: map[string]int{}, Articles: map[string]*ArticleStats{}, Rows: []Event{}}
 	r.Comparable = from < start
+	// Count the entire matching interval before cursor pagination.
+	// 在游标分页前统计整个匹配区间。
+	width := (end - start + 59) / 60
+	if f.Source == "MCP" && width > 0 {
+		for t := start; t < end; t += width {
+			r.Volume = append(r.Volume, CallBucket{Start: t})
+		}
+	}
 	dailyKeys := map[string]bool{}
 	var keyDay int64 = -1
 	prevKeys := map[string]bool{}
@@ -239,6 +254,14 @@ func (s *Service) ReportCalls(ctx context.Context, from, start, end int64, f Fil
 				prevKeys[v.TokenID] = true
 			}
 			return
+		}
+		if len(r.Volume) > 0 && v.Created < end {
+			bucket := &r.Volume[(v.Created-start)/width]
+			if v.Success {
+				bucket.Success++
+			} else {
+				bucket.Failed++
+			}
 		}
 		r.Current.add(v)
 		day := dayStats(time.Unix(v.Created, 0).UTC().Format(time.DateOnly))
