@@ -60,6 +60,21 @@ func TestDefaultIdentityHTTPWorkflow(t *testing.T) {
 	if err := json.Unmarshal(csrf.Body.Bytes(), &result); err != nil || csrf.Code != 200 || result.Data.Token == "" {
 		t.Fatal("CSRF bootstrap failed", err)
 	}
+	checkLifetime := func(t *testing.T, cookies []*http.Cookie) {
+		t.Helper()
+		const month = 30 * 24 * 60 * 60
+		for _, name := range []string{middleware.SessionCookie, middleware.CSRFCookie} {
+			age := 0
+			for _, cookie := range cookies {
+				if cookie.Name == name {
+					age = cookie.MaxAge
+				}
+			}
+			if age < month-5 || age > month {
+				t.Errorf("%s lifetime = %d seconds, want 30 days", name, age)
+			}
+		}
+	}
 	t.Run("reader", func(t *testing.T) {
 		request := func(method, path, body, token string, cookies []*http.Cookie, want int) *httptest.ResponseRecorder {
 			t.Helper()
@@ -93,6 +108,7 @@ func TestDefaultIdentityHTTPWorkflow(t *testing.T) {
 		for _, id := range []string{"reader01", "reader01@example.com"} {
 			login := request("POST", "auth/login", `{"identifier":"`+id+`","password":"Read!articles98"}`, result.Data.Token, csrf.Result().Cookies(), 200)
 			cookies := login.Result().Cookies()
+			checkLifetime(t, cookies)
 			var token string
 			for _, cookie := range cookies {
 				if cookie.Name == middleware.CSRFCookie {
@@ -166,6 +182,7 @@ func TestDefaultIdentityHTTPWorkflow(t *testing.T) {
 		t.Fatal("login failed", login.Code, login.Body.String())
 	}
 	cookies := login.Result().Cookies()
+	checkLifetime(t, cookies)
 	csrfToken := ""
 	for _, cookie := range cookies {
 		if cookie.Name == middleware.CSRFCookie {

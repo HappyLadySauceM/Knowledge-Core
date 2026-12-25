@@ -71,8 +71,8 @@ media:
 identity:
   enabled: true
   cookie-secure: true
-  session-idle-ttl: 30m
-  session-max-ttl: 168h
+  session-idle-ttl: 720h
+  session-max-ttl: 720h
   web-base-url: http://localhost:8081
   # GitHub login is enabled when all three GitHub values are configured.
   # 同时配置以下三个 GitHub 值即可启用 GitHub 登录。
