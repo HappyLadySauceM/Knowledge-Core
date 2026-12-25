@@ -23,7 +23,11 @@ type IdentityOptions struct {
 // NewIdentityOptions enables local authentication without requiring SMTP.
 // NewIdentityOptions 启用本地认证，无需配置 SMTP。
 func NewIdentityOptions() IdentityOptions {
-	return IdentityOptions{Enabled: true, WebBaseURL: "http://localhost:8081", CookieSecure: true, SessionIdleTTL: 30 * time.Minute, SessionMaxTTL: 7 * 24 * time.Hour}
+	const lifetime = 30 * 24 * time.Hour
+	return IdentityOptions{
+		Enabled: true, WebBaseURL: "http://localhost:8081", CookieSecure: true,
+		SessionIdleTTL: lifetime, SessionMaxTTL: lifetime,
+	}
 }
 
 func (o *IdentityOptions) bindings() []optionBinding {

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -46,6 +47,26 @@ func TestLoadHonorsDefaultsYAMLEnvironmentAndExplicitFlags(t *testing.T) {
 	}
 	if cfg.Cache.Port != 6380 || cfg.Server.ReadHeaderTimeout.String() != "5s" {
 		t.Errorf("defaults were not preserved: cache port=%d header timeout=%s", cfg.Cache.Port, cfg.Server.ReadHeaderTimeout)
+	}
+}
+
+func TestSessionLifetimeOverrides(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("KNOWLEDGE_CORE_IDENTITY_SESSION_MAX_TTL", "168h")
+	t.Setenv("KNOWLEDGE_CORE_IDENTITY_SESSION_IDLE_TTL", "")
+	cmd, opts := newCommand()
+	cfg, _, err := opts.Load(cmd)
+	if err != nil || cfg.Identity.SessionIdleTTL != 168*time.Hour || cfg.Identity.SessionMaxTTL != 168*time.Hour {
+		t.Fatalf("maximum-only override: idle=%s max=%s err=%v", cfg.Identity.SessionIdleTTL, cfg.Identity.SessionMaxTTL, err)
+	}
+	setFlag(t, cmd, "identity-session-idle-ttl", "30m")
+	cfg, _, err = opts.Load(cmd)
+	if err != nil || cfg.Identity.SessionIdleTTL != 30*time.Minute {
+		t.Fatalf("explicit idle timeout: idle=%s err=%v", cfg.Identity.SessionIdleTTL, err)
+	}
+	setFlag(t, cmd, "identity-session-idle-ttl", "720h")
+	if _, _, err := opts.Load(cmd); err == nil {
+		t.Fatal("accepted explicit idle timeout above maximum lifetime")
 	}
 }
 

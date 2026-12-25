@@ -31,6 +31,10 @@ pnpm dev --experimental-https
 
 ## 读者账号与登录保护
 
+站主和读者默认自登录起保持登录 30 天，访问不会延长到期日。敏感操作仍可能要求在最近 10 分钟内验证身份。退出登录、撤销设备或账号安全状态变更可提前结束会话。
+
+旧部署若在配置文件中指定了较短期限，请将 `identity.session-idle-ttl` 和 `identity.session-max-ttl` 同时设为 `720h`，检查环境变量 `KNOWLEDGE_CORE_IDENTITY_SESSION_IDLE_TTL` 和 `KNOWLEDGE_CORE_IDENTITY_SESSION_MAX_TTL` 是否覆盖文件配置，重启服务后重新登录。已有会话的到期日不会延长。
+
 读者在 `/account` 编辑资料、管理可见性、登录方式和设备。站主可点击后台头像进入个人中心。初始站主邮箱是占位地址，启用邮件服务后请先绑定并验证可收信的地址。
 
 1. 生成一次独立密钥（`openssl rand -base64 32`），通过 `KNOWLEDGE_CORE_ACCESS_ENCRYPTION_KEY` 注入后端，用于加密保存 SMTP 和第三方应用凭据。各实例共用同一密钥，升级、备份和恢复时保留它及已有通知载荷密钥。不要将密钥放入前端环境或提交到仓库。

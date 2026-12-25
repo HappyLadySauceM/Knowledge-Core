@@ -44,6 +44,12 @@ func Load(v *viper.Viper, explicitPath string) (Config, error) {
 		return Config{}, fmt.Errorf("inspect configuration file: %w", statErr)
 	}
 
+	// Cap only the default idle timeout. Explicit overrides still go through validation.
+	// 仅限制默认闲置期限，显式配置仍按原规则校验。
+	if maximum := v.GetDuration("identity.session-max-ttl"); maximum > 0 && maximum < v.GetDuration("identity.session-idle-ttl") {
+		v.SetDefault("identity.session-idle-ttl", maximum)
+	}
+
 	var cfg Config
 	if err := v.Unmarshal(&cfg); err != nil {
 		return Config{}, fmt.Errorf("decode configuration: %w", err)

@@ -53,8 +53,8 @@ func TestDomainDefaultsAndEnvironmentBindings(t *testing.T) {
 	if got := v.GetBool("swagger.enabled"); got {
 		t.Error("Swagger remained enabled, want environment value false")
 	}
-	if got := v.GetDuration("identity.session-idle-ttl"); got != 30*time.Minute {
-		t.Errorf("identity idle TTL default = %s, want 30m", got)
+	if got := v.GetDuration("identity.session-idle-ttl"); got != 30*24*time.Hour {
+		t.Errorf("identity idle TTL default = %s, want 720h", got)
 	}
 	if got := v.GetInt("cache.port"); got != 6380 {
 		t.Errorf("cache port default = %d, want 6380", got)
@@ -92,7 +92,7 @@ func TestConstructorsKeepDomainDefaults(t *testing.T) {
 	if logging.Level != "info" || !swagger.Enabled {
 		t.Errorf("logging or Swagger defaults are incorrect: logging=%+v swagger=%+v", logging, swagger)
 	}
-	if !identity.Enabled || identity.WebBaseURL != "http://localhost:8081" || !identity.CookieSecure || identity.SessionIdleTTL != 30*time.Minute || identity.SessionMaxTTL != 7*24*time.Hour {
+	if !identity.Enabled || identity.WebBaseURL != "http://localhost:8081" || !identity.CookieSecure || identity.SessionIdleTTL != 30*24*time.Hour || identity.SessionMaxTTL != 30*24*time.Hour {
 		t.Errorf("identity defaults are incorrect: %+v", identity)
 	}
 	if notification.WorkerCount != 4 || notification.PollInterval != time.Second || notification.SendTimeout != 10*time.Second {
