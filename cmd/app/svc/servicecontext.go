@@ -246,7 +246,7 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 			return nil, fmt.Errorf("configure identity services: %w", err)
 		}
 		service.Identity, service.Organization = identityService, orgapp.New(organizationStore)
-		service.configureAgent()
+		service.configureAgent(cfg.Database)
 	}
 	return service, nil
 }

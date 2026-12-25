@@ -364,3 +364,51 @@ func TestSQLiteStartupFailureReleasesDatabase(t *testing.T) {
 		t.Fatal("failed startup retained file handle", err)
 	}
 }
+
+func TestLocalAIKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "site.db.ai-key")
+	var wg sync.WaitGroup
+	keys := make([]string, 8)
+	for i := range keys {
+		wg.Go(func() {
+			key, err := localAIKey(path)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			keys[i] = key
+		})
+	}
+	wg.Wait()
+	persisted, err := localAIKey(path)
+	if err != nil || len(persisted) != 44 {
+		t.Fatal("AI key did not persist", err)
+	}
+	for _, key := range keys {
+		if key != persisted {
+			t.Fatal("concurrent startup used different keys")
+		}
+	}
+	if err := os.WriteFile(path, []byte("bad"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := localAIKey(path); err == nil {
+		t.Fatal("invalid key silently replaced")
+	}
+}
+
+func TestAIKeyConfiguration(t *testing.T) {
+	cfg := config.DatabaseConfig{Driver: "sqlite", Path: filepath.Join(t.TempDir(), "site.db")}
+	var s ServiceContext
+	t.Setenv("KNOWLEDGE_CORE_AI_ENCRYPTION_KEY", "bad")
+	s.configureAgent(cfg)
+	if _, err := os.Stat(cfg.Path + ".ai-key"); !os.IsNotExist(err) {
+		t.Fatal("unexpected local key for explicit configuration")
+	}
+	t.Setenv("KNOWLEDGE_CORE_AI_ENCRYPTION_KEY", "")
+	service := sqliteService(t)
+	view, err := service.AI.Config(t.Context())
+	if err != nil || !view.Ready {
+		t.Fatal("default AI provider not ready", err)
+	}
+}

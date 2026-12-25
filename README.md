@@ -173,7 +173,7 @@ MCP 使用 `read` 权限调用 `site`，用 `site` 权限通过 `update_site` �
 
 ### 配置模型
 
-1. 用 `openssl rand -base64 32` 生成独立的部署密钥，由密钥管理服务向每个 API 实例注入相同的 `KNOWLEDGE_CORE_AI_ENCRYPTION_KEY`。不要把密钥写进仓库或公开的前端环境变量。保存部署密钥后重启 API。
+1. 单实例默认自动生成并复用加密密钥，可直接填写模型 API Key。请持久化并[单独备份密钥文件](docs/backup-restore.md#ai-与-mcp-凭据)。多实例请用 `openssl rand -base64 32` 生成独立的部署密钥，通过密钥管理服务向所有 API 实例注入相同的 `KNOWLEDGE_CORE_AI_ENCRYPTION_KEY`。已有配置继续优先使用，切勿将密钥写入仓库或前端环境变量。
 2. 进入 `/admin/ai`，填写兼容 OpenAI Chat Completions 的接口基址（例如 `https://api.openai.com/v1`）、模型服务 API Key 和模型 ID。后端追加 `/chat/completions`。默认只允许公网 HTTPS，拒绝重定向。自建模型可通过 API 环境变量 `KNOWLEDGE_CORE_AI_TRUSTED_BASE_URL` 精确指定一个可信内网基址。仅在隔离网络使用明文 HTTP。
 3. 分别开启需要的功能。测试连接会实际调用所选模型并可能产生费用，确认后保存。更换基址时须重新输入密钥。更换部署密钥后须重新录入模型密钥。
 4. 在文章属性中使用「AI 生成摘要」。当前标题和正文前 32000 个字符会发送至模型服务，生成结果确认后进入文章摘要，随正常保存和发布流程生效。
