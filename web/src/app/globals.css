@@ -72,6 +72,17 @@
   --radius-lg: var(--radius);
   --radius-xl: 0.5rem;
 }
+@supports (scrollbar-gutter: stable) {
+  html {
+    scrollbar-gutter: stable;
+  }
+  /* The root already reserves the gutter, so Radix must not add a second gap.
+     根元素已预留滚动条空间，避免 Radix 锁定滚动时重复补偿。 */
+  html body[data-scroll-locked] {
+    margin-right: 0 !important;
+  }
+}
+
 @layer base {
   * {
     border-color: var(--border);

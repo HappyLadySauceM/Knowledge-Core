@@ -19,6 +19,9 @@
     transform 0.25s,
     box-shadow 0.25s;
 }
+.journal header a[data-slot="button"] {
+  transition-property: background-color, box-shadow;
+}
 .journal header {
   background: var(--card);
   min-height: 68px;
@@ -268,8 +271,39 @@
 .cover img {
   object-fit: cover;
 }
-.features img {
+.cover-layer {
+  position: absolute;
+  inset: 0;
+}
+.home-stage .cover-layer {
+  filter: var(--cover-blur, none);
+}
+.features .cover-layer {
   z-index: -2;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cover-layer > img:not([data-ready]) {
+    opacity: 0.35;
+    filter: blur(16px);
+    scale: 1.07;
+  }
+  .cover-layer img[data-ready] {
+    animation: cover-resolve 560ms ease-out;
+  }
+  @keyframes cover-resolve {
+    from {
+      opacity: 0.35;
+      filter: blur(16px);
+      scale: 1.07;
+    }
+    to {
+      opacity: 1;
+      filter: blur(0);
+      scale: 1;
+    }
+  }
+}
+.features img {
   transition: transform 0.6s;
 }
 .features a:before {
@@ -385,12 +419,12 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.journal .issue:hover {
+.journal .issue:not([data-forming]):hover {
   transform: translateY(-3px);
   box-shadow: 0 10px 22px #334b8614;
   border-color: var(--primary);
 }
-.issue:hover img,
+.issue:not([data-forming]):hover img,
 .features:hover img,
 .recent:hover img {
   transform: scale(1.05);
@@ -570,6 +604,8 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
   }
+}
+@media (max-width: 1450px) {
   .shortcuts a {
     font-size: 15px;
     padding: 10px;
@@ -578,6 +614,8 @@
   .slogan {
     padding: 20px;
   }
+}
+@media (max-width: 1060px) {
   .mosaic {
     min-height: 290px;
   }
@@ -1472,37 +1510,78 @@
   }
 }
 
+.home-stage {
+  position: relative;
+  overflow: clip;
+}
+.home-hero,
+.with-hero {
+  position: relative;
+  top: var(--pull, 0px);
+}
+.with-hero {
+  padding-top: var(--nav-height, 68px);
+}
 .with-hero > header {
-  pointer-events: none;
-  position: absolute;
+  position: fixed;
   inset: 0 0 auto;
-  padding-inline: clamp(16px, 2vw, 40px);
   z-index: 10;
+}
+.home-stage:has(> .nav-fragments) .with-hero > header {
+  pointer-events: none;
+}
+.home-fragments,
+.nav-fragments {
+  position: fixed;
+  inset: 0 0 auto;
+  width: 100%;
+  z-index: 11;
+  pointer-events: none;
+}
+.home-fragments {
+  position: absolute;
+  z-index: 9;
+}
+.with-hero #feed,
+.with-hero #articles {
+  scroll-margin-top: var(--nav-height, 68px);
+}
+.home-stage:not([data-docked]) .with-hero > header {
+  pointer-events: none;
+  padding-inline: clamp(16px, 2vw, 40px);
   border: none;
   background: linear-gradient(#10294270, transparent);
   color: white;
   text-shadow: 0 1px 4px #143757aa;
 }
-.with-hero > header :is(a, button, .menu-group) {
+.home-stage:not([data-docked], :has(> .nav-fragments))
+  .with-hero
+  > header
+  :is(a, button, .menu-group) {
   pointer-events: auto;
 }
-.with-hero > header .wordmark svg {
+.home-stage:not([data-docked]) .with-hero > header .wordmark svg {
   display: none;
 }
-.with-hero > header .site-menu {
+.home-stage:not([data-docked]) .with-hero > header .site-menu {
   margin-left: auto;
 }
-.with-hero > header .menu-pop {
+.home-stage:not([data-docked]) .with-hero > header .menu-pop {
   color: var(--foreground);
   text-shadow: none;
 }
-.journal.with-hero > header .site-menu > a:is([aria-current], :hover),
-.journal.with-hero > header .wordmark:hover {
+.home-stage:not([data-docked])
+  .with-hero
+  > header
+  .site-menu
+  > a:is([aria-current], :hover),
+.home-stage:not([data-docked]) .with-hero > header .wordmark:hover {
   color: white;
   background: #ffffff24;
 }
 .home-hero {
-  position: relative;
+  z-index: 1;
+  padding-bottom: 0;
   min-height: 100svh;
   background: #589cae;
 }
@@ -1511,7 +1590,7 @@
   padding-block: max(150px, 16svh);
   border-radius: 0;
 }
-.journal .hero-down {
+.home-hero .hero-down {
   position: absolute;
   bottom: max(8px, env(safe-area-inset-bottom));
   left: 50%;
@@ -1520,7 +1599,7 @@
   filter: drop-shadow(0 2px 4px #14375788);
   padding: 8px;
 }
-.journal .hero-down:hover {
+.home-hero .hero-down:hover {
   transform: translateY(4px);
 }
 #articles {

@@ -34,11 +34,11 @@ function useLogout() {
 }
 
 export function ReaderMenu({ signedIn }: { signedIn: boolean }) {
-  const { data: user, isPending } = useSession(signedIn);
+  const { data: user, isPending, isFetched } = useSession(signedIn);
   const pathname = usePathname();
   const profile = usePublicProfile(signedIn ? user?.username : undefined).data;
   const { logout, error } = useLogout();
-  if (signedIn && isPending) return <span className="size-9" />;
+  if (signedIn && isPending && !isFetched) return <span className="size-9" />;
   if (!signedIn || !user)
     return (
       <Button variant="ghost" size="sm" asChild>

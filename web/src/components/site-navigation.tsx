@@ -1,6 +1,7 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   House,
   FileText,
@@ -56,17 +57,75 @@ export function PageIcon({
   return Icon ? <Icon size={size} /> : null;
 }
 
+// Keep the destination in this document only. Reloading the home URL should show the hero.
+// 导航意图只在当前文档中有效，刷新首页时仍展示大屏。
+let feedTarget = "";
+
+function showFeed() {
+  const hero = document.querySelector<HTMLElement>(".home-hero");
+  if (hero) window.scrollTo(0, hero.offsetHeight);
+}
+
+export function NavigationLink({
+  href,
+  ...props
+}: Omit<React.ComponentProps<typeof Link>, "href"> & { href: string }) {
+  const path = href.split("?")[0];
+  const toFeed =
+    !href.includes("#") &&
+    (path === "/" ||
+      path === "/categories" ||
+      path.startsWith("/categories/") ||
+      path === "/tags" ||
+      path === "/archives");
+  if (!toFeed) return <Link {...props} href={href} />;
+  return (
+    <Link
+      {...props}
+      href={href}
+      scroll={false}
+      onNavigate={(event) => {
+        if (path !== location.pathname) {
+          feedTarget = href;
+          return;
+        }
+        if (href === location.pathname + location.search + location.hash)
+          event.preventDefault();
+        showFeed();
+      }}
+    />
+  );
+}
+
 export function SiteNavigation({
   links,
-  current,
+  current: override,
   preview = false,
 }: {
   links: SiteLink[];
-  current: string;
+  current?: string;
   preview?: boolean;
 }) {
+  const pathname = usePathname();
+  const current =
+    override ??
+    (pathname.startsWith("/categories/")
+      ? "/categories"
+      : pathname.startsWith("/tags/")
+        ? "/tags"
+        : pathname);
   const [open, set] = useState("");
   const nav = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (preview) return;
+    const target = feedTarget;
+    feedTarget = "";
+    if (
+      target === location.pathname + location.search ||
+      (current === "/categories" && !location.hash)
+    )
+      showFeed();
+  }, [pathname, current, preview]);
   useEffect(() => {
     if (!open) return;
     function outside(e: PointerEvent) {
@@ -111,7 +170,7 @@ export function SiteNavigation({
         {body}
       </span>
     ) : (
-      <Link
+      <NavigationLink
         className="menu-item"
         key={i}
         href={l.url}
@@ -119,7 +178,7 @@ export function SiteNavigation({
         onClick={() => set("")}
       >
         {body}
-      </Link>
+      </NavigationLink>
     );
   }
   return (
