@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { api, APIError, clearCredentials } from "./client";
+import { api, APIError, clearCredentials, message } from "./client";
 const response = (data: unknown, status = 200) =>
   new Response(
     JSON.stringify({
@@ -13,6 +13,12 @@ const response = (data: unknown, status = 200) =>
 afterEach(() => {
   clearCredentials();
   vi.unstubAllGlobals();
+});
+it("distinguishes an origin mismatch from missing account permissions", () => {
+  expect(
+    message(new APIError(403, "request origin is not allowed", "")),
+  ).toContain("访问地址");
+  expect(message(new APIError(403, "denied", ""))).toContain("权限");
 });
 it("preserves cancellation while reading a response body and still reports malformed JSON", async () => {
   const aborted = new DOMException("Read aborted", "AbortError");
