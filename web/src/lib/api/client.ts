@@ -141,8 +141,11 @@ export function message(error: unknown): string {
     error.message === "recent authentication is required"
   )
     return "请先验证身份，再执行此操作。";
-  if (error instanceof APIError && error.status === 403)
+  if (error instanceof APIError && error.status === 403) {
+    if (error.message === "request origin is not allowed")
+      return "当前访问地址与站点配置不符，请使用站点配置的地址访问。";
     return "当前账号无权执行此操作，请核对权限。";
+  }
   if (error instanceof APIError && error.status === 429)
     return "请求过于频繁，请稍后重试。";
   if (error instanceof TypeError && error.message === "Failed to fetch")

@@ -29,7 +29,8 @@ export function Login({
   });
   const [username, setUsername] = useState(""),
     [confirm, setConfirm] = useState("");
-  const closed = site.data?.registration_closed;
+  const registrationOpen =
+    site.isSuccess && site.data?.registration_closed === false;
   const options = useData<Options>("/auth/options");
   const [notice, inform] = useState(""),
     [retry, count] = useState(0);
@@ -60,7 +61,7 @@ export function Login({
   const client = useQueryClient();
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || (register && !registrationOpen)) return;
     if (register && password !== confirm) {
       setError("两次输入的密码不一致。");
       return;
@@ -96,6 +97,16 @@ export function Login({
           : afterLogin(target, result.user.is_owner),
       );
     } catch (e) {
+      if (
+        register &&
+        e instanceof APIError &&
+        e.status === 403 &&
+        e.message === "registration closed"
+      ) {
+        await site.refetch();
+        setError("站主已关闭注册。");
+        return;
+      }
       if (e instanceof APIError && e.retryAfter) count(e.retryAfter);
       setError(
         register && e instanceof APIError && e.status === 409
@@ -122,15 +133,21 @@ export function Login({
         <h1 className="text-2xl font-semibold tracking-tight">
           {register ? "创建账号" : "登录"}
         </h1>
-        <p className="mb-8 mt-3 text-sm leading-7 text-muted-foreground">
-          {register
-            ? "注册后可使用自己的昵称参与评论。"
-            : "使用用户名或邮箱登录 KnowledgeCore。"}
-        </p>
-        {register && closed ? (
-          <p role="status">站主已关闭注册。</p>
+        {register && !registrationOpen ? (
+          <p role="status" className="mt-3 text-sm">
+            {site.isPending
+              ? "正在确认注册状态…"
+              : site.isSuccess && site.data?.registration_closed === true
+                ? "站主已关闭注册。"
+                : "暂时无法确认注册状态，请稍后重试。"}
+          </p>
         ) : (
           <form onSubmit={submit} className="space-y-4">
+            <p className="mb-8 mt-3 text-sm leading-7 text-muted-foreground">
+              {register
+                ? "注册后可使用自己的昵称参与评论。"
+                : "使用用户名或邮箱登录 KnowledgeCore。"}
+            </p>
             {register && (
               <label className="block">
                 用户名
@@ -221,11 +238,11 @@ export function Login({
             {notice}
           </p>
         )}
-        {(!register || !closed) && (
+        {(!register || registrationOpen) && (
           <LoginWays options={options.data} register={register} />
         )}
         <div className="mt-6 flex items-center justify-between text-sm">
-          {register || !closed ? (
+          {register || registrationOpen ? (
             <SafeLink
               href={authPath(register ? "/login" : "/register", target)}
               className="text-primary"
