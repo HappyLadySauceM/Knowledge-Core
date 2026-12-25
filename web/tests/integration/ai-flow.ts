@@ -356,9 +356,55 @@ export async function agentFlow(p: Page) {
   );
   const latest = await tool("article", { ID: next.ID });
   expect(latest.Summary).toBe("生成的文章摘要");
+  const failure = await p.request.post("/api/v1/mcp", {
+    headers,
+    data: {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: {
+        name: "publish",
+        arguments: { ID: article.ID, ExpectedRevision: latest.Revision + 10 },
+      },
+    },
+  });
+  expect((await failure.json()).result.isError).toBeTruthy();
+  const finalDraft = await tool("save_draft", {
+    ID: article.ID,
+    ExpectedRevision: latest.Revision,
+    Title: "模型问答样例 · 定稿",
+    Slug: latest.Slug,
+    Body: "更新后的内部草稿\n" + "草稿补充说明\n".repeat(110) + "文末新增说明",
+  });
   await tool("delete_article", {
     ID: article.ID,
-    ExpectedVersion: latest.Version,
+    ExpectedVersion: finalDraft.Version,
+  });
+  const pageInput = {
+    id: example.id,
+    slug: "_links",
+    layout: "site",
+    format: "markdown",
+  };
+  const context = Array.from(
+    { length: 360 },
+    (_, i) => "第 " + (i + 1) + " 段 · 友链申请与收录说明",
+  ).join("\n");
+  const previousPage = await tool("update_page", {
+    ...pageInput,
+    version: (await tool("get_page", { id: example.id })).version,
+    title: "友链",
+    source:
+      "# 友链\n欢迎浏览友链。\n" + context + "\n{{friends}}\n每月更新一次。",
+  });
+  await tool("update_page", {
+    ...pageInput,
+    version: previousPage.version,
+    title: "修改后的友链",
+    source:
+      "# 友链\n欢迎浏览我的友链。\n新页面内容\n" +
+      context +
+      "\n{{friends}}\n每周更新一次。",
   });
   await p.goto("/admin");
   await expect(p.getByRole("heading", { name: "AI 调用统计" })).toBeVisible();
@@ -366,6 +412,106 @@ export async function agentFlow(p: Page) {
     "站内问答",
   );
   await expect(p.locator(".mcp-history")).toContainText("delete_article");
+  await p.getByRole("link", { name: "MCP 调用详情" }).click();
+  const calls = p.getByRole("table", { name: "逐次调用记录" });
+  const deletion = calls
+    .getByRole("row")
+    .filter({ hasText: "delete_article" })
+    .filter({ hasText: article.ID });
+  await expect(deletion).toContainText("删除文章");
+  await expect(deletion).toContainText("Codex");
+  await expect(calls).not.toContainText(token);
+  await expect(deletion).toContainText("模型问答样例");
+  const dialog = p.getByRole("dialog");
+  await deletion.getByText("删除文章", { exact: false }).click();
+  await expect(dialog).toContainText("已删除");
+  await p.keyboard.press("Escape");
+  await calls
+    .getByRole("row")
+    .filter({ hasText: "save_draft" })
+    .filter({ hasText: "定稿" })
+    .click();
+  await expect(dialog.locator(".diff-line.remove").first()).toContainText(
+    "禁止公开的内部草稿",
+  );
+  await dialog.getByRole("button", { name: "展开完整差异" }).click();
+  await expect(dialog.locator(".diff-line.add").last()).toContainText(
+    "文末新增说明",
+  );
+  await p.keyboard.press("Escape");
+  await calls.getByText("修改后的友链", { exact: false }).click();
+  await expect(dialog).toContainText("页面源码");
+  await expect(dialog).toContainText("新页面内容");
+  await expect(dialog.locator(".diff-line.remove").last()).toContainText(
+    "每月更新一次",
+  );
+  await expect(dialog.locator(".diff-line.add").last()).toContainText(
+    "每周更新一次",
+  );
+  await expect(dialog.locator(".diff-line.add mark").first()).toHaveText(
+    "我的",
+  );
+  await expect(dialog).not.toContainText("第 30 段");
+  await dialog.getByRole("button", { name: "展开完整差异" }).click();
+  await expect(dialog).toContainText("第 30 段");
+  await dialog.getByRole("button", { name: "收起差异" }).click();
+  await expect(dialog).not.toContainText("第 30 段");
+  await dialog.getByRole("button", { name: "全屏", exact: true }).click();
+  await expect(dialog).toHaveCSS("height", "1000px");
+  await dialog.getByRole("button", { name: "左右对比" }).click();
+  const beforePane = dialog
+    .locator(".call-diff")
+    .getByLabel("修改前", { exact: true });
+  const afterPane = dialog
+    .locator(".call-diff")
+    .getByLabel("修改后", { exact: true });
+  await expect(beforePane).toContainText("欢迎浏览友链。");
+  await expect(afterPane).toContainText("欢迎浏览我的友链。");
+  await beforePane.evaluate((el) => {
+    el.scrollTop = 430;
+  });
+  await expect.poll(() => afterPane.evaluate((el) => el.scrollTop)).toBe(430);
+  await dialog.getByRole("button", { name: "下一处修改" }).click();
+  await expect(afterPane.locator(".current")).toContainText("每周更新一次");
+  await expect(afterPane.locator(".current")).toBeInViewport();
+  await dialog.getByRole("button", { name: "上下对比" }).click();
+  await expect(beforePane.locator(".current.remove")).toContainText(
+    "每月更新一次",
+  );
+  await expect(afterPane.locator(".current")).toBeInViewport();
+  await dialog.getByRole("button", { name: "上一处修改" }).click();
+  await expect(beforePane.locator(".current.remove")).toContainText(
+    "欢迎浏览友链。",
+  );
+  await afterPane.focus();
+  await p.keyboard.press("F7");
+  await expect(afterPane.locator(".current.add")).toContainText("每周更新一次");
+  await p.keyboard.press("Shift+F7");
+  await expect(beforePane.locator(".current.remove")).toBeInViewport();
+  await p.keyboard.press("Escape");
+  await expect(
+    dialog.getByRole("button", { name: "全屏", exact: true }),
+  ).toBeVisible();
+  await p.keyboard.press("Escape");
+  const failed = calls
+    .getByRole("row")
+    .filter({ hasText: "失败" })
+    .filter({ hasText: "模型问答样例" })
+    .first();
+  await failed.getByText("失败", { exact: true }).click();
+  await expect(dialog).toContainText("失败原因");
+  await expect(dialog).toContainText("版本冲突");
+  await p.keyboard.press("Escape");
+  await deletion.getByRole("button", { name: /Codex/ }).click();
+  await expect(p.getByText(/清除筛选/)).toBeVisible();
+  await p.getByLabel("调用统计周期").selectOption("365");
+  await expect(p.getByRole("slider")).toHaveAttribute("aria-valuemax", "365");
+  await expect(deletion).toBeVisible();
+  await p.getByRole("link", { name: "AI 调用", exact: true }).click();
+  await expect(calls).toContainText("站内问答");
+  await expect(calls).toContainText("文章摘要");
+  await p.getByLabel("趋势指标").selectOption("Tokens");
+  await expect(p.getByRole("slider")).toHaveAttribute("aria-label", /Token/);
   await p.goto("/admin/mcp");
   await p.getByRole("button", { name: "撤销", exact: true }).click();
   await p.getByRole("button", { name: "确认", exact: true }).click();

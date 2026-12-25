@@ -21,15 +21,30 @@ type MCPToken struct {
 	Expires         int64  `json:"Expires"`
 	LastUsed        int64  `json:"LastUsed"`
 }
-type MCPLog struct {
-	ID        string `json:"ID"`
-	TokenID   string `json:"TokenID"`
-	Name      string `json:"Name"`
-	Operation string `json:"Operation"`
-	Target    string `json:"Target"`
-	Success   bool   `json:"Success"`
-	Created   int64  `json:"Created"`
+type MCPChange struct {
+	FullText bool   `json:"FullText,omitempty"`
+	Field    string `json:"Field"`
+	Before   string `json:"Before"`
+	After    string `json:"After"`
 }
+
+type MCPLog struct {
+	TargetName string `json:"TargetName"`
+	Failure    string `json:"Failure"`
+	ID         string `json:"ID"`
+	TokenID    string `json:"TokenID"`
+	Name       string `json:"Name"`
+	Operation  string `json:"Operation"`
+	Target     string `json:"Target"`
+	Success    bool   `json:"Success"`
+	Created    int64  `json:"Created"`
+}
+type MCPUsage struct {
+	Day      string `json:"Day"`
+	Calls    int64  `json:"Calls"`
+	Failures int64  `json:"Failures"`
+}
+
 type MCPStore interface {
 	Enabled(context.Context) (bool, error)
 	Switch(context.Context, bool) error
@@ -37,8 +52,10 @@ type MCPStore interface {
 	Find(context.Context, string) (MCPToken, error)
 	Save(context.Context, MCPToken, string) error
 	Revoke(context.Context, string, string) error
-	Log(context.Context, MCPLog) error
-	Logs(context.Context) ([]MCPLog, error)
+	Log(context.Context, MCPLog, []MCPChange) error
+	Changes(context.Context, string) ([]MCPChange, error)
+	Logs(context.Context, int64, string, int, int) ([]MCPLog, error)
+	Usage(context.Context, string) ([]MCPUsage, error)
 }
 type MCPAccess struct {
 	Store MCPStore

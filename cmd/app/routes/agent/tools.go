@@ -4,15 +4,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
-	"log/slog"
-	"strings"
-	"time"
 
 	ai "github.com/HappyLadySauceM/Knowledge-Core/internal/agent/application"
 	content "github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
@@ -27,22 +23,25 @@ type access struct {
 	site string
 }
 
-func (a *access) audit(ctx context.Context, op, target string, e error) {
-	if len(target) > 100 || strings.Contains(target, "kc_") {
-		target = ""
-	}
-	clean, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
-	defer cancel()
-	if err := a.MCP.Store.Log(clean, identity.MCPLog{ID: rand.Text(), TokenID: a.t.ID, Name: a.t.Name, Operation: op, Target: target, Success: e == nil, Created: time.Now().Unix()}); err != nil {
-		slog.Error("MCP audit write failed", "operation", op)
-	}
-}
-
 func safe(e error) string {
 	switch {
 	case errors.Is(e, content.ErrInvalid), errors.Is(e, media.ErrInvalid), errors.Is(e, ai.Invalid):
 		return "参数无效，请检查输入"
-	case errors.Is(e, content.ErrConflict), errors.Is(e, media.ErrConflict), errors.Is(e, media.ErrReferenced):
+	case errors.Is(e, context.Canceled):
+		return "请求已取消"
+	case errors.Is(e, context.DeadlineExceeded):
+		return "请求超时"
+	case errors.Is(e, ai.Limited):
+		return "AI 调用次数或并发数已达上限"
+	case errors.Is(e, ai.Unavailable):
+		return "模型服务暂不可用"
+	case errors.Is(e, media.ErrQuota):
+		return "媒体存储额度不足"
+	case errors.Is(e, media.ErrTooLarge):
+		return "文件超过大小限制"
+	case errors.Is(e, media.ErrReferenced):
+		return "附件仍被引用，无法执行操作"
+	case errors.Is(e, content.ErrConflict), errors.Is(e, media.ErrConflict):
 		return "版本冲突或存在引用，请重新读取资源"
 	case errors.Is(e, content.ErrNotFound), errors.Is(e, media.ErrNotFound):
 		return "资源不存在"
@@ -58,38 +57,28 @@ func add[I any](s *mcp.Server, a *access, scope, name, desc string, fn func(cont
 		return
 	}
 	mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, func(ctx context.Context, r *mcp.CallToolRequest, in I) (*mcp.CallToolResult, any, error) {
-		var object struct{ ID, Slug, AssetID string }
-		_ = json.Unmarshal(r.Params.Arguments, &object)
-		target := object.ID
-		if target == "" {
-			target = object.Slug
-		}
-		if target == "" {
-			target = object.AssetID
-		}
-
+		var input auditInput
+		_ = json.Unmarshal(r.Params.Arguments, &input)
+		d := a.beginAudit(ctx, name, input)
 		v, e := fn(ctx, in)
-		if target == "" {
-			switch x := v.(type) {
-			case media.AssetView:
-				target = x.ID
-			case content.PageView:
-				target = x.ID
-			case content.ArticleView:
-				target = x.ID
-			}
+		snapshot := v
+		if result, ok := v.(toolResult); ok {
+			v, snapshot = result.response, result.snapshot
 		}
-		a.audit(ctx, name, target, e)
 		if e != nil {
-			return nil, nil, errors.New(safe(e))
+			a.audit(ctx, d, nil, e)
+			return nil, nil, recordedFailure(safe(e))
 		}
 		if v == nil {
 			v = map[string]bool{"success": true}
 		}
 		b, e := json.Marshal(v)
 		if e != nil {
-			return nil, nil, errors.New("结果无法序列化")
+			d.log.Failure = "结果无法序列化"
+			a.audit(ctx, d, nil, nil)
+			return nil, nil, recordedFailure(d.log.Failure)
 		}
+		a.audit(ctx, d, snapshot, nil)
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}}, nil, nil
 	})
 }
@@ -136,6 +125,7 @@ type change struct {
 
 func (a *access) server() *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "knowledge-core", Version: "1.0.0"}, nil)
+	s.AddReceivingMiddleware(a.auditRejected)
 	c := a.Content
 	actor, org := a.t.Actor, a.site
 	query := func(id string) content.ArticleQuery {
@@ -234,21 +224,33 @@ func (a *access) server() *mcp.Server {
 				return nil, content.ErrInvalid
 			}
 			out := []map[string]any{}
+			var items []batchItem
 			for _, v := range p.Items {
+				d := a.beginAudit(ctx, op.name, auditInput{ID: v.ID, ExpectedRevision: v.ExpectedRevision})
 				e := run(ctx, v)
-				a.audit(ctx, op.name, v.ID, e)
+				a.audit(ctx, d, nil, e)
 				r := map[string]any{"id": v.ID, "success": e == nil}
 				if e != nil {
 					r["error"] = safe(e)
 				}
+				item := batchItem{target: v.ID}
+				if d.log.TargetName != "" {
+					item.target = d.log.TargetName + " · " + v.ID
+				}
+				if e != nil {
+					item.failure = safe(e)
+				}
+				items = append(items, item)
 				out = append(out, r)
 			}
-			return out, nil
+			return toolResult{out, items}, nil
 		})
 	}
 	add(s, a, "read", "terms", "查询标签和分类", func(ctx context.Context, _ struct{}) (any, error) { return c.Terms(ctx) })
 	for _, op := range []struct{ scope, name, method, desc string }{{"write", "create_term", "POST", "创建"}, {"write", "update_term", "PATCH", "修改"}, {"delete", "delete_term", "DELETE", "删除"}} {
-		add(s, a, op.scope, op.name, op.desc+"分类 categories 或标签 tags，保留已有 slug", func(ctx context.Context, p content.Term) (any, error) { return nil, c.SaveTerm(ctx, p, op.method) })
+		add(s, a, op.scope, op.name, op.desc+"分类 categories 或标签 tags，保留已有 slug", func(ctx context.Context, p content.Term) (any, error) {
+			return toolResult{nil, p}, c.SaveTerm(ctx, p, op.method)
+		})
 	}
 	add(s, a, "read", "comments", "分页查询评论和审核状态", func(ctx context.Context, p struct {
 		Page
@@ -295,7 +297,9 @@ func (a *access) server() *mcp.Server {
 		return nil, c.DeleteFriend(ctx, p.ID, p.Version)
 	})
 	add(s, a, "read", "site", "读取站点展示配置", func(ctx context.Context, _ struct{}) (any, error) { return c.Site(ctx) })
-	add(s, a, "site", "save_site", "完整更新站点展示配置，先读取并传回 Version", func(ctx context.Context, p content.Site) (any, error) { return nil, c.SaveSite(ctx, actor, org, p) })
+	add(s, a, "site", "save_site", "完整更新站点展示配置，先读取并传回 Version", func(ctx context.Context, p content.Site) (any, error) {
+		return toolResult{nil, p}, c.SaveSite(ctx, actor, org, p)
+	})
 	add(s, a, "summary", "summarize", "生成文章摘要建议，不写入文章", func(ctx context.Context, p ai.Draft) (any, error) { return a.AI.Summarize(ctx, p) })
 	a.pageTools(s)
 	a.mediaTools(s)

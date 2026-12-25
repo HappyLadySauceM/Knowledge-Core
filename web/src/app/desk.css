@@ -1179,7 +1179,7 @@ a.reference-card:is(:hover, :focus-visible) {
   margin: 16px 0;
 }
 .usage-summary > div,
-.mcp-event span {
+.mcp-event > span:last-child {
   --tone: var(--primary);
   padding: 12px;
   border-radius: 10px;
@@ -1189,7 +1189,7 @@ a.reference-card:is(:hover, :focus-visible) {
   --tone: #6889ed;
 }
 .usage-summary > div:last-child,
-.mcp-event .failed {
+.mcp-event > .failed {
   --tone: var(--destructive);
 }
 .usage-summary strong {
@@ -1241,7 +1241,7 @@ a.reference-card:is(:hover, :focus-visible) {
   display: block;
   margin-top: 4px;
 }
-.mcp-event span {
+.mcp-event > span:last-child {
   flex-shrink: 0;
   padding: 3px 10px;
   border-radius: 20px;
@@ -1270,4 +1270,714 @@ a.reference-card:is(:hover, :focus-visible) {
   align-items: center;
   gap: 10px;
   cursor: pointer;
+}
+
+.compact-plot .plot {
+  height: 100px;
+}
+.compact-plot {
+  margin-bottom: 12px;
+}
+.call-details {
+  max-width: 1300px;
+  margin: auto;
+  font-variant-numeric: tabular-nums;
+}
+.call-details .row,
+.call-details nav,
+.call-details footer,
+.call-details nav a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.call-details nav {
+  background: var(--muted);
+  padding: 4px;
+  border-radius: 12px;
+  gap: 2px;
+}
+.call-details nav a,
+.call-details footer button,
+.call-details .row button {
+  padding: 8px 14px;
+  border-radius: 9px;
+  font-size: 14px;
+}
+.call-details nav [aria-current],
+.call-details footer button,
+.call-details .row button {
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--primary);
+}
+.call-details footer {
+  justify-content: flex-end;
+  margin-top: 16px;
+  font-size: 13px;
+}
+.call-details .activity-list {
+  max-height: none;
+  margin-top: 12px;
+}
+.call-details .activity-list :is(th, td) {
+  text-align: left;
+  padding: 14px 10px;
+}
+.call-details td:not(:first-child) {
+  white-space: normal;
+  min-width: 70px;
+  max-width: 320px;
+  overflow-wrap: anywhere;
+}
+.call-details td small {
+  display: block;
+  margin-top: 3px;
+  white-space: nowrap;
+}
+.call-details .key-filter {
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--primary);
+}
+.call-details > .key-filter {
+  margin-top: 12px;
+  font-size: 14px;
+}
+.call-details .key-filter:hover {
+  text-decoration: underline;
+}
+.call-details td span {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 20px;
+  color: var(--primary);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  white-space: nowrap;
+}
+.call-details td .failed {
+  color: var(--destructive);
+}
+
+.mcp-event:hover,
+.call-details .call-row:hover,
+.call-details .call-row:focus-within {
+  background: var(--muted);
+}
+.call-details .call-row {
+  cursor: pointer;
+}
+.call-details .show-call {
+  color: var(--primary);
+  text-align: left;
+  white-space: nowrap;
+}
+.call-details .show-call:hover {
+  text-decoration: underline;
+}
+.call-details td :is(.failure-text, .target-id) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.failure-text,
+.mcp-event small.failed,
+.call-error {
+  color: var(--destructive);
+}
+
+.call-dialog[role="dialog"] {
+  --plus: #08794e;
+  --minus: #ba2947;
+  max-height: 88dvh;
+  padding: 0;
+  gap: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  border-radius: 18px;
+  box-shadow: 0 28px 96px #071f343d;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.dark .call-dialog[role="dialog"] {
+  --plus: #6ee7ab;
+  --minus: #ff97a8;
+}
+.call-heading,
+.call-heading h2,
+.call-heading h2 span,
+.call-dialog dt,
+.diff-bar,
+.diff-bar button,
+.diff-gap,
+.diff-pager,
+.call-field > div,
+.call-dialog h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.call-heading {
+  padding: 20px 58px 20px 24px;
+  gap: 14px;
+  border-bottom: 1px solid var(--border);
+  background:
+    radial-gradient(
+      ellipse at 12% 0%,
+      color-mix(in srgb, var(--primary) 10%, transparent),
+      transparent 65%
+    ),
+    var(--card);
+}
+.call-icon {
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--primary) 18%, transparent);
+}
+.call-heading h2 {
+  font-size: 18px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.call-heading h2 span {
+  color: var(--plus);
+  font-size: 12px;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 99px;
+  background: color-mix(in srgb, currentColor 9%, var(--card));
+}
+.call-heading h2 .error,
+.call-error {
+  color: var(--minus);
+}
+.call-heading p {
+  font-size: 12px;
+  margin: 5px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.call-body {
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 20px 24px 24px;
+}
+.call-dialog dl {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.call-dialog dt,
+.call-dialog small,
+.call-field strong,
+.call-field svg {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.call-dialog dd {
+  font-weight: 600;
+  margin-top: 5px;
+}
+.call-dialog dd small {
+  display: block;
+  font: 11px/1.7 var(--font-mono, monospace);
+}
+.call-error {
+  padding: 12px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border-radius: 8px;
+}
+.call-dialog h3 {
+  font-size: 14px;
+  font-weight: 600;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+  margin: 16px 0 12px;
+}
+.call-dialog h3 span {
+  border-radius: 6px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  padding: 1px 7px;
+  font-size: 12px;
+}
+.call-fields,
+.call-diff {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.call-field {
+  display: grid;
+  grid-template-columns: minmax(80px, 15%) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 11px 16px;
+}
+.call-field + .call-field {
+  border-top: 1px solid var(--border);
+}
+.call-field > div {
+  flex-wrap: wrap;
+}
+.call-field :is(del, ins) {
+  font-size: 13px;
+  text-decoration: none;
+  padding: 2px 7px;
+  border-radius: 5px;
+  white-space: pre-wrap;
+  max-width: 100%;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.call-field del,
+.diff-removed {
+  color: var(--minus);
+}
+.call-field ins,
+.diff-added {
+  color: var(--plus);
+}
+.call-diff {
+  margin-bottom: 14px;
+}
+.diff-bar,
+.diff-pager {
+  font-size: 13px;
+  padding: 10px 14px;
+  flex-wrap: wrap;
+  background: var(--background);
+  border-bottom: 1px solid var(--border);
+}
+.diff-summary > svg {
+  color: var(--primary);
+}
+.diff-bar span {
+  font: bold 12px monospace;
+}
+.diff-bar button,
+.diff-pager button {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--primary);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--card);
+  padding: 5px 10px;
+  gap: 5px;
+  transition:
+    background 0.18s,
+    border-color 0.18s;
+}
+.diff-bar button {
+  min-height: 30px;
+  white-space: nowrap;
+}
+.diff-summary,
+.diff-nav,
+.diff-layout {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.diff-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.diff-title {
+  min-width: 0;
+  max-width: 30vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted-foreground);
+}
+.diff-layout {
+  gap: 2px;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  padding: 2px;
+  border-radius: 9px;
+}
+.diff-layout button {
+  border: 0;
+  color: var(--muted-foreground);
+  background: transparent;
+  min-height: 26px;
+  padding: 4px 9px;
+}
+.diff-layout button[aria-pressed="true"] {
+  color: var(--primary);
+  background: var(--card);
+  box-shadow: 0 1px 4px #10233120;
+}
+.diff-nav {
+  gap: 4px;
+}
+.diff-nav button {
+  padding: 5px;
+}
+.diff-nav button small {
+  font: inherit;
+  color: inherit;
+}
+@media (max-width: 960px) {
+  .diff-nav button small {
+    display: none;
+  }
+}
+.diff-summary strong {
+  white-space: nowrap;
+}
+.diff-nav span {
+  min-width: 46px;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+.diff-nav button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.diff-bar .diff-maximize {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.diff-bar .diff-maximize:hover {
+  background: color-mix(in srgb, var(--primary) 88%, black);
+}
+
+.diff-bar button:hover,
+.diff-pager button:hover {
+  background: var(--accent);
+  border-color: var(--primary);
+}
+.diff-pager,
+.diff-gap {
+  justify-content: center;
+}
+
+.call-dialog.diff-full[role="dialog"] {
+  width: 100vw;
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+.diff-full .call-heading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.diff-full .call-body {
+  padding: 0;
+  overflow: hidden;
+}
+.diff-full .call-body > :not(.call-diff) {
+  display: none;
+}
+.diff-full .call-diff {
+  height: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+}
+.diff-full .diff-view {
+  flex: 1;
+  min-height: 0;
+}
+.diff-full .diff-bar {
+  padding: 15px 20px;
+}
+.diff-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+}
+.diff-panes.columns {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.diff-pane {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.diff-pane + .diff-pane {
+  border-color: var(--border);
+}
+.columns .diff-pane + .diff-pane {
+  border-left: 1px solid var(--border);
+}
+.rows .diff-pane + .diff-pane {
+  border-top: 2px solid var(--border);
+}
+.diff-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--minus);
+  background: color-mix(in srgb, currentColor 5%, var(--card));
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.diff-label.right {
+  color: var(--plus);
+}
+.diff-pane .diff-code {
+  position: relative;
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: 38dvh;
+  tab-size: 2;
+  flex: auto;
+}
+.call-diff.expanded .diff-code {
+  max-height: 58dvh;
+}
+.diff-panes.rows {
+  height: 54dvh;
+}
+.call-diff.expanded .diff-panes.rows {
+  height: 62dvh;
+}
+.diff-full .call-diff .diff-view .diff-panes {
+  height: 100%;
+}
+.diff-full .call-diff .diff-code {
+  max-height: none;
+}
+.diff-panes:not(.unified) .diff-line {
+  grid-template-columns: 6ch 2.5ch minmax(0, 1fr);
+}
+.diff-line.blank {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--muted),
+    var(--muted) 1px,
+    transparent 1px,
+    transparent 6px
+  );
+}
+.diff-code .diff-line.current:not(.blank) {
+  box-shadow: inset 4px 0 var(--tone);
+  background: color-mix(in srgb, var(--tone) 14%, var(--card));
+}
+.diff-code .diff-line.current mark {
+  background: color-mix(in srgb, var(--tone) 28%, transparent);
+}
+@media (max-width: 850px) {
+  .diff-layout {
+    order: 1;
+    justify-content: center;
+    width: 100%;
+  }
+  .diff-layout button {
+    flex: 1;
+    justify-content: center;
+  }
+  .diff-bar .diff-title {
+    display: none;
+  }
+  .diff-full .diff-bar {
+    padding: 8px;
+  }
+}
+@media (max-width: 600px) {
+  .diff-panes:not(.unified) .diff-line {
+    grid-template-columns: 4ch 2ch minmax(0, 1fr);
+  }
+  .diff-nav span {
+    min-width: 38px;
+  }
+  .diff-bar .diff-summary {
+    flex-basis: auto;
+  }
+  .diff-bar .diff-nav {
+    margin-left: auto;
+  }
+  .diff-bar .diff-layout button {
+    padding: 4px;
+  }
+  .diff-full .diff-summary .diff-title {
+    display: inline;
+    max-width: 22vw;
+  }
+}
+.diff-code:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.diff-line {
+  display: grid;
+  grid-template-columns: 5.5ch 5.5ch 3ch minmax(0, 1fr);
+  font:
+    13px/1.85 ui-monospace,
+    Consolas,
+    monospace;
+  --tone: var(--muted-foreground);
+}
+.diff-line.add {
+  --tone: var(--plus);
+}
+.diff-line.remove {
+  --tone: var(--minus);
+}
+.diff-line:is(.add, .remove) {
+  background: color-mix(in srgb, var(--tone) 9%, var(--card));
+  box-shadow: inset 3px 0 var(--tone);
+}
+.diff-line span,
+.diff-line b {
+  user-select: none;
+  text-align: right;
+  color: var(--tone);
+}
+.diff-line span {
+  background: color-mix(in srgb, var(--tone) 6%, transparent);
+  font-size: 11px;
+  line-height: 24px;
+  padding-right: 8px;
+}
+.diff-line b {
+  text-align: center;
+}
+.diff-line code {
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding-right: 10px;
+}
+.diff-line mark {
+  border-radius: 3px;
+  color: inherit;
+  background: color-mix(in srgb, var(--tone) 21%, transparent);
+}
+.diff-line em {
+  user-select: none;
+  font-size: 10px;
+  color: var(--muted-foreground);
+  margin-left: 5px;
+}
+.call-diff .diff-gap {
+  width: 100%;
+  color: var(--blue);
+  transition: background 0.2s;
+}
+.call-diff .diff-gap:hover {
+  background: color-mix(in srgb, var(--blue) 12%, var(--card));
+}
+.diff-gap,
+.call-diff p {
+  font-size: 12px;
+  padding: 6px 12px;
+  color: var(--muted-foreground);
+  background: var(--muted);
+}
+.call-diff p {
+  color: var(--amber);
+  margin: 0;
+}
+@keyframes call-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes call-focus {
+  from {
+    transform: scale(0.8) rotate(-12deg);
+  }
+  to {
+    transform: scale(1) rotate(0);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .call-diff,
+  .call-fields,
+  .diff-code,
+  .call-error {
+    animation: call-reveal 0.24s ease-out both;
+  }
+  .call-icon {
+    animation: call-focus 0.32s cubic-bezier(0.18, 0.95, 0.45, 1.35);
+  }
+  .call-row,
+  .mcp-event {
+    transition:
+      background-color 0.18s,
+      box-shadow 0.18s;
+  }
+  .call-row:hover,
+  .mcp-event:hover {
+    box-shadow: inset 3px 0 var(--primary);
+  }
+}
+@media (max-width: 600px) {
+  .call-body {
+    padding: 14px;
+  }
+  .call-heading {
+    padding: 16px 48px 16px 14px;
+    gap: 9px;
+  }
+  .call-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+  .call-heading h2 {
+    font-size: 16px;
+  }
+  .call-dialog dl {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .call-dialog dl > div {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: 10px;
+  }
+  .call-dialog dd {
+    margin: 0;
+  }
+  .call-field {
+    padding: 9px;
+    grid-template-columns: 62px minmax(0, 1fr);
+    gap: 5px;
+  }
+  .diff-line {
+    font-size: 12px;
+    grid-template-columns: 4ch 4ch 2.5ch minmax(0, 1fr);
+  }
+  .diff-line span {
+    font-size: 10px;
+    padding-right: 4px;
+    line-height: 22px;
+  }
+  .diff-bar {
+    gap: 5px;
+    padding: 8px;
+  }
+  .diff-bar button {
+    padding: 4px 6px;
+  }
 }

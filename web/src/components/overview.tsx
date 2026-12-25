@@ -7,10 +7,8 @@ import {
   Images,
   ArrowUpRight,
   Plus,
-  Sparkles,
-  Cable,
-  RefreshCcw,
 } from "lucide-react";
+import { DailyPlot, AgentActivity } from "./call-details";
 import { SafeLink as Link } from "./providers";
 import type { Article, Comment } from "@/lib/api/types";
 import { useData, useStats, useTerms } from "./desk-data";
@@ -44,20 +42,7 @@ export function StateBadge({ a }: { a: Article }) {
   );
 }
 function Trend({ trend }: { trend: Record<string, number> }) {
-  const [days, period] = useState(30),
-    [idx, hover] = useState<number>();
-  const today = new Date();
-  const dates = Array.from({ length: days }, (_, i) =>
-    new Date(today.getTime() - (days - 1 - i) * 86400000)
-      .toISOString()
-      .slice(0, 10),
-  );
-  const points = dates.map((k) => trend[k] || 0),
-    max = Math.max(2, ...points);
-  const x = (i: number) => 6 + (i * 588) / (days - 1),
-    y = (v: number) => 165 - (150 * v) / max;
-  const line = points.map((v, i) => x(i) + "," + y(v)).join(" ");
-  const selected = idx !== undefined && dates[idx] ? idx : days - 1;
+  const [days, period] = useState(30);
   return (
     <section className="panel">
       <div className="row">
@@ -67,7 +52,6 @@ function Trend({ trend }: { trend: Record<string, number> }) {
           value={days}
           onChange={(e) => {
             period(+e.target.value);
-            hover(undefined);
           }}
         >
           {[7, 30, 90].map((n) => (
@@ -77,83 +61,14 @@ function Trend({ trend }: { trend: Record<string, number> }) {
           ))}
         </select>
       </div>
-      <small>
-        {dates[selected]} · 发布 {points[selected]} 篇 / 周期内共{" "}
-        {points.reduce((a, b) => a + b, 0)} 篇
-      </small>
-      <svg
-        className="plot"
-        viewBox="0 0 600 180"
-        preserveAspectRatio="none"
-        role="slider"
-        tabIndex={0}
-        aria-valuemin={1}
-        aria-valuemax={days}
-        aria-valuenow={selected + 1}
-        aria-valuetext={dates[selected] + " 发布 " + points[selected] + " 篇"}
-        onKeyDown={(e) => {
-          if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
-            e.preventDefault();
-            hover(
-              Math.max(
-                0,
-                Math.min(days - 1, selected + (e.key === "ArrowLeft" ? -1 : 1)),
-              ),
-            );
-          }
-        }}
-        aria-label="每日发布数量"
-        onPointerLeave={() => hover(undefined)}
-        onPointerMove={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          hover(
-            Math.round(((e.clientX - rect.left) / rect.width) * (days - 1)),
-          );
-        }}
-      >
-        <defs>
-          <linearGradient id="area" x2="0" y2="1">
-            <stop stopColor="currentColor" stopOpacity=".22" />
-            <stop offset="1" stopColor="currentColor" stopOpacity=".02" />
-          </linearGradient>
-        </defs>
-        {[15, 65, 115, 165].map((j) => (
-          <path
-            d={"M6 " + j + "h588"}
-            key={j}
-            stroke="var(--border)"
-            strokeDasharray="4 4"
-          />
-        ))}
-        <polygon points={"6,165 " + line + " 594,165"} fill="url(#area)" />
-        <polyline
-          points={line}
-          stroke="currentColor"
-          strokeWidth="2"
-          fill="none"
-        />
-        <path
-          stroke="currentColor"
-          strokeOpacity=".4"
-          strokeDasharray="3 4"
-          d={`M${x(selected)} 10V165`}
-        />
-        <circle
-          stroke="var(--card)"
-          strokeWidth="2"
-          cx={x(selected)}
-          cy={y(points[selected])}
-          r="5"
-          fill="currentColor"
-        />
-      </svg>
-      <div className="row">
-        {dates.map((d, i) =>
-          i % Math.ceil((days - 1) / 5) === 0 || i === days - 1 ? (
-            <small key={d}>{d.slice(5)}</small>
-          ) : null,
-        )}
-      </div>
+      <DailyPlot
+        key={days}
+        days={days}
+        end={new Date().getTime()}
+        trend={trend}
+        label="发布"
+        unit="篇"
+      />
     </section>
   );
 }
@@ -286,157 +201,6 @@ export function Overview() {
         </section>
         <AgentActivity />
       </div>
-    </>
-  );
-}
-
-type Usage = {
-  Day: string;
-  Kind: string;
-  Calls: number;
-  Tokens: number;
-  Failures: number;
-};
-type Entry = {
-  ID: string;
-  Name: string;
-  Operation: string;
-  Target: string;
-  Created: number;
-  Success: boolean;
-};
-const kindNames: Record<string, string> = {
-  chat: "站内问答",
-  summary: "文章摘要",
-  test: "连接测试",
-};
-function AgentActivity() {
-  const usage = useData<Usage[]>("/admin/ai/usage");
-  const logs = useData<Entry[]>("/admin/mcp/logs");
-  const [days, period] = useState(30);
-  const since = new Date(usage.dataUpdatedAt - (days - 1) * 86400000)
-    .toISOString()
-    .slice(0, 10);
-  const rows = usage.data?.filter((row) => row.Day >= since) ?? [];
-  const total = (key: "Calls" | "Tokens" | "Failures") =>
-    rows.reduce((sum, row) => sum + row[key], 0).toLocaleString();
-  return (
-    <>
-      <section className="panel activity">
-        <div className="row">
-          <h2>
-            <Sparkles size={18} />
-            AI 调用统计
-          </h2>
-          <div className="flex items-center gap-2">
-            <select
-              aria-label="AI 统计周期"
-              value={days}
-              onChange={(e) => period(Number(e.target.value))}
-            >
-              <option value={1}>今天</option>
-              <option value={7}>近 7 天</option>
-              <option value={30}>近 30 天</option>
-            </select>
-            <button
-              aria-label="刷新 AI 统计"
-              disabled={usage.isFetching}
-              onClick={() => void usage.refetch()}
-            >
-              <RefreshCcw size={15} />
-            </button>
-          </div>
-        </div>
-        {usage.error ? (
-          <p role="alert">{message(usage.error)}</p>
-        ) : !usage.data ? (
-          <p className="empty">正在加载…</p>
-        ) : (
-          <>
-            <div className="usage-summary">
-              {(
-                [
-                  ["调用次数", "Calls"],
-                  ["Token 消耗", "Tokens"],
-                  ["失败次数", "Failures"],
-                ] as const
-              ).map(([label, key]) => (
-                <div key={key}>
-                  <small>{label}</small>
-                  <strong>{total(key)}</strong>
-                </div>
-              ))}
-            </div>
-            {rows.length ? (
-              <div className="activity-list">
-                <table aria-label="AI 调用明细">
-                  <thead>
-                    <tr>
-                      <th>日期 (UTC)</th>
-                      <th>功能</th>
-                      <th>调用</th>
-                      <th>Token</th>
-                      <th>失败</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((r) => (
-                      <tr key={r.Day + r.Kind}>
-                        <td>{r.Day}</td>
-                        <td>{kindNames[r.Kind] ?? r.Kind}</td>
-                        <td>{r.Calls}</td>
-                        <td>{r.Tokens.toLocaleString()}</td>
-                        <td>{r.Failures}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="empty">该时段暂无 AI 调用</p>
-            )}
-          </>
-        )}
-      </section>
-      <section className="panel activity">
-        <div className="row">
-          <h2>
-            <Cable size={18} />
-            MCP 最近调用
-          </h2>
-          <button
-            aria-label="刷新调用记录"
-            disabled={logs.isFetching}
-            onClick={() => void logs.refetch()}
-          >
-            <RefreshCcw size={15} />
-          </button>
-        </div>
-        {logs.error ? (
-          <p role="alert">{message(logs.error)}</p>
-        ) : !logs.data?.length ? (
-          <p className="empty">
-            {logs.data ? "暂无 MCP 调用记录" : "正在加载…"}
-          </p>
-        ) : (
-          <div className="activity-list mcp-history">
-            {logs.data.map((l) => (
-              <div key={l.ID} className="mcp-event">
-                <div className="min-w-0">
-                  <strong>{l.Operation}</strong>
-                  <small>
-                    {l.Name} · {new Date(l.Created * 1000).toLocaleString()}
-                  </small>
-                  {l.Target && <small>{l.Target}</small>}
-                </div>
-                <span className={l.Success ? "ok" : "failed"}>
-                  {l.Success ? "成功" : "失败"}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
     </>
   );
 }

@@ -105,7 +105,10 @@ type Site struct {
 	Title, Description, LogoAssetID, BrandColor, Theme, SEOTitle, SEODescription, ShareImageAssetID string
 	Version                                                                                         int64
 }
+type ResourceTitles struct{ Articles, Pages map[string]string }
+
 type Repository interface {
+	Titles(context.Context, string, []string, []string) (ResourceTitles, error)
 	PageRepository
 	SourceGroups(context.Context, string, string, string) ([]string, error)
 	AddSources(context.Context, string, string, string, []string) error

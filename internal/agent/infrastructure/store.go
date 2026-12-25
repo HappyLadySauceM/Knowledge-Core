@@ -43,6 +43,13 @@ func (s Store) Save(ctx context.Context, c app.Settings, k string) error {
 func (s Store) Reserve(ctx context.Context, kind, visitor string, c app.Settings, now time.Time) error {
 	return s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		day := now.Format(time.DateOnly)
+		cutoff := now.Truncate(24*time.Hour).AddDate(0, 0, -364)
+		if err := tx.Exec("DELETE FROM agent_ai_usage WHERE day < ?", cutoff.Format(time.DateOnly)).Error; err != nil {
+			return err
+		}
+		if err := tx.Exec("DELETE FROM agent_ai_calls WHERE created < ?", cutoff.Unix()).Error; err != nil {
+			return err
+		}
 		if kind == "chat" {
 			if e := tx.Exec("DELETE FROM agent_ai_limits WHERE expires<=?", now.Unix()).Error; e != nil {
 				return e
@@ -71,16 +78,29 @@ func (s Store) Reserve(ctx context.Context, kind, visitor string, c app.Settings
 	})
 }
 
-func (s Store) Finish(ctx context.Context, kind string, now time.Time, tokens int, failed bool) error {
-	f := 0
-	if failed {
-		f = 1
-	}
-	return s.DB.WithContext(ctx).Exec("UPDATE agent_ai_usage SET failures=failures+?,tokens=tokens+? WHERE day=? AND kind=?", f, tokens, now.Format(time.DateOnly), kind).Error
+func (s Store) Finish(ctx context.Context, call app.Call) error {
+	return s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		f := 0
+		if !call.Success {
+			f = 1
+		}
+		day := time.Unix(call.Created, 0).UTC().Format(time.DateOnly)
+		if err := tx.Exec("UPDATE agent_ai_usage SET failures=failures+?,tokens=tokens+? WHERE day=? AND kind=?", f, call.Tokens, day, call.Kind).Error; err != nil {
+			return err
+		}
+		return tx.Exec("INSERT INTO agent_ai_calls(id,created,kind,model,tokens,success,duration_ms) VALUES(?,?,?,?,?,?,?)", call.ID, call.Created, call.Kind, call.Model, call.Tokens, call.Success, call.DurationMS).Error
+	})
+}
+
+func (s Store) Calls(ctx context.Context, since int64, offset int) ([]app.Call, error) {
+	rows := []app.Call{}
+	err := s.DB.WithContext(ctx).Table("agent_ai_calls").Where("created >= ?", since).Order("created DESC,id").Offset(offset).Limit(21).Find(&rows).Error
+	return rows, err
 }
 
 func (s Store) Usage(ctx context.Context) ([]app.Usage, error) {
 	rows := []app.Usage{}
-	e := s.DB.WithContext(ctx).Table("agent_ai_usage").Order("day DESC,kind").Limit(90).Find(&rows).Error
+	since := time.Now().UTC().AddDate(0, 0, -364).Format(time.DateOnly)
+	e := s.DB.WithContext(ctx).Table("agent_ai_usage").Where("day >= ?", since).Order("day DESC,kind").Find(&rows).Error
 	return rows, e
 }

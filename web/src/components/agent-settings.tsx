@@ -501,7 +501,7 @@ function Access({ mark }: Mark) {
             {!data.tokens.length && <p>暂无令牌。建议为每个客户端单独授权。</p>}
             {data.tokens.map((g) => (
               <div className="agent-item" key={g.ID}>
-                <strong>{g.Name}</strong>
+                <strong>{g.Name}</strong> <small>密钥 ID · {g.ID}</small>
                 <p>
                   {g.Scopes.split(",")
                     .map((k) => labels[k])

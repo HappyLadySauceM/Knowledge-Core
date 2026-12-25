@@ -13,6 +13,7 @@ import {
   Sparkles,
   Cable,
   LayoutGrid,
+  ChartNoAxesCombined,
   FileText,
   PenLine,
   Folder,
@@ -54,6 +55,7 @@ import { UpdateSettings } from "./update-settings";
 import { AgentSettings } from "./agent-settings";
 const nav = [
   ["", "控制台", LayoutGrid],
+  ["calls", "调用详情", ChartNoAxesCombined],
   ["posts", "全部文章", FileText],
   ["posts/new", "写文章", PenLine],
   ["pages", "页面管理", Layers],
@@ -70,6 +72,7 @@ const nav = [
   ["updates", "系统更新", RefreshCw],
   ["account", "个人设置", UserRound],
 ] as const;
+import { CallDetails } from "./call-details";
 import { Overview } from "./overview";
 import { Articles, Terms, Comments } from "./management";
 import { ask, useAction, useData } from "./desk-data";
@@ -209,7 +212,7 @@ export function Admin({ section, id }: { section: string; id?: string }) {
   const title =
     section === "pages" && id
       ? "编辑页面"
-      : id && id !== "new"
+      : section === "posts" && id && id !== "new"
         ? "编辑文章"
         : nav.find((n) => n[0] === key)?.[1];
   useEffect(() => {
@@ -247,8 +250,8 @@ export function Admin({ section, id }: { section: string; id?: string }) {
       <nav>
         {nav.map(([path, name, Icon], i) => (
           <div key={path}>
-            {[0, 1, 10].includes(i) && (
-              <p>{{ 0: "工作台", 1: "内容管理", 10: "系统设置" }[i]}</p>
+            {[0, 2, 11].includes(i) && (
+              <p>{{ 0: "工作台", 2: "内容管理", 11: "系统设置" }[i]}</p>
             )}
             <Link
               title={name}
@@ -342,6 +345,8 @@ export function Admin({ section, id }: { section: string; id?: string }) {
           {error && <p role="alert">{error}</p>}
           {section === "security" ? (
             <SecurityAdmin />
+          ) : section === "calls" ? (
+            <CallDetails mcp={id === "mcp"} />
           ) : section === "pages" ? (
             <PageAdmin id={id} layout={show} />
           ) : section === "users" ? (

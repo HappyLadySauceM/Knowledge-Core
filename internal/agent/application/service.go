@@ -4,6 +4,7 @@ package application
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"strings"
 	"time"
@@ -46,11 +47,22 @@ type Usage struct {
 	Failures int64  `json:"Failures"`
 	Tokens   int64  `json:"Tokens"`
 }
+type Call struct {
+	ID         string `json:"ID"`
+	Created    int64  `json:"Created"`
+	Kind       string `json:"Kind"`
+	Model      string `json:"Model"`
+	Tokens     int    `json:"Tokens"`
+	Success    bool   `json:"Success"`
+	DurationMS int64  `json:"DurationMS"`
+}
+
 type Store interface {
 	Load(context.Context) (Settings, string, error)
 	Save(context.Context, Settings, string) error
 	Reserve(context.Context, string, string, Settings, time.Time) error
-	Finish(context.Context, string, time.Time, int, bool) error
+	Finish(context.Context, Call) error
+	Calls(context.Context, int64, int) ([]Call, error)
 	Usage(context.Context) ([]Usage, error)
 }
 type Provider interface {
@@ -77,6 +89,10 @@ func (s *Service) Config(ctx context.Context) (View, error) {
 }
 
 func (s *Service) Usage(ctx context.Context) ([]Usage, error) { return s.store.Usage(ctx) }
+
+func (s *Service) Calls(ctx context.Context, since int64, offset int) ([]Call, error) {
+	return s.store.Calls(ctx, since, offset)
+}
 
 func (s *Service) prepare(ctx context.Context, in Input) (string, error) {
 	old, key, e := s.store.Load(ctx)
@@ -125,14 +141,16 @@ func (s *Service) call(ctx context.Context, c Settings, key, kind, visitor, mode
 	default:
 		return Limited
 	}
-	now := time.Now().UTC()
+	start := time.Now()
+	now := start.UTC()
 	if e := s.store.Reserve(ctx, kind, visitor, c, now); e != nil {
 		return e
 	}
 	tokens, e := s.provider.Generate(ctx, c, key, model, msg, kind == "chat", emit)
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
-	if s.store.Finish(cleanup, kind, now, tokens, e != nil) != nil || e != nil {
+	call := Call{ID: rand.Text(), Created: now.Unix(), Kind: kind, Model: model, Tokens: tokens, Success: e == nil, DurationMS: time.Since(start).Milliseconds()}
+	if s.store.Finish(cleanup, call) != nil || e != nil {
 		return Unavailable
 	}
 	return nil

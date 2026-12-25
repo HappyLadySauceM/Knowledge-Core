@@ -47,7 +47,7 @@ func (a *access) pageTools(s *mcp.Server) {
 		if e != nil {
 			return nil, e
 		}
-		return map[string]string{"path": fmt.Sprintf("/admin/pages/%s?preview=%d", v.ID, v.Revision)}, nil
+		return toolResult{map[string]string{"path": fmt.Sprintf("/admin/pages/%s?preview=%d", v.ID, v.Revision)}, v}, nil
 	})
 	for _, action := range []string{"create", "update"} {
 		add(s, a, "pages", action+"_page", "保存草稿。format 选 html 或 markdown，layout 选 site 或 standalone。更新需 id 和 version。传 source 或已上传的 UTF-8 source_asset_id（需 read），上限 512 KiB", func(ctx context.Context, p pageUpload) (any, error) {
@@ -70,8 +70,9 @@ func (a *access) pageTools(s *mcp.Server) {
 				p.Source = string(data)
 			}
 			v, e := c.ChangePage(ctx, o, action, content.PageChange{ID: p.ID, Version: p.Version}, content.PageInput{NoIndex: p.NoIndex, Title: p.Title, Slug: p.Slug, Layout: p.Layout, Format: p.Format, Source: p.Source, SEOTitle: p.SEOTitle, SEODescription: p.SEODescription})
-			v.Source = ""
-			return v, e
+			response := v
+			response.Source = ""
+			return toolResult{response, v}, e
 		})
 	}
 	for _, op := range []struct{ scope, name, action, desc string }{
@@ -86,7 +87,7 @@ func (a *access) pageTools(s *mcp.Server) {
 			if e != nil {
 				return nil, e
 			}
-			return map[string]any{"id": v.ID, "version": v.Version, "revision": v.Revision}, nil
+			return toolResult{map[string]any{"id": v.ID, "version": v.Version, "revision": v.Revision}, v}, nil
 		})
 	}
 	add(s, a, "site", "update_site", "按字段更新站点设置，discovery 内可逐项配置 SEO、GEO、GA4，measurement_id 格式 G-XXXXXXXXXX。version 来自 site。省略的字段原样保留，数组整体替换，空数组清空。navigation、footer_links、bottom_links 以 page_id 或 url 绑定，内置页面用 url。导航同名 group 合并为下拉菜单，icon 可选 home/file/folder/tags/archive/info/link/search/user/star/book/rss。页脚 preview=true 展示内容预览", func(ctx context.Context, p sitePatch) (any, error) {
@@ -101,7 +102,7 @@ func (a *access) pageTools(s *mcp.Server) {
 		if e = c.SaveSite(ctx, o.Actor, o.Org, v); e != nil {
 			return nil, e
 		}
-		return map[string]int64{"version": p.Version + 1}, nil
+		return toolResult{map[string]int64{"version": p.Version + 1}, v}, nil
 	})
 }
 
