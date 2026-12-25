@@ -123,10 +123,23 @@ test("站主配置登录保护、审核记录并解除临时封禁", async ({ pa
   await p.getByLabel("密码", { exact: true }).fill("Test-owner-password-2026!");
   await p.getByRole("button", { name: "登录", exact: true }).click();
   await expect(p.getByText("最近 24 小时")).toBeVisible();
-  await p.getByRole("button", { name: "登录保护" }).click();
-  await expect(p.getByLabel("账号与 IP 失败次数")).toHaveValue("5");
+  await expect(p.getByRole("heading", { name: "登录保护" })).toBeVisible();
+  await expect(p.getByRole("heading", { name: "IP 限流" })).toBeVisible();
+  await expect(p.getByRole("spinbutton")).toHaveCount(0);
+  await p.getByText("调整登录次数和记录保留时间").click();
+  await expect(p.getByRole("spinbutton")).toHaveCount(2);
+  const before = (
+    await (await p.request.get("/api/v1/admin/security/policy")).json()
+  ).data;
+  await p.getByLabel(/记录保留天数/).fill("45");
   await p.getByRole("button", { name: "保存策略" }).click();
   await expect(p.getByText("安全策略已更新。")).toBeVisible();
+  const after = (
+    await (await p.request.get("/api/v1/admin/security/policy")).json()
+  ).data;
+  expect(after).toEqual({ ...before, Days: 45, Version: after.Version });
+  await p.getByRole("button", { name: "查看安全事件" }).click();
+  await expect(p.getByLabel("搜索安全事件")).toBeVisible();
   await p.getByRole("button", { name: "封禁管理" }).click();
   await p.getByLabel("来源 IP", { exact: true }).fill("192.0.2.9");
   await p.getByLabel("原因").fill("临时测试");

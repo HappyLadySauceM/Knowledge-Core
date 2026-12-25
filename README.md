@@ -36,7 +36,7 @@ pnpm dev --experimental-https
 1. 生成一次独立密钥（`openssl rand -base64 32`），通过 `KNOWLEDGE_CORE_ACCESS_ENCRYPTION_KEY` 注入后端，用于加密保存 SMTP 和第三方应用凭据。各实例共用同一密钥，升级、备份和恢复时保留它及已有通知载荷密钥。不要将密钥放入前端环境或提交到仓库。
 2. 将 `KNOWLEDGE_CORE_WEB_ORIGIN` 和 `KNOWLEDGE_CORE_IDENTITY_WEB_BASE_URL` 设为相同的对外 HTTPS 地址。Compose 会从前者设置后者。后台「站点设置 → 邮件服务」中配置 SMTP 并测试发信，按需开启密码找回、注册验证和安全提醒。
 3. 在「站点设置 → 登录与注册」中将对应回调地址填入 GitHub、Google、QQ 互联或微信开放平台网站应用，录入应用凭据并逐项启用。微信使用电脑网页扫码。强制停用读者唯一登录渠道后，站主可在用户管理中为其签发重置链接，核实身份后私下交付。
-4. 在「安全管理」调整重试及限流阈值、查看事件、解除限制或临时封禁 IP。内存模式的计数器仅对当前进程有效，多实例请共用 Redis。反向代理应覆盖外部传入的转发头，`KNOWLEDGE_CORE_SERVER_TRUSTED_PROXIES` 只填可信代理 IP 或网段。前后端分开部署时，将 `/api/v1/*` 直接代理到 Go 服务，保留 Host、Origin 和真实来源 IP，避免多个读者共用一个限流额度。
+4. 在「安全管理」查看自动登录保护和 IP 限流规则，按需调整登录失败次数与记录保留天数、查看事件、解除限制或临时封禁 IP。内存模式的计数器仅对当前进程有效，多实例请共用 Redis。反向代理应覆盖外部传入的转发头，`KNOWLEDGE_CORE_SERVER_TRUSTED_PROXIES` 只填可信代理 IP 或网段。前后端分开部署时，将 `/api/v1/*` 直接代理到 Go 服务，保留 Host、Origin 和真实来源 IP，避免多个读者共用一个限流额度。
 
 ## 本地示例
 
