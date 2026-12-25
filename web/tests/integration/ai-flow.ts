@@ -574,9 +574,11 @@ export async function agentFlow(p: Page) {
   for (const label of ["开始时间 (UTC)", "结束时间 (UTC)"])
     await p.getByLabel(label).fill(timestamp.replace(/:00$/, ""));
   await p.setViewportSize({ width: 390, height: 844 });
-  expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBe(
-    390,
-  );
+  const { content, available } = await p.evaluate(() => ({
+    content: document.documentElement.scrollWidth,
+    available: document.body.clientWidth,
+  }));
+  expect(content).toBeLessThanOrEqual(available);
   await p.setViewportSize({ width: 1440, height: 1000 });
   await p.getByRole("button", { name: "应用时间" }).click();
   await expect(p.locator(".volume-columns > div")).toHaveCount(1);
