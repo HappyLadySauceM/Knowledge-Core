@@ -1179,6 +1179,134 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/admin/calls": {
+            "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "查询调用监控与审计",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "UTC 起始日期",
+                        "name": "start",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "UTC 结束日期（含）",
+                        "name": "end",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "maxLength": 150,
+                        "type": "string",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "maxLength": 200,
+                        "type": "string",
+                        "name": "failure",
+                        "in": "query"
+                    },
+                    {
+                        "maxLength": 40,
+                        "type": "string",
+                        "name": "group",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 23,
+                        "minimum": 0,
+                        "type": "integer",
+                        "name": "hour",
+                        "in": "query"
+                    },
+                    {
+                        "maxLength": 40,
+                        "type": "string",
+                        "name": "impact",
+                        "in": "query"
+                    },
+                    {
+                        "maxLength": 40,
+                        "type": "string",
+                        "name": "latency",
+                        "in": "query"
+                    },
+                    {
+                        "maxLength": 100,
+                        "type": "string",
+                        "name": "operation",
+                        "in": "query"
+                    },
+                    {
+                        "maxLength": 120,
+                        "type": "string",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "AI",
+                            "MCP"
+                        ],
+                        "type": "string",
+                        "name": "source",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "ok",
+                            "failed"
+                        ],
+                        "type": "string",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "maxLength": 100,
+                        "type": "string",
+                        "name": "target",
+                        "in": "query"
+                    },
+                    {
+                        "maxLength": 100,
+                        "type": "string",
+                        "name": "token",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/application.Report"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/comments": {
             "get": {
                 "security": [
@@ -6279,6 +6407,17 @@ const docTemplate = `{
                 }
             }
         },
+        "application.ArticleStats": {
+            "type": "object",
+            "properties": {
+                "Edits": {
+                    "type": "integer"
+                },
+                "Name": {
+                    "type": "string"
+                }
+            }
+        },
         "application.AuthSettings": {
             "type": "object",
             "properties": {
@@ -6308,14 +6447,23 @@ const docTemplate = `{
                 "DurationMS": {
                     "type": "integer"
                 },
+                "Failure": {
+                    "type": "string"
+                },
                 "ID": {
                     "type": "string"
+                },
+                "InputTokens": {
+                    "type": "integer"
                 },
                 "Kind": {
                     "type": "string"
                 },
                 "Model": {
                     "type": "string"
+                },
+                "OutputTokens": {
+                    "type": "integer"
                 },
                 "Success": {
                     "type": "boolean"
@@ -6374,6 +6522,44 @@ const docTemplate = `{
                 }
             }
         },
+        "application.Daily": {
+            "type": "object",
+            "properties": {
+                "AI": {
+                    "type": "integer"
+                },
+                "Active": {
+                    "type": "integer"
+                },
+                "Failures": {
+                    "type": "integer"
+                },
+                "Input": {
+                    "type": "integer"
+                },
+                "MCP": {
+                    "type": "integer"
+                },
+                "Measured": {
+                    "type": "integer"
+                },
+                "Output": {
+                    "type": "integer"
+                },
+                "Reported": {
+                    "type": "integer"
+                },
+                "Split": {
+                    "type": "integer"
+                },
+                "TimeMS": {
+                    "type": "integer"
+                },
+                "Tokens": {
+                    "type": "integer"
+                }
+            }
+        },
         "application.Dashboard": {
             "type": "object",
             "properties": {
@@ -6420,6 +6606,62 @@ const docTemplate = `{
                 },
                 "Title": {
                     "type": "string"
+                }
+            }
+        },
+        "application.Event": {
+            "type": "object",
+            "properties": {
+                "Added": {
+                    "type": "integer"
+                },
+                "Created": {
+                    "type": "integer"
+                },
+                "DurationMS": {
+                    "type": "integer"
+                },
+                "Failure": {
+                    "type": "string"
+                },
+                "ID": {
+                    "type": "string"
+                },
+                "Impact": {
+                    "type": "string"
+                },
+                "InputTokens": {
+                    "type": "integer"
+                },
+                "Name": {
+                    "type": "string"
+                },
+                "Operation": {
+                    "type": "string"
+                },
+                "OutputTokens": {
+                    "type": "integer"
+                },
+                "Removed": {
+                    "type": "integer"
+                },
+                "Source": {
+                    "type": "string"
+                },
+                "Success": {
+                    "type": "boolean"
+                },
+                "Target": {
+                    "type": "string"
+                },
+                "TargetName": {
+                    "type": "string"
+                },
+                "TokenID": {
+                    "type": "string"
+                },
+                "Tokens": {
+                    "type": "integer"
                 }
             }
         },
@@ -6569,6 +6811,23 @@ const docTemplate = `{
                 }
             }
         },
+        "application.KeyStats": {
+            "type": "object",
+            "properties": {
+                "Calls": {
+                    "type": "integer"
+                },
+                "Failures": {
+                    "type": "integer"
+                },
+                "Last": {
+                    "type": "integer"
+                },
+                "Name": {
+                    "type": "string"
+                }
+            }
+        },
         "application.MCPChange": {
             "type": "object",
             "properties": {
@@ -6589,7 +6848,13 @@ const docTemplate = `{
         "application.MCPLog": {
             "type": "object",
             "properties": {
+                "Added": {
+                    "type": "integer"
+                },
                 "Created": {
+                    "type": "integer"
+                },
+                "DurationMS": {
                     "type": "integer"
                 },
                 "Failure": {
@@ -6598,11 +6863,17 @@ const docTemplate = `{
                 "ID": {
                     "type": "string"
                 },
+                "Impact": {
+                    "type": "string"
+                },
                 "Name": {
                     "type": "string"
                 },
                 "Operation": {
                     "type": "string"
+                },
+                "Removed": {
+                    "type": "integer"
                 },
                 "Success": {
                     "type": "boolean"
@@ -6830,6 +7101,110 @@ const docTemplate = `{
                 }
             }
         },
+        "application.Report": {
+            "type": "object",
+            "properties": {
+                "Added": {
+                    "type": "integer"
+                },
+                "Articles": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/application.ArticleStats"
+                    }
+                },
+                "Comparable": {
+                    "type": "boolean"
+                },
+                "Compared": {
+                    "type": "integer"
+                },
+                "Current": {
+                    "$ref": "#/definitions/application.Totals"
+                },
+                "Days": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/application.Daily"
+                    }
+                },
+                "Failures": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "Groups": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "Hours": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "Impact": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "Keys": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/application.KeyStats"
+                    }
+                },
+                "Kinds": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "Latency": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "Legacy": {
+                    "type": "integer"
+                },
+                "Next": {
+                    "type": "string"
+                },
+                "P95": {
+                    "type": "integer"
+                },
+                "P99": {
+                    "type": "integer"
+                },
+                "Previous": {
+                    "$ref": "#/definitions/application.Totals"
+                },
+                "Removed": {
+                    "type": "integer"
+                },
+                "Rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/application.Event"
+                    }
+                },
+                "Tools": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "Unclassified": {
+                    "type": "integer"
+                }
+            }
+        },
         "application.Social": {
             "type": "object",
             "properties": {
@@ -6867,6 +7242,35 @@ const docTemplate = `{
                 },
                 "slug": {
                     "type": "string"
+                }
+            }
+        },
+        "application.Totals": {
+            "type": "object",
+            "properties": {
+                "AI": {
+                    "type": "integer"
+                },
+                "Active": {
+                    "type": "integer"
+                },
+                "Failures": {
+                    "type": "integer"
+                },
+                "MCP": {
+                    "type": "integer"
+                },
+                "Measured": {
+                    "type": "integer"
+                },
+                "Reported": {
+                    "type": "integer"
+                },
+                "TimeMS": {
+                    "type": "integer"
+                },
+                "Tokens": {
+                    "type": "integer"
                 }
             }
         },

@@ -71,7 +71,7 @@ func (s MCPStore) Log(ctx context.Context, l app.MCPLog, changes []app.MCPChange
 		if e := tx.Exec("DELETE FROM identity_mcp_logs WHERE created < ?", time.Unix(l.Created, 0).UTC().Truncate(24*time.Hour).AddDate(0, 0, -364).Unix()).Error; e != nil {
 			return e
 		}
-		return tx.Exec("INSERT INTO identity_mcp_logs(id,token_id,name,operation,target,success,created,target_name,failure,changes) VALUES(?,?,?,?,?,?,?,?,?,?)", l.ID, l.TokenID, l.Name, l.Operation, l.Target, l.Success, l.Created, l.TargetName, l.Failure, string(raw)).Error
+		return tx.Exec("INSERT INTO identity_mcp_logs(id,token_id,name,operation,target,success,created,target_name,failure,changes,duration_ms,impact,added,removed) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", l.ID, l.TokenID, l.Name, l.Operation, l.Target, l.Success, l.Created, l.TargetName, l.Failure, string(raw), l.DurationMS, l.Impact, l.Added, l.Removed).Error
 	})
 }
 
@@ -85,7 +85,7 @@ func (s MCPStore) history(ctx context.Context, since int64, token string) *gorm.
 
 func (s MCPStore) Logs(ctx context.Context, since int64, token string, offset, limit int) ([]app.MCPLog, error) {
 	rows := []app.MCPLog{}
-	e := s.history(ctx, since, token).Select("id,token_id,name,operation,target,success,created,target_name,failure").Order("created DESC,id").Offset(offset).Limit(min(limit, 100)).Find(&rows).Error
+	e := s.history(ctx, since, token).Select("id,token_id,name,operation,target,success,created,target_name,failure,duration_ms,impact,added,removed").Order("created DESC,id").Offset(offset).Limit(min(limit, 100)).Find(&rows).Error
 	return rows, e
 }
 
@@ -112,4 +112,23 @@ func (s MCPStore) Changes(ctx context.Context, id string) ([]app.MCPChange, erro
 	var changes []app.MCPChange
 	err := json.Unmarshal([]byte(raw), &changes)
 	return changes, err
+}
+
+// VisitLogs streams metadata in timeline order without loading change snapshots.
+// VisitLogs 按时间线顺序流式读取元数据，不加载变更快照。
+func (s MCPStore) VisitLogs(ctx context.Context, start, end int64, visit func(app.MCPLog)) error {
+	q := s.DB.WithContext(ctx).Table("identity_mcp_logs").Select("id,token_id,name,operation,target,success,created,target_name,failure,duration_ms,impact,added,removed").Where("created >= ? AND created < ?", start, end).Order("created DESC,id")
+	rows, err := q.Rows()
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var v app.MCPLog
+		if err := rows.Scan(&v.ID, &v.TokenID, &v.Name, &v.Operation, &v.Target, &v.Success, &v.Created, &v.TargetName, &v.Failure, &v.DurationMS, &v.Impact, &v.Added, &v.Removed); err != nil {
+			return err
+		}
+		visit(v)
+	}
+	return rows.Err()
 }

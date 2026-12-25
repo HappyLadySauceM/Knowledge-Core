@@ -29,6 +29,10 @@ type MCPChange struct {
 }
 
 type MCPLog struct {
+	DurationMS *int64 `json:"DurationMS"`
+	Impact     string `json:"Impact"`
+	Added      *int   `json:"Added"`
+	Removed    *int   `json:"Removed"`
 	TargetName string `json:"TargetName"`
 	Failure    string `json:"Failure"`
 	ID         string `json:"ID"`
@@ -54,6 +58,7 @@ type MCPStore interface {
 	Revoke(context.Context, string, string) error
 	Log(context.Context, MCPLog, []MCPChange) error
 	Changes(context.Context, string) ([]MCPChange, error)
+	VisitLogs(context.Context, int64, int64, func(MCPLog)) error
 	Logs(context.Context, int64, string, int, int) ([]MCPLog, error)
 	Usage(context.Context, string) ([]MCPUsage, error)
 }

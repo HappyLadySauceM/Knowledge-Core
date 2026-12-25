@@ -30,6 +30,7 @@ type auditInput struct {
 	Revisions                                     []int64
 }
 type callAudit struct {
+	started time.Time
 	log     identity.MCPLog
 	input   auditInput
 	before  any
@@ -88,7 +89,7 @@ func (s Services) resolveTitles(c *gin.Context, rows []identity.MCPLog) error {
 }
 
 func (a *access) beginAudit(ctx context.Context, op string, in auditInput) *callAudit {
-	d := &callAudit{log: identity.MCPLog{Operation: op, Target: in.ID}, input: in}
+	d := &callAudit{started: time.Now(), log: identity.MCPLog{Operation: op, Target: in.ID}, input: in}
 	if d.log.Target == "" {
 		d.log.Target = in.AssetID
 	}
@@ -349,6 +350,30 @@ func (a *access) audit(ctx context.Context, d *callAudit, v any, e error) {
 		d.result(v)
 	}
 	l := d.log
+	duration := time.Since(d.started).Milliseconds()
+	l.DurationMS = &duration
+	if l.Failure == "" {
+		switch l.Operation {
+		case "save_draft":
+			l.Impact = "edit"
+			if d.input.ID == "" {
+				l.Impact = "create"
+			}
+		case "upload", "upload_bytes":
+			if _, ok := v.(media.AssetView); ok {
+				l.Impact = "upload"
+			}
+		case "publish", "unpublish", "delete_article":
+			l.Impact = l.Operation
+		case "create_page", "update_page", "restore_page", "reset_page":
+			l.Impact = "page"
+		}
+		for _, change := range d.changes {
+			if change.FullText {
+				l.Added, l.Removed = lineDelta(change.Before, change.After)
+			}
+		}
+	}
 	if len(l.Target) > 100 || strings.Contains(l.Target, "kc_") || redact(l.Target) != l.Target {
 		l.Target = ""
 	}
@@ -375,6 +400,7 @@ var toolNamePattern = regexp.MustCompile("^[a-z_]{1,64}$")
 
 func (a *access) auditRejected(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		start := time.Now()
 		result, err := next(ctx, method, req)
 		call, ok := req.(*mcp.CallToolRequest)
 		if !ok || call.Params == nil {
@@ -395,11 +421,50 @@ func (a *access) auditRejected(next mcp.MethodHandler) mcp.MethodHandler {
 		}
 		var in auditInput
 		_ = json.Unmarshal(call.Params.Arguments, &in)
-		d := &callAudit{log: identity.MCPLog{Operation: name, Target: in.ID, Failure: "参数格式不符合工具要求"}}
+		d := &callAudit{started: start, log: identity.MCPLog{Operation: name, Target: in.ID, Failure: "参数格式不符合工具要求"}}
 		if err != nil {
 			d.log.Failure = "工具不存在或密钥未获授权"
 		}
 		a.audit(ctx, d, nil, nil)
 		return result, err
 	}
+}
+
+// lineDelta counts line edits with a bounded Myers search. Unknown counts stay null.
+// lineDelta 用有界 Myers 搜索统计行增删，超出计算预算时保留空值。
+func lineDelta(before, after string) (*int, *int) {
+	a := strings.SplitAfter(before, "\n")
+	b := strings.SplitAfter(after, "\n")
+	if a[len(a)-1] == "" {
+		a = a[:len(a)-1]
+	}
+	if b[len(b)-1] == "" {
+		b = b[:len(b)-1]
+	}
+	n, m := len(a), len(b)
+	if n == 0 || m == 0 {
+		return &m, &n
+	}
+	const limit = 2000
+	v := make([]int, limit*2+3)
+	for d := 0; d <= min(n+m, limit); d++ {
+		for k := -d; k <= d; k += 2 {
+			i := k + limit + 1
+			x := v[i-1] + 1
+			if k == -d || (k != d && v[i-1] < v[i+1]) {
+				x = v[i+1]
+			}
+			y := x - k
+			for x < n && y < m && a[x] == b[y] {
+				x++
+				y++
+			}
+			v[i] = x
+			if x >= n && y >= m {
+				added, removed := (d+m-n)/2, (d+n-m)/2
+				return &added, &removed
+			}
+		}
+	}
+	return nil, nil
 }

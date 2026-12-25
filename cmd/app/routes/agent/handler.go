@@ -84,6 +84,7 @@ func (s Services) Register(engine *gin.Engine, origin string, owners *org.Servic
 		return
 	}
 	admin := engine.Group("/api/v1/admin", middleware.NoStore(), middleware.IdentityAuth(s.MCP.Auth), middleware.SiteOwner(owners), middleware.SameOriginCSRF(origin))
+	admin.GET("/calls", s.callReport)
 	admin.GET("/ai/settings", func(c *gin.Context) { v, e := s.AI.Config(c.Request.Context()); respond(c, v, e) })
 	admin.GET("/ai/usage", func(c *gin.Context) { v, e := s.AI.Usage(c.Request.Context()); respond(c, v, e) })
 	admin.PUT("/ai/settings", endpoint(func(ctx context.Context, in ai.Input) (any, error) { return nil, s.AI.Save(ctx, in) }))
@@ -183,8 +184,9 @@ func (s Services) Register(engine *gin.Engine, origin string, owners *org.Servic
 			c.AbortWithStatus(403)
 			return
 		}
+		d := a.beginAudit(c.Request.Context(), "upload_bytes", auditInput{ID: c.Param("id")})
 		v, e := s.Media.UploadBytes(c.Request.Context(), a.t.Actor, a.site, c.Param("id"), c.Request.Body)
-		a.audit(c.Request.Context(), a.beginAudit(c.Request.Context(), "upload_bytes", auditInput{ID: c.Param("id")}), v, e)
+		a.audit(c.Request.Context(), d, v, e)
 		respond(c, v, e)
 	})
 }
@@ -394,3 +396,59 @@ func postMcpContract() {}
 // @Success 200 {object} common.BaseResponse
 // @Router /api/v1/mcp/uploads/{id}/bytes [put]
 func putMcpUploadsBytesContract() {}
+
+// callReport returns the filtered audit timeline and its statistics.
+// callReport 返回筛选后的审计时间线和统计。
+// @Summary 查询调用监控与审计
+// @Tags agent
+// @Security SessionCookie
+// @Param start query string true "UTC 起始日期"
+// @Param end query string true "UTC 结束日期（含）"
+// @Param filter query ai.Filter false "联动筛选"
+// @Success 200 {object} common.BaseResponse{data=ai.Report}
+// @Router /api/v1/admin/calls [get]
+func (s Services) callReport(c *gin.Context) {
+	var filter ai.Filter
+	start, e1 := time.Parse(time.DateOnly, c.Query("start"))
+	last, e2 := time.Parse(time.DateOnly, c.Query("end"))
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	oldest := today.AddDate(0, 0, -364)
+	if e1 != nil || e2 != nil || start.Before(oldest) || last.After(today) || last.Before(start) || c.ShouldBindQuery(&filter) != nil {
+		common.Fail(c, common.NewBadRequest("请检查日期和筛选条件", nil))
+		return
+	}
+	end := last.AddDate(0, 0, 1)
+	from := start.Add(-end.Sub(start))
+	if from.Before(oldest) {
+		from = start
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 20*time.Second)
+	defer cancel()
+	report, err := s.AI.ReportCalls(ctx, from.Unix(), start.Unix(), end.Unix(), filter, func(visit func(ai.Event)) error {
+		return s.MCP.Store.VisitLogs(ctx, from.Unix(), end.Unix(), func(l identity.MCPLog) {
+			visit(ai.Event{ID: l.ID, Source: "MCP", Name: l.Name, TokenID: l.TokenID, Created: l.Created, Success: l.Success, Operation: l.Operation, Target: l.Target, TargetName: l.TargetName, Failure: l.Failure, DurationMS: l.DurationMS, Impact: l.Impact, Added: l.Added, Removed: l.Removed})
+		})
+	})
+	if err != nil {
+		respond(c, nil, err)
+		return
+	}
+	var missing []identity.MCPLog
+	for _, v := range report.Rows {
+		if v.Source == "MCP" && v.TargetName == "" && v.Target != "" {
+			missing = append(missing, identity.MCPLog{ID: v.ID, Operation: v.Operation, Target: v.Target})
+		}
+	}
+	if err = s.resolveTitles(c, missing); err != nil {
+		respond(c, nil, err)
+		return
+	}
+	for _, l := range missing {
+		for i, v := range report.Rows {
+			if v.ID == l.ID {
+				report.Rows[i].TargetName = l.TargetName
+			}
+		}
+	}
+	respond(c, report, nil)
+}

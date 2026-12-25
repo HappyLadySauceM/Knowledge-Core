@@ -88,7 +88,7 @@ func (s Store) Finish(ctx context.Context, call app.Call) error {
 		if err := tx.Exec("UPDATE agent_ai_usage SET failures=failures+?,tokens=tokens+? WHERE day=? AND kind=?", f, call.Tokens, day, call.Kind).Error; err != nil {
 			return err
 		}
-		return tx.Exec("INSERT INTO agent_ai_calls(id,created,kind,model,tokens,success,duration_ms) VALUES(?,?,?,?,?,?,?)", call.ID, call.Created, call.Kind, call.Model, call.Tokens, call.Success, call.DurationMS).Error
+		return tx.Exec("INSERT INTO agent_ai_calls(id,created,kind,model,tokens,success,duration_ms,input_tokens,output_tokens,failure) VALUES(?,?,?,?,?,?,?,?,?,?)", call.ID, call.Created, call.Kind, call.Model, call.Tokens, call.Success, call.DurationMS, call.InputTokens, call.OutputTokens, call.Failure).Error
 	})
 }
 
@@ -103,4 +103,23 @@ func (s Store) Usage(ctx context.Context) ([]app.Usage, error) {
 	since := time.Now().UTC().AddDate(0, 0, -364).Format(time.DateOnly)
 	e := s.DB.WithContext(ctx).Table("agent_ai_usage").Where("day >= ?", since).Order("day DESC,kind").Find(&rows).Error
 	return rows, e
+}
+
+// VisitCalls streams metadata in timeline order without loading change snapshots.
+// VisitCalls 按时间线顺序流式读取元数据，不加载变更快照。
+func (s Store) VisitCalls(ctx context.Context, start, end int64, visit func(app.Call)) error {
+	q := s.DB.WithContext(ctx).Table("agent_ai_calls").Select("id,created,kind,model,tokens,success,duration_ms,input_tokens,output_tokens,failure").Where("created >= ? AND created < ?", start, end).Order("created DESC,id")
+	rows, err := q.Rows()
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var v app.Call
+		if err := rows.Scan(&v.ID, &v.Created, &v.Kind, &v.Model, &v.Tokens, &v.Success, &v.DurationMS, &v.InputTokens, &v.OutputTokens, &v.Failure); err != nil {
+			return err
+		}
+		visit(v)
+	}
+	return rows.Err()
 }
