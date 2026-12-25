@@ -149,10 +149,11 @@
   isolation: isolate;
 }
 .slogan > div:first-child {
+  container-type: inline-size;
   width: 57%;
 }
 .slogan h1 {
-  font-size: clamp(26px, 2.6vw, 42px);
+  font-size: clamp(17px, 12cqw, 42px);
   font-weight: 850;
   line-height: 1.32;
   letter-spacing: -1px;
@@ -1468,5 +1469,59 @@
     box-shadow: none;
     margin-top: 6px;
     border-radius: 14px;
+  }
+}
+
+#articles {
+  scroll-margin-top: 20px;
+}
+.journal .pagination {
+  position: relative;
+  justify-content: center;
+  margin-top: 16px;
+  gap: 8px;
+}
+.journal .pagination a {
+  justify-content: center;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 6px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--card);
+  font-weight: 500;
+}
+.pagination svg {
+  width: 19px;
+}
+.journal .pagination :is(.previous, .next) {
+  position: absolute;
+  width: 80px;
+}
+.pagination .previous {
+  left: 0;
+}
+.pagination .next {
+  right: 0;
+}
+.journal .pagination a:is(:hover, [aria-current]) {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+@media (max-width: 600px) {
+  .journal .pagination {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .journal .pagination a {
+    min-width: 34px;
+  }
+  .journal .pagination :is(.previous, .next) {
+    position: static;
+    width: auto;
+  }
+  .journal .pagination .jump {
+    display: none;
   }
 }
