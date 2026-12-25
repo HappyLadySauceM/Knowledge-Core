@@ -1089,6 +1089,57 @@ a.reference-card:is(:hover, :focus-visible) {
   cursor: pointer;
   color: var(--primary);
 }
+.preferences .update-summary {
+  background: linear-gradient(115deg, color-mix(in srgb, var(--primary) 6%, var(--card)), var(--card));
+}
+.update-notes {
+  border-top: 1px solid var(--border);
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+}
+.update-notes > * {
+  margin-top: 12px;
+}
+.preferences .update-notes :is(h1, h2, h3, h4) {
+  margin-top: 22px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.update-notes :is(h1, h2):not(:first-child) {
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
+}
+.update-notes :is(ul, ol) {
+  list-style: revert;
+  padding-left: 1.4em;
+}
+.update-notes li + li {
+  margin-top: 8px;
+}
+.update-notes li::marker,
+.update-notes a {
+  color: var(--primary);
+}
+.update-notes a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.update-notes code {
+  border-radius: 4px;
+  padding: 2px 5px;
+}
+.update-notes blockquote {
+  border-left: 3px solid var(--primary);
+  padding-left: 12px;
+}
+.update-notes table {
+  display: block;
+  overflow-x: auto;
+}
+.update-notes :is(th, td) {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+}
 .agent-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
