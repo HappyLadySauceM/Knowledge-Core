@@ -23,7 +23,7 @@ import {
   PenTool,
 } from "lucide-react";
 import type { Article, Site, Term } from "@/lib/api/types";
-import Image from "next/image";
+import { MediaImage } from "@/components/media-image";
 import Link from "next/link";
 import { colorFor } from "@/lib/headings";
 import { CoverImage, Spotlight } from "./reading-tools";
@@ -101,6 +101,7 @@ export function Mosaic({ site, all, names }: Info) {
               const Icon = icons[t.icon] || Folder;
               return (
                 <Link
+                  prefetch={false}
                   key={t.slug}
                   href={"/categories/" + t.slug}
                   style={{ backgroundColor: t.color || "var(--primary)" }}
@@ -149,11 +150,9 @@ export function Rail({ site, all, names }: Info) {
     <aside className="rail">
       <section className="profile">
         {site.avatar ? (
-          <Image
+          <MediaImage
             width={96}
             height={96}
-            unoptimized
-            loading="eager"
             src={file(site.avatar)}
             alt={author}
           />
@@ -163,14 +162,14 @@ export function Rail({ site, all, names }: Info) {
         <h2>{author}</h2>
         <p>{site.bio || site.description}</p>
         <div>
-          <Link href="/archives">
+          <Link prefetch={false} href="/archives">
             文章<b>{all.length}</b>
           </Link>
-          <Link href="/categories">
+          <Link prefetch={false} href="/categories">
             分类
             <b>{new Set(all.map((a) => a.category).filter(Boolean)).size}</b>
           </Link>
-          <Link href="/tags">
+          <Link prefetch={false} href="/tags">
             标签<b>{tags.length}</b>
           </Link>
         </div>
@@ -199,6 +198,7 @@ export function Rail({ site, all, names }: Info) {
           <div className="chips">
             {tags.map((t) => (
               <Link
+                prefetch={false}
                 style={{ color: colorFor(t.slug, t.color) }}
                 key={t.slug}
                 href={"/tags/" + t.slug}
@@ -217,7 +217,12 @@ export function Rail({ site, all, names }: Info) {
               最近发布
             </h3>
             {all.slice(0, 4).map((a) => (
-              <Link className="recent" key={a.id} href={href(a)}>
+              <Link
+                prefetch={false}
+                className="recent"
+                key={a.id}
+                href={href(a)}
+              >
                 <Cover a={a} />
                 {a.title}
               </Link>
@@ -229,7 +234,12 @@ export function Rail({ site, all, names }: Info) {
               文章归档
             </h3>
             {Array.from(months, ([m, n]) => (
-              <Link key={m} className="row" href={"/archives#" + m}>
+              <Link
+                prefetch={false}
+                key={m}
+                className="row"
+                href={"/archives#" + m}
+              >
                 {m}
                 <span>{n} 篇</span>
               </Link>

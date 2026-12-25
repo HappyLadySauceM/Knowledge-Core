@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import Image from "next/image";
+import { MediaImage } from "@/components/media-image";
 import { ArrowUpRight, Copy, Plus, Link2 } from "lucide-react";
 import { api, APIError, message } from "@/lib/api/client";
 import type { Site, Friend } from "@/lib/api/types";
@@ -85,11 +85,10 @@ function FriendFields({
 function Portrait({ item }: { item: Friend }) {
   const [failed, set] = useState("");
   return item.avatar && failed !== item.avatar ? (
-    <Image
+    <MediaImage
       src={item.avatar}
       width={48}
       height={48}
-      unoptimized
       referrerPolicy="no-referrer"
       alt=""
       className="size-12 shrink-0 rounded-full object-cover"

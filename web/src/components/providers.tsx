@@ -106,6 +106,7 @@ export function SafeLink(props: React.ComponentProps<typeof Link>) {
   const guard = useGuard();
   return (
     <Link
+      prefetch={false}
       {...props}
       onNavigate={(event) => {
         if (!guard.canLeave()) {

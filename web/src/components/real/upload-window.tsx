@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { FileText, UploadCloud, X } from "lucide-react";
 import { api, uploadBytes, message } from "@/lib/api/client";
 import type { Asset, Upload } from "@/lib/api/types";
-import { ask } from "../desk-data";
+import { invalidateMedia, ask } from "../desk-data";
 import { Button } from "../ui/button";
 import { Modal } from "../ui/modal";
 
@@ -161,8 +161,7 @@ export function UploadWindow({
         }
       }
       if (saved.length) {
-        void client.invalidateQueries({ queryKey: ["/admin/dashboard"] });
-        void client.invalidateQueries({ queryKey: ["files"] });
+        void invalidateMedia(client);
         onSaved(saved, uploaded);
       }
       if (remaining.length) {

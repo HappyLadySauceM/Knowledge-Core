@@ -19,6 +19,8 @@ export type Article = {
   minutes?: number;
   word_count: number;
   cover: string;
+  cover_generation?: number;
+  cover_public?: boolean;
   summary: string;
   featured: number;
   closed: boolean;

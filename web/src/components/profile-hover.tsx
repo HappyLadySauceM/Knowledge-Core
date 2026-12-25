@@ -69,6 +69,7 @@ function Details({
           <strong className="block truncate text-base">{p.display_name}</strong>
           {username && (
             <Link
+              prefetch={false}
               className="flex items-center gap-1 text-sm text-muted-foreground hover:text-primary"
               href={"/u/" + username}
             >
@@ -147,6 +148,7 @@ export function CommentAvatar({ comment: v }: { comment: Comment }) {
   return v.username ? (
     <ProfileHover username={v.username}>
       <Link
+        prefetch={false}
         className="comment-avatar"
         aria-label={v.nickname + " 的公开资料"}
         href={"/u/" + v.username}

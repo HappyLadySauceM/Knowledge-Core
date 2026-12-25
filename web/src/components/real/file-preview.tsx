@@ -1,6 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
-import Image from "next/image";
+import { imageBytes, MediaImage } from "../media-image";
 import { useRef, useEffect, useState } from "react";
 import DOMPurify from "dompurify";
 import {
@@ -19,14 +19,6 @@ const PdfReader = dynamic(() => import("../workspace/pdf-reader"), {
 });
 export const fileBytes = (id: string) =>
   "/api/v1/admin/files/" + encodeURIComponent(id) + "/bytes";
-export function imageBytes(asset: Asset) {
-  return asset.visibility === "public" && asset.kind === "image"
-    ? "/api/v1/files/" +
-        encodeURIComponent(asset.id) +
-        "/bytes?v=" +
-        asset.generation
-    : fileBytes(asset.id);
-}
 export function FilePreview({
   asset,
   images = [],
@@ -40,7 +32,6 @@ export function FilePreview({
 }) {
   const [content, setContent] = useState<{
       file: Blob;
-      url: string;
       text?: string;
       office?: OfficePreview;
       signal: AbortSignal;
@@ -58,23 +49,22 @@ export function FilePreview({
     document.addEventListener("fullscreenchange", sync);
     return () => document.removeEventListener("fullscreenchange", sync);
   }, []);
-  const source = imageBytes(asset);
+  const source =
+    asset.kind === "image" ? imageBytes(asset) : fileBytes(asset.id);
   const extension = asset.name.split(".").at(-1)?.toLowerCase() ?? "";
   useEffect(() => {
+    if (asset.kind === "image") return;
     const lease = previewLease();
-    let url = "";
     async function load() {
       if (asset.size > 20 * 1024 * 1024)
         throw new Error("文件超过 20 MiB 预览限额，请下载查看。");
       const file = await assetBytes(source, 20 * 1024 * 1024, lease.signal);
-      url = URL.createObjectURL(file);
       const value: {
         file: Blob;
-        url: string;
         text?: string;
         office?: OfficePreview;
         signal: AbortSignal;
-      } = { file, url, signal: lease.signal };
+      } = { file, signal: lease.signal };
       if (["txt", "md"].includes(extension)) {
         if (file.size > 1024 * 1024)
           throw new Error("文本超过 1 MiB 预览限额。");
@@ -121,9 +111,8 @@ export function FilePreview({
     });
     return () => {
       lease.abort();
-      if (url) URL.revokeObjectURL(url);
     };
-  }, [asset.id, asset.generation, asset.size, extension, source]);
+  }, [asset.id, asset.generation, asset.size, asset.kind, extension, source]);
   const chosen = content?.office?.sheets?.[sheet];
   return (
     <Modal
@@ -136,8 +125,6 @@ export function FilePreview({
       <div className="space-y-4">
         {error ? (
           <p role="alert">{error}</p>
-        ) : !content ? (
-          <p role="status">正在读取文件…</p>
         ) : asset.kind === "image" ? (
           <div
             ref={frame}
@@ -213,11 +200,12 @@ export function FilePreview({
                 drag.current = null;
               }}
             >
-              <Image
+              <MediaImage
                 draggable={false}
                 className="mx-auto"
-                unoptimized
-                src={content.url}
+                src={source}
+                original={zoom > 1}
+                onError={() => setError("图片无法加载，请下载查看。")}
                 alt={asset.name}
                 width={1200}
                 height={800}
@@ -229,6 +217,8 @@ export function FilePreview({
               />
             </div>
           </div>
+        ) : !content ? (
+          <p role="status">正在读取文件…</p>
         ) : extension === "pdf" ? (
           <PdfReader file={content.file} signal={content.signal} />
         ) : content.text !== undefined ? (

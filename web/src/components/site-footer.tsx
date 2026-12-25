@@ -2,7 +2,7 @@
 import { useState, type CSSProperties } from "react";
 import { socialLinks, platforms } from "./social";
 import { FaGithub } from "react-icons/fa6";
-import Image from "next/image";
+import { MediaImage } from "@/components/media-image";
 import { file } from "./blog-home";
 import Link from "next/link";
 import { RefreshCw, ShieldCheck } from "lucide-react";
@@ -47,7 +47,7 @@ export function SiteFooter({
   const avatar = (
     <span className="footer-portrait">
       {portrait ? (
-        <Image alt="" width={50} height={50} src={file(portrait)} unoptimized />
+        <MediaImage alt="" width={50} height={50} src={file(portrait)} />
       ) : (
         (site.nickname || site.title || "站").slice(0, 1)
       )}
@@ -215,7 +215,9 @@ function Rotation({
   return (
     <div className="friend-rotation">
       <strong className="flex items-center gap-2">
-        <Link href="/links">{title}</Link>
+        <Link prefetch={false} href="/links">
+          {title}
+        </Link>
         {count > 3 && (
           <button
             type="button"
@@ -241,7 +243,9 @@ function Rotation({
           );
         })}
       </div>
-      <Link href="/links">{count ? "更多" : "申请友链"}</Link>
+      <Link prefetch={false} href="/links">
+        {count ? "更多" : "申请友链"}
+      </Link>
     </div>
   );
 }

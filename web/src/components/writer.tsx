@@ -14,7 +14,7 @@ import {
   SheetDescription,
 } from "./ui/sheet";
 import { Popover } from "radix-ui";
-import Image from "next/image";
+import { MediaImage } from "@/components/media-image";
 import { UploadWindow } from "./real/upload-window";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -504,13 +504,12 @@ function Editor({ initial }: { initial?: Article }) {
                   aria-label="查看封面"
                   className="block cursor-zoom-in"
                 >
-                  <Image
+                  <MediaImage
                     className="cover-preview"
                     loading="eager"
                     src={"/api/v1/admin/files/" + value.cover + "/bytes"}
                     width={1050}
                     height={270}
-                    unoptimized
                     alt="文章封面"
                     style={{ objectPosition: value.cover_position || "center" }}
                   />

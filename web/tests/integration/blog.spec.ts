@@ -389,7 +389,7 @@ test("旧链接、媒体私有保护、封面、搜索与删除", async ({ page:
     await p.getByRole("button", { name: /^cover-new.png/ }).click();
     await expect(p.getByAltText(alt, { exact: true })).toHaveAttribute(
       "src",
-      url,
+      url + "?thumb=" + (name === "分享图片" ? 640 : 160),
     );
     await p.getByRole("button", { name: "移除" + name }).click();
     await expect(p.getByAltText(alt, { exact: true })).toHaveCount(0);
@@ -1214,4 +1214,130 @@ test("切换管理页复用短期列表缓存", async ({ page }) => {
       await expect(page.getByText("正在读取用户…")).toHaveCount(0);
   }
   expect(requests).toHaveLength(1);
+});
+
+test("文章与媒体库切页复用缩略图，私有副本重新鉴权", async ({
+  page,
+  request,
+}) => {
+  await login(page);
+  const token = (await (await page.request.get("/api/v1/auth/csrf")).json())
+    .data.token;
+  const headers = { "X-CSRF-Token": token, Origin: new URL(page.url()).origin };
+  const raw = await readFile("public/hero-valley.webp");
+  const admin = "/api/v1/admin/";
+  const upload = await page.request.post(admin + "uploads", {
+    headers,
+    data: { name: "valley.webp", size: raw.length },
+  });
+  const id = (await upload.json()).data.id;
+  const saved = await page.request.put(admin + "uploads/" + id + "/bytes", {
+    headers: { ...headers, "Content-Type": "application/octet-stream" },
+    data: raw,
+  });
+  const asset = (await saved.json()).data;
+  const file = admin + "files/" + asset.id;
+  const thumb = file + "/bytes?thumb=160";
+  const privateImage = await page.request.get(thumb);
+  expect(privateImage.headers()["cache-control"]).toContain("no-cache");
+  const conditional = {
+    headers: { "If-None-Match": privateImage.headers().etag },
+  };
+  expect((await page.request.get(thumb, conditional)).status()).toBe(304);
+  expect((await request.get(thumb, conditional)).status()).toBe(401);
+  const nav = page.locator(".sidebar:visible nav");
+  const go = async (name: string) => {
+    await nav.getByRole("link", { name, exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+  };
+  await page.goto("/admin/media");
+  const tile = page.locator('.thumbnail img[alt="valley.webp"]');
+  await expect(tile).toHaveJSProperty("naturalWidth", 640);
+  const privateURL = await tile.evaluate((img: HTMLImageElement) => img.src);
+  expect(privateURL).toContain(file + "/bytes?");
+  await go("友链管理");
+  await go("媒体库");
+  await expect(tile).toHaveJSProperty("naturalWidth", 640);
+  const transfers = await page.evaluate(
+    (url) =>
+      (performance.getEntriesByName(url) as PerformanceResourceTiming[]).map(
+        (entry) => entry.transferSize,
+      ),
+    privateURL,
+  );
+  // A 304 counts as 300 bytes of headers in Chromium Resource Timing.
+  // Chromium 对 304 只计入 300 字节的响应头。
+  expect(transfers.filter((bytes) => bytes > 300)).toHaveLength(1);
+  expect(
+    (
+      await page.request.patch(file, {
+        headers,
+        data: { visibility: "public", expected_generation: asset.generation },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  const title = "缩略图复用";
+  const post = await page.request.post(admin + "articles", {
+    headers,
+    data: {
+      title,
+      slug: "cache-test",
+      body: "图片",
+      cover: asset.id,
+      tags: [],
+    },
+  });
+  expect(post.ok(), await post.text()).toBeTruthy();
+  const summary = await page.request.get(
+    admin +
+      "articles?page=1&compact=1&covers=1&q=" +
+      encodeURIComponent("图片"),
+  );
+  const row = (await summary.json()).data.rows.find(
+    (a: { title: string }) => a.title === title,
+  );
+  expect(row.word_count).toBe(2);
+  expect(row.body || "").toBe("");
+  expect(row.cover_public).toBe(true);
+  expect(row.cover_generation).toBeGreaterThan(asset.generation);
+  const preloads: string[] = [];
+  page.on("request", (r) => {
+    if (r.headers()["next-router-prefetch"]) preloads.push(r.url());
+  });
+  await page.goto("/admin/posts");
+  const start = await page.evaluate(() => performance.timeOrigin);
+  for (const [name, locator, width] of [
+    [
+      "全部文章",
+      page.locator("tr").filter({ hasText: title }).locator("img.list-cover"),
+      160,
+    ],
+    ["媒体库", tile, 640],
+  ] as const) {
+    if (width === 640) await go(name);
+    const read = async () => {
+      await expect(locator).toHaveJSProperty("naturalWidth", width);
+      return locator.evaluate(async (el: HTMLImageElement) => {
+        await el.decode();
+        return (
+          performance.getEntriesByName(el.src) as PerformanceResourceTiming[]
+        ).map((r) => ({ bytes: r.encodedBodySize, transfer: r.transferSize }));
+      });
+    };
+    const first = await read();
+    expect(first[0].transfer).toBeGreaterThan(0);
+    expect(first[0].bytes).toBeGreaterThan(0);
+    await expect(locator).toHaveAttribute("loading", "lazy");
+    await expect(locator).toHaveAttribute("data-ready", "");
+    expect(first[0].bytes).toBeLessThan(raw.length);
+    await go("友链管理");
+    await go(name);
+    const second = await read();
+    expect(second.length).toBeGreaterThan(0);
+    expect(second.filter((r) => r.transfer > 0)).toEqual([first[0]]);
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(start);
+  }
+  expect(preloads).toEqual([]);
 });

@@ -268,7 +268,15 @@ function createDocument({ initial }: Props) {
       isValidLink: (href) =>
         assetURL.test(href) || defaultUrlTransform(href) !== "",
     },
-    resolveFileUrl: async (url) => resolve(url),
+    resolveFileUrl: async (url): Promise<string> => {
+      if (!assetURL.test(url)) return url;
+      let image = false;
+      editor.forEachBlock((block) => {
+        image = block.type === "image" && block.props.url === url;
+        return !image;
+      });
+      return resolve(url) + (image ? "?thumb=1600" : "");
+    },
   });
   const groups = new Map<
     string,

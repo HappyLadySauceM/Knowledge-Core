@@ -86,6 +86,7 @@ function Pagination({
       {page > 1 && (
         <>
           <Link
+            prefetch={false}
             className="previous"
             href={href(page - 1)}
             aria-label="上一页"
@@ -93,7 +94,12 @@ function Pagination({
           >
             <ChevronLeft />
           </Link>
-          <Link className="jump" href={href(1)} aria-label="第一页">
+          <Link
+            prefetch={false}
+            className="jump"
+            href={href(1)}
+            aria-label="第一页"
+          >
             <ChevronsLeft />
           </Link>
         </>
@@ -102,6 +108,7 @@ function Pagination({
         const n = first + i;
         return (
           <Link
+            prefetch={false}
             key={n}
             href={href(n)}
             aria-current={n === page ? "page" : undefined}
@@ -112,10 +119,16 @@ function Pagination({
       })}
       {page < total && (
         <>
-          <Link className="jump" href={href(total)} aria-label="最后一页">
+          <Link
+            prefetch={false}
+            className="jump"
+            href={href(total)}
+            aria-label="最后一页"
+          >
             <ChevronsRight />
           </Link>
           <Link
+            prefetch={false}
             className="next"
             href={href(page + 1)}
             aria-label="下一页"
@@ -168,7 +181,7 @@ export async function generateMetadata({
     site.seo_description ||
     site.description;
   const image = a?.cover || site.share_image_asset_id;
-  const images = image ? [origin() + file(image)] : [];
+  const images = image ? [origin() + file(image) + "?thumb=1600"] : [];
   const url = canonical(path, (await searchParams).page);
   return {
     metadataBase: new URL(origin()),
@@ -203,7 +216,7 @@ export async function generateMetadata({
       description,
       images,
     },
-    icons: site.icon ? { icon: file(site.icon) } : undefined,
+    icons: site.icon ? { icon: file(site.icon) + "?thumb=160" } : undefined,
     alternates: {
       canonical: part === "search" ? undefined : url,
       types: { "application/rss+xml": "/rss.xml" },
@@ -281,7 +294,7 @@ export default async function Blog({ params, searchParams }: Props) {
       (t) => t.kind === "categories" && all.some((a) => a.category === t.slug),
     );
   const postLink = (a: Article) => (
-    <Link key={a.id} href={href(a)} className="issue">
+    <Link prefetch={false} key={a.id} href={href(a)} className="issue">
       <Opening />
       <Cover a={a} />
       <div>
@@ -338,7 +351,7 @@ export default async function Blog({ params, searchParams }: Props) {
                   site.seo_description ||
                   site.description,
                 a,
-                image ? origin() + file(image) : undefined,
+                image ? origin() + file(image) + "?thumb=1600" : undefined,
               ),
             ).replaceAll("<", "\\u003c"),
           }}
@@ -378,6 +391,7 @@ export default async function Blog({ params, searchParams }: Props) {
         {!part || (part === "categories" && slug) ? (
           <div className="category-tabs">
             <Link
+              prefetch={false}
               aria-current={!part ? "page" : undefined}
               href="/"
               scroll={false}
@@ -386,6 +400,7 @@ export default async function Blog({ params, searchParams }: Props) {
             </Link>
             {categories.map((t) => (
               <Link
+                prefetch={false}
                 key={t.slug}
                 href={"/categories/" + encodeURIComponent(t.slug)}
                 scroll={false}
@@ -425,7 +440,7 @@ export default async function Blog({ params, searchParams }: Props) {
                     {date(v).slice(0, 7)}
                   </h2>
                 ) : null}
-                <Link className="archive" href={href(v)}>
+                <Link prefetch={false} className="archive" href={href(v)}>
                   {date(v)} {v.title}
                   <ArrowUpRight size={17} />
                 </Link>
@@ -437,6 +452,7 @@ export default async function Blog({ params, searchParams }: Props) {
           <div className="chips directory">
             {Array.from(counts, ([k, n]) => (
               <Link
+                prefetch={false}
                 key={k}
                 style={{
                   color: colorFor(
@@ -511,7 +527,10 @@ export default async function Blog({ params, searchParams }: Props) {
               {site.nickname || site.title} · {date(a)} · 约{" "}
               {Math.max(1, Math.ceil(a.body.length / 450))} 分钟阅读{" "}
               {a.category && (
-                <Link href={"/categories/" + encodeURIComponent(a.category)}>
+                <Link
+                  prefetch={false}
+                  href={"/categories/" + encodeURIComponent(a.category)}
+                >
                   {name("categories", a.category)}
                 </Link>
               )}
@@ -527,6 +546,7 @@ export default async function Blog({ params, searchParams }: Props) {
             <div className="chips">
               {a.tags?.map((t) => (
                 <Link
+                  prefetch={false}
                   key={t}
                   style={{
                     color: colorFor(
@@ -543,13 +563,13 @@ export default async function Blog({ params, searchParams }: Props) {
             </div>
             <nav className="neighbors">
               {all[index + 1] && (
-                <Link href={href(all[index + 1])}>
+                <Link prefetch={false} href={href(all[index + 1])}>
                   <Cover a={all[index + 1]} />
                   上一篇 · {all[index + 1].title}
                 </Link>
               )}
               {index > 0 && (
-                <Link href={href(all[index - 1])}>
+                <Link prefetch={false} href={href(all[index - 1])}>
                   <Cover a={all[index - 1]} />
                   下一篇 · {all[index - 1].title}
                 </Link>
@@ -564,7 +584,12 @@ export default async function Blog({ params, searchParams }: Props) {
                       .filter((v) => v.id !== a.id && v.category === a.category)
                       .slice(0, 2)
                       .map((v) => (
-                        <Link key={v.id} className="recent" href={href(v)}>
+                        <Link
+                          prefetch={false}
+                          key={v.id}
+                          className="recent"
+                          href={href(v)}
+                        >
                           <Cover a={v} />
                           {v.title}
                         </Link>

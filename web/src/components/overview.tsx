@@ -157,7 +157,9 @@ function Trend({ trend }: { trend: Record<string, number> }) {
 export function Overview() {
   const stats = useStats(),
     terms = useTerms(),
-    posts = useData<{ rows: Article[] }>("/admin/articles?page=1&limit=5"),
+    posts = useData<{ rows: Article[] }>(
+      "/admin/articles?page=1&compact=1&limit=5",
+    ),
     comments = useData<{ rows: Comment[] }>(
       "/admin/comments?page=1&status=pending&limit=4",
     );

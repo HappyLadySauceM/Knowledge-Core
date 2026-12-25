@@ -21,7 +21,7 @@ import { SafeLink } from "./providers";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "./ui/sheet";
 import { AssetPicker } from "./real/files";
 import { fileBytes } from "./real/file-preview";
-import Image from "next/image";
+import { imageBytes, MediaImage } from "@/components/media-image";
 import { defaultUrlTransform } from "react-markdown";
 function Resource({
   r,
@@ -73,11 +73,10 @@ function Resource({
           </SheetDescription>
           <div className="sheet-scroll">
             {file.data?.kind === "image" && (
-              <Image
-                unoptimized
+              <MediaImage
                 width={620}
                 height={360}
-                src={fileBytes(file.data.id)}
+                src={imageBytes(file.data)}
                 alt={file.data.name}
                 className="rounded-xl object-contain max-h-[36vh]"
               />
@@ -426,8 +425,7 @@ export function NoteTools({
                   ) : (
                     <>
                       {version.cover && (
-                        <Image
-                          unoptimized
+                        <MediaImage
                           alt="文章封面"
                           width={900}
                           height={270}
