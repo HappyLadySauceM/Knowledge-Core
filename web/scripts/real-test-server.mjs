@@ -166,13 +166,13 @@ try {
         'data: {"choices":[{"delta":{"content":"公开文章的回答"}}]}\n\n',
       );
       res.end(
-        'data: {"choices":[],"usage":{"total_tokens":18}}\n\ndata: [DONE]\n\n',
+        'data: {"choices":[],"usage":{"total_tokens":18,"prompt_tokens":12,"completion_tokens":6}}\n\ndata: [DONE]\n\n',
       );
     } else {
       res.writeHead(200, { "Content-Type": "application/json" }).end(
         JSON.stringify({
           choices: [{ message: { content: "生成的文章摘要" } }],
-          usage: { total_tokens: 8 },
+          usage: { total_tokens: 8, prompt_tokens: 5, completion_tokens: 3 },
         }),
       );
     }

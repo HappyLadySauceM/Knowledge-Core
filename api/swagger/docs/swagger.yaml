@@ -23,6 +23,13 @@ definitions:
           $ref: '#/definitions/application.MCPLog'
         type: array
     type: object
+  application.ArticleStats:
+    properties:
+      Edits:
+        type: integer
+      Name:
+        type: string
+    type: object
   application.AuthSettings:
     properties:
       Channels:
@@ -42,12 +49,18 @@ definitions:
         type: integer
       DurationMS:
         type: integer
+      Failure:
+        type: string
       ID:
         type: string
+      InputTokens:
+        type: integer
       Kind:
         type: string
       Model:
         type: string
+      OutputTokens:
+        type: integer
       Success:
         type: boolean
       Tokens:
@@ -85,6 +98,31 @@ definitions:
       title:
         type: string
     type: object
+  application.Daily:
+    properties:
+      AI:
+        type: integer
+      Active:
+        type: integer
+      Failures:
+        type: integer
+      Input:
+        type: integer
+      MCP:
+        type: integer
+      Measured:
+        type: integer
+      Output:
+        type: integer
+      Reported:
+        type: integer
+      Split:
+        type: integer
+      TimeMS:
+        type: integer
+      Tokens:
+        type: integer
+    type: object
   application.Dashboard:
     properties:
       categories:
@@ -116,6 +154,43 @@ definitions:
         type: string
       Title:
         type: string
+    type: object
+  application.Event:
+    properties:
+      Added:
+        type: integer
+      Created:
+        type: integer
+      DurationMS:
+        type: integer
+      Failure:
+        type: string
+      ID:
+        type: string
+      Impact:
+        type: string
+      InputTokens:
+        type: integer
+      Name:
+        type: string
+      Operation:
+        type: string
+      OutputTokens:
+        type: integer
+      Removed:
+        type: integer
+      Source:
+        type: string
+      Success:
+        type: boolean
+      Target:
+        type: string
+      TargetName:
+        type: string
+      TokenID:
+        type: string
+      Tokens:
+        type: integer
     type: object
   application.FriendInput:
     properties:
@@ -215,6 +290,17 @@ definitions:
       Version:
         type: integer
     type: object
+  application.KeyStats:
+    properties:
+      Calls:
+        type: integer
+      Failures:
+        type: integer
+      Last:
+        type: integer
+      Name:
+        type: string
+    type: object
   application.MCPChange:
     properties:
       After:
@@ -228,16 +314,24 @@ definitions:
     type: object
   application.MCPLog:
     properties:
+      Added:
+        type: integer
       Created:
+        type: integer
+      DurationMS:
         type: integer
       Failure:
         type: string
       ID:
         type: string
+      Impact:
+        type: string
       Name:
         type: string
       Operation:
         type: string
+      Removed:
+        type: integer
       Success:
         type: boolean
       Target:
@@ -386,6 +480,75 @@ definitions:
       version:
         type: integer
     type: object
+  application.Report:
+    properties:
+      Added:
+        type: integer
+      Articles:
+        additionalProperties:
+          $ref: '#/definitions/application.ArticleStats'
+        type: object
+      Comparable:
+        type: boolean
+      Compared:
+        type: integer
+      Current:
+        $ref: '#/definitions/application.Totals'
+      Days:
+        additionalProperties:
+          $ref: '#/definitions/application.Daily'
+        type: object
+      Failures:
+        additionalProperties:
+          type: integer
+        type: object
+      Groups:
+        additionalProperties:
+          type: integer
+        type: object
+      Hours:
+        items:
+          type: integer
+        type: array
+      Impact:
+        additionalProperties:
+          type: integer
+        type: object
+      Keys:
+        additionalProperties:
+          $ref: '#/definitions/application.KeyStats'
+        type: object
+      Kinds:
+        additionalProperties:
+          type: integer
+        type: object
+      Latency:
+        additionalProperties:
+          type: integer
+        type: object
+      Legacy:
+        type: integer
+      Next:
+        type: string
+      P95:
+        type: integer
+      P99:
+        type: integer
+      Previous:
+        $ref: '#/definitions/application.Totals'
+      Removed:
+        type: integer
+      Rows:
+        items:
+          $ref: '#/definitions/application.Event'
+        type: array
+      Tools:
+        additionalProperties:
+          type: integer
+        type: object
+      Unclassified:
+        type: integer
+    type: object
   application.Social:
     properties:
       label:
@@ -411,6 +574,25 @@ definitions:
         type: integer
       slug:
         type: string
+    type: object
+  application.Totals:
+    properties:
+      AI:
+        type: integer
+      Active:
+        type: integer
+      Failures:
+        type: integer
+      MCP:
+        type: integer
+      Measured:
+        type: integer
+      Reported:
+        type: integer
+      TimeMS:
+        type: integer
+      Tokens:
+        type: integer
     type: object
   application.Usage:
     properties:
@@ -2006,6 +2188,87 @@ paths:
       summary: 逐篇批量发布、撤回或删除
       tags:
       - content
+  /api/v1/admin/calls:
+    get:
+      parameters:
+      - description: UTC 起始日期
+        in: query
+        name: start
+        required: true
+        type: string
+      - description: UTC 结束日期（含）
+        in: query
+        name: end
+        required: true
+        type: string
+      - in: query
+        maxLength: 150
+        name: cursor
+        type: string
+      - in: query
+        maxLength: 200
+        name: failure
+        type: string
+      - in: query
+        maxLength: 40
+        name: group
+        type: string
+      - in: query
+        maximum: 23
+        minimum: 0
+        name: hour
+        type: integer
+      - in: query
+        maxLength: 40
+        name: impact
+        type: string
+      - in: query
+        maxLength: 40
+        name: latency
+        type: string
+      - in: query
+        maxLength: 100
+        name: operation
+        type: string
+      - in: query
+        maxLength: 120
+        name: q
+        type: string
+      - enum:
+        - AI
+        - MCP
+        in: query
+        name: source
+        type: string
+      - enum:
+        - ok
+        - failed
+        in: query
+        name: status
+        type: string
+      - in: query
+        maxLength: 100
+        name: target
+        type: string
+      - in: query
+        maxLength: 100
+        name: token
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/application.Report'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: 查询调用监控与审计
+      tags:
+      - agent
   /api/v1/admin/comments:
     get:
       parameters:

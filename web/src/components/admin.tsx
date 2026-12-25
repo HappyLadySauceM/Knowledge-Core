@@ -168,7 +168,9 @@ function Commands({ show }: { show: OpenPreferences }) {
   );
 }
 export function Admin({ section, id }: { section: string; id?: string }) {
-  const [folded, fold] = useState(Boolean(id) && section !== "ai"),
+  const [folded, fold] = useState(
+      Boolean(id) && section !== "ai" && section !== "calls",
+    ),
     [open, set] = useState(false),
     [error, fail] = useState(""),
     session = useSession(),
@@ -323,7 +325,7 @@ export function Admin({ section, id }: { section: string; id?: string }) {
           ) : section === "security" ? (
             <SecurityAdmin />
           ) : section === "calls" ? (
-            <CallDetails mcp={id === "mcp"} />
+            <CallDetails />
           ) : section === "pages" ? (
             <PageAdmin id={id} layout={show} />
           ) : section === "users" ? (

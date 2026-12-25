@@ -123,3 +123,43 @@ func TestAgentAccessAndLimits(t *testing.T) {
 		})
 	}
 }
+
+func TestCallMetricsStorage(t *testing.T) {
+	for _, db := range []string{"sqlite", "postgres"} {
+		t.Run(db, func(t *testing.T) {
+			f := organizationFixture(t, db)
+			models := infra.Store{DB: f.db}
+			tools := idinfra.MCPStore{DB: f.db}
+			now := time.Now().UTC()
+			start := now.Unix()
+			duration := int64(0)
+			input, output := 11, 4
+			if err := models.Reserve(f.ctx, "summary", "", ai.Settings{}, now); err != nil {
+				t.Fatal(err)
+			}
+			if err := models.Finish(f.ctx, ai.Call{ID: "model", Created: start, Kind: "summary", Tokens: 15, InputTokens: &input, OutputTokens: &output, Success: true}); err != nil {
+				t.Fatal(err)
+			}
+			if err := tools.Log(f.ctx, id.MCPLog{ID: "tool", TokenID: "key", Created: start, Success: true, DurationMS: &duration, Impact: "edit", Added: &input, Removed: &output}, nil); err != nil {
+				t.Fatal(err)
+			}
+			if err := tools.Log(f.ctx, id.MCPLog{ID: "earlier", Created: start - 1}, nil); err != nil {
+				t.Fatal(err)
+			}
+			var calls []ai.Call
+			if err := models.VisitCalls(f.ctx, start, start+1, func(c ai.Call) { calls = append(calls, c) }); err != nil {
+				t.Fatal(err)
+			}
+			if len(calls) != 1 || calls[0].InputTokens == nil || calls[0].OutputTokens == nil || *calls[0].InputTokens != input || *calls[0].OutputTokens != output {
+				t.Fatalf("token usage lost: %+v", calls)
+			}
+			var logs []id.MCPLog
+			if err := tools.VisitLogs(f.ctx, start, start+1, func(l id.MCPLog) { logs = append(logs, l) }); err != nil {
+				t.Fatal(err)
+			}
+			if len(logs) != 1 || logs[0].DurationMS == nil || *logs[0].DurationMS != 0 || logs[0].Added == nil || logs[0].Removed == nil || *logs[0].Added != input || *logs[0].Removed != output || logs[0].Impact != "edit" {
+				t.Fatalf("audit measures lost: %+v", logs)
+			}
+		})
+	}
+}

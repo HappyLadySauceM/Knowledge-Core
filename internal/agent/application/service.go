@@ -11,10 +11,12 @@ import (
 )
 
 var (
-	Invalid     = errors.New("invalid configuration or input")
-	Conflict    = errors.New("configuration changed")
-	Limited     = errors.New("quota exceeded")
-	Unavailable = errors.New("model unavailable")
+	ErrProviderAuth     = errors.New("provider authentication failed")
+	ErrProviderResponse = errors.New("invalid provider response")
+	Invalid             = errors.New("invalid configuration or input")
+	Conflict            = errors.New("configuration changed")
+	Limited             = errors.New("quota exceeded")
+	Unavailable         = errors.New("model unavailable")
 )
 
 type Settings struct {
@@ -47,14 +49,22 @@ type Usage struct {
 	Failures int64  `json:"Failures"`
 	Tokens   int64  `json:"Tokens"`
 }
+type TokenUsage struct {
+	Total  int  `json:"total_tokens"`
+	Input  *int `json:"prompt_tokens"`
+	Output *int `json:"completion_tokens"`
+}
 type Call struct {
-	ID         string `json:"ID"`
-	Created    int64  `json:"Created"`
-	Kind       string `json:"Kind"`
-	Model      string `json:"Model"`
-	Tokens     int    `json:"Tokens"`
-	Success    bool   `json:"Success"`
-	DurationMS int64  `json:"DurationMS"`
+	InputTokens  *int   `json:"InputTokens"`
+	OutputTokens *int   `json:"OutputTokens"`
+	Failure      string `json:"Failure"`
+	ID           string `json:"ID"`
+	Created      int64  `json:"Created"`
+	Kind         string `json:"Kind"`
+	Model        string `json:"Model"`
+	Tokens       int    `json:"Tokens"`
+	Success      bool   `json:"Success"`
+	DurationMS   int64  `json:"DurationMS"`
 }
 
 type Store interface {
@@ -62,6 +72,7 @@ type Store interface {
 	Save(context.Context, Settings, string) error
 	Reserve(context.Context, string, string, Settings, time.Time) error
 	Finish(context.Context, Call) error
+	VisitCalls(context.Context, int64, int64, func(Call)) error
 	Calls(context.Context, int64, int) ([]Call, error)
 	Usage(context.Context) ([]Usage, error)
 }
@@ -69,7 +80,7 @@ type Provider interface {
 	Ready() bool
 	Validate(string) error
 	Seal(string, string) (string, error)
-	Generate(context.Context, Settings, string, string, []Message, bool, func(string) error) (int, error)
+	Generate(context.Context, Settings, string, string, []Message, bool, func(string) error) (TokenUsage, error)
 }
 type Service struct {
 	store    Store
@@ -149,7 +160,25 @@ func (s *Service) call(ctx context.Context, c Settings, key, kind, visitor, mode
 	tokens, e := s.provider.Generate(ctx, c, key, model, msg, kind == "chat", emit)
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
-	call := Call{ID: rand.Text(), Created: now.Unix(), Kind: kind, Model: model, Tokens: tokens, Success: e == nil, DurationMS: time.Since(start).Milliseconds()}
+	call := Call{ID: rand.Text(), Created: now.Unix(), Kind: kind, Model: model, Tokens: tokens.Total, InputTokens: tokens.Input, OutputTokens: tokens.Output, Success: e == nil, DurationMS: time.Since(start).Milliseconds()}
+	if e != nil {
+		switch {
+		case errors.Is(ctx.Err(), context.Canceled):
+			call.Failure = "请求已取消"
+		case errors.Is(ctx.Err(), context.DeadlineExceeded), errors.Is(e, context.DeadlineExceeded):
+			call.Failure = "模型请求超时"
+		case errors.Is(e, Limited):
+			call.Failure = "模型服务限流"
+		case errors.Is(e, Invalid):
+			call.Failure = "模型请求参数无效"
+		case errors.Is(e, ErrProviderAuth):
+			call.Failure = "模型服务认证失败"
+		case errors.Is(e, ErrProviderResponse):
+			call.Failure = "模型返回格式错误或响应不完整"
+		default:
+			call.Failure = "模型服务不可用"
+		}
+	}
 	if s.store.Finish(cleanup, call) != nil || e != nil {
 		return Unavailable
 	}

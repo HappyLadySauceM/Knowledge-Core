@@ -37,3 +37,21 @@ func TestToolScopes(t *testing.T) {
 		}
 	}
 }
+
+func TestAuditLineDelta(t *testing.T) {
+	for _, tc := range []struct {
+		before, after  string
+		added, removed int
+	}{
+		{"", "one\ntwo\n", 2, 0}, {"one\ntwo", "", 0, 2}, {"a\nb\nc\nd", "x\nb\nc\ny\nz", 3, 2}, {"a\n", "a", 1, 1}, {"a\na\nb", "a\nb", 0, 1},
+	} {
+		a, r := lineDelta(tc.before, tc.after)
+		if a == nil || r == nil || *a != tc.added || *r != tc.removed {
+			t.Fatalf("incorrect counts for %q -> %q", tc.before, tc.after)
+		}
+	}
+	a, r := lineDelta("before", strings.Repeat("new\n", 2100))
+	if a != nil || r != nil {
+		t.Fatal("unmeasured change reported as exact")
+	}
+}

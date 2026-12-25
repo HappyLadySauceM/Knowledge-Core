@@ -81,23 +81,22 @@ type completion struct {
 	Choices []struct {
 		Message, Delta app.Message
 	}
-	Usage struct {
-		Total int `json:"total_tokens"`
-	}
+	Usage app.TokenUsage
 	Error json.RawMessage
 }
 
-func (p *Provider) Generate(ctx context.Context, c app.Settings, secret, model string, msg []app.Message, stream bool, emit func(string) error) (int, error) {
+func (p *Provider) Generate(ctx context.Context, c app.Settings, secret, model string, msg []app.Message, stream bool, emit func(string) error) (app.TokenUsage, error) {
+	var usage app.TokenUsage
 	if !p.Ready() || p.Validate(c.URL) != nil {
-		return 0, app.Unavailable
+		return usage, app.Unavailable
 	}
 	b, e := base64.StdEncoding.DecodeString(secret)
 	if e != nil {
-		return 0, app.Unavailable
+		return usage, app.Unavailable
 	}
 	key, e := p.box.Open(nil, nil, b, []byte(c.URL))
 	if e != nil {
-		return 0, app.Unavailable
+		return usage, app.Unavailable
 	}
 	payload := map[string]any{"messages": msg, "model": model, "max_tokens": c.Output, "stream": stream}
 	if stream {
@@ -106,7 +105,7 @@ func (p *Provider) Generate(ctx context.Context, c app.Settings, secret, model s
 	data, _ := json.Marshal(payload)
 	req, e := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(c.URL, "/")+"/chat/completions", bytes.NewReader(data))
 	if e != nil {
-		return 0, app.Invalid
+		return usage, app.Invalid
 	}
 	req.Header.Set("Authorization", "Bearer "+string(key))
 	req.Header.Set("Content-Type", "application/json")
@@ -117,19 +116,41 @@ func (p *Provider) Generate(ctx context.Context, c app.Settings, secret, model s
 	client := http.Client{Transport: t, Timeout: 85 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, e := client.Do(req)
 	if e != nil {
-		return 0, app.Unavailable
+		if errors.Is(e, context.DeadlineExceeded) {
+			return usage, context.DeadlineExceeded
+		}
+		return usage, app.Unavailable
 	}
 	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case 401, 403:
+		return usage, app.ErrProviderAuth
+	case 400, 422:
+		return usage, app.Invalid
+	case 429:
+		return usage, app.Limited
+	case 408, 504:
+		return usage, context.DeadlineExceeded
+	}
 	if resp.StatusCode != 200 {
-		return 0, app.Unavailable
+		return usage, app.Unavailable
 	}
 	body := io.LimitReader(resp.Body, 4<<20)
-	var total, size int
+	var size int
 	read := func(v completion) error {
 		if len(v.Error) > 0 && string(v.Error) != "null" {
 			return app.Unavailable
 		}
-		total = max(total, v.Usage.Total)
+		if v.Usage.Input != nil {
+			usage.Input = v.Usage.Input
+		}
+		if v.Usage.Output != nil {
+			usage.Output = v.Usage.Output
+		}
+		usage.Total = max(usage.Total, v.Usage.Total)
+		if usage.Input != nil && usage.Output != nil && usage.Total == 0 {
+			usage.Total = *usage.Input + *usage.Output
+		}
 		if len(v.Choices) == 0 {
 			return nil
 		}
@@ -149,9 +170,9 @@ func (p *Provider) Generate(ctx context.Context, c app.Settings, secret, model s
 	if !stream || strings.Contains(resp.Header.Get("Content-Type"), "application/json") {
 		var v completion
 		if json.NewDecoder(body).Decode(&v) != nil || read(v) != nil || size == 0 {
-			return total, app.Unavailable
+			return usage, app.ErrProviderResponse
 		}
-		return total, nil
+		return usage, nil
 	}
 	scan := bufio.NewScanner(body)
 	scan.Buffer(nil, 1<<20)
@@ -162,15 +183,15 @@ func (p *Provider) Generate(ctx context.Context, c app.Settings, secret, model s
 		}
 		value = strings.TrimSpace(value)
 		if value == "[DONE]" && size > 0 {
-			return total, nil
+			return usage, nil
 		}
 		var v completion
 		if json.Unmarshal([]byte(value), &v) != nil {
-			return total, app.Unavailable
+			return usage, app.ErrProviderResponse
 		}
 		if e := read(v); e != nil {
-			return total, e
+			return usage, e
 		}
 	}
-	return total, errors.New("incomplete stream")
+	return usage, app.ErrProviderResponse
 }
