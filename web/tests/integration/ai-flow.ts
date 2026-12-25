@@ -424,7 +424,13 @@ export async function agentFlow(p: Page) {
   await expect(calls).not.toContainText("delete_article");
   await p.getByRole("button", { name: "上一页", exact: true }).click();
   await expect(calls).toContainText("delete_article");
-  await chart.getByRole("button", { name: /删除/ }).click();
+  await chart.getByRole("listitem").filter({ hasText: "删除" }).click();
+  await p.getByRole("slider").click();
+  await p.getByRole("slider").press("Enter");
+  await p.getByText("活跃密钥", { exact: true }).click();
+  await expect(p.getByRole("button", { name: "清除筛选" })).toHaveCount(0);
+  await expect(calls).toContainText("update_page");
+  await p.getByLabel("筛选 MCP 类型").selectOption("删除");
   await expect(p.getByText("类型 · 删除 ×")).toBeVisible();
   await expect(calls).not.toContainText("update_page");
   await p.getByLabel("搜索调用").fill(article.ID);
@@ -533,7 +539,7 @@ export async function agentFlow(p: Page) {
   await expect(calls).toContainText("输入 12 · 输出 6");
   await expect(calls).not.toContainText("delete_article");
   await p.getByRole("button", { name: "清除筛选" }).click();
-  await p.getByRole("button", { name: /全部失败/ }).click();
+  await p.getByLabel("调用结果").selectOption("failed");
   await expect(calls).toContainText("版本冲突");
   await expect(calls).not.toContainText("delete_article");
   await p.getByRole("button", { name: "清除筛选" }).click();

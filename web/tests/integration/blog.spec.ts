@@ -555,7 +555,11 @@ test("站主资料、搜索、批量发布和移动导航", async ({ page: p }) 
   ).toBeVisible();
   await p.goto("/admin");
   await p.getByLabel("统计周期", { exact: true }).selectOption("7");
-  await expect(p.getByLabel("AI 统计周期")).toHaveValue("30");
+  await expect(p.getByRole("slider", { name: "每日发布数量" })).toHaveAttribute(
+    "aria-valuemax",
+    "7",
+  );
+  await expect(p.getByLabel("AI 统计周期")).toHaveCount(0);
   await p.getByRole("link", { name: "站点设置" }).click();
   await expect(p).toHaveURL(/\/admin\/settings$/);
   await expect(p.getByRole("heading", { name: "站点设置" })).toBeVisible();
