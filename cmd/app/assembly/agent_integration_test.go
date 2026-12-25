@@ -75,7 +75,7 @@ func TestAgentAccessAndLimits(t *testing.T) {
 				t.Fatal("revoked token still accepted")
 			}
 			store := infra.Store{DB: f.db}
-			s := ai.New(store, infra.NewProvider(base64.StdEncoding.EncodeToString(make([]byte, 32)), ""), nil)
+			s := ai.New(store, infra.NewProvider(base64.StdEncoding.EncodeToString(make([]byte, 32))), nil)
 			view, e := s.Config(ctx)
 			if e != nil || view.Chat || view.HasKey {
 				t.Fatal(e)

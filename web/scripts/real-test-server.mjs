@@ -184,8 +184,6 @@ try {
     env: {
       ...env,
       KNOWLEDGE_CORE_ACCESS_ENCRYPTION_KEY: Buffer.alloc(32, 2).toString("base64"),
-      KNOWLEDGE_CORE_AI_TRUSTED_BASE_URL:
-        "http://127.0.0.1:" + (apiPort - 1) + "/v1",
     },
   });
   await ready(`http://127.0.0.1:${apiPort}/readyz`);

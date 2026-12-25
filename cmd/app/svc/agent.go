@@ -71,7 +71,7 @@ func (s *ServiceContext) configureAgent(db config.DatabaseConfig) {
 			slog.Warn("AI key file unavailable", "error", err)
 		}
 	}
-	provider := infra.NewProvider(secret, os.Getenv("KNOWLEDGE_CORE_AI_TRUSTED_BASE_URL"))
+	provider := infra.NewProvider(secret)
 	s.AI = app.New(infra.Store{DB: s.DB}, provider, s.searchPublished)
 }
 

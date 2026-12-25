@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -18,13 +19,15 @@ func TestEndpointIsolation(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { requests.Add(1); http.Redirect(w, r, "/redirect", 307) }))
 	defer server.Close()
 	secret := base64.StdEncoding.EncodeToString(make([]byte, 32))
-	p := NewProvider(secret, server.URL)
-	if p.Validate("http://example.com/v1") == nil || p.Validate("https://key@example.com") == nil {
-		t.Fatal("unsafe URL")
+	p := NewProvider(secret)
+	for _, endpoint := range []string{"https://key@example.com", "http://8.8.8.8/v1", "file:///tmp/model", "https://169.254.169.254", "https://[fd00:ec2::254]", "https://[fe80::1]", "https://100.100.100.200", "https://0.0.0.0", "https://168.63.129.16"} {
+		if p.Validate(t.Context(), endpoint) == nil {
+			t.Errorf("unsafe URL %s", endpoint)
+		}
 	}
-	for _, addr := range []string{"127.0.0.1:80", "[::1]:80", "169.254.169.254:80", "192.168.1.1:80"} {
-		if _, e := publicDial(context.Background(), "tcp", addr); e != app.Unavailable {
-			t.Fatal(addr, e)
+	for _, endpoint := range []string{server.URL, "http://[::1]:8080/v1", "http://192.168.1.1:8080/v1", "https://10.0.0.2/v1", "http://[fd00::1]/v1", "https://api.openai.com/v1"} {
+		if p.Validate(t.Context(), endpoint) != nil {
+			t.Errorf("rejected model %s", endpoint)
 		}
 	}
 	key, _ := p.Seal(server.URL, "test")
@@ -54,7 +57,7 @@ func TestCancelStream(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	p := NewProvider(base64.StdEncoding.EncodeToString(make([]byte, 32)), server.URL)
+	p := NewProvider(base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	key, _ := p.Seal(server.URL, "fixture")
 	var first string
 	_, e := p.Generate(ctx, app.Settings{URL: server.URL, Output: 100}, key, "test", nil, true, func(text string) error { first = text; cancel(); return nil })
@@ -62,4 +65,25 @@ func TestCancelStream(t *testing.T) {
 		t.Fatal("unexpected stream result", e)
 	}
 	<-finished
+}
+
+func TestModelDNSChanges(t *testing.T) {
+	p := NewProvider("")
+	ip := netip.MustParseAddr("192.168.1.25")
+	p.lookup = func(context.Context, string, string) ([]netip.Addr, error) { return []netip.Addr{ip}, nil }
+	const endpoint = "http://model.local:3425/v1"
+	if err := p.Validate(t.Context(), endpoint); err != nil {
+		t.Fatal(err)
+	}
+	ip = netip.MustParseAddr("::ffff:8.8.8.8")
+	if p.Validate(t.Context(), endpoint) != app.Invalid {
+		t.Fatal("accepted public HTTP")
+	}
+	if _, err := p.dialModel(t.Context(), "tcp", "model.local:3425", false); err != app.Unavailable {
+		t.Fatal("accepted changed HTTP address")
+	}
+	ip = netip.MustParseAddr("169.254.169.254")
+	if _, err := p.dialModel(t.Context(), "tcp", "model.local:443", true); err != app.Unavailable {
+		t.Fatal("accepted link-local HTTPS address")
+	}
 }

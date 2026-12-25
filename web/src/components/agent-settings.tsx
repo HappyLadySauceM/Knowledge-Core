@@ -110,8 +110,9 @@ function Models({ config, mark }: Mark & { config: Config }) {
               </label>
               {v.URL.startsWith("http:") && (
                 <small>
-                  仅在隔离网络中使用 HTTP。请在 API 部署环境中将
-                  KNOWLEDGE_CORE_AI_TRUSTED_BASE_URL 设为上方完整地址。
+                  HTTP
+                  仅支持内网或本机地址。请确保服务器能解析并访问该地址，公网接口请使用
+                  HTTPS。
                 </small>
               )}
               <label>
