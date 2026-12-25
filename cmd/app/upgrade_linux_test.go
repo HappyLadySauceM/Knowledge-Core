@@ -81,3 +81,19 @@ func TestMaintenanceGate(t *testing.T) {
 		t.Fatal("gateway still closed")
 	}
 }
+
+func TestPanelImagePriority(t *testing.T) {
+	j := journal{Build: buildInfo{Version: "v2.3.0"}}
+	for _, v := range []string{"", "v2.2.9", "v2.3.0", "v2.4.0-rc.1", "latest"} {
+		if j.needsPanelImage(v) {
+			t.Errorf("unexpected image activation %s", v)
+		}
+	}
+	if !j.needsPanelImage("v2.10.0") {
+		t.Fatal("newer stable image was ignored")
+	}
+	j.Jobs = []version.Job{{Actor: "1panel", Target: version.Target{Version: "v2.10.0"}, From: "v2.3.0", Phase: "failed"}}
+	if j.needsPanelImage("v2.10.0") || !j.needsPanelImage("v2.10.1") {
+		t.Fatal("retry policy did not distinguish image versions")
+	}
+}
