@@ -95,8 +95,8 @@ function Models({ config, mark }: Mark & { config: Config }) {
               </h2>
               {!v.Ready && (
                 <p role="alert">
-                  尚未配置部署密钥 KNOWLEDGE_CORE_AI_ENCRYPTION_KEY，配置后重启
-                  API 即可启用。
+                  模型密钥加密不可用，请检查数据目录权限或
+                  KNOWLEDGE_CORE_AI_ENCRYPTION_KEY 格式，修复后重启 API。
                 </p>
               )}
               <label>
@@ -108,12 +108,18 @@ function Models({ config, mark }: Mark & { config: Config }) {
                   onChange={(e) => update({ URL: e.target.value })}
                 />
               </label>
+              {v.URL.startsWith("http:") && (
+                <small>
+                  仅在隔离网络中使用 HTTP。请在 API 部署环境中将
+                  KNOWLEDGE_CORE_AI_TRUSTED_BASE_URL 设为上方完整地址。
+                </small>
+              )}
               <label>
                 API Key
                 <input
                   type="password"
                   autoComplete="new-password"
-                  disabled={clear || !v.Ready}
+                  disabled={clear}
                   placeholder={
                     v.HasKey ? "已加密保存，留空保持不变" : "输入服务商密钥"
                   }

@@ -79,7 +79,6 @@ knowledge-core restore --sqlite-path /srv/knowledge-restored/knowledge-core.db \
 
 ## AI 与 MCP 凭据
 
-数据库备份包含加密的模型凭据、MCP 授权摘要和开关。将 API 的
-`KNOWLEDGE_CORE_AI_ENCRYPTION_KEY` 单独安全备份。恢复时向所有 API 实例提供相同的密钥，
+数据库备份包含加密的模型凭据、MCP 授权摘要和开关。请单独安全备份 API 的 `KNOWLEDGE_CORE_AI_ENCRYPTION_KEY`。未配置时，SQLite 使用数据库文件路径追加 `.ai-key` 的文件，PostgreSQL 使用 API 工作目录下的 `data/knowledge-core.ai-key`。自动生成的密钥文件也需单独备份，恢复到原位置并仅允许 API 账号读写（0600）。恢复时向所有 API 实例提供相同的密钥，
 否则需在「AI 设置」重新录入模型凭据。恢复旧备份可能恢复已撤销的授权，开放流量前
 应在隔离环境关闭 MCP，并核对、撤销或重新签发访问令牌。聊天记录不在数据库备份中。

@@ -7,6 +7,8 @@
 
 /configs/config.yaml
 /data/
+*.ai-key
+.kc-ai-*
 /bin/
 /coverage.out
 /coverage.html
