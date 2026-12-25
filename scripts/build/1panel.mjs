@@ -43,6 +43,7 @@ service.labels = { createdBy: "Apps" };
 service.ports = ["127.0.0.1:${PANEL_APP_PORT_HTTP}:3000"];
 service.environment = {
   GIN_MODE: "release",
+  KNOWLEDGE_CORE_PANEL_IMAGE: version,
   KNOWLEDGE_CORE_WEB_ORIGIN: "${KC_SITE_URL}",
   KNOWLEDGE_CORE_IDENTITY_WEB_BASE_URL: "${KC_SITE_URL}",
 };
@@ -62,7 +63,7 @@ try {
   const detail = join(root, version.slice(1));
   await mkdir(detail + "/configs", { recursive: true });
   await mkdir(detail + "/scripts");
-  for (const name of ["data.yml", "README.md"])
+  for (const name of ["data.yml", "README.md", "sync.py"])
     await copyFile(template + "/" + name, root + "/" + name);
   await copyFile(template + "/form.yml", detail + "/data.yml");
   await copyFile(
