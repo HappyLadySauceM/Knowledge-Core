@@ -18,9 +18,8 @@ test("手机端读者注册、修改资料和密码、退出及回跳", async ({
   await page.getByRole("button", { name: /个人中心/ }).click();
   const drawer = page.getByRole("dialog", { name: "个人中心" });
   await expect(drawer).toBeVisible();
-  expect(await drawer.evaluate((el) => el.getBoundingClientRect().width)).toBe(
-    await page.evaluate(() => document.body.clientWidth),
-  );
+  const width = await page.evaluate(() => document.body.clientWidth);
+  await expect(drawer).toHaveCSS("width", width + "px");
   await expect(drawer.getByRole("link", { name: "管理后台" })).toHaveCount(0);
   await expect(page).toHaveURL(/\/?\?page=1$/);
   await expect(drawer.getByLabel("评论昵称")).toBeVisible();
