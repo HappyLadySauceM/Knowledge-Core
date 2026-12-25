@@ -5,6 +5,24 @@ definitions:
       Enabled:
         type: boolean
     type: object
+  agent.callPage-application_Call:
+    properties:
+      More:
+        type: boolean
+      Rows:
+        items:
+          $ref: '#/definitions/application.Call'
+        type: array
+    type: object
+  agent.callPage-application_MCPLog:
+    properties:
+      More:
+        type: boolean
+      Rows:
+        items:
+          $ref: '#/definitions/application.MCPLog'
+        type: array
+    type: object
   application.AuthSettings:
     properties:
       Channels:
@@ -16,6 +34,23 @@ definitions:
       Ready:
         type: boolean
       Version:
+        type: integer
+    type: object
+  application.Call:
+    properties:
+      Created:
+        type: integer
+      DurationMS:
+        type: integer
+      ID:
+        type: string
+      Kind:
+        type: string
+      Model:
+        type: string
+      Success:
+        type: boolean
+      Tokens:
         type: integer
     type: object
   application.Channel:
@@ -180,10 +215,23 @@ definitions:
       Version:
         type: integer
     type: object
+  application.MCPChange:
+    properties:
+      After:
+        type: string
+      Before:
+        type: string
+      Field:
+        type: string
+      FullText:
+        type: boolean
+    type: object
   application.MCPLog:
     properties:
       Created:
         type: integer
+      Failure:
+        type: string
       ID:
         type: string
       Name:
@@ -194,8 +242,19 @@ definitions:
         type: boolean
       Target:
         type: string
+      TargetName:
+        type: string
       TokenID:
         type: string
+    type: object
+  application.MCPUsage:
+    properties:
+      Calls:
+        type: integer
+      Day:
+        type: string
+      Failures:
+        type: integer
     type: object
   application.Message:
     properties:
@@ -1232,6 +1291,32 @@ info:
   title: KnowledgeCore API
   version: "1.0"
 paths:
+  /api/v1/admin/ai/calls:
+    get:
+      parameters:
+      - description: 最近 UTC 自然日数（1-365）
+        in: query
+        name: days
+        type: integer
+      - description: 页码，每页 20 条
+        in: query
+        name: page
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/agent.callPage-application_Call'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: 查询 AI 调用明细
+      tags:
+      - agent
   /api/v1/admin/ai/settings:
     get:
       responses:
@@ -2516,6 +2601,61 @@ paths:
       summary: 启用或关闭 MCP 服务
       tags:
       - agent
+  /api/v1/admin/mcp/calls:
+    get:
+      parameters:
+      - description: 最近 UTC 自然日数（1-365）
+        in: query
+        name: days
+        type: integer
+      - description: 页码，每页 20 条
+        in: query
+        name: page
+        type: integer
+      - description: 密钥 ID
+        in: query
+        name: token_id
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/agent.callPage-application_MCPLog'
+              type: object
+      security:
+      - SessionCookie: []
+      summary: 查询 MCP 调用明细
+      tags:
+      - agent
+  /api/v1/admin/mcp/calls/{id}/changes:
+    get:
+      parameters:
+      - description: 调用 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/application.MCPChange'
+                  type: array
+              type: object
+      security:
+      - SessionCookie: []
+      summary: 查询 MCP 调用变更
+      tags:
+      - agent
   /api/v1/admin/mcp/logs:
     get:
       responses:
@@ -2633,6 +2773,30 @@ paths:
       security:
       - SessionCookie: []
       summary: 修改权限或轮换令牌
+      tags:
+      - agent
+  /api/v1/admin/mcp/usage:
+    get:
+      parameters:
+      - description: 密钥 ID
+        in: query
+        name: token_id
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/application.MCPUsage'
+                  type: array
+              type: object
+      security:
+      - SessionCookie: []
+      summary: 查询最近一年 MCP 每日用量
       tags:
       - agent
   /api/v1/admin/pages:

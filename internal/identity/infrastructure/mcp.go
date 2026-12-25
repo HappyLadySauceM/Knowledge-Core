@@ -2,6 +2,8 @@ package infrastructure
 
 import (
 	"context"
+	"encoding/json"
+	"time"
 
 	app "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	"gorm.io/gorm"
@@ -54,20 +56,60 @@ func (s MCPStore) Revoke(ctx context.Context, a, id string) error {
 	return s.DB.WithContext(ctx).Exec("DELETE FROM identity_mcp_tokens WHERE actor=? AND id=?", a, id).Error
 }
 
-func (s MCPStore) Log(ctx context.Context, l app.MCPLog) error {
+func (s MCPStore) Log(ctx context.Context, l app.MCPLog, changes []app.MCPChange) error {
+	if changes == nil {
+		changes = []app.MCPChange{}
+	}
+	raw, err := json.Marshal(changes)
+	if err != nil {
+		return err
+	}
 	return s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if e := tx.Table("identity_mcp_tokens").Where("id=?", l.TokenID).Update("last_used", l.Created).Error; e != nil {
 			return e
 		}
-		if e := tx.Exec("DELETE FROM identity_mcp_logs WHERE created < ?", l.Created-30*86400).Error; e != nil {
+		if e := tx.Exec("DELETE FROM identity_mcp_logs WHERE created < ?", time.Unix(l.Created, 0).UTC().Truncate(24*time.Hour).AddDate(0, 0, -364).Unix()).Error; e != nil {
 			return e
 		}
-		return tx.Exec("INSERT INTO identity_mcp_logs(id,token_id,name,operation,target,success,created) VALUES(?,?,?,?,?,?,?)", l.ID, l.TokenID, l.Name, l.Operation, l.Target, l.Success, l.Created).Error
+		return tx.Exec("INSERT INTO identity_mcp_logs(id,token_id,name,operation,target,success,created,target_name,failure,changes) VALUES(?,?,?,?,?,?,?,?,?,?)", l.ID, l.TokenID, l.Name, l.Operation, l.Target, l.Success, l.Created, l.TargetName, l.Failure, string(raw)).Error
 	})
 }
 
-func (s MCPStore) Logs(ctx context.Context) ([]app.MCPLog, error) {
+func (s MCPStore) history(ctx context.Context, since int64, token string) *gorm.DB {
+	q := s.DB.WithContext(ctx).Table("identity_mcp_logs").Where("created >= ?", since)
+	if token != "" {
+		q = q.Where("token_id = ?", token)
+	}
+	return q
+}
+
+func (s MCPStore) Logs(ctx context.Context, since int64, token string, offset, limit int) ([]app.MCPLog, error) {
 	rows := []app.MCPLog{}
-	e := s.DB.WithContext(ctx).Table("identity_mcp_logs").Order("created DESC,id").Limit(100).Find(&rows).Error
+	e := s.history(ctx, since, token).Select("id,token_id,name,operation,target,success,created,target_name,failure").Order("created DESC,id").Offset(offset).Limit(min(limit, 100)).Find(&rows).Error
 	return rows, e
+}
+
+func (s MCPStore) Usage(ctx context.Context, token string) ([]app.MCPUsage, error) {
+	since := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -364).Unix()
+	var buckets []struct{ EpochDay, Calls, Failures int64 }
+	err := s.history(ctx, since, token).Select("created / 86400 AS epoch_day, COUNT(*) AS calls, SUM(CASE WHEN success THEN 0 ELSE 1 END) AS failures").Group("epoch_day").Order("epoch_day DESC").Scan(&buckets).Error
+	rows := make([]app.MCPUsage, len(buckets))
+	for i, b := range buckets {
+		rows[i] = app.MCPUsage{Day: time.Unix(b.EpochDay*86400, 0).UTC().Format(time.DateOnly), Calls: b.Calls, Failures: b.Failures}
+	}
+	return rows, err
+}
+
+func (s MCPStore) Changes(ctx context.Context, id string) ([]app.MCPChange, error) {
+	var raw string
+	since := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -364).Unix()
+	if err := s.history(ctx, since, "").Select("changes").Where("id=?", id).Row().Scan(&raw); err != nil {
+		return nil, err
+	}
+	if raw == "" {
+		return nil, nil
+	}
+	var changes []app.MCPChange
+	err := json.Unmarshal([]byte(raw), &changes)
+	return changes, err
 }

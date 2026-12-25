@@ -492,3 +492,18 @@ func (s *Service) DeleteRevisions(ctx context.Context, in ArticleQuery, revision
 		return tx.Audit.Record(ctx, AuditRecord{in.OrganizationID, in.ActorID, "content.revision_deleted", in.ID})
 	})
 }
+
+// Titles resolves current draft titles for a bounded set of owner-visible resources.
+// Titles 批量查询站主可见资源的当前草稿标题。
+func (s *Service) Titles(ctx context.Context, o PageOwner, articles, pages []string) (ResourceTitles, error) {
+	if len(articles)+len(pages) > 100 {
+		return ResourceTitles{}, ErrInvalid
+	}
+	var titles ResourceTitles
+	err := s.withPageOwner(ctx, o, func(tx Transaction) error {
+		var e error
+		titles, e = tx.Articles.Titles(ctx, o.Org, articles, pages)
+		return e
+	})
+	return titles, err
+}

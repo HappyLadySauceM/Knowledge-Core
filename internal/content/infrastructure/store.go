@@ -377,3 +377,35 @@ func (s *Store) DeleteRevisions(ctx context.Context, org, id string, revisions [
 	}
 	return nil
 }
+
+func (s *Store) Titles(ctx context.Context, org string, articles, pages []string) (application.ResourceTitles, error) {
+	var rows []struct{ ID, Slug, Title string }
+	titles := application.ResourceTitles{Articles: make(map[string]string), Pages: make(map[string]string)}
+	if len(articles) > 0 {
+		var ids, slugs []string
+		for _, target := range articles {
+			if domain.ValidArticleID(target) {
+				ids = append(ids, target)
+			} else {
+				slugs = append(slugs, target)
+			}
+		}
+		if err := s.articles(ctx, application.ArticleQuery{OrganizationID: org, Role: "owner"}).Table("content_articles").Select("id,slug,title").Where("id IN ? OR slug IN ?", ids, slugs).Scan(&rows).Error; err != nil {
+			return application.ResourceTitles{}, err
+		}
+		for _, r := range rows {
+			titles.Articles[r.ID] = r.Title
+			titles.Articles[r.Slug] = r.Title
+		}
+	}
+	if len(pages) > 0 {
+		if err := s.pageQuery(ctx).Select("p.id,r.slug,r.title").Where("p.organization_id=? AND (p.id IN ? OR r.slug IN ?) AND p.revision=r.revision", org, pages, pages).Scan(&rows).Error; err != nil {
+			return application.ResourceTitles{}, err
+		}
+		for _, r := range rows {
+			titles.Pages[r.ID] = r.Title
+			titles.Pages[r.Slug] = r.Title
+		}
+	}
+	return titles, nil
+}

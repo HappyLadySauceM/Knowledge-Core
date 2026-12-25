@@ -58,6 +58,27 @@ func endpoint[T any](fn func(context.Context, T) (any, error)) gin.HandlerFunc {
 
 func actor(c *gin.Context) string { p, _ := middleware.CurrentPrincipal(c); return p.UserID }
 
+func callWindow(c *gin.Context) (int64, int, bool) {
+	var q struct {
+		Days int `form:"days,default=365" binding:"min=1,max=365"`
+		Page int `form:"page,default=1" binding:"min=1,max=10000000"`
+	}
+	if c.ShouldBindQuery(&q) != nil {
+		common.Fail(c, common.NewBadRequest("请检查统计周期和页码", nil))
+		return 0, 0, false
+	}
+	return time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 1-q.Days).Unix(), (q.Page - 1) * 20, true
+}
+
+type callPage[T any] struct {
+	Rows []T  `json:"Rows"`
+	More bool `json:"More"`
+}
+
+func sendCalls[T any](c *gin.Context, rows []T, err error) {
+	respond(c, callPage[T]{Rows: rows[:min(20, len(rows))], More: len(rows) > 20}, err)
+}
+
 func (s Services) Register(engine *gin.Engine, origin string, owners *org.Service, limiter *middleware.IdentityLimiter) {
 	if s.AI == nil || s.MCP.Auth == nil {
 		return
@@ -96,7 +117,36 @@ func (s Services) Register(engine *gin.Engine, origin string, owners *org.Servic
 	admin.POST("/mcp/tokens", grant)
 	admin.PUT("/mcp/tokens/:id", grant)
 	admin.DELETE("/mcp/tokens/:id", func(c *gin.Context) { respond(c, nil, st.Revoke(c.Request.Context(), actor(c), c.Param("id"))) })
-	admin.GET("/mcp/logs", func(c *gin.Context) { rows, e := st.Logs(c.Request.Context()); respond(c, rows, e) })
+	admin.GET("/mcp/logs", func(c *gin.Context) {
+		rows, e := st.Logs(c.Request.Context(), time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -364).Unix(), "", 0, 100)
+		if e == nil {
+			e = s.resolveTitles(c, rows)
+		}
+		respond(c, rows, e)
+	})
+	admin.GET("/mcp/calls/:id/changes", func(c *gin.Context) {
+		v, e := st.Changes(c.Request.Context(), c.Param("id"))
+		respond(c, v, e)
+	})
+	admin.GET("/mcp/usage", func(c *gin.Context) {
+		rows, e := st.Usage(c.Request.Context(), c.Query("token_id"))
+		respond(c, rows, e)
+	})
+	admin.GET("/mcp/calls", func(c *gin.Context) {
+		if since, offset, ok := callWindow(c); ok {
+			rows, e := st.Logs(c.Request.Context(), since, c.Query("token_id"), offset, 21)
+			if e == nil {
+				e = s.resolveTitles(c, rows)
+			}
+			sendCalls(c, rows, e)
+		}
+	})
+	admin.GET("/ai/calls", func(c *gin.Context) {
+		if since, offset, ok := callWindow(c); ok {
+			rows, e := s.AI.Calls(c.Request.Context(), since, offset)
+			sendCalls(c, rows, e)
+		}
+	})
 	engine.GET("/api/v1/blog/ai/config", middleware.NoStore(), func(c *gin.Context) {
 		v, e := s.AI.Config(c.Request.Context())
 		common.Success(c, gin.H{"enabled": e == nil && v.Ready && v.Chat && v.HasKey})
@@ -134,7 +184,7 @@ func (s Services) Register(engine *gin.Engine, origin string, owners *org.Servic
 			return
 		}
 		v, e := s.Media.UploadBytes(c.Request.Context(), a.t.Actor, a.site, c.Param("id"), c.Request.Body)
-		a.audit(c.Request.Context(), "upload_bytes", c.Param("id"), e)
+		a.audit(c.Request.Context(), a.beginAudit(c.Request.Context(), "upload_bytes", auditInput{ID: c.Param("id")}), v, e)
 		respond(c, v, e)
 	})
 }
@@ -283,6 +333,41 @@ func putAdminMcpTokensContract() {}
 // @Success 200 {object} common.BaseResponse
 // @Router /api/v1/admin/mcp/tokens/{id} [delete]
 func deleteAdminMcpTokensContract() {}
+
+// @Summary 查询 AI 调用明细
+// @Tags agent
+// @Security SessionCookie
+// @Param days query int false "最近 UTC 自然日数（1-365）"
+// @Param page query int false "页码，每页 20 条"
+// @Success 200 {object} common.BaseResponse{data=callPage[ai.Call]}
+// @Router /api/v1/admin/ai/calls [get]
+func getAdminAiCallsContract() {}
+
+// @Summary 查询 MCP 调用变更
+// @Tags agent
+// @Security SessionCookie
+// @Param id path string true "调用 ID"
+// @Success 200 {object} common.BaseResponse{data=[]identity.MCPChange}
+// @Router /api/v1/admin/mcp/calls/{id}/changes [get]
+func getAdminMcpChangesContract() {}
+
+// @Summary 查询 MCP 调用明细
+// @Tags agent
+// @Security SessionCookie
+// @Param days query int false "最近 UTC 自然日数（1-365）"
+// @Param page query int false "页码，每页 20 条"
+// @Param token_id query string false "密钥 ID"
+// @Success 200 {object} common.BaseResponse{data=callPage[identity.MCPLog]}
+// @Router /api/v1/admin/mcp/calls [get]
+func getAdminMcpCallsContract() {}
+
+// @Summary 查询最近一年 MCP 每日用量
+// @Tags agent
+// @Security SessionCookie
+// @Param token_id query string false "密钥 ID"
+// @Success 200 {object} common.BaseResponse{data=[]identity.MCPUsage}
+// @Router /api/v1/admin/mcp/usage [get]
+func getAdminMcpUsageContract() {}
 
 // @Summary 查询最近 MCP 调用记录
 // @Tags agent

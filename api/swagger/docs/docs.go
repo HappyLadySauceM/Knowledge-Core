@@ -15,6 +15,53 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/api/v1/admin/ai/calls": {
+            "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "查询 AI 调用明细",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "最近 UTC 自然日数（1-365）",
+                        "name": "days",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "页码，每页 20 条",
+                        "name": "page",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/agent.callPage-application_Call"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/ai/settings": {
             "get": {
                 "security": [
@@ -2112,6 +2159,104 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/admin/mcp/calls": {
+            "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "查询 MCP 调用明细",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "最近 UTC 自然日数（1-365）",
+                        "name": "days",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "页码，每页 20 条",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "密钥 ID",
+                        "name": "token_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/agent.callPage-application_MCPLog"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/mcp/calls/{id}/changes": {
+            "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "查询 MCP 调用变更",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "调用 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/application.MCPChange"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/mcp/logs": {
             "get": {
                 "security": [
@@ -2312,6 +2457,50 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/common.BaseResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/mcp/usage": {
+            "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "查询最近一年 MCP 每日用量",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "密钥 ID",
+                        "name": "token_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/application.MCPUsage"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -6062,6 +6251,34 @@ const docTemplate = `{
                 }
             }
         },
+        "agent.callPage-application_Call": {
+            "type": "object",
+            "properties": {
+                "More": {
+                    "type": "boolean"
+                },
+                "Rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/application.Call"
+                    }
+                }
+            }
+        },
+        "agent.callPage-application_MCPLog": {
+            "type": "object",
+            "properties": {
+                "More": {
+                    "type": "boolean"
+                },
+                "Rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/application.MCPLog"
+                    }
+                }
+            }
+        },
         "application.AuthSettings": {
             "type": "object",
             "properties": {
@@ -6078,6 +6295,32 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "Version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "application.Call": {
+            "type": "object",
+            "properties": {
+                "Created": {
+                    "type": "integer"
+                },
+                "DurationMS": {
+                    "type": "integer"
+                },
+                "ID": {
+                    "type": "string"
+                },
+                "Kind": {
+                    "type": "string"
+                },
+                "Model": {
+                    "type": "string"
+                },
+                "Success": {
+                    "type": "boolean"
+                },
+                "Tokens": {
                     "type": "integer"
                 }
             }
@@ -6326,11 +6569,31 @@ const docTemplate = `{
                 }
             }
         },
+        "application.MCPChange": {
+            "type": "object",
+            "properties": {
+                "After": {
+                    "type": "string"
+                },
+                "Before": {
+                    "type": "string"
+                },
+                "Field": {
+                    "type": "string"
+                },
+                "FullText": {
+                    "type": "boolean"
+                }
+            }
+        },
         "application.MCPLog": {
             "type": "object",
             "properties": {
                 "Created": {
                     "type": "integer"
+                },
+                "Failure": {
+                    "type": "string"
                 },
                 "ID": {
                     "type": "string"
@@ -6347,8 +6610,25 @@ const docTemplate = `{
                 "Target": {
                     "type": "string"
                 },
+                "TargetName": {
+                    "type": "string"
+                },
                 "TokenID": {
                     "type": "string"
+                }
+            }
+        },
+        "application.MCPUsage": {
+            "type": "object",
+            "properties": {
+                "Calls": {
+                    "type": "integer"
+                },
+                "Day": {
+                    "type": "string"
+                },
+                "Failures": {
+                    "type": "integer"
                 }
             }
         },
