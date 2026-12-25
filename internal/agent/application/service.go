@@ -78,7 +78,7 @@ type Store interface {
 }
 type Provider interface {
 	Ready() bool
-	Validate(context.Context, string) error
+	Validate(string) error
 	Seal(string, string) (string, error)
 	Generate(context.Context, Settings, string, string, []Message, bool, func(string) error) (TokenUsage, error)
 }
@@ -126,7 +126,7 @@ func (s *Service) prepare(ctx context.Context, in Input) (string, error) {
 	} else if old.URL != in.URL && key != "" {
 		return "", Invalid
 	}
-	if err := s.provider.Validate(ctx, in.URL); err != nil {
+	if err := s.provider.Validate(in.URL); err != nil {
 		return "", err
 	}
 	if in.Summary && strings.TrimSpace(in.SummaryModel) == "" || in.Chat && strings.TrimSpace(in.ChatModel) == "" || (in.Summary || in.Chat) && (key == "" || !s.provider.Ready()) {

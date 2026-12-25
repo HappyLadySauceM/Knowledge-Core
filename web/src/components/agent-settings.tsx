@@ -108,10 +108,9 @@ function Models({ config, mark }: Mark & { config: Config }) {
                   onChange={(e) => update({ URL: e.target.value })}
                 />
               </label>
-              {v.URL.startsWith("http:") && (
+              {/^http:/i.test(v.URL) && (
                 <small>
-                  HTTP
-                  仅支持内网或本机地址。请确保服务器能解析并访问该地址，公网接口请使用
+                  HTTP 会明文传输密钥和请求内容。请仅连接可信服务，建议使用
                   HTTPS。
                 </small>
               )}

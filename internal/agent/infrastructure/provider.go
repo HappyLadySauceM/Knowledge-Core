@@ -10,9 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -21,12 +19,11 @@ import (
 )
 
 type Provider struct {
-	box    cipher.AEAD
-	lookup func(context.Context, string, string) ([]netip.Addr, error)
+	box cipher.AEAD
 }
 
 func NewProvider(secret string) *Provider {
-	p := &Provider{lookup: net.DefaultResolver.LookupNetIP}
+	p := &Provider{}
 	key, e := base64.StdEncoding.DecodeString(secret)
 	if e == nil && len(key) == 32 {
 		b, _ := aes.NewCipher(key)
@@ -44,79 +41,12 @@ func (p *Provider) Seal(endpoint, key string) (string, error) {
 	return base64.StdEncoding.EncodeToString(p.box.Seal(nil, nil, []byte(key), []byte(endpoint))), nil
 }
 
-func modelEndpoint(endpoint string) (*url.URL, error) {
+func (p *Provider) Validate(endpoint string) error {
 	u, e := url.Parse(endpoint)
 	if e != nil || len(endpoint) > 1024 || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || strings.Contains(endpoint, "#") || (u.Scheme != "https" && u.Scheme != "http") {
-		return nil, app.Invalid
+		return app.Invalid
 	}
-	return u, nil
-}
-
-func allowedModelIP(ip netip.Addr, secure bool) bool {
-	ip = ip.Unmap()
-	if ip.Zone() != "" || ip == netip.MustParseAddr("fd00:ec2::254") || ip == netip.MustParseAddr("168.63.129.16") {
-		return false
-	}
-	if ip.IsPrivate() || ip.IsLoopback() {
-		return true
-	}
-	if !secure || !ip.IsGlobalUnicast() {
-		return false
-	}
-	if ip.Is6() {
-		return netip.MustParsePrefix("2000::/3").Contains(ip)
-	}
-	return !netip.MustParsePrefix("0.0.0.0/8").Contains(ip) && !netip.MustParsePrefix("100.64.0.0/10").Contains(ip) && !netip.MustParsePrefix("198.18.0.0/15").Contains(ip)
-}
-
-func (p *Provider) Validate(ctx context.Context, endpoint string) error {
-	u, err := modelEndpoint(endpoint)
-	if err != nil {
-		return err
-	}
-	if ip, err := netip.ParseAddr(u.Hostname()); err == nil {
-		if !allowedModelIP(ip, u.Scheme == "https") {
-			return app.Invalid
-		}
-		return nil
-	}
-	if u.Scheme == "https" {
-		return nil
-	}
-	ips, err := p.lookup(ctx, "ip", u.Hostname())
-	if err != nil {
-		return app.Unavailable
-	}
-	for _, ip := range ips {
-		if allowedModelIP(ip, false) {
-			return nil
-		}
-	}
-	return app.Invalid
-}
-
-// Resolve again at dial time and connect only to a checked numeric address.
-// 建连时重新解析域名，只连接通过校验的具体 IP。
-func (p *Provider) dialModel(ctx context.Context, network, address string, secure bool) (net.Conn, error) {
-	host, port, e := net.SplitHostPort(address)
-	if e != nil {
-		return nil, e
-	}
-	ips, e := p.lookup(ctx, "ip", host)
-	if e != nil {
-		return nil, e
-	}
-	var d net.Dialer
-	for _, ip := range ips {
-		if !allowedModelIP(ip, secure) {
-			continue
-		}
-		conn, e := d.DialContext(ctx, network, net.JoinHostPort(ip.Unmap().String(), port))
-		if e == nil {
-			return conn, nil
-		}
-	}
-	return nil, app.Unavailable
+	return nil
 }
 
 type completion struct {
@@ -129,8 +59,7 @@ type completion struct {
 
 func (p *Provider) Generate(ctx context.Context, c app.Settings, secret, model string, msg []app.Message, stream bool, emit func(string) error) (app.TokenUsage, error) {
 	var usage app.TokenUsage
-	endpoint, err := modelEndpoint(c.URL)
-	if !p.Ready() || err != nil {
+	if !p.Ready() || p.Validate(c.URL) != nil {
 		return usage, app.Unavailable
 	}
 	b, e := base64.StdEncoding.DecodeString(secret)
@@ -153,9 +82,6 @@ func (p *Provider) Generate(ctx context.Context, c app.Settings, secret, model s
 	req.Header.Set("Authorization", "Bearer "+string(key))
 	req.Header.Set("Content-Type", "application/json")
 	t := &http.Transport{DisableKeepAlives: true, ResponseHeaderTimeout: 40 * time.Second, TLSHandshakeTimeout: 10 * time.Second}
-	t.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
-		return p.dialModel(ctx, network, address, endpoint.Scheme == "https")
-	}
 	client := http.Client{Transport: t, Timeout: 85 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, e := client.Do(req)
 	if e != nil {
