@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Search, ArrowUpRight, ListTree } from "lucide-react";
 import { Modal } from "./ui/modal";
 import Link, { useLinkStatus } from "next/link";
@@ -64,19 +64,41 @@ export function CoverImage({
   title: string;
   hero: boolean;
 }) {
+  const layer = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(hero);
   const [failed, fail] = useState(false);
-  return !src || failed ? (
-    <span className="missing-cover">{title[0]}</span>
-  ) : (
+  useEffect(() => {
+    if (near || !layer.current) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setNear(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "360px 0px" },
+    );
+    observer.observe(layer.current);
+    return () => observer.disconnect();
+  }, [near]);
+  if (!src || failed) return <span className="missing-cover">{title[0]}</span>;
+  const image = (
     <Image
       fill
       unoptimized
       alt=""
       style={{ objectPosition: position || "center" }}
       src={src}
-      loading={hero ? "eager" : undefined}
+      decoding="async"
+      loading={hero ? "eager" : "lazy"}
+      onLoad={(e) => e.currentTarget.setAttribute("data-ready", "")}
       onError={() => fail(true)}
     />
+  );
+  return (
+    <div ref={layer} className="cover-layer">
+      {near ? image : <noscript>{image}</noscript>}
+    </div>
   );
 }
 export function Spotlight({
@@ -109,13 +131,11 @@ export function Spotlight({
       <Link href={"/posts/" + a.slug} key={a.slug}>
         <Opening />
         {a.cover && (
-          <Image
-            fill
-            unoptimized
-            alt=""
-            priority
-            style={{ objectPosition: a.cover_position || "center" }}
+          <CoverImage
             src={"/api/v1/files/" + a.cover + "/bytes"}
+            position={a.cover_position || "center"}
+            title={a.title}
+            hero={false}
           />
         )}
         <div>
