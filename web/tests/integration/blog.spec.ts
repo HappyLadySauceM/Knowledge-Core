@@ -215,7 +215,10 @@ test("分类、标签、设置与响应式导航", async ({ page: p }) => {
     "/archives",
     "/admin",
     "/admin/media",
-    "/admin/account",
+    "/admin/settings",
+    "/admin/ai",
+    "/admin/ai/mcp",
+    "/account",
     "/admin/posts/new",
   ]) {
     await p.goto(path);
@@ -470,19 +473,19 @@ test("Obsidian 笔记附件往返及发布", async ({ page: p }) => {
 
 test("站主改名、注销和重新登录", async ({ page: p }) => {
   await login(p, "KnowledgeCore");
-  await p.goto("/admin/account");
+  await expect(p.getByRole("link", { name: "个人设置" })).toHaveCount(0);
+  await p.getByRole("link", { name: /个人中心 ·/ }).click();
+  await expect(p).toHaveURL(/\/account$/);
   await p.getByLabel("用户名", { exact: true }).fill("blogowner");
   await p.getByText("保存用户名").click();
   await expect(p).toHaveURL(/login/);
   await p.getByLabel("用户名或邮箱").fill("blogowner");
   await p.getByLabel("密码", { exact: true }).fill("Test-owner-password-2026!");
   await p.getByRole("button", { name: "登录", exact: true }).click();
-  await expect(p).toHaveURL(/admin\/account/);
-  await expect(p.getByRole("dialog", { name: "个人设置" })).toBeVisible();
-  await p.keyboard.press("Escape");
-  await expect(p).toHaveURL(/\/admin$/);
-  await p.getByTitle("退出登录").click();
-  await expect(p).toHaveURL(/login/);
+  await expect(p).toHaveURL(/\/account$/);
+  await expect(p.getByRole("heading", { name: "个人中心" })).toBeVisible();
+  await p.getByRole("button", { name: "退出登录" }).click();
+  await expect(p).toHaveURL("/");
   await p.goto("/admin");
   await expect(p).toHaveURL(/login/);
 });
@@ -554,10 +557,13 @@ test("站主资料、搜索、批量发布和移动导航", async ({ page: p }) 
   await p.getByLabel("统计周期", { exact: true }).selectOption("7");
   await expect(p.getByLabel("AI 统计周期")).toHaveValue("30");
   await p.getByRole("link", { name: "站点设置" }).click();
+  await expect(p).toHaveURL(/\/admin\/settings$/);
+  await expect(p.getByRole("heading", { name: "站点设置" })).toBeVisible();
+  await expect(p.getByRole("dialog")).toHaveCount(0);
   await p.getByLabel("首页标语").fill("未保存");
-  await p.keyboard.press("Escape");
+  await p.getByRole("link", { name: "控制台" }).click();
   await p.getByRole("button", { name: "确认", exact: true }).click();
-  await expect(p.getByLabel("统计周期", { exact: true })).toHaveValue("7");
+  await expect(p).toHaveURL(/\/admin$/);
   await p.keyboard.press("Control+k");
   await p.getByPlaceholder("搜索…").fill("站点设置");
   await p.getByRole("dialog").getByText("站点设置").click();

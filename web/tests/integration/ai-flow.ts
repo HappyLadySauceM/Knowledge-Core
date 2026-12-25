@@ -1,6 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 export async function agentFlow(p: Page) {
   await p.goto("/admin/mcp");
+  await expect(p).toHaveURL(/\/admin\/ai\/mcp$/);
+  await expect(p.getByRole("heading", { name: "AI 与 MCP" })).toBeVisible();
   const service = p.getByRole("switch", { name: "远程 MCP 服务" });
   await expect(service.locator(":scope > span")).toHaveCSS("height", "24px");
   await service.click();
@@ -519,7 +521,7 @@ export async function agentFlow(p: Page) {
   expect((await p.request.post("/api/v1/mcp", { headers })).status()).toBe(401);
   await service.click();
   await expect(service).not.toBeChecked();
-  await p.goto("/admin/ai");
+  await p.getByRole("link", { name: "AI 设置" }).click();
   await p.getByLabel("清除密钥并关闭 AI 功能").check();
   await p.getByText("保存 AI 设置").click();
   await expect(p.getByText("已保存")).toBeVisible();

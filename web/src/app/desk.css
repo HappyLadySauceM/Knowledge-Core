@@ -628,10 +628,6 @@ a.reference-card:hover svg:last-child {
   --sheet-min: 360px;
   --sheet-max: 440px;
 }
-.adaptive-sheet.account-settings {
-  --sheet-min: clamp(580px, 48vw, 720px);
-  --sheet-max: 800px;
-}
 .adaptive-sheet.site-settings {
   --sheet-min: clamp(760px, 70vw, 1100px);
   --sheet-max: 1180px;
@@ -716,12 +712,17 @@ a.reference-card:hover svg:last-child {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
   gap: 24px;
 }
-.account-settings .sheet-scroll {
+.settings-page > footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  flex-wrap: wrap;
+  padding-block: 14px;
+  border-top: 1px solid var(--border);
   background: var(--background);
 }
-.account-settings .notice {
-  display: block;
-  margin-bottom: 12px;
+.settings-page .settings-layout {
+  align-items: start;
 }
 .media-body {
   display: flex;

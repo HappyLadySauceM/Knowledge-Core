@@ -134,7 +134,7 @@ export function AccessSettings({
       return "配置已保存。";
     });
   return (
-    <div className="sheet-scroll">
+    <div className="min-w-0">
       <div className="mx-auto max-w-3xl space-y-4 pb-6">
         {!v.Ready && (
           <p className="rounded-lg bg-muted p-3 text-sm">
