@@ -12,7 +12,7 @@ additionalProperties:
     zh: 轻量级个人博客与知识管理系统
     en: Lightweight personal blog and knowledge management system
   type: website
-  crossVersionUpdate: false
+  crossVersionUpdate: true
   limit: 0
   architectures:
     - amd64

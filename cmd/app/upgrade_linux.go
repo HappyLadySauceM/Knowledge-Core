@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/mod/semver"
 	"golang.org/x/sys/unix"
 
 	appoptions "github.com/HappyLadySauceM/Knowledge-Core/cmd/app/options"
@@ -445,6 +446,9 @@ func (m *manager) verify(ctx context.Context, compatible bool) error {
 func (m *manager) upgrade(ctx context.Context, compatible bool) error {
 	if err := m.checkConfig(); err != nil {
 		log.Printf("configuration changed: %v", err)
+		if m.pair == nil {
+			return err
+		}
 		return m.phase("failed")
 	}
 	if err := m.phase("draining"); err != nil {
@@ -460,8 +464,11 @@ func (m *manager) upgrade(ctx context.Context, compatible bool) error {
 	case <-time.After(15 * time.Second):
 		return errors.New("gateway drain timed out")
 	}
-	err := m.pair.stop()
-	m.pair = nil
+	var err error
+	if m.pair != nil {
+		err = m.pair.stop()
+		m.pair = nil
+	}
 	old := updatesDir + "/" + m.Current
 	if err == nil {
 		err = m.backup(ctx, old)
@@ -498,7 +505,7 @@ func (m *manager) accept(req version.Request) (version.Reply, bool, error) {
 		reply.Conflict = m.Jobs[0].Target != req.Target
 		return reply, false, nil
 	}
-	build, err := readBuild(updatesDir + "/" + m.Current)
+	_, err := readBuild(updatesDir + "/" + m.Current)
 	if err != nil {
 		return reply, false, err
 	}
@@ -506,16 +513,79 @@ func (m *manager) accept(req version.Request) (version.Reply, bool, error) {
 		reply.Conflict = true
 		return reply, false, nil
 	}
-	var id [16]byte
-	if _, err = rand.Read(id[:]); err != nil {
-		return reply, false, err
-	}
-	job := version.Job{ID: fmt.Sprintf("%x", id), Target: req.Target, Actor: req.Actor, From: build.Version, Started: time.Now().UTC(), Phase: "preparing"}
-	m.Jobs = append([]version.Job{job}, m.Jobs[:min(9, len(m.Jobs))]...)
-	if err = m.save(); err != nil {
+	if err := m.begin(req.Actor, req.Target); err != nil {
 		return reply, false, err
 	}
 	return version.Reply{Jobs: m.Jobs}, true, nil
+}
+
+func (m *manager) begin(actor string, target version.Target) error {
+	var id [16]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return err
+	}
+	job := version.Job{ID: fmt.Sprintf("%x", id), Target: target, Actor: actor, From: m.Build.Version, Started: time.Now().UTC(), Phase: "preparing"}
+	m.Jobs = append([]version.Job{job}, m.Jobs[:min(9, len(m.Jobs))]...)
+	return m.save()
+}
+
+// Only a newer panel image can supersede a persisted release. Do not repeat
+// a failed migration on every restart or downgrade a newer in-app update.
+// 仅使用更高版本的面板镜像，避免重启时重复失败的迁移或降级后台已安装的版本。
+func (j *journal) needsPanelImage(target string) bool {
+	if !semver.IsValid(target) || semver.Prerelease(target) != "" || semver.Compare(target, j.Build.Version) <= 0 {
+		return false
+	}
+	for _, job := range j.Jobs {
+		if job.Actor == "1panel" && job.Version == target && job.From == j.Build.Version {
+			return false
+		}
+	}
+	return true
+}
+
+func (m *manager) startInstalled(ctx context.Context) error {
+	target := os.Getenv("KNOWLEDGE_CORE_PANEL_IMAGE")
+	old := updatesDir + "/" + m.Current
+	if m.needsPanelImage(target) {
+		image, err := readBuild(seedDir)
+		if err != nil || image.Version != target {
+			return errors.New("panel template does not match image")
+		}
+		if err = m.begin("1panel", version.Target{Version: target}); err != nil {
+			return err
+		}
+		compatible, err := m.stageImage(ctx, old)
+		if err == nil {
+			return m.upgrade(ctx, compatible)
+		}
+		log.Printf("panel image preparation failed: %v", err)
+		if err = m.phase("failed"); err != nil {
+			return err
+		}
+	}
+	_, err := m.start(ctx, old, false)
+	return err
+}
+
+func (m *manager) stageImage(ctx context.Context, old string) (bool, error) {
+	before, err := releaseMigrations(old)
+	if err != nil {
+		return false, err
+	}
+	after, err := releaseMigrations(seedDir)
+	if err != nil {
+		return false, err
+	}
+	for name, hash := range before {
+		if after[name] != hash {
+			return false, errors.New("applied migration changed")
+		}
+	}
+	if err = copySeed(ctx, updatesDir+"/"+m.Jobs[0].ID); err != nil {
+		return false, err
+	}
+	return maps.Equal(before, after), m.precheck(ctx)
 }
 
 func (m *manager) precheck(ctx context.Context) error {
@@ -607,7 +677,7 @@ func (m *manager) run(ctx context.Context, retry bool) error {
 		if err = m.verify(ctx, false); err != nil {
 			return err
 		}
-	} else if _, err := m.start(ctx, updatesDir+"/"+m.Current, false); err != nil {
+	} else if err := m.startInstalled(ctx); err != nil {
 		return err
 	}
 	calls := make(chan controlCall)
