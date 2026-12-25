@@ -107,7 +107,7 @@ unset BLOG_USER BLOG_PASSWORD
 cp configs/config-example.yaml configs/config.yaml
 sudo install -d -m 0700 -o 10001 -g 10001 data backups
 export KNOWLEDGE_CORE_WEB_ORIGIN=https://blog.example.com
-export KC_TAG=v2.3.0
+export KC_TAG=v2.4.0
 docker compose -f docker-compose.production.yaml up -d
 ```
 
