@@ -15,9 +15,14 @@ test("手机端读者注册、修改资料和密码、退出及回跳", async ({
   await page.getByLabel("确认密码").fill("Reader-demo#2026!");
   await page.getByRole("button", { name: "注册并登录" }).click();
   await expect(page).toHaveURL(/\/?\?page=1$/);
-  await page.getByRole("button", { name: /个人菜单/ }).click();
-  await expect(page.getByRole("menuitem", { name: "管理后台" })).toHaveCount(0);
-  await page.getByRole("menuitem", { name: "个人中心" }).click();
+  await page.getByRole("button", { name: /个人中心/ }).click();
+  const drawer = page.getByRole("dialog", { name: "个人中心" });
+  await expect(drawer).toBeVisible();
+  const width = await page.evaluate(() => document.body.clientWidth);
+  await expect(drawer).toHaveCSS("width", width + "px");
+  await expect(drawer.getByRole("link", { name: "管理后台" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/?\?page=1$/);
+  await expect(drawer.getByLabel("评论昵称")).toBeVisible();
   await page.getByLabel("评论昵称").fill("林间读者");
   await page.getByRole("button", { name: "保存个人资料" }).click();
   await expect(page.getByText("个人资料已保存")).toBeVisible();
@@ -27,6 +32,9 @@ test("手机端读者注册、修改资料和密码、退出及回跳", async ({
   await page.getByLabel("确认新密码").fill("Reader-changed#2026!");
   await page.getByRole("button", { name: "更新密码" }).click();
   await expect(page.getByText("密码已更新。")).toBeVisible();
+  await drawer.getByRole("button", { name: "关闭", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  await expect(page).toHaveURL(/\/?\?page=1$/);
   await page.goto("/admin");
   await expect(page).toHaveURL(/\/account$/);
   await page.getByRole("button", { name: "退出登录" }).click();
@@ -38,7 +46,7 @@ test("手机端读者注册、修改资料和密码、退出及回跳", async ({
   await page.getByLabel("密码", { exact: true }).fill("Reader-changed#2026!");
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: /个人菜单 · 林间读者/ }),
+    page.getByRole("button", { name: /个人中心 · 林间读者/ }),
   ).toBeVisible();
 });
 
@@ -49,8 +57,8 @@ test("读者资料隐私、后台管理与重置链接", async ({ page: p, brows
   await p.locator("input[type=password]").first().fill("Moonlight-demo#2026!");
   await p.getByLabel("确认密码").fill("Moonlight-demo#2026!");
   await p.getByRole("button", { name: "注册并登录" }).click();
-  await expect(p.getByRole("button", { name: /个人菜单/ })).toBeVisible();
-  await p.goto("/account");
+  await expect(p.getByRole("button", { name: /个人中心/ })).toBeVisible();
+  await p.getByRole("button", { name: /个人中心/ }).click();
   await p.getByRole("button", { name: "更换头像" }).click();
   await p.locator("input[type=file]").setInputFiles({
     name: "avatar.png",
@@ -71,15 +79,11 @@ test("读者资料隐私、后台管理与重置链接", async ({ page: p, brows
   await p.getByRole("button", { name: "保存个人资料" }).click();
   await expect(p.getByText("个人资料已保存")).toBeVisible();
   await p.goto("/");
-  await p.getByRole("button", { name: /个人菜单/ }).hover();
-  const card = p.locator(".public-profile-card");
-  await expect(card.locator(".author-site")).toHaveAttribute(
-    "href",
-    "https://example.org",
-  );
-  await expect(card).not.toContainText("只给自己看的简介");
-  await expect(card.locator('a[href*="github.com"]')).toHaveCount(0);
-  await p.goto("/account");
+  await p.getByRole("button", { name: /个人中心/ }).hover();
+  await expect(p.locator(".public-profile-card")).toHaveCount(0);
+  await p.getByRole("button", { name: /个人中心/ }).click();
+  await expect(p.getByRole("dialog", { name: "个人中心" })).toBeVisible();
+  await expect(p.locator(".public-profile-card")).toHaveCount(0);
   await p.getByText("查看我的主页", { exact: false }).click();
   await expect(p.getByText("只给自己看的简介")).toBeVisible();
   const a = await browser.newPage({
@@ -96,7 +100,7 @@ test("读者资料隐私、后台管理与重置链接", async ({ page: p, brows
   await a.getByRole("button", { name: "登录", exact: true }).click();
   const portrait = a.locator(".desk-body > header .account-portrait");
   await portrait.hover();
-  await expect(a.locator(".public-profile-card strong")).toBeVisible();
+  await expect(a.locator(".public-profile-card")).toHaveCount(0);
   await expect(portrait).toHaveCSS("outline-style", "none");
   await a.mouse.move(0, 0);
   await expect(a.locator(".public-profile-card")).toHaveCount(0);

@@ -1,28 +1,31 @@
 "use client";
-import { ProfileHover, usePublicProfile } from "./profile-hover";
+import { usePublicProfile } from "./profile-hover";
 import { Avatar, type Reader } from "./profile-card";
 import { useData } from "./desk-data";
 import { ProfileEditor, Devices } from "./profile-editor";
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ReactElement } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { UserRound, LogOut, LayoutDashboard } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { LogOut, LayoutDashboard } from "lucide-react";
 import { api, APIError, message } from "@/lib/api/client";
 import { useSession } from "@/lib/api/queries";
 import { authPath } from "@/lib/auth-navigation";
 import { Brand } from "./brand";
-import { ThemeToggle } from "./theme-toggle";
 import { Button } from "./ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "./ui/dropdown-menu";
+  Sheet,
+  SheetTrigger,
+  SheetContent,
+  SheetTitle,
+  SheetDescription,
+} from "./ui/sheet";
+import { useGuard, SafeLink } from "./providers";
 
 function useLogout() {
+  const guard = useGuard();
   const [error, setError] = useState("");
   async function logout() {
+    if (!guard.canLeave() && !(await guard.confirmLeave())) return;
     try {
       await api("/auth/logout", { method: "POST" });
       window.location.replace("/");
@@ -37,7 +40,6 @@ export function ReaderMenu({ signedIn }: { signedIn: boolean }) {
   const { data: user, isPending, isFetched } = useSession(signedIn);
   const pathname = usePathname();
   const profile = usePublicProfile(signedIn ? user?.username : undefined).data;
-  const { logout, error } = useLogout();
   if (signedIn && isPending && !isFetched) return <span className="size-9" />;
   if (!signedIn || !user)
     return (
@@ -61,47 +63,66 @@ export function ReaderMenu({ signedIn }: { signedIn: boolean }) {
       </Button>
     );
   return (
-    <>
-      <DropdownMenu>
-        <ProfileHover username={user.username}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              className="account-portrait"
-              variant="ghost"
-              size="icon"
-              aria-label={"个人菜单 · " + user.display_name}
-            >
-              <Avatar
-                src={profile?.avatar}
-                name={user.display_name}
-                size={32}
-              />
-            </Button>
-          </DropdownMenuTrigger>
-        </ProfileHover>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem asChild>
-            <Link href="/account">
-              <UserRound />
-              个人中心
-            </Link>
-          </DropdownMenuItem>
-          {user.is_owner && (
-            <DropdownMenuItem asChild>
-              <Link href="/admin">
+    <AccountDrawer showAdmin={user.is_owner}>
+      <Button
+        className="account-portrait"
+        variant="ghost"
+        size="icon"
+        aria-label={"个人中心 · " + user.display_name}
+      >
+        <Avatar src={profile?.avatar} name={user.display_name} size={32} />
+      </Button>
+    </AccountDrawer>
+  );
+}
+
+export function AccountDrawer({
+  showAdmin,
+  children,
+}: {
+  showAdmin?: boolean;
+  children?: ReactElement;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(!children);
+  const [dirty, change] = useState(false);
+  const { logout, error } = useLogout();
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && dirty && !confirm("放弃尚未保存的修改？")) return;
+        change(false);
+        setOpen(next);
+        if (!next && !children) router.replace("/");
+      }}
+    >
+      {children && <SheetTrigger asChild>{children}</SheetTrigger>}
+      <SheetContent className="account-drawer workspace-content">
+        <header className="flex flex-wrap items-center gap-2 bg-card">
+          <SheetTitle className="mr-auto">个人中心</SheetTitle>
+          <SheetDescription className="sr-only">
+            管理个人资料、账号安全和登录设备
+          </SheetDescription>
+          {showAdmin && (
+            <Button asChild variant="ghost" size="sm">
+              <SafeLink href="/admin">
                 <LayoutDashboard />
                 管理后台
-              </Link>
-            </DropdownMenuItem>
+              </SafeLink>
+            </Button>
           )}
-          <DropdownMenuItem onSelect={logout}>
+          <Button variant="ghost" size="sm" onClick={logout}>
             <LogOut />
             退出登录
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {error && <span role="alert">{error}</span>}
-    </>
+          </Button>
+        </header>
+        <div className="sheet-scroll">
+          {error && <p role="alert">{error}</p>}
+          <AccountCenter dirty={dirty} change={change} />
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -135,28 +156,24 @@ const field =
   "mt-2 block w-full rounded-lg border bg-background px-3 py-2.5 text-sm";
 const panel = "space-y-4 rounded-2xl border bg-card p-5 sm:p-6";
 export function ReaderAccount() {
-  const { logout, error } = useLogout();
+  const { data: user } = useSession();
   return (
-    <main className="auth-shell reader-center workspace-content mx-auto min-h-dvh max-w-5xl space-y-7 px-4 py-7 sm:px-8">
-      <div className="flex items-center justify-between">
-        <Link href="/">
-          <Brand />
-        </Link>
-        <ThemeToggle />
-      </div>
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">个人中心</h1>
-        <Button variant="ghost" onClick={logout}>
-          <LogOut />
-          退出登录
-        </Button>
-      </div>
-      {error && <p role="alert">{error}</p>}
-      <AccountCenter />
+    <main className="auth-shell min-h-dvh p-6">
+      <Link href="/">
+        <Brand />
+      </Link>
+      <AccountDrawer showAdmin={user?.is_owner} />
     </main>
   );
 }
-function AccountCenter() {
+function AccountCenter({
+  dirty,
+  change,
+}: {
+  dirty: boolean;
+  change: (value: boolean) => void;
+}) {
+  const guard = useGuard();
   const session = useSession(),
     user = session.data;
   const profile = useData<Reader>("/users/me/profile", !!user);
@@ -167,32 +184,27 @@ function AccountCenter() {
   }>("/users/me/identities", !!user);
   const options = useData<Options>("/auth/options");
   const [tab, select] = useState(0),
-    [dirty, change] = useState(false),
     [notice, show] = useState(""),
     [busy, wait] = useState(false),
     [challenge, requireCheck] = useState(false);
   useEffect(() => {
-    if (!dirty) return;
-    function leave(e: BeforeUnloadEvent) {
-      e.preventDefault();
-      e.returnValue = true;
-    }
-    window.addEventListener("beforeunload", leave);
-    return () => window.removeEventListener("beforeunload", leave);
-  }, [dirty]);
+    guard.setDirty(dirty, "account");
+    return () => guard.setDirty(false, "account");
+  }, [guard, dirty]);
   if (!user)
     return session.isPending ? (
       <p>正在读取账号…</p>
     ) : (
       <Link href="/login?next=%2Faccount">重新登录</Link>
     );
-  async function act(fn: () => Promise<unknown>, ok: string) {
+  async function act(fn: () => Promise<unknown>, ok: string | (() => void)) {
     if (busy) return;
     wait(true);
     show("");
     try {
       await fn();
       change(false);
+      if (typeof ok === "function") return ok();
       await Promise.all([session.refetch(), ids.refetch()]);
       show(ok);
       requireCheck(false);
@@ -213,9 +225,9 @@ function AccountCenter() {
     hasPassword = data?.password;
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-center gap-4 rounded-2xl border bg-card p-5">
+      <header className="flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-3 sm:gap-4 sm:p-5">
         <Avatar src={profile.data?.avatar} name={user.display_name} size={56} />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-32">
           <h2 className="break-all text-lg font-semibold">
             {user.display_name}
           </h2>
@@ -277,16 +289,21 @@ function AccountCenter() {
               onSubmit={(e) => {
                 e.preventDefault();
                 const f = new FormData(e.currentTarget);
-                void act(async () => {
-                  await api("/users/me/username", {
-                    method: "POST",
-                    body: {
-                      username: f.get("username"),
-                      expected_version: user.security_version,
-                    },
-                  });
-                  window.location.replace(authPath("/login", "/account"));
-                }, "用户名已更新。");
+                void act(
+                  async () => {
+                    await api("/users/me/username", {
+                      method: "POST",
+                      body: {
+                        username: f.get("username"),
+                        expected_version: user.security_version,
+                      },
+                    });
+                  },
+                  () => {
+                    guard.setDirty(false, "account");
+                    window.location.replace(authPath("/login", "/account"));
+                  },
+                );
               }}
             >
               <label className="block">
