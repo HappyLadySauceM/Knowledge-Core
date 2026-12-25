@@ -14,8 +14,20 @@ type PageRevisionState struct {
 }
 
 func (v PageRevisionState) Validate() error {
+	if v.Format == "bundle" {
+		id, ok := strings.CutPrefix(v.Source, "asset:")
+		if !ok || !ValidArticleID(id) {
+			return ErrInvalid
+		}
+	} else if v.Format == "hero-link" {
+		if v.Slug != "home-hero" || !ValidArticleID(v.Source) {
+			return ErrInvalid
+		}
+	} else if v.Format != "html" && v.Format != "markdown" {
+		return ErrInvalid
+	}
 	if strings.TrimSpace(v.Title) == "" || utf8.RuneCountInString(v.Title) > 200 || (v.Slug != "_links" && !slugPattern.MatchString(v.Slug)) ||
-		(v.Format != "html" && v.Format != "markdown") || (v.Layout != "site" && v.Layout != "standalone") ||
+		(v.Layout != "site" && v.Layout != "standalone") ||
 		strings.TrimSpace(v.Source) == "" || len(v.Source) > 512<<10 || !utf8.ValidString(v.Source) || strings.ContainsRune(v.Source, 0) ||
 		utf8.RuneCountInString(v.SEOTitle) > 200 || utf8.RuneCountInString(v.SEODescription) > 2000 {
 		return ErrInvalid

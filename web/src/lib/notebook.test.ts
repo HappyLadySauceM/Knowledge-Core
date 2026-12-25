@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { zipSync, strToU8 } from "fflate";
-import { parseNote, unpack } from "./notebook";
+import { parseNote, unpack, projectFiles } from "./notebook";
 it("保留属性及图片尺寸并忽略代码示例", () => {
   const n = parseNote(
     "---\naliases: [海]\ntags: [海岸]\n---\n# 风\n![[图.png|400]]\n\n[[山|路径]] #笔记\n\n`[[忽略]]`\n~~~\n# 示例\n#代码\n~~~",
@@ -34,4 +34,31 @@ it("识别外层笔记库文件夹、相对路径及别名，重名不猜测", (
   expect(plan.resolve("库/笔记/首页.md", "介绍")).toBe("库/课程/甲.md");
   expect(plan.resolve("库/笔记/首页.md", "甲")).toBeUndefined();
   expect(plan.resolve("库/笔记/首页.md", "../图/湖.png")).toBe("库/图/湖.png");
+});
+
+it("项目 ZIP 保留构建目录内的相对路径并校验 WASM 模块", async () => {
+  const index = strToU8('<script src="./assets/main.js"></script>');
+  const zip = (entries: Record<string, Uint8Array>) =>
+    new Blob([Uint8Array.from(zipSync(entries))]);
+  const files = await projectFiles(
+    zip({
+      "dist/index.html": index,
+      "dist/assets/main.js": strToU8("fetch('test.wasm')"),
+      "dist/test.wasm": Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0),
+    }),
+  );
+  expect([...files.keys()]).toEqual([
+    "index.html",
+    "assets/main.js",
+    "test.wasm",
+  ]);
+  await expect(projectFiles(zip({ "a.js": index }))).rejects.toThrow(
+    "index.html",
+  );
+  await expect(
+    projectFiles(zip({ "index.html": index, "../a.js": index })),
+  ).rejects.toThrow("路径");
+  await expect(
+    projectFiles(zip({ "index.html": index, "bad.wasm": index })),
+  ).rejects.toThrow("WASM");
 });

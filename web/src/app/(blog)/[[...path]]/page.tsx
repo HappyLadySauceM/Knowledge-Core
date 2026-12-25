@@ -9,7 +9,16 @@ import { FriendPage } from "@/components/friends";
 import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
-import { Search, ArrowUpRight } from "lucide-react";
+import { defaultHero, heroSlug } from "@/lib/home-hero";
+import {
+  Search,
+  ArrowUpRight,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+} from "lucide-react";
 import { colorFor, headings } from "@/lib/headings";
 import { Markdown } from "@/components/markdown";
 import { Discussion } from "@/components/discussion";
@@ -66,6 +75,67 @@ async function loadPage(part: string, slug: string | undefined) {
     throw e;
   }
 }
+const pageSize = 8;
+
+function Pagination({
+  page,
+  total,
+  href,
+}: {
+  page: number;
+  total: number;
+  href: (n: number) => string;
+}) {
+  if (total < 2) return null;
+  const first = Math.max(1, Math.min(page - 2, total - 4));
+  return (
+    <nav className="pagination" aria-label="文章分页">
+      {page > 1 && (
+        <>
+          <Link
+            className="previous"
+            href={href(page - 1)}
+            aria-label="上一页"
+            rel="prev"
+          >
+            <ChevronLeft />
+          </Link>
+          <Link className="jump" href={href(1)} aria-label="第一页">
+            <ChevronsLeft />
+          </Link>
+        </>
+      )}
+      {Array.from({ length: Math.min(5, total) }, (_, i) => {
+        const n = first + i;
+        return (
+          <Link
+            key={n}
+            href={href(n)}
+            aria-current={n === page ? "page" : undefined}
+          >
+            {n}
+          </Link>
+        );
+      })}
+      {page < total && (
+        <>
+          <Link className="jump" href={href(total)} aria-label="最后一页">
+            <ChevronsRight />
+          </Link>
+          <Link
+            className="next"
+            href={href(page + 1)}
+            aria-label="下一页"
+            rel="next"
+          >
+            <ChevronRight />
+          </Link>
+        </>
+      )}
+    </nav>
+  );
+}
+
 function canonical(path: string[], page: string | undefined) {
   const base = "/" + path.map(encodeURIComponent).join("/");
   return (
@@ -184,15 +254,44 @@ export default async function Blog({ params, searchParams }: Props) {
   ]);
   const site = publishedSite(config, directory);
   const custom = await loadPage(part, slug);
-  const content = custom ? (
-    <PageContent
-      page={custom}
-      posts={all.map(({ title, slug }) => ({ title, slug }))}
-      friendBlock={
-        <FriendPage embedded site={site} friends={friends} origin={origin()} />
-      }
-    />
-  ) : null;
+  const showIntro = !part || part === "categories";
+  async function publishedHero(slug: string) {
+    try {
+      return await publicPage(slug);
+    } catch (error) {
+      if (error instanceof PublicAPIError && error.status === 404) return null;
+      throw error;
+    }
+  }
+  let display = custom;
+  if (showIntro && directory.some((p) => p.slug === heroSlug))
+    display = await publishedHero(heroSlug);
+  if (display?.format === "hero-link") {
+    const target = directory.find(
+      (p) => p.id === display?.source && p.slug !== heroSlug,
+    );
+    const linked = target && (await publishedHero(target.slug));
+    display =
+      linked && linked.id === target?.id && linked.format !== "hero-link"
+        ? linked
+        : null;
+  }
+  const content =
+    custom || showIntro ? (
+      <PageContent
+        page={display ?? defaultHero(site.title, site.subtitle)}
+        hero={showIntro}
+        posts={all.map(({ title, slug }) => ({ title, slug }))}
+        friendBlock={
+          <FriendPage
+            embedded
+            site={site}
+            friends={friends}
+            origin={origin()}
+          />
+        }
+      />
+    ) : null;
 
   const signedIn = (await cookies()).has("__Host-kc_session");
   const name = (kind: string, key: string) =>
@@ -204,7 +303,8 @@ export default async function Blog({ params, searchParams }: Props) {
         )
       : all;
   if (slug && part !== "posts" && part !== "pages" && !rows.length) notFound();
-  const page = Math.max(1, parseInt(query.page || "1") || 1),
+  const total = Math.ceil(rows.length / pageSize),
+    page = Math.max(1, Math.min(total, parseInt(query.page || "1") || 1)),
     categories = names.filter(
       (t) => t.kind === "categories" && all.some((a) => a.category === t.slug),
     );
@@ -287,9 +387,11 @@ export default async function Blog({ params, searchParams }: Props) {
     for (const k of part === "tags" ? v.tags || [] : [v.category])
       if (k) counts.set(k, (counts.get(k) || 0) + 1);
   const pager = (n: number) =>
-    "?" + new URLSearchParams({ page: String(n), ...(q ? { q } : {}) });
+    "?" +
+    new URLSearchParams({ page: String(n), ...(q ? { q } : {}) }) +
+    "#articles";
   return (
-    <div className="journal">
+    <div className={showIntro ? "journal with-hero" : "journal"}>
       {metadata}
       <header>
         <Link className="wordmark" href="/">
@@ -308,7 +410,7 @@ export default async function Blog({ params, searchParams }: Props) {
         <SiteNavigation
           key={path.join("/")}
           links={site.navigation ?? []}
-          current={"/" + path.join("/")}
+          current={part === "categories" ? "/categories" : "/" + path.join("/")}
         />
         <div className="flex items-center gap-1 sm:gap-4">
           <ReaderMenu signedIn={signedIn} />
@@ -317,7 +419,15 @@ export default async function Blog({ params, searchParams }: Props) {
           <ThemeToggle />
         </div>
       </header>
-      <main>
+      {showIntro && (
+        <div className="home-hero">
+          {content}
+          <a className="hero-down" href="#feed" aria-label="向下浏览文章">
+            <ChevronDown size={34} />
+          </a>
+        </div>
+      )}
+      <main id="feed">
         {part === "links" && !custom ? (
           <FriendPage site={site} friends={friends} origin={origin()} />
         ) : custom ? (
@@ -411,7 +521,7 @@ export default async function Blog({ params, searchParams }: Props) {
           </div>
         ) : (
           <>
-            {!part && page === 1 && (
+            {showIntro && (
               <>
                 {site.announcement && (
                   <div className="announcement">
@@ -426,13 +536,18 @@ export default async function Blog({ params, searchParams }: Props) {
               <div>
                 {!part || (part === "categories" && slug) ? (
                   <div className="category-tabs">
-                    <Link aria-current={!part ? "page" : undefined} href="/">
+                    <Link
+                      aria-current={!part ? "page" : undefined}
+                      href="/"
+                      scroll={false}
+                    >
                       最新文章
                     </Link>
                     {categories.map((t) => (
                       <Link
                         key={t.slug}
-                        href={"/categories/" + t.slug}
+                        href={"/categories/" + encodeURIComponent(t.slug)}
+                        scroll={false}
                         aria-current={t.slug === slug ? "page" : undefined}
                       >
                         {t.name}
@@ -498,8 +613,10 @@ export default async function Blog({ params, searchParams }: Props) {
                   </div>
                 ) : (
                   <>
-                    <section className="issues">
-                      {rows.slice((page - 1) * 8, page * 8).map(postLink)}
+                    <section className="issues" id="articles">
+                      {rows
+                        .slice((page - 1) * pageSize, page * pageSize)
+                        .map(postLink)}
                     </section>
                     {!rows.length && (
                       <div className="empty">
@@ -514,12 +631,7 @@ export default async function Blog({ params, searchParams }: Props) {
                         )}
                       </div>
                     )}
-                    <nav className="neighbors">
-                      {page > 1 && <Link href={pager(page - 1)}>上一页</Link>}
-                      {rows.length > page * 8 && (
-                        <Link href={pager(page + 1)}>下一页</Link>
-                      )}
-                    </nav>
+                    <Pagination page={page} total={total} href={pager} />
                   </>
                 )}
               </div>

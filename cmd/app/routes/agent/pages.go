@@ -50,7 +50,7 @@ func (a *access) pageTools(s *mcp.Server) {
 		return toolResult{map[string]string{"path": fmt.Sprintf("/admin/pages/%s?preview=%d", v.ID, v.Revision)}, v}, nil
 	})
 	for _, action := range []string{"create", "update"} {
-		add(s, a, "pages", action+"_page", "保存草稿。format 选 html 或 markdown，layout 选 site 或 standalone。更新需 id 和 version。传 source 或已上传的 UTF-8 source_asset_id（需 read），上限 512 KiB", func(ctx context.Context, p pageUpload) (any, error) {
+		add(s, a, "pages", action+"_page", "保存草稿。format 选 html、markdown 或 bundle（ZIP 项目，source 填 asset:附件ID），首页大屏 home-hero 还可选 hero-link（source 填已发布页面 ID），layout 选 site 或 standalone。更新需 id 和 version。传 source 或已上传的 UTF-8 source_asset_id（需 read），上限 512 KiB", func(ctx context.Context, p pageUpload) (any, error) {
 			if p.AssetID != "" {
 				if p.Source != "" || !a.t.Allows("read") {
 					return nil, content.ErrForbidden
