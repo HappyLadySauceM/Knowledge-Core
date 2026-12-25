@@ -40,7 +40,6 @@ const config: NextConfig = {
         "/admin/:path*",
         "/login",
         "/force-password-change",
-        "/api/:path*",
       ].map((source) => ({
         source,
         headers: [
@@ -48,6 +47,12 @@ const config: NextConfig = {
           { key: "Cache-Control", value: "private, no-store" },
         ],
       })),
+      {
+        source: "/api/:path*",
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+        ],
+      },
       {
         source: "/:page(login|force-password-change)/:path*",
         headers: [{ key: "Referrer-Policy", value: "no-referrer" }],

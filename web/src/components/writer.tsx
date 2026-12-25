@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import type { BlockHandle } from "./block-editor";
 import { useRouter } from "next/navigation";
 import { ArticleSearch } from "./discovery-settings";
-import { ask } from "./desk-data";
+import { ask, useTerms } from "./desk-data";
 import {
   Sheet,
   SheetTrigger,
@@ -19,7 +19,7 @@ import { UploadWindow } from "./real/upload-window";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, message } from "@/lib/api/client";
-import type { Article, Term } from "@/lib/api/types";
+import type { Article } from "@/lib/api/types";
 import { Summary } from "./agent-settings";
 import MarkdownEditor, { type EditorHandle } from "./markdown-editor";
 import { Markdown } from "./markdown";
@@ -128,10 +128,7 @@ function Editor({ initial }: { initial?: Article }) {
     ref = useRef<EditorHandle>(null),
     guard = useGuard(),
     lock = useRef(false);
-  const terms = useQuery({
-    queryKey: ["terms"],
-    queryFn: () => api<Term[]>("/blog/terms"),
-  });
+  const terms = useTerms();
   const busy = working || uploads > 0;
   const dirty =
     base !== value &&
@@ -200,6 +197,12 @@ function Editor({ initial }: { initial?: Article }) {
       } catch (e) {
         notify(message(e));
       } finally {
+        void client.invalidateQueries({
+          predicate: ({ queryKey }) =>
+            queryKey[0] === "/admin/dashboard" ||
+            String(queryKey[0]).startsWith("/admin/articles?") ||
+            queryKey[0] === "files",
+        });
         lock.current = false;
         wait(false);
       }
@@ -964,7 +967,7 @@ function Editor({ initial }: { initial?: Article }) {
               body: { ...n, expected_revision: 0 },
             });
             client.setQueryData(["article", a.id], a);
-            void client.invalidateQueries({ queryKey: ["terms"] });
+            void client.invalidateQueries({ queryKey: ["/blog/terms"] });
             void client.invalidateQueries({ queryKey: ["note-links"] });
             importing(false);
             router.push("/admin/posts/" + a.id);

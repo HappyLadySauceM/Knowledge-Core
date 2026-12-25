@@ -245,12 +245,12 @@ export default async function Blog({ params, searchParams }: Props) {
     (slug && ["archives", "search", "links"].includes(part))
   )
     notFound();
-  const [config, all, names, friends, directory] = await Promise.all([
+  const [config, all, names, directory, a] = await Promise.all([
     publicSite(),
     catalog(q),
     terms(),
-    friendLinks(),
     pages(),
+    part === "posts" ? post(slug) : null,
   ]);
   const site = publishedSite(config, directory);
   const custom = await loadPage(part, slug);
@@ -276,6 +276,12 @@ export default async function Blog({ params, searchParams }: Props) {
         ? linked
         : null;
   }
+  const friends =
+    (part === "links" && !custom) ||
+    (display?.format === "markdown" && display.source.includes("{{friends}}")) ||
+    site.footer_links.some((link) => link.preview && link.url === "/links")
+      ? await friendLinks()
+      : [];
   const content =
     custom || showIntro ? (
       <PageContent
@@ -342,8 +348,7 @@ export default async function Blog({ params, searchParams }: Props) {
       </div>
     </Link>
   );
-  const a = part === "posts" ? await post(slug) : null,
-    index = all.findIndex((v) => v.id === a?.id);
+  const index = all.findIndex((v) => v.id === a?.id);
   const d = site.discovery;
   const url = canonical(path, query.page);
   const image = a?.cover || site.share_image_asset_id;

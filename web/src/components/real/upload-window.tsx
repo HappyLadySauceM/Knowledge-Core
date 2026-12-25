@@ -161,6 +161,7 @@ export function UploadWindow({
         }
       }
       if (saved.length) {
+        void client.invalidateQueries({ queryKey: ["/admin/dashboard"] });
         void client.invalidateQueries({ queryKey: ["files"] });
         onSaved(saved, uploaded);
       }

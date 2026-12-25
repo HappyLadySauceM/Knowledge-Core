@@ -317,7 +317,17 @@ test("旧链接、媒体私有保护、封面、搜索与删除", async ({ page:
   await expect(p.getByText("重传", { exact: true })).toBeVisible();
   await p.getByText("设为公开", { exact: true }).click();
   await expect(p.getByText("复制链接", { exact: true })).toBeVisible();
-  expect((await p.request.get(url)).ok()).toBeTruthy();
+  const image = await p.request.get(url);
+  expect(image.ok()).toBeTruthy();
+  expect(image.headers()["cache-control"]).toContain("private, max-age=60");
+  const unchanged = await p.request.get(url, {
+    headers: { "If-None-Match": image.headers().etag },
+  });
+  expect(unchanged.status()).toBe(304);
+  const managed = await p.request.get(
+    "/api/v1/admin/files/" + asset.id + "/bytes",
+  );
+  expect(managed.headers()["cache-control"]).toContain("no-store");
   await p.goto("/admin/posts/new");
   await p.getByPlaceholder("文章标题").fill("封面测试");
   await p.getByRole("button", { name: "文章属性" }).click();
@@ -1151,4 +1161,24 @@ test("Claude 爬虫只能读取抓取规则，其他搜索引擎可访问公开�
   ])
     expect((await get("/", agent)).status()).toBe(200);
   expect((await get("/admin/posts", "Mozilla/5.0")).status()).toBe(307);
+});
+
+test("切换管理页复用短期列表缓存", async ({ page }) => {
+  await login(page);
+  await page.goto("/admin/links");
+  const nav = page.locator(".sidebar:visible nav");
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path === "/api/v1/admin/users") requests.push(path);
+  });
+  for (const name of ["用户管理", "页面管理", "用户管理"]) {
+    await nav.getByRole("link", { name }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+    if (name === "用户管理")
+      await expect(page.getByText("正在读取用户…")).toHaveCount(0);
+  }
+  expect(requests).toHaveLength(1);
 });

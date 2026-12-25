@@ -1,15 +1,83 @@
 "use client";
 import { useState, useEffect } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { api, message } from "@/lib/api/client";
 import type { Term } from "@/lib/api/types";
 import { Modal } from "./ui/modal";
-export function useData<T>(path: string, enabled = true) {
-  return useQuery({
+export function readerListPath(
+  q = "",
+  status = "",
+  sort = "newest",
+  offset = 0,
+) {
+  return (
+    "/admin/users?" +
+    new URLSearchParams({ q, status, sort, offset: String(offset) })
+  );
+}
+export function articleListPath(filters: Record<string, string>, page: number) {
+  return (
+    "/admin/articles?page=1&limit=10&offset=" +
+    page * 10 +
+    "&" +
+    new URLSearchParams(filters)
+  );
+}
+const taxonomy = ["/blog/terms", "/admin/dashboard"];
+const initialQueries: Record<string, string[]> = {
+  links: ["/admin/links"],
+  pages: ["/admin/pages"],
+  users: [readerListPath()],
+  tags: taxonomy,
+  categories: taxonomy,
+  posts: [
+    "/blog/terms",
+    articleListPath({ q: "", status: "", category: "", tag: "", sort: "" }, 0),
+  ],
+  comments: ["/admin/comments?page=1&limit=10&status=pending&offset=0"],
+  "": [
+    "/admin/dashboard",
+    "/blog/terms",
+    "/admin/articles?page=1&limit=5",
+    "/admin/comments?page=1&status=pending&limit=4",
+  ],
+};
+const lists = new Set(Object.values(initialQueries).flat());
+function deskQuery<T>(path: string) {
+  return {
     queryKey: [path],
-    enabled,
-    queryFn: ({ signal }) => api<T>(path, { signal }),
-  });
+    staleTime: lists.has(path) ? 15_000 : 0,
+    queryFn: ({ signal }: { signal: AbortSignal }) => api<T>(path, { signal }),
+  };
+}
+export function prefetchSection(client: QueryClient, section: string) {
+  for (const path of initialQueries[section] ?? [])
+    void client.prefetchQuery(deskQuery(path));
+}
+export function useData<T>(path: string, enabled = true) {
+  return useQuery({ ...deskQuery<T>(path), enabled });
+}
+
+export function LoadingRows({ label }: { label: string }) {
+  return (
+    <span
+      role="status"
+      className="block space-y-3 py-4 motion-safe:animate-pulse"
+    >
+      <span className="sr-only">{label}</span>
+      {[75, 95, 60].map((width) => (
+        <span
+          key={width}
+          className="block h-8 rounded-lg bg-muted"
+          style={{ width: width + "%" }}
+        />
+      ))}
+    </span>
+  );
 }
 export function useTerms() {
   return useData<Term[]>("/blog/terms");

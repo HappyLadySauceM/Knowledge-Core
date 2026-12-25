@@ -7,7 +7,7 @@ import type { Site, Friend } from "@/lib/api/types";
 import { Modal } from "./ui/modal";
 import { Button } from "./ui/button";
 import { file } from "./blog-home";
-import { ask, useAction, useData } from "./desk-data";
+import { ask, useAction, useData, LoadingRows } from "./desk-data";
 
 function FriendFields({
   item,
@@ -316,7 +316,7 @@ export function FriendAdmin() {
       {query.error ? (
         message(query.error)
       ) : query.isLoading ? (
-        "正在读取友链…"
+        <LoadingRows label="正在读取友链…" />
       ) : !list.length ? (
         <p className="empty">暂无符合条件的友链</p>
       ) : (

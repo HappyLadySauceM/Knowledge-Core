@@ -1,7 +1,7 @@
 "use client";
 import { UploadWindow } from "./upload-window";
 import { ReferenceCard } from "../reference-card";
-import { ask } from "../desk-data";
+import { ask, LoadingRows } from "../desk-data";
 import Image from "next/image";
 import { useState, useRef, useEffect, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -32,7 +32,7 @@ import {
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "../ui/sheet";
 import { Modal } from "../ui/modal";
 import { useGuard } from "../providers";
-import { FilePreview, fileBytes } from "./file-preview";
+import { FilePreview, fileBytes, imageBytes } from "./file-preview";
 const MiB = 1024 * 1024;
 const kinds = {
   image: "图片",
@@ -56,6 +56,7 @@ export function AssetPicker({
     [offset, setOffset] = useState(0),
     [search, setSearch] = useState("");
   const query = useQuery({
+    enabled: !!user.data,
     queryKey: ["files", user.data?.id, "picker", offset, search, publicImage],
     queryFn: ({ signal }) =>
       api<Asset[]>(
@@ -99,7 +100,7 @@ export function AssetPicker({
           {query.error ? (
             <p role="alert">{message(query.error)}</p>
           ) : query.isPending ? (
-            <p>正在读取…</p>
+            <LoadingRows label="正在读取…" />
           ) : !query.data.length ? (
             <p>没有匹配的文件</p>
           ) : (
@@ -113,7 +114,9 @@ export function AssetPicker({
                         alt=""
                         width={240}
                         height={150}
-                        src={fileBytes(a.id)}
+                        src={imageBytes(a)}
+                        loading="lazy"
+                        decoding="async"
                       />
                     ) : (
                       <FileText />
@@ -220,6 +223,7 @@ export function Files() {
   });
   async function refresh() {
     setSelected([]);
+    void client.invalidateQueries({ queryKey: ["/admin/dashboard"] });
     await client.invalidateQueries({ queryKey: ["files"] });
   }
   async function action(work: () => Promise<unknown>) {
@@ -441,7 +445,7 @@ export function Files() {
             {query.error ? (
               <p role="alert">{message(query.error)}</p>
             ) : query.isPending ? (
-              <p>正在读取文件…</p>
+              <LoadingRows label="正在读取文件…" />
             ) : !query.data?.length ? (
               <p>暂无文件</p>
             ) : (
@@ -465,7 +469,9 @@ export function Files() {
                         onClick={() => inspect(a.id)}
                       >
                         <Image
-                          src={fileBytes(a.id)}
+                          src={imageBytes(a)}
+                          loading="lazy"
+                          decoding="async"
                           alt={a.name}
                           width={380}
                           height={190}
@@ -565,7 +571,9 @@ export function Files() {
                             >
                               <Image
                                 alt={a.name}
-                                src={fileBytes(a.id)}
+                                src={imageBytes(a)}
+                                loading="lazy"
+                                decoding="async"
                                 unoptimized
                                 width={460}
                                 height={320}

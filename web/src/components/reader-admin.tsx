@@ -10,7 +10,8 @@ import {
   LogOut,
 } from "lucide-react";
 import { api, message } from "@/lib/api/client";
-import { useData } from "./desk-data";
+import { useQueryClient } from "@tanstack/react-query";
+import { useData, readerListPath, LoadingRows } from "./desk-data";
 import { Modal } from "./ui/modal";
 import { Button } from "./ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "./ui/sheet";
@@ -40,10 +41,8 @@ export function ReaderAdmin() {
     [sort, order] = useState("newest"),
     [offset, page] = useState(0),
     [id, select] = useState("");
-  const list = useData<Results>(
-    "/admin/users?" +
-      new URLSearchParams({ q, status, sort, offset: String(offset) }),
-  );
+  const client = useQueryClient();
+  const list = useData<Results>(readerListPath(q, status, sort, offset));
   const data = list.data;
   return (
     <div className="space-y-5">
@@ -152,14 +151,14 @@ export function ReaderAdmin() {
             <ChevronRight size={16} />
           </button>
         ))}
-        {!data?.rows.length && (
-          <p className="p-10 text-center text-muted-foreground">
-            {list.error
-              ? message(list.error)
-              : list.isPending
-                ? "正在读取…"
-                : "暂无匹配的用户"}
-          </p>
+        {list.isPending ? (
+          <LoadingRows label="正在读取用户…" />
+        ) : (
+          !data?.rows.length && (
+            <p className="p-10 text-center text-muted-foreground">
+              {list.error ? message(list.error) : "暂无匹配的用户"}
+            </p>
+          )
         )}
       </section>
       <div className="flex items-center justify-end gap-3 text-sm">
@@ -185,7 +184,12 @@ export function ReaderAdmin() {
         <Detail
           id={id}
           close={() => select("")}
-          refresh={() => list.refetch()}
+          refresh={() =>
+            void client.invalidateQueries({
+              predicate: ({ queryKey }) =>
+                String(queryKey[0]).startsWith("/admin/users?"),
+            })
+          }
         />
       )}
     </div>
