@@ -16,10 +16,10 @@ const require = createRequire(
   new URL("../../web/package.json", import.meta.url),
 );
 const { parse, stringify } = require("yaml");
-const version = (await readFile("pkg/version/VERSION", "utf8")).trim();
-assert.match(version, /^v\d+\.\d+\.\d+$/);
-if (process.env.GITHUB_REF_TYPE === "tag")
-  assert.equal(version, process.env.GITHUB_REF_NAME);
+const version =
+  process.env.RELEASE_VERSION ||
+  (await readFile("pkg/version/VERSION", "utf8")).trim();
+assert.match(version, /^v\d+\.\d+\.\d+(-rc\.[1-9]\d*)?$/);
 const template = "deploy/1panel";
 const app = parse(
   await readFile(template + "/data.yml", "utf8"),
