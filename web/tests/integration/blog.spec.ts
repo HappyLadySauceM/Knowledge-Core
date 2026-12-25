@@ -63,7 +63,13 @@ test("站主发布、读者留言、审核与撤回", async ({ page: p, browser 
   expect(await (await guest.request.get("/sitemap.xml")).text()).not.toContain(
     "/posts/demo",
   );
-  await expect(guest.locator(".footer-base a")).toHaveCount(0);
+  const credit = guest.locator(".footer-base a");
+  await expect(credit).toHaveAccessibleName("由 Knowledge Core 驱动");
+  await expect(credit).toHaveAttribute(
+    "href",
+    "https://github.com/HappyLadySauceM/Knowledge-Core",
+  );
+  await expect(credit).toHaveAttribute("target", "_blank");
   await expect(guest.locator(".footer-base")).toHaveCSS("text-align", "center");
   await guest.getByLabel("昵称").fill("访客");
   await guest.getByLabel("评论正文").fill("这是一条留言");

@@ -1,6 +1,7 @@
 "use client";
 import { useState, type CSSProperties } from "react";
 import { socialLinks, platforms } from "./social";
+import { FaGithub } from "react-icons/fa6";
 import Image from "next/image";
 import { file } from "./blog-home";
 import Link from "next/link";
@@ -184,6 +185,19 @@ export function SiteFooter({
             ))}
           </div>
         )}
+        <a
+          className="inline-flex items-center gap-1.5 rounded-full border bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          href={
+            preview
+              ? undefined
+              : "https://github.com/HappyLadySauceM/Knowledge-Core"
+          }
+          title="在 GitHub 上查看 Knowledge Core"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <FaGithub aria-hidden size={14} />由 Knowledge Core 驱动
+        </a>
       </div>
     </div>
   );
