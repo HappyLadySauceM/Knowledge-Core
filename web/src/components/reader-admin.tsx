@@ -15,7 +15,6 @@ import { useData, readerListPath, LoadingRows } from "./desk-data";
 import { Modal } from "./ui/modal";
 import { Button } from "./ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "./ui/sheet";
-import { ProfileHover } from "./profile-hover";
 import { Avatar, visibility, type Reader } from "./profile-card";
 
 type Results = {
@@ -115,13 +114,7 @@ export function ReaderAdmin() {
             className="grid w-full grid-cols-[auto_1fr_auto_auto] items-center gap-3 p-4 text-left hover:bg-muted/60 lg:grid-cols-[auto_1fr_1fr_1fr_auto_auto]"
             onClick={() => select(r.id)}
           >
-            <ProfileHover
-              username={r.status === "active" ? r.username : undefined}
-            >
-              <span className="inline-flex">
-                <Avatar name={r.display_name} src={r.avatar} />
-              </span>
-            </ProfileHover>
+            <Avatar name={r.display_name} src={r.avatar} />
             <span className="min-w-0">
               <b className="block truncate">
                 {r.display_name} · @{r.username}
@@ -278,13 +271,7 @@ function Detail({
         {r && (
           <>
             <div className="flex items-center gap-4">
-              <ProfileHover
-                username={r.status === "active" ? r.username : undefined}
-              >
-                <span className="inline-flex">
-                  <Avatar name={r.display_name} src={r.avatar} size={56} />
-                </span>
-              </ProfileHover>
+              <Avatar name={r.display_name} src={r.avatar} size={56} />
               <div>
                 <b>
                   {r.display_name} · {r.status === "active" ? "正常" : "已禁用"}

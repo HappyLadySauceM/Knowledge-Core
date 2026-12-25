@@ -56,7 +56,7 @@
   font-size: 14px;
   background: var(--sidebar);
 }
-.sidebar a,
+.sidebar :is(a, .identity),
 .commands a,
 .command,
 .desk .solid,
@@ -66,13 +66,13 @@
   gap: 10px;
   border-radius: 9px;
 }
-.sidebar a,
+.sidebar :is(a, .identity),
 .commands a {
   padding: 10px 14px;
   width: 100%;
   margin: 2px 0;
 }
-.sidebar a:hover,
+.sidebar :is(a, .identity):hover,
 .commands a:hover,
 .command:hover,
 .desk .bar button:not(.solid):hover,
@@ -110,6 +110,7 @@
   margin: 20px 14px 6px;
 }
 .sidebar .identity {
+  text-align: left;
   margin-top: auto;
   border-top: 1px solid var(--border);
   padding: 16px 10px 4px;
@@ -124,7 +125,7 @@
 .sidebar i {
   flex-shrink: 0;
 }
-.desk.folded .sidebar a {
+.desk.folded .sidebar :is(a, .identity) {
   justify-content: center;
   padding: 12px 4px;
 }
@@ -634,8 +635,7 @@ a.reference-card:hover svg:last-child {
   font-size: 14px;
   max-width: none;
 }
-.auth-shell > div,
-.auth-shell.reader-center > div {
+.auth-shell > div {
   max-width: 980px;
 }
 .auth-shell > section {
@@ -890,6 +890,12 @@ a.reference-card:hover svg:last-child {
   overflow-wrap: anywhere;
   box-shadow: -10px 0 40px #10273414;
 }
+.adaptive-sheet.account-drawer {
+  --sheet-max: 1120px;
+  scrollbar-gutter: auto;
+  width: min(100%, clamp(960px, 74vw, 1120px));
+  background: var(--background);
+}
 .adaptive-sheet.config-sheet {
   --sheet-min: 400px;
   --sheet-max: 520px;
@@ -917,7 +923,7 @@ a.reference-card:hover svg:last-child {
   --sheet-min: clamp(480px, 40vw, 600px);
   --sheet-max: 720px;
 }
-.adaptive-sheet:is(.media-detail, .preferences) {
+.adaptive-sheet:is(.media-detail, .preferences, .account-drawer) {
   --pad: clamp(16px, 2vw, 28px);
   padding: 0;
   gap: 0;
@@ -939,7 +945,7 @@ a.reference-card:hover svg:last-child {
   border-top: 1px solid var(--border);
   background: var(--card);
 }
-.adaptive-sheet:is(.preferences, .media-detail) > .sheet-scroll {
+.adaptive-sheet:is(.preferences, .media-detail, .account-drawer) > .sheet-scroll {
   padding: var(--pad);
   scrollbar-gutter: auto;
 }

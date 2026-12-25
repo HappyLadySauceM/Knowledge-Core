@@ -1,7 +1,8 @@
 "use client";
 import { SettingSwitch } from "./ui/setting-switch";
 import { Avatar } from "./profile-card";
-import { ProfileHover, usePublicProfile } from "./profile-hover";
+import { AccountDrawer } from "./reader";
+import { usePublicProfile } from "./profile-hover";
 import { ReaderAdmin } from "./reader-admin";
 import { Users, Link2 } from "lucide-react";
 import { FriendAdmin } from "./friends";
@@ -265,15 +266,19 @@ export function Admin({ section, id }: { section: string; id?: string }) {
           </div>
         ))}
       </nav>
-      <ProfileHover username={session.data?.username}>
-        <Link href="/account" className="identity">
+      <AccountDrawer>
+        <button
+          type="button"
+          className="identity"
+          aria-label={"个人中心 · " + username}
+        >
           {portrait}
           <span>
             {username}
             <small>站点管理员</small>
           </span>
-        </Link>
-      </ProfileHover>
+        </button>
+      </AccountDrawer>
     </div>
   );
   return (
@@ -305,15 +310,15 @@ export function Admin({ section, id }: { section: string; id?: string }) {
             <ArrowUpRight size={18} />
           </Link>
           <ThemeToggle />
-          <ProfileHover username={session.data?.username}>
-            <Link
-              href="/account"
+          <AccountDrawer>
+            <button
+              type="button"
               aria-label={"个人中心 · " + username}
               className="account-portrait"
             >
               {portrait}
-            </Link>
-          </ProfileHover>
+            </button>
+          </AccountDrawer>
           <button title="退出登录" onClick={logout}>
             <LogOut size={17} />
           </button>

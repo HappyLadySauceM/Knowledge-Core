@@ -91,10 +91,15 @@ test("站主发布、读者留言、审核与撤回", async ({ page: p, browser 
     .fill("Riverbank-demo#2026!");
   await guest.getByLabel("确认密码").fill("Riverbank-demo#2026!");
   await guest.getByRole("button", { name: "注册并登录" }).click();
-  await expect(guest.getByRole("button", { name: /个人菜单/ })).toBeVisible();
+  await expect(guest.getByRole("button", { name: /个人中心/ })).toBeVisible();
   await guest.goto("/account");
+  await guest.getByLabel("个人简介").fill("仅自己可见的简介");
   await guest.getByLabel("网站地址").fill("https://example.net");
   await guest.getByLabel("网站可见范围").selectOption("public");
+  await guest.getByRole("button", { name: "社交资料" }).click();
+  await guest.getByRole("button", { name: "添加链接" }).click();
+  await guest.getByLabel("链接地址").fill("https://github.com/example");
+  await guest.getByLabel("链接1可见范围").selectOption("members");
   await guest.getByRole("button", { name: "保存个人资料" }).click();
   await expect(guest.getByText("个人资料已保存")).toBeVisible();
   await guest.goto(article);
@@ -121,6 +126,9 @@ test("站主发布、读者留言、审核与撤回", async ({ page: p, browser 
   await expect(
     guest.locator(".public-profile-card .author-site"),
   ).toHaveAttribute("href", "https://example.net");
+  const card = guest.locator(".public-profile-card");
+  await expect(card).not.toContainText("仅自己可见的简介");
+  await expect(card.locator('a[href*="github.com"]')).toHaveCount(0);
   await p.goto("/admin/posts");
   await p.getByText("撤回", { exact: true }).click();
   await p.getByRole("button", { name: "确认", exact: true }).click();
@@ -484,8 +492,27 @@ test("Obsidian 笔记附件往返及发布", async ({ page: p }) => {
 test("站主改名、注销和重新登录", async ({ page: p }) => {
   await login(p, "KnowledgeCore");
   await expect(p.getByRole("link", { name: "个人设置" })).toHaveCount(0);
-  await p.getByRole("link", { name: /个人中心 ·/ }).click();
-  await expect(p).toHaveURL(/\/account$/);
+  const portrait = p
+    .locator("header")
+    .getByRole("button", { name: /个人中心 ·/ });
+  await portrait.hover();
+  await expect(p.locator(".public-profile-card")).toHaveCount(0);
+  await portrait.click();
+  const drawer = p.getByRole("dialog", { name: "个人中心" });
+  await expect(drawer.getByLabel("评论昵称")).toBeVisible();
+  await expect(p).toHaveURL(/\/admin\/posts\/new$/);
+  expect(await drawer.evaluate((el) => el.clientWidth)).toBeGreaterThan(950);
+  await expect(p.locator(".public-profile-card")).toHaveCount(0);
+  await drawer.getByLabel("个人简介").fill("未保存的介绍");
+  p.once("dialog", (d) => d.dismiss());
+  await p.keyboard.press("Escape");
+  await expect(drawer.getByLabel("个人简介")).toHaveValue("未保存的介绍");
+  p.once("dialog", (d) => d.accept());
+  await p.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(portrait).toBeFocused();
+  await p.locator("aside .identity").click();
+  await expect(drawer).toBeVisible();
   await p.getByLabel("用户名", { exact: true }).fill("blogowner");
   await p.getByText("保存用户名").click();
   await expect(p).toHaveURL(/login/);
