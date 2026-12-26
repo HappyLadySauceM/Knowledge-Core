@@ -77,6 +77,28 @@ func TestBodyLimitRejectsKnownOversizedBodiesBeforeCallingTheHandler(t *testing.
 	}
 }
 
+func TestUploadBodyLimitOnlyAppliesToActiveRoutes(t *testing.T) {
+	engine := gin.New()
+	engine.Use(LimitRequestBody(4, UploadPolicy{MaxBytes: 8}))
+	for _, tc := range []struct {
+		route, path string
+		want        int
+	}{
+		{"/api/v1/admin/uploads/:upload_id/bytes", "/api/v1/admin/uploads/u/bytes", http.StatusNoContent},
+		{"/api/v1/mcp/uploads/:id/bytes", "/api/v1/mcp/uploads/u/bytes", http.StatusNoContent},
+		{"/api/v1/organizations/:organization_id/uploads/:upload_id/bytes", "/api/v1/organizations/o/uploads/u/bytes", http.StatusRequestEntityTooLarge},
+	} {
+		engine.PUT(tc.route, func(c *gin.Context) { c.Status(http.StatusNoContent) })
+		recorder := httptest.NewRecorder()
+		engine.ServeHTTP(recorder, httptest.NewRequest(http.MethodPut, tc.path, strings.NewReader("12345")))
+		if recorder.Code != tc.want {
+			t.Errorf("PUT %s returned %d, want %d", tc.path, recorder.Code, tc.want)
+		}
+	}
+}
+
+const retiredEventPath = "/api/v1/organizations/00000000-0000-4000-8000-000000000001/events"
+
 // TestConcurrencyLimitFailsFastAndLeavesProbeRoutesAvailable verifies bounded admission and live probes.
 // TestConcurrencyLimitFailsFastAndLeavesProbeRoutesAvailable 验证业务并发限制不阻塞探针。
 func TestConcurrencyLimitFailsFastAndLeavesProbeRoutesAvailable(t *testing.T) {
@@ -100,10 +122,15 @@ func TestConcurrencyLimitFailsFastAndLeavesProbeRoutesAvailable(t *testing.T) {
 	<-entered
 	secondResponse := httptest.NewRecorder()
 	engine.ServeHTTP(secondResponse, httptest.NewRequest(http.MethodGet, "/hold", nil))
+	retiredResponse := httptest.NewRecorder()
+	engine.ServeHTTP(retiredResponse, httptest.NewRequest(http.MethodGet, retiredEventPath, nil))
 	probeResponse := httptest.NewRecorder()
 	engine.ServeHTTP(probeResponse, httptest.NewRequest(http.MethodGet, "/livez", nil))
 	close(release)
 	<-firstDone
+	if retiredResponse.Code != http.StatusServiceUnavailable {
+		t.Errorf("retired event path bypassed concurrency limit: %d", retiredResponse.Code)
+	}
 	if secondResponse.Code != http.StatusServiceUnavailable || probeResponse.Code != http.StatusOK || firstResponse.Code != http.StatusNoContent {
 		t.Fatalf("unexpected concurrency results: first=%d second=%d probe=%d", firstResponse.Code, secondResponse.Code, probeResponse.Code)
 	}
@@ -131,7 +158,7 @@ func TestRequestBodyWrapperAppliesMaxBytesReaderForUnknownContentLengths(t *test
 }
 
 func TestRequestTimeoutLifecycle(t *testing.T) {
-	for _, name := range []string{"deadline", "success", "already written", "health", "parent cancellation"} {
+	for _, name := range []string{"deadline", "success", "already written", "health", "retired events", "parent cancellation"} {
 		t.Run(name, func(t *testing.T) {
 			engine := gin.New()
 			engine.Use(RequestTimeout(10 * time.Millisecond))
@@ -139,6 +166,8 @@ func TestRequestTimeoutLifecycle(t *testing.T) {
 			path := "/test"
 			if name == "health" {
 				path = "/livez"
+			} else if name == "retired events" {
+				path = retiredEventPath
 			}
 			engine.GET(path, func(c *gin.Context) {
 				captured = c.Request.Context()
@@ -148,6 +177,11 @@ func TestRequestTimeoutLifecycle(t *testing.T) {
 				case "already written":
 					c.String(202, "accepted")
 					<-captured.Done()
+				case "retired events":
+					if _, ok := captured.Deadline(); !ok {
+						t.Fatal("retired event path bypassed request deadline")
+					}
+					c.Status(204)
 				case "success":
 					c.Status(204)
 				case "health":

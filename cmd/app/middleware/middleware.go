@@ -121,13 +121,6 @@ func Recover(log *slog.Logger) gin.HandlerFunc {
 	}
 }
 
-// IsEventStream identifies only the dedicated GET endpoint with independent connection limits.
-// IsEventStream 只识别具有独立连接限额的专用 GET 端点。
-func IsEventStream(r *http.Request) bool {
-	p := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-	return r.Method == http.MethodGet && len(p) == 5 && p[0] == "api" && p[1] == "v1" && p[2] == "organizations" && len(p[3]) == 36 && p[4] == "events"
-}
-
 // LimitConcurrency admits at most limit business requests without blocking other HTTP workers.
 // LimitConcurrency 以非阻塞方式限制同时处理的业务请求数量。
 //
@@ -145,7 +138,7 @@ func LimitConcurrency(limit int) gin.HandlerFunc {
 	var admitted atomic.Int64
 	capacity := int64(limit)
 	return func(c *gin.Context) {
-		if c.Request.URL.Path == "/livez" || c.Request.URL.Path == "/readyz" || IsEventStream(c.Request) {
+		if c.Request.URL.Path == "/livez" || c.Request.URL.Path == "/readyz" {
 			c.Next()
 			return
 		}
@@ -213,7 +206,7 @@ func RequestTimeout(timeout time.Duration, upload ...UploadPolicy) gin.HandlerFu
 			_ = controller.SetReadDeadline(time.Now().Add(bound))
 			_ = controller.SetWriteDeadline(time.Now().Add(bound + 5*time.Second))
 		}
-		if c.Request.URL.Path == "/livez" || c.Request.URL.Path == "/readyz" || IsEventStream(c.Request) {
+		if c.Request.URL.Path == "/livez" || c.Request.URL.Path == "/readyz" {
 			c.Next()
 			return
 		}
