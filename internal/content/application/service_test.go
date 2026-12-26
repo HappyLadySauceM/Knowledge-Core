@@ -21,3 +21,10 @@ func TestHistoryPaginationRejectsInvalidRequestsBeforeTransaction(t *testing.T) 
 		}
 	}
 }
+
+func TestInvalidTermActionDoesNotFallThroughToUpdate(t *testing.T) {
+	service := New(nil, nil)
+	if err := service.SaveTerm(t.Context(), Term{Kind: "tags", Slug: "notes", Name: "随笔"}, 0); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+}

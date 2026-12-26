@@ -3,6 +3,7 @@ package content
 import (
 	"context"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/middleware"
+	v1 "github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/api/v1"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
 	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
@@ -14,14 +15,10 @@ import (
 func blogRoutes(public, admin *gin.RouterGroup, s *application.Service, limiter *middleware.IdentityLimiter, origin string, auth *identity.Service) {
 	linkRoutes(public, admin, s, limiter, origin)
 	pageRoutes(public, admin, s)
-	respond := func(c *gin.Context, v any, e error) {
-		if e != nil {
-			fail(c, e)
-			return
-		}
-		common.Success(c, v)
-	}
-	public.GET("/terms", func(c *gin.Context) { v, e := s.Terms(c.Request.Context()); respond(c, v, e) })
+	public.GET("/terms", func(c *gin.Context) {
+		v, e := s.Terms(c.Request.Context())
+		common.Result(c, fail, common.MapSlice(v, func(t application.Term) v1.TermResponse { return v1.TermResponse(t) }), e)
+	})
 	list := func(c *gin.Context) {
 		offset, e := strconv.Atoi(c.DefaultQuery("offset", "0"))
 		if e != nil {
@@ -47,34 +44,36 @@ func blogRoutes(public, admin *gin.RouterGroup, s *application.Service, limiter 
 		}
 		rows, err := commentsWithAuthors(c.Request.Context(), auth, v)
 		if paged {
-			respond(c, gin.H{"rows": rows, "total": total}, err)
+			common.Result(c, fail, v1.CommentPageResponse{Rows: rows, Total: total}, err)
 			return
 		}
-		respond(c, rows, err)
+		common.Result(c, fail, rows, err)
 	}
 	public.GET("/articles/:slug/comments", list)
 	if admin == nil {
 		return
 	}
-	term := func(c *gin.Context) {
-		var v application.Term
-		if c.Request.Method != "DELETE" && c.ShouldBindJSON(&v) != nil {
-			fail(c, application.ErrInvalid)
-			return
+	term := func(action application.TermAction) gin.HandlerFunc {
+		return func(c *gin.Context) {
+			var v v1.TermRequest
+			if action != application.DeleteTerm && c.ShouldBindJSON(&v) != nil {
+				fail(c, application.ErrInvalid)
+				return
+			}
+			term := application.Term{Kind: c.Param("kind"), Slug: c.Param("slug"), Name: v.Name, Icon: v.Icon, Color: v.Color, Priority: v.Priority}
+			common.Result(c, fail, nil, s.SaveTerm(c.Request.Context(), term, action))
 		}
-		v.Kind = c.Param("kind")
-		v.Slug = c.Param("slug")
-		respond(c, nil, s.SaveTerm(c.Request.Context(), v, c.Request.Method))
 	}
-	for _, method := range []string{"POST", "PATCH", "DELETE"} {
-		admin.Handle(method, "/terms/:kind/:slug", term)
-	}
+	const termsPath = "/terms/:kind/:slug"
+	admin.POST(termsPath, term(application.CreateTerm))
+	admin.PATCH(termsPath, term(application.UpdateTerm))
+	admin.DELETE(termsPath, term(application.DeleteTerm))
 	public.POST("/articles/:slug/comments", func(c *gin.Context) {
 		if _, err := c.Cookie(middleware.SessionCookie); err == nil {
 			middleware.IdentityAuth(auth)(c)
 		}
 	}, middleware.SameOriginCSRF(origin), limiter.RateLimit("blog-comment", 15, time.Minute, nil), func(c *gin.Context) {
-		var v struct{ Nickname, Body string }
+		var v v1.CommentRequest
 		if c.ShouldBindJSON(&v) != nil {
 			fail(c, application.ErrInvalid)
 			return
@@ -83,29 +82,23 @@ func blogRoutes(public, admin *gin.RouterGroup, s *application.Service, limiter 
 		if signed {
 			v.Nickname = p.DisplayName
 		}
-		respond(c, nil, s.SubmitComment(c.Request.Context(), c.Param("slug"), p.UserID, v.Nickname, v.Body))
+		common.Result(c, fail, nil, s.SubmitComment(c.Request.Context(), c.Param("slug"), p.UserID, v.Nickname, v.Body))
 	})
 	admin.GET("/comments", list)
 	admin.PATCH("/comments/:id", func(c *gin.Context) {
-		var v struct{ Status, Reply string }
+		var v v1.ModerateCommentRequest
 		if c.ShouldBindJSON(&v) != nil {
 			fail(c, application.ErrInvalid)
 			return
 		}
-		respond(c, nil, s.Moderate(c.Request.Context(), c.Param("id"), v.Status, v.Reply))
+		common.Result(c, fail, nil, s.Moderate(c.Request.Context(), c.Param("id"), v.Status, v.Reply))
 	})
-	admin.DELETE("/comments/:id", func(c *gin.Context) { respond(c, nil, s.Moderate(c.Request.Context(), c.Param("id"), "delete", "")) })
+	admin.DELETE("/comments/:id", func(c *gin.Context) {
+		common.Result(c, fail, nil, s.Moderate(c.Request.Context(), c.Param("id"), "delete", ""))
+	})
 }
 
-type publicComment struct {
-	application.Comment
-	Username    string `json:"username,omitempty"`
-	HasAvatar   bool   `json:"has_avatar,omitempty"`
-	Website     string `json:"website,omitempty"`
-	WebsiteName string `json:"website_name,omitempty"`
-}
-
-func commentsWithAuthors(ctx context.Context, auth *identity.Service, comments []application.Comment) ([]publicComment, error) {
+func commentsWithAuthors(ctx context.Context, auth *identity.Service, comments []application.Comment) ([]v1.CommentResponse, error) {
 	var authors map[string]identity.CommentAuthor
 	if auth != nil {
 		ids := make([]string, 0, len(comments))
@@ -120,10 +113,11 @@ func commentsWithAuthors(ctx context.Context, auth *identity.Service, comments [
 			return nil, err
 		}
 	}
-	rows := make([]publicComment, 0, len(comments))
+	rows := make([]v1.CommentResponse, 0, len(comments))
 	for _, c := range comments {
 		a := authors[c.AuthorID]
-		rows = append(rows, publicComment{Comment: c, Username: a.Username, HasAvatar: a.HasAvatar, Website: a.Website, WebsiteName: a.WebsiteName})
+		rows = append(rows, v1.CommentResponse{ID: c.ID, ArticleID: c.ArticleID, Title: c.Title, Nickname: c.Nickname, Body: c.Body, Status: c.Status, Reply: c.Reply, CreatedAt: c.CreatedAt,
+			Username: a.Username, HasAvatar: a.HasAvatar, Website: a.Website, WebsiteName: a.WebsiteName})
 	}
 	return rows, nil
 }

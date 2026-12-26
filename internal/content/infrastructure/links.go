@@ -5,9 +5,25 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"time"
 )
 
-type friendRow application.FriendLink
+type friendRow struct {
+	ID          string
+	Name        string
+	URL         string
+	Avatar      string
+	Description string
+	Category    string
+	Priority    int
+	Status      string
+	Version     int64
+	CreatedAt   time.Time
+}
+
+func friendRecord(v application.FriendLink) friendRow {
+	return friendRow{ID: v.ID, Name: v.Name, URL: v.URL, Avatar: v.Avatar, Description: v.Description, Category: v.Category, Priority: v.Priority, Status: v.Status, Version: v.Version, CreatedAt: v.CreatedAt}
+}
 
 func (friendRow) TableName() string { return "content_friend_links" }
 
@@ -38,10 +54,12 @@ func linkResult(r *gorm.DB) error {
 	return nil
 }
 func (s *Store) CreateFriend(ctx context.Context, v application.FriendLink) error {
-	return linkResult(s.friends(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create((*friendRow)(&v)))
+	row := friendRecord(v)
+	return linkResult(s.friends(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&row))
 }
 func (s *Store) UpdateFriend(ctx context.Context, v application.FriendLink) error {
-	return linkResult(s.friends(ctx).Where("id=? AND version=?", v.ID, v.Version-1).Select("name", "url", "description", "avatar", "category", "priority", "status", "version").Updates((*friendRow)(&v)))
+	row := friendRecord(v)
+	return linkResult(s.friends(ctx).Where("id=? AND version=?", v.ID, v.Version-1).Select("name", "url", "description", "avatar", "category", "priority", "status", "version").Updates(&row))
 }
 func (s *Store) DeleteFriend(ctx context.Context, id string, version int64) error {
 	return linkResult(s.friends(ctx).Where("id=? AND version=?", id, version).Delete(&friendRow{}))

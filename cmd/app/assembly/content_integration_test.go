@@ -205,11 +205,11 @@ func TestBlogPublicationAndModeration(t *testing.T) {
 				}
 			}
 			term := content.Term{Kind: "tags", Slug: "notes", Name: "随笔"}
-			check(s.SaveTerm(ctx, term, "POST"))
+			check(s.SaveTerm(ctx, term, content.CreateTerm))
 			cmd := content.ArticleCommand{ActorID: actor, OrganizationID: site, Title: "First", Slug: "first", Tags: []string{"notes"}, Body: "body", Featured: 1, Summary: "public", Visibility: "private"}
 			a, err := s.Create(ctx, cmd)
 			check(err)
-			if err = s.SaveTerm(ctx, term, "DELETE"); !errors.Is(err, content.ErrConflict) {
+			if err = s.SaveTerm(ctx, term, content.DeleteTerm); !errors.Is(err, content.ErrConflict) {
 				t.Fatal("deleted referenced term", err)
 			}
 			if err = s.Submit(ctx, "first", "visitor", "hello"); !errors.Is(err, content.ErrNotFound) {

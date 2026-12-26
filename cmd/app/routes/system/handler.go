@@ -114,7 +114,7 @@ func RegisterUpdates(group *gin.RouterGroup, checker *version.Checker) {
 // @Summary 查询系统更新状态
 // @Tags system
 // @Security SessionCookie
-// @Success 200 {object} common.BaseResponse{data=version.UpdateStatus}
+// @Success 200 {object} common.BaseResponse{data=v1.UpdateStatusResponse}
 // @Router /api/v1/admin/updates [get]
 func updateStatusHandler(checker *version.Checker) gin.HandlerFunc {
 	return func(c *gin.Context) { showUpdates(c, checker.Status()) }
@@ -124,7 +124,7 @@ func updateStatusHandler(checker *version.Checker) gin.HandlerFunc {
 // @Tags system
 // @Security SessionCookie
 // @Param X-CSRF-Token header string true "CSRF token"
-// @Success 200 {object} common.BaseResponse{data=version.UpdateStatus}
+// @Success 200 {object} common.BaseResponse{data=v1.UpdateStatusResponse}
 // @Router /api/v1/admin/updates/check [post]
 func updateCheckHandler(checker *version.Checker) gin.HandlerFunc {
 	return func(c *gin.Context) { showUpdates(c, checker.Check(c.Request.Context())) }
@@ -135,7 +135,30 @@ func showUpdates(c *gin.Context, status version.UpdateStatus) {
 		status.Managed = true
 		status.Jobs = reply.Jobs
 	}
-	common.Success(c, status)
+	common.Success(c, v1.UpdateStatusResponse{
+		Current: v1.VersionResponse(status.Current), State: status.State, Checking: status.Checking,
+		CheckedAt: status.CheckedAt, VerifiedAt: status.VerifiedAt, Managed: status.Managed,
+		Latest: releaseResponse(status.Latest), Jobs: common.MapSlice(status.Jobs, jobResponse), Combined: status.Combined,
+	})
+}
+
+func releaseResponse(v *version.Release) *v1.ReleaseResponse {
+	if v == nil {
+		return nil
+	}
+	out := &v1.ReleaseResponse{
+		ManifestSHA256: v.ManifestSHA256, RollbackCompatible: v.RollbackCompatible,
+		SourceBranch: v.SourceBranch, Version: v.Version, Commit: v.Commit, PublishedAt: v.PublishedAt,
+		Notes: v.Notes, Platform: v.Platform, Runtime: v.Runtime, MinLauncher: v.MinLauncher,
+		MinVersion: v.MinVersion, Archive: v.Archive, Size: v.Size, SHA256: v.SHA256,
+	}
+	if rows := v.Migrations.SQLite; rows != nil {
+		out.Migrations.SQLite = make([]v1.SQLiteMigration, len(rows))
+		for i, row := range rows {
+			out.Migrations.SQLite[i] = v1.SQLiteMigration(row)
+		}
+	}
+	return out
 }
 
 // @Summary 安装已验证的稳定版本
@@ -143,8 +166,8 @@ func showUpdates(c *gin.Context, status version.UpdateStatus) {
 // @Security SessionCookie
 // @Accept json
 // @Param X-CSRF-Token header string true "CSRF token"
-// @Param target body version.Target true "已验证的版本与清单摘要"
-// @Success 202 {object} common.BaseResponse{data=version.Job}
+// @Param target body v1.InstallRequest true "已验证的版本与清单摘要"
+// @Success 202 {object} common.BaseResponse{data=v1.UpdateJobResponse}
 // @Failure 409 {object} common.BaseResponse
 // @Router /api/v1/admin/updates/install [post]
 func installHandler(checker *version.Checker) gin.HandlerFunc {
@@ -153,15 +176,15 @@ func installHandler(checker *version.Checker) gin.HandlerFunc {
 		if !ok {
 			return
 		}
-		var target version.Target
+		var target v1.InstallRequest
 		if !common.DecodeBoundedJSON(c, &target, 1024) {
 			return
 		}
-		if !checker.Status().Matches(target) {
+		if !checker.Status().Matches(version.Target(target)) {
 			common.Fail(c, common.NewConflict("请重新检查稳定版本", nil))
 			return
 		}
-		reply, err := version.Control(c.Request.Context(), version.Request{Target: target, Actor: p.UserID})
+		reply, err := version.Control(c.Request.Context(), version.Request{Target: version.Target(target), Actor: p.UserID})
 		if err != nil {
 			common.Fail(c, common.NewUnavailable("无法联系升级服务，请查看任务状态", err))
 			return
@@ -170,7 +193,7 @@ func installHandler(checker *version.Checker) gin.HandlerFunc {
 			common.Fail(c, common.NewConflict("已有升级任务或当前部署不支持安装", nil))
 			return
 		}
-		common.Response(c, 202, "accepted", reply.Jobs[0])
+		common.Response(c, 202, "accepted", jobResponse(reply.Jobs[0]))
 	}
 }
 
@@ -178,7 +201,7 @@ func installHandler(checker *version.Checker) gin.HandlerFunc {
 // @Tags system
 // @Security SessionCookie
 // @Param id path string true "任务 ID"
-// @Success 200 {object} common.BaseResponse{data=version.Job}
+// @Success 200 {object} common.BaseResponse{data=v1.UpdateJobResponse}
 // @Router /api/v1/admin/updates/jobs/{id} [get]
 func jobHandler(c *gin.Context) {
 	reply, err := version.Control(c.Request.Context(), version.Request{})
@@ -188,9 +211,13 @@ func jobHandler(c *gin.Context) {
 	}
 	for _, job := range reply.Jobs {
 		if job.ID == c.Param("id") {
-			common.Success(c, job)
+			common.Success(c, jobResponse(job))
 			return
 		}
 	}
 	common.Fail(c, common.NewNotFound("找不到该升级任务", nil))
+}
+
+func jobResponse(job version.Job) v1.UpdateJobResponse {
+	return v1.UpdateJobResponse{InstallRequest: v1.InstallRequest(job.Target), ID: job.ID, Actor: job.Actor, From: job.From, Phase: job.Phase, FailedAt: job.FailedAt, Backup: job.Backup, Started: job.Started, Finished: job.Finished}
 }

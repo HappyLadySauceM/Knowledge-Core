@@ -14,14 +14,14 @@ func (s *Store) Terms(ctx context.Context) ([]application.Term, error) {
 	err := s.db.WithContext(ctx).Table("content_terms").Order("kind,name").Find(&rows).Error
 	return rows, err
 }
-func (s *Store) SaveTerm(ctx context.Context, v application.Term, method string) error {
+func (s *Store) SaveTerm(ctx context.Context, v application.Term, action application.TermAction) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		q := tx.Table("content_terms")
-		if method == "POST" {
+		if action == application.CreateTerm {
 			return translate(q.Create((*termRow)(&v)).Error)
 		}
 		q = q.Where("kind=? AND slug=?", v.Kind, v.Slug)
-		if method == "DELETE" {
+		if action == application.DeleteTerm {
 			var n int64
 			refs := tx.Table("content_articles a").Joins("JOIN content_revisions r ON a.id=r.article_id AND (a.revision=r.revision OR a.published_revision=r.revision)")
 			if v.Kind == "categories" {
@@ -37,8 +37,10 @@ func (s *Store) SaveTerm(ctx context.Context, v application.Term, method string)
 				return application.ErrConflict
 			}
 			q = q.Delete(&termRow{})
-		} else {
+		} else if action == application.UpdateTerm {
 			q = q.Updates(map[string]any{"name": v.Name, "color": v.Color, "icon": v.Icon, "priority": v.Priority})
+		} else {
+			return application.ErrInvalid
 		}
 		if q.Error != nil {
 			return translate(q.Error)
@@ -91,7 +93,8 @@ func (s *Store) AddComment(ctx context.Context, slug string, v application.Comme
 		if n > 0 {
 			return application.ErrConflict
 		}
-		return tx.Table("content_comments").Create((*commentRow)(&v)).Error
+		row := commentRow{ID: v.ID, ArticleID: v.ArticleID, AuthorID: v.AuthorID, Nickname: v.Nickname, Body: v.Body, Status: v.Status, Reply: v.Reply, CreatedAt: v.CreatedAt}
+		return tx.Table("content_comments").Create(&row).Error
 	})
 }
 func (s *Store) Moderate(ctx context.Context, id, status, reply string) error {
@@ -110,11 +113,27 @@ func (s *Store) Moderate(ctx context.Context, id, status, reply string) error {
 	return nil
 }
 
-type termRow application.Term
+type termRow struct {
+	Color    string
+	Icon     string
+	Priority int
+	Kind     string
+	Slug     string
+	Name     string
+}
 
 func (termRow) TableName() string { return "content_terms" }
 
-type commentRow application.Comment
+type commentRow struct {
+	AuthorID  string
+	ID        string
+	ArticleID string
+	Nickname  string
+	Body      string
+	Status    string
+	Reply     string
+	CreatedAt time.Time
+}
 
 func (commentRow) TableName() string { return "content_comments" }
 

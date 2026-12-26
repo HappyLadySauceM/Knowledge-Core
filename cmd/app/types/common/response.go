@@ -243,3 +243,26 @@ func FailCommon(c *gin.Context, err error) bool {
 	}
 	return true
 }
+
+// Result sends the mapped data or delegates error translation to the route.
+// Result 返回已转换的数据，或由路由处理错误映射。
+func Result(c *gin.Context, fail func(*gin.Context, error), data any, err error) {
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	Success(c, data)
+}
+
+// MapSlice converts elements without changing null to an empty JSON array.
+// MapSlice 转换元素，并保留 JSON 中 null 与空数组的区别。
+func MapSlice[A, B any](rows []A, convert func(A) B) []B {
+	if rows == nil {
+		return nil
+	}
+	out := make([]B, len(rows))
+	for i, v := range rows {
+		out[i] = convert(v)
+	}
+	return out
+}

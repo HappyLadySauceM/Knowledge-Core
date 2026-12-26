@@ -17,7 +17,7 @@ Push-Location -LiteralPath $RepoRoot
 try {
     & go run 'github.com/swaggo/swag/cmd/swag@v1.16.6' init `
         -g main.go `
-        -d './cmd,./pkg/version,./internal/content/application,./internal/agent/application,./internal/identity/application,./internal/notification/contracts' `
+        -d './cmd' `
         -o 'api/swagger/docs' `
         --parseInternal
     if ($LASTEXITCODE -ne 0) {

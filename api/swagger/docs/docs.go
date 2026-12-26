@@ -52,7 +52,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/agent.callPage-application_Call"
+                                            "$ref": "#/definitions/v1.AICallsResponse"
                                         }
                                     }
                                 }
@@ -85,7 +85,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/application.View"
+                                            "$ref": "#/definitions/v1.AISettingsResponse"
                                         }
                                     }
                                 }
@@ -121,7 +121,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/application.Input"
+                            "$ref": "#/definitions/v1.AISettingsRequest"
                         }
                     }
                 ],
@@ -163,7 +163,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/application.Draft"
+                            "$ref": "#/definitions/v1.SummaryRequest"
                         }
                     }
                 ],
@@ -217,7 +217,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/application.Input"
+                            "$ref": "#/definitions/v1.AISettingsRequest"
                         }
                     }
                 ],
@@ -268,7 +268,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/application.Usage"
+                                                "$ref": "#/definitions/v1.AIUsageResponse"
                                             }
                                         }
                                     }
@@ -286,6 +286,7 @@ const docTemplate = `{
                         "SessionCookie": []
                     }
                 ],
+                "description": "默认 data 为数组。传 page=1 时 data 为 v1.ArticlePageResponse，包含 rows 数组和 total 总数。",
                 "produces": [
                     "application/json"
                 ],
@@ -500,6 +501,9 @@ const docTemplate = `{
                         "SessionCookie": []
                     }
                 ],
+                "consumes": [
+                    "application/json"
+                ],
                 "tags": [
                     "content"
                 ],
@@ -511,8 +515,15 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/content.BatchRequest"
+                            "$ref": "#/definitions/v1.ArticleBatchRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -529,7 +540,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/content.BatchResult"
+                                                "$ref": "#/definitions/v1.ArticleBatchResult"
                                             }
                                         }
                                     }
@@ -1309,7 +1320,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/application.Report"
+                                            "$ref": "#/definitions/v1.CallReportResponse"
                                         }
                                     }
                                 }
@@ -1326,6 +1337,7 @@ const docTemplate = `{
                         "SessionCookie": []
                     }
                 ],
+                "description": "默认 data 为数组。传 page=1 时 data 为 v1.CommentPageResponse，包含 rows 数组和 total 总数。",
                 "tags": [
                     "content"
                 ],
@@ -1370,7 +1382,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/application.Comment"
+                                                "$ref": "#/definitions/v1.CommentResponse"
                                             }
                                         }
                                     }
@@ -1399,6 +1411,13 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -1415,6 +1434,9 @@ const docTemplate = `{
                     {
                         "SessionCookie": []
                     }
+                ],
+                "consumes": [
+                    "application/json"
                 ],
                 "tags": [
                     "content"
@@ -1434,8 +1456,15 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/application.Comment"
+                            "$ref": "#/definitions/v1.ModerateCommentRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -1471,7 +1500,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/application.Dashboard"
+                                            "$ref": "#/definitions/v1.DashboardResponse"
                                         }
                                     }
                                 }
@@ -2133,7 +2162,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/application.FriendLink"
+                                                "$ref": "#/definitions/v1.FriendResponse"
                                             }
                                         }
                                     }
@@ -2149,6 +2178,9 @@ const docTemplate = `{
                         "SessionCookie": []
                     }
                 ],
+                "consumes": [
+                    "application/json"
+                ],
                 "tags": [
                     "content"
                 ],
@@ -2160,8 +2192,15 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/content.FriendCreate"
+                            "$ref": "#/definitions/v1.FriendCreateRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -2176,7 +2215,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/application.FriendLink"
+                                            "$ref": "#/definitions/v1.FriendResponse"
                                         }
                                     }
                                 }
@@ -2192,6 +2231,9 @@ const docTemplate = `{
                     {
                         "SessionCookie": []
                     }
+                ],
+                "consumes": [
+                    "application/json"
                 ],
                 "tags": [
                     "content"
@@ -2211,8 +2253,15 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/content.FriendDelete"
+                            "$ref": "#/definitions/v1.FriendDeleteRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -2229,6 +2278,9 @@ const docTemplate = `{
                     {
                         "SessionCookie": []
                     }
+                ],
+                "consumes": [
+                    "application/json"
                 ],
                 "tags": [
                     "content"
@@ -2248,8 +2300,15 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/application.FriendPatch"
+                            "$ref": "#/definitions/v1.FriendPatchRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -2264,7 +2323,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/application.FriendLink"
+                                            "$ref": "#/definitions/v1.FriendResponse"
                                         }
                                     }
                                 }
@@ -2302,7 +2361,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/agent.Switch"
+                            "$ref": "#/definitions/v1.MCPSwitchRequest"
                         }
                     }
                 ],
@@ -2359,7 +2418,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/agent.callPage-application_MCPLog"
+                                            "$ref": "#/definitions/v1.MCPCallsResponse"
                                         }
                                     }
                                 }
@@ -2403,7 +2462,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/application.MCPChange"
+                                                "$ref": "#/definitions/v1.MCPChange"
                                             }
                                         }
                                     }
@@ -2439,7 +2498,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/application.MCPLog"
+                                                "$ref": "#/definitions/v1.MCPLog"
                                             }
                                         }
                                     }
@@ -2465,7 +2524,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.MCPTokensResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -2497,7 +2568,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/application.Grant"
+                            "$ref": "#/definitions/v1.MCPGrantRequest"
                         }
                     }
                 ],
@@ -2558,7 +2629,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/application.Grant"
+                            "$ref": "#/definitions/v1.MCPGrantRequest"
                         }
                     }
                 ],
@@ -2652,7 +2723,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/application.MCPUsage"
+                                                "$ref": "#/definitions/v1.MCPUsage"
                                             }
                                         }
                                     }
@@ -2688,7 +2759,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/application.PageView"
+                                                "$ref": "#/definitions/v1.PageResponse"
                                             }
                                         }
                                     }
@@ -2704,6 +2775,9 @@ const docTemplate = `{
                         "SessionCookie": []
                     }
                 ],
+                "consumes": [
+                    "application/json"
+                ],
                 "tags": [
                     "content"
                 ],
@@ -2715,8 +2789,15 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/content.PageSave"
+                            "$ref": "#/definitions/v1.PageSaveRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -2731,7 +2812,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/application.PageView"
+                                            "$ref": "#/definitions/v1.PageResponse"
                                         }
                                     }
                                 }
@@ -2779,7 +2860,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/application.PageView"
+                                            "$ref": "#/definitions/v1.PageResponse"
                                         }
                                     }
                                 }
@@ -2793,6 +2874,9 @@ const docTemplate = `{
                     {
                         "SessionCookie": []
                     }
+                ],
+                "consumes": [
+                    "application/json"
                 ],
                 "tags": [
                     "content"
@@ -2812,8 +2896,15 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/content.PageSave"
+                            "$ref": "#/definitions/v1.PageSaveRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -2828,7 +2919,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/application.PageView"
+                                            "$ref": "#/definitions/v1.PageResponse"
                                         }
                                     }
                                 }
@@ -2842,6 +2933,9 @@ const docTemplate = `{
                     {
                         "SessionCookie": []
                     }
+                ],
+                "consumes": [
+                    "application/json"
                 ],
                 "tags": [
                     "content"
@@ -2861,8 +2955,15 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/content.PageAction"
+                            "$ref": "#/definitions/v1.PageActionRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -2877,7 +2978,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/application.PageView"
+                                            "$ref": "#/definitions/v1.PageResponse"
                                         }
                                     }
                                 }
@@ -2893,6 +2994,9 @@ const docTemplate = `{
                     {
                         "SessionCookie": []
                     }
+                ],
+                "consumes": [
+                    "application/json"
                 ],
                 "tags": [
                     "content"
@@ -2912,8 +3016,15 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/content.PageAction"
+                            "$ref": "#/definitions/v1.PageActionRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -2928,7 +3039,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/application.PageView"
+                                            "$ref": "#/definitions/v1.PageResponse"
                                         }
                                     }
                                 }
@@ -2944,6 +3055,9 @@ const docTemplate = `{
                     {
                         "SessionCookie": []
                     }
+                ],
+                "consumes": [
+                    "application/json"
                 ],
                 "tags": [
                     "content"
@@ -2963,8 +3077,15 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/content.PageAction"
+                            "$ref": "#/definitions/v1.PageActionRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -2979,7 +3100,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/application.PageView"
+                                            "$ref": "#/definitions/v1.PageResponse"
                                         }
                                     }
                                 }
@@ -2995,6 +3116,9 @@ const docTemplate = `{
                     {
                         "SessionCookie": []
                     }
+                ],
+                "consumes": [
+                    "application/json"
                 ],
                 "tags": [
                     "content"
@@ -3014,8 +3138,15 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/content.PageAction"
+                            "$ref": "#/definitions/v1.PageActionRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -3030,7 +3161,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/application.PageView"
+                                            "$ref": "#/definitions/v1.PageResponse"
                                         }
                                     }
                                 }
@@ -3074,7 +3205,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/application.PageView"
+                                                "$ref": "#/definitions/v1.PageResponse"
                                             }
                                         }
                                     }
@@ -3091,6 +3222,9 @@ const docTemplate = `{
                     {
                         "SessionCookie": []
                     }
+                ],
+                "consumes": [
+                    "application/json"
                 ],
                 "tags": [
                     "content"
@@ -3110,8 +3244,15 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/content.PageAction"
+                            "$ref": "#/definitions/v1.PageActionRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -3126,7 +3267,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/application.PageView"
+                                            "$ref": "#/definitions/v1.PageResponse"
                                         }
                                     }
                                 }
@@ -3138,6 +3279,11 @@ const docTemplate = `{
         },
         "/api/v1/admin/security/events": {
             "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -3169,7 +3315,22 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/v1.SecurityEventResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -3177,6 +3338,11 @@ const docTemplate = `{
         },
         "/api/v1/admin/security/overview": {
             "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -3188,7 +3354,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.SecurityOverviewResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -3196,6 +3374,11 @@ const docTemplate = `{
         },
         "/api/v1/admin/security/policy": {
             "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -3207,12 +3390,29 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.SecurityPolicy"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
             },
             "put": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "consumes": [
                     "application/json"
                 ],
@@ -3237,7 +3437,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/application.Policy"
+                            "$ref": "#/definitions/v1.SecurityPolicy"
                         }
                     }
                 ],
@@ -3245,7 +3445,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.AffectedResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -3253,6 +3465,11 @@ const docTemplate = `{
         },
         "/api/v1/admin/security/restrictions": {
             "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -3284,12 +3501,32 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/v1.SecurityEventResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
             },
             "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "consumes": [
                     "application/json"
                 ],
@@ -3314,7 +3551,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/user.restrictionRequest"
+                            "$ref": "#/definitions/v1.RestrictionRequest"
                         }
                     }
                 ],
@@ -3330,6 +3567,11 @@ const docTemplate = `{
         },
         "/api/v1/admin/security/restrictions/{id}": {
             "delete": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -3365,6 +3607,11 @@ const docTemplate = `{
         },
         "/api/v1/admin/security/users/{id}/unlock": {
             "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -3400,6 +3647,11 @@ const docTemplate = `{
         },
         "/api/v1/admin/settings/auth": {
             "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -3411,12 +3663,29 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.AuthSettings"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
             },
             "put": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "consumes": [
                     "application/json"
                 ],
@@ -3441,7 +3710,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/application.AuthSettings"
+                            "$ref": "#/definitions/v1.AuthSettings"
                         }
                     }
                 ],
@@ -3449,7 +3718,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.AffectedResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -3457,6 +3738,11 @@ const docTemplate = `{
         },
         "/api/v1/admin/settings/mail": {
             "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -3468,12 +3754,29 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.MailSettings"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
             },
             "put": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "consumes": [
                     "application/json"
                 ],
@@ -3498,7 +3801,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/contracts.MailSettings"
+                            "$ref": "#/definitions/v1.MailSettings"
                         }
                     }
                 ],
@@ -3506,7 +3809,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.AffectedResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -3514,6 +3829,11 @@ const docTemplate = `{
         },
         "/api/v1/admin/settings/mail/test": {
             "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "consumes": [
                     "application/json"
                 ],
@@ -3538,7 +3858,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/user.mailTest"
+                            "$ref": "#/definitions/v1.MailTestRequest"
                         }
                     }
                 ],
@@ -3665,6 +3985,9 @@ const docTemplate = `{
                         "SessionCookie": []
                     }
                 ],
+                "consumes": [
+                    "application/json"
+                ],
                 "tags": [
                     "content"
                 ],
@@ -3690,8 +4013,15 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/application.Term"
+                            "$ref": "#/definitions/v1.TermRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -3727,6 +4057,13 @@ const docTemplate = `{
                         "name": "slug",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -3743,6 +4080,9 @@ const docTemplate = `{
                     {
                         "SessionCookie": []
                     }
+                ],
+                "consumes": [
+                    "application/json"
                 ],
                 "tags": [
                     "content"
@@ -3769,8 +4109,15 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/application.Term"
+                            "$ref": "#/definitions/v1.TermRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -3806,7 +4153,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/version.UpdateStatus"
+                                            "$ref": "#/definitions/v1.UpdateStatusResponse"
                                         }
                                     }
                                 }
@@ -3848,7 +4195,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/version.UpdateStatus"
+                                            "$ref": "#/definitions/v1.UpdateStatusResponse"
                                         }
                                     }
                                 }
@@ -3886,7 +4233,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/version.Target"
+                            "$ref": "#/definitions/v1.InstallRequest"
                         }
                     }
                 ],
@@ -3902,7 +4249,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/version.Job"
+                                            "$ref": "#/definitions/v1.UpdateJobResponse"
                                         }
                                     }
                                 }
@@ -3950,7 +4297,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/version.Job"
+                                            "$ref": "#/definitions/v1.UpdateJobResponse"
                                         }
                                     }
                                 }
@@ -4321,6 +4668,11 @@ const docTemplate = `{
         },
         "/api/v1/admin/users": {
             "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "tags": [
                     "identity"
                 ],
@@ -4355,7 +4707,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.ReadersResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -4363,6 +4727,11 @@ const docTemplate = `{
         },
         "/api/v1/admin/users/{id}": {
             "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "tags": [
                     "identity"
                 ],
@@ -4380,12 +4749,32 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.ReaderResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
             },
             "patch": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
                 "tags": [
                     "identity"
                 ],
@@ -4397,7 +4786,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/application.ReaderEdit"
+                            "$ref": "#/definitions/v1.ReaderEditRequest"
                         }
                     },
                     {
@@ -4406,13 +4795,32 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.ReaderActionResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -4420,6 +4828,11 @@ const docTemplate = `{
         },
         "/api/v1/admin/users/{id}/disable": {
             "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "tags": [
                     "identity"
                 ],
@@ -4431,13 +4844,32 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.ReaderActionResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -4445,6 +4877,11 @@ const docTemplate = `{
         },
         "/api/v1/admin/users/{id}/enable": {
             "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "tags": [
                     "identity"
                 ],
@@ -4456,13 +4893,32 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.ReaderActionResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -4470,6 +4926,11 @@ const docTemplate = `{
         },
         "/api/v1/admin/users/{id}/logout-all": {
             "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "tags": [
                     "identity"
                 ],
@@ -4481,13 +4942,32 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.ReaderActionResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -4495,6 +4975,11 @@ const docTemplate = `{
         },
         "/api/v1/admin/users/{id}/reset-password": {
             "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "tags": [
                     "identity"
                 ],
@@ -4506,13 +4991,32 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.ReaderActionResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -4531,7 +5035,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.CSRFResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "408": {
@@ -4575,7 +5091,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/v1.EmailConfirmation"
+                            "$ref": "#/definitions/v1.EmailConfirmationRequest"
                         }
                     }
                 ],
@@ -4623,7 +5139,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.LoginResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "408": {
@@ -4680,7 +5208,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.MessageResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "408": {
@@ -4725,7 +5265,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.MessageResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "408": {
@@ -4777,8 +5329,13 @@ const docTemplate = `{
                         "type": "string",
                         "description": "code",
                         "name": "code",
-                        "in": "query",
-                        "required": true
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "平台返回的授权错误",
+                        "name": "error",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -4823,7 +5380,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.OAuthStartResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -4842,7 +5411,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.AuthOptionsResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -4882,7 +5463,19 @@ const docTemplate = `{
                     "202": {
                         "description": "Accepted",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.MessageResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "408": {
@@ -4940,7 +5533,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.MessageResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "408": {
@@ -5003,7 +5608,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.SessionTokenResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "408": {
@@ -5048,13 +5665,50 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/v1.ReaderRegistrationRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
+                    "200": {
+                        "description": "待邮件验证",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.MessageResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.MessageResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -5086,15 +5740,15 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/application.Question"
+                            "$ref": "#/definitions/v1.ChatRequest"
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "SSE",
+                        "description": "SSE 每条 data 的 JSON 内容，依次为文本片段、最终来源或中断错误",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/v1.ChatEvent"
                         }
                     }
                 }
@@ -5110,7 +5764,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.ChatConfigResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -5185,7 +5851,22 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/v1.ArticleResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "400": {
@@ -5231,7 +5912,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.ArticleResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "400": {
@@ -5290,7 +5983,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/application.Comment"
+                                                "$ref": "#/definitions/v1.CommentResponse"
                                             }
                                         }
                                     }
@@ -5301,6 +5994,9 @@ const docTemplate = `{
                 }
             },
             "post": {
+                "consumes": [
+                    "application/json"
+                ],
                 "tags": [
                     "content"
                 ],
@@ -5314,13 +6010,20 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "提交待审评论",
+                        "description": "提交待审评论，访客需填写昵称，登录用户使用账号昵称",
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/application.Comment"
+                            "$ref": "#/definitions/v1.CommentRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -5353,7 +6056,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/application.FriendLink"
+                                                "$ref": "#/definitions/v1.FriendResponse"
                                             }
                                         }
                                     }
@@ -5366,6 +6069,9 @@ const docTemplate = `{
         },
         "/api/v1/blog/links/applications": {
             "post": {
+                "consumes": [
+                    "application/json"
+                ],
                 "tags": [
                     "content"
                 ],
@@ -5377,8 +6083,15 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/application.FriendInput"
+                            "$ref": "#/definitions/v1.FriendRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -5411,7 +6124,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/application.PageView"
+                                                "$ref": "#/definitions/v1.PageResponse"
                                             }
                                         }
                                     }
@@ -5449,7 +6162,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/application.PageView"
+                                            "$ref": "#/definitions/v1.PageResponse"
                                         }
                                     }
                                 }
@@ -5528,7 +6241,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/application.Term"
+                                                "$ref": "#/definitions/v1.TermResponse"
                                             }
                                         }
                                     }
@@ -5564,7 +6277,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.PublicProfileResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -5572,6 +6297,9 @@ const docTemplate = `{
         },
         "/api/v1/blog/users/{name}/avatar": {
             "get": {
+                "produces": [
+                    "image/jpeg"
+                ],
                 "tags": [
                     "identity"
                 ],
@@ -5589,8 +6317,11 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "type": "file"
                         }
+                    },
+                    "404": {
+                        "description": "头像不存在"
                     }
                 }
             }
@@ -5674,6 +6405,25 @@ const docTemplate = `{
             }
         },
         "/api/v1/mcp": {
+            "get": {
+                "security": [
+                    {
+                        "MCPBearer": []
+                    }
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "无状态 MCP 不提供独立事件流",
+                "responses": {
+                    "405": {
+                        "description": "Method Not Allowed",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
             "post": {
                 "security": [
                     {
@@ -5736,13 +6486,34 @@ const docTemplate = `{
                         "name": "X-Upload-Proof",
                         "in": "header",
                         "required": true
+                    },
+                    {
+                        "description": "原始文件字节",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.MCPAssetResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -5766,7 +6537,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.UserResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "408": {
@@ -5784,6 +6567,11 @@ const docTemplate = `{
                 }
             },
             "patch": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "consumes": [
                     "application/json"
                 ],
@@ -5803,13 +6591,32 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/v1.ProfileRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.MessageResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -5817,6 +6624,14 @@ const docTemplate = `{
         },
         "/api/v1/users/me/avatar": {
             "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
                 "tags": [
                     "identity"
                 ],
@@ -5828,8 +6643,15 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/user.avatarRequest"
+                            "$ref": "#/definitions/v1.AvatarRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -5844,6 +6666,11 @@ const docTemplate = `{
         },
         "/api/v1/users/me/email/verify": {
             "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "consumes": [
                     "application/json"
                 ],
@@ -5884,6 +6711,11 @@ const docTemplate = `{
         },
         "/api/v1/users/me/identities": {
             "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -5895,7 +6727,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.IdentitiesResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -5903,6 +6747,11 @@ const docTemplate = `{
         },
         "/api/v1/users/me/identities/{provider}": {
             "delete": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -5936,7 +6785,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.SessionTokenResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -5944,6 +6805,11 @@ const docTemplate = `{
         },
         "/api/v1/users/me/identities/{provider}/bind": {
             "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -5977,7 +6843,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.OAuthStartResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -5985,6 +6863,11 @@ const docTemplate = `{
         },
         "/api/v1/users/me/identities/{provider}/reauthenticate": {
             "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -6018,7 +6901,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.OAuthStartResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -6063,7 +6958,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.SessionTokenResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "408": {
@@ -6089,6 +6996,11 @@ const docTemplate = `{
         },
         "/api/v1/users/me/password/set": {
             "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "consumes": [
                     "application/json"
                 ],
@@ -6121,7 +7033,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.SessionTokenResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -6129,6 +7053,11 @@ const docTemplate = `{
         },
         "/api/v1/users/me/profile": {
             "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "tags": [
                     "identity"
                 ],
@@ -6137,12 +7066,32 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.ReaderResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
             },
             "put": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
                 "tags": [
                     "identity"
                 ],
@@ -6154,8 +7103,15 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/application.ProfileUpdate"
+                            "$ref": "#/definitions/v1.ProfileUpdateRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -6170,6 +7126,11 @@ const docTemplate = `{
         },
         "/api/v1/users/me/security-events": {
             "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -6181,7 +7142,22 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/v1.SecurityEventResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -6205,7 +7181,22 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/v1.SessionResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "408": {
@@ -6257,7 +7248,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/common.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/v1.MessageResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "408": {
@@ -6282,6 +7285,9 @@ const docTemplate = `{
                         "SessionCookie": []
                     }
                 ],
+                "consumes": [
+                    "application/json"
+                ],
                 "tags": [
                     "identity"
                 ],
@@ -6295,6 +7301,13 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/v1.SetUsernameRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF token",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -6423,74 +7436,19 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "agent.Switch": {
+        "common.BaseResponse": {
             "type": "object",
             "properties": {
-                "Enabled": {
-                    "type": "boolean"
-                }
-            }
-        },
-        "agent.callPage-application_Call": {
-            "type": "object",
-            "properties": {
-                "More": {
-                    "type": "boolean"
-                },
-                "Rows": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/application.Call"
-                    }
-                }
-            }
-        },
-        "agent.callPage-application_MCPLog": {
-            "type": "object",
-            "properties": {
-                "More": {
-                    "type": "boolean"
-                },
-                "Rows": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/application.MCPLog"
-                    }
-                }
-            }
-        },
-        "application.ArticleStats": {
-            "type": "object",
-            "properties": {
-                "Edits": {
+                "code": {
                     "type": "integer"
                 },
-                "Name": {
+                "data": {},
+                "message": {
                     "type": "string"
                 }
             }
         },
-        "application.AuthSettings": {
-            "type": "object",
-            "properties": {
-                "Channels": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "$ref": "#/definitions/application.Channel"
-                    }
-                },
-                "Force": {
-                    "type": "boolean"
-                },
-                "Ready": {
-                    "type": "boolean"
-                },
-                "Version": {
-                    "type": "integer"
-                }
-            }
-        },
-        "application.Call": {
+        "v1.AICallResponse": {
             "type": "object",
             "properties": {
                 "Created": {
@@ -6525,315 +7483,21 @@ const docTemplate = `{
                 }
             }
         },
-        "application.CallBucket": {
+        "v1.AICallsResponse": {
             "type": "object",
             "properties": {
-                "Failed": {
-                    "type": "integer"
-                },
-                "Start": {
-                    "type": "integer"
-                },
-                "Success": {
-                    "type": "integer"
-                }
-            }
-        },
-        "application.Channel": {
-            "type": "object",
-            "properties": {
-                "Callback": {
-                    "type": "string"
-                },
-                "ClientID": {
-                    "type": "string"
-                },
-                "Enabled": {
+                "More": {
                     "type": "boolean"
                 },
-                "HasSecret": {
-                    "type": "boolean"
-                },
-                "Secret": {
-                    "type": "string"
-                }
-            }
-        },
-        "application.Comment": {
-            "type": "object",
-            "properties": {
-                "article_id": {
-                    "type": "string"
-                },
-                "body": {
-                    "type": "string"
-                },
-                "created_at": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "nickname": {
-                    "type": "string"
-                },
-                "reply": {
-                    "type": "string"
-                },
-                "status": {
-                    "type": "string"
-                },
-                "title": {
-                    "type": "string"
-                }
-            }
-        },
-        "application.Daily": {
-            "type": "object",
-            "properties": {
-                "AI": {
-                    "type": "integer"
-                },
-                "Active": {
-                    "type": "integer"
-                },
-                "Failures": {
-                    "type": "integer"
-                },
-                "Input": {
-                    "type": "integer"
-                },
-                "MCP": {
-                    "type": "integer"
-                },
-                "Measured": {
-                    "type": "integer"
-                },
-                "Output": {
-                    "type": "integer"
-                },
-                "Reported": {
-                    "type": "integer"
-                },
-                "Split": {
-                    "type": "integer"
-                },
-                "TimeMS": {
-                    "type": "integer"
-                },
-                "Tokens": {
-                    "type": "integer"
-                }
-            }
-        },
-        "application.Dashboard": {
-            "type": "object",
-            "properties": {
-                "categories": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "integer"
-                    }
-                },
-                "drafts": {
-                    "type": "integer"
-                },
-                "media": {
-                    "type": "integer"
-                },
-                "pending": {
-                    "type": "integer"
-                },
-                "pending_links": {
-                    "type": "integer"
-                },
-                "published": {
-                    "type": "integer"
-                },
-                "tags": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "integer"
-                    }
-                },
-                "trend": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "integer"
-                    }
-                }
-            }
-        },
-        "application.Draft": {
-            "type": "object",
-            "properties": {
-                "Body": {
-                    "type": "string"
-                },
-                "Title": {
-                    "type": "string"
-                }
-            }
-        },
-        "application.Event": {
-            "type": "object",
-            "properties": {
-                "Added": {
-                    "type": "integer"
-                },
-                "Created": {
-                    "type": "integer"
-                },
-                "DurationMS": {
-                    "type": "integer"
-                },
-                "Failure": {
-                    "type": "string"
-                },
-                "ID": {
-                    "type": "string"
-                },
-                "Impact": {
-                    "type": "string"
-                },
-                "InputTokens": {
-                    "type": "integer"
-                },
-                "Name": {
-                    "type": "string"
-                },
-                "Operation": {
-                    "type": "string"
-                },
-                "OutputTokens": {
-                    "type": "integer"
-                },
-                "Removed": {
-                    "type": "integer"
-                },
-                "Source": {
-                    "type": "string"
-                },
-                "Success": {
-                    "type": "boolean"
-                },
-                "Target": {
-                    "type": "string"
-                },
-                "TargetName": {
-                    "type": "string"
-                },
-                "TokenID": {
-                    "type": "string"
-                },
-                "Tokens": {
-                    "type": "integer"
-                }
-            }
-        },
-        "application.FriendInput": {
-            "type": "object",
-            "properties": {
-                "avatar": {
-                    "type": "string"
-                },
-                "description": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "url": {
-                    "type": "string"
-                }
-            }
-        },
-        "application.FriendLink": {
-            "type": "object",
-            "properties": {
-                "avatar": {
-                    "type": "string"
-                },
-                "category": {
-                    "type": "string"
-                },
-                "created_at": {
-                    "type": "string"
-                },
-                "description": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "priority": {
-                    "type": "integer"
-                },
-                "status": {
-                    "type": "string"
-                },
-                "url": {
-                    "type": "string"
-                },
-                "version": {
-                    "type": "integer"
-                }
-            }
-        },
-        "application.FriendPatch": {
-            "type": "object",
-            "properties": {
-                "avatar": {
-                    "type": "string"
-                },
-                "category": {
-                    "type": "string"
-                },
-                "description": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "priority": {
-                    "type": "integer"
-                },
-                "status": {
-                    "type": "string"
-                },
-                "url": {
-                    "type": "string"
-                },
-                "version": {
-                    "type": "integer"
-                }
-            }
-        },
-        "application.Grant": {
-            "type": "object",
-            "properties": {
-                "Expires": {
-                    "description": "Unix seconds. Use 253402300799 for no expiration.\nUnix 秒，253402300799 表示无期限。",
-                    "type": "integer"
-                },
-                "Name": {
-                    "type": "string"
-                },
-                "Rotate": {
-                    "type": "boolean"
-                },
-                "Scopes": {
+                "Rows": {
                     "type": "array",
                     "items": {
-                        "type": "string"
+                        "$ref": "#/definitions/v1.AICallResponse"
                     }
                 }
             }
         },
-        "application.Input": {
+        "v1.AISettingsRequest": {
             "type": "object",
             "properties": {
                 "Chat": {
@@ -6877,496 +7541,7 @@ const docTemplate = `{
                 }
             }
         },
-        "application.KeyStats": {
-            "type": "object",
-            "properties": {
-                "Calls": {
-                    "type": "integer"
-                },
-                "Failures": {
-                    "type": "integer"
-                },
-                "Last": {
-                    "type": "integer"
-                },
-                "Name": {
-                    "type": "string"
-                }
-            }
-        },
-        "application.MCPChange": {
-            "type": "object",
-            "properties": {
-                "After": {
-                    "type": "string"
-                },
-                "Before": {
-                    "type": "string"
-                },
-                "Field": {
-                    "type": "string"
-                },
-                "FullText": {
-                    "type": "boolean"
-                }
-            }
-        },
-        "application.MCPLog": {
-            "type": "object",
-            "properties": {
-                "Added": {
-                    "type": "integer"
-                },
-                "Created": {
-                    "type": "integer"
-                },
-                "DurationMS": {
-                    "type": "integer"
-                },
-                "Failure": {
-                    "type": "string"
-                },
-                "ID": {
-                    "type": "string"
-                },
-                "Impact": {
-                    "type": "string"
-                },
-                "Name": {
-                    "type": "string"
-                },
-                "Operation": {
-                    "type": "string"
-                },
-                "Removed": {
-                    "type": "integer"
-                },
-                "Success": {
-                    "type": "boolean"
-                },
-                "Target": {
-                    "type": "string"
-                },
-                "TargetName": {
-                    "type": "string"
-                },
-                "TokenID": {
-                    "type": "string"
-                }
-            }
-        },
-        "application.MCPUsage": {
-            "type": "object",
-            "properties": {
-                "Calls": {
-                    "type": "integer"
-                },
-                "Day": {
-                    "type": "string"
-                },
-                "Failures": {
-                    "type": "integer"
-                }
-            }
-        },
-        "application.Message": {
-            "type": "object",
-            "properties": {
-                "content": {
-                    "type": "string"
-                },
-                "role": {
-                    "type": "string"
-                }
-            }
-        },
-        "application.PageView": {
-            "type": "object",
-            "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "format": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "layout": {
-                    "type": "string"
-                },
-                "no_index": {
-                    "type": "boolean"
-                },
-                "published_revision": {
-                    "type": "integer"
-                },
-                "revision": {
-                    "type": "integer"
-                },
-                "seo_description": {
-                    "type": "string"
-                },
-                "seo_title": {
-                    "type": "string"
-                },
-                "slug": {
-                    "type": "string"
-                },
-                "source": {
-                    "type": "string"
-                },
-                "title": {
-                    "type": "string"
-                },
-                "version": {
-                    "type": "integer"
-                }
-            }
-        },
-        "application.Policy": {
-            "type": "object",
-            "properties": {
-                "Account": {
-                    "type": "integer"
-                },
-                "Accounts": {
-                    "type": "integer"
-                },
-                "Days": {
-                    "type": "integer"
-                },
-                "IPs": {
-                    "type": "integer"
-                },
-                "LockMinutes": {
-                    "type": "integer"
-                },
-                "Pair": {
-                    "type": "integer"
-                },
-                "PairMinutes": {
-                    "type": "integer"
-                },
-                "Rates": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "integer",
-                        "format": "int64"
-                    }
-                },
-                "Repeat": {
-                    "type": "integer"
-                },
-                "RepeatMinutes": {
-                    "type": "integer"
-                },
-                "Source": {
-                    "type": "integer"
-                },
-                "SourceLock": {
-                    "type": "integer"
-                },
-                "SourceMinutes": {
-                    "type": "integer"
-                },
-                "SourceRepeat": {
-                    "type": "integer"
-                },
-                "Version": {
-                    "type": "integer"
-                }
-            }
-        },
-        "application.Profile": {
-            "type": "object",
-            "properties": {
-                "bio": {
-                    "type": "string"
-                },
-                "bio_visibility": {
-                    "type": "string"
-                },
-                "links": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/application.Social"
-                    }
-                },
-                "website": {
-                    "type": "string"
-                },
-                "website_name": {
-                    "type": "string"
-                },
-                "website_visibility": {
-                    "type": "string"
-                }
-            }
-        },
-        "application.ProfileUpdate": {
-            "type": "object",
-            "properties": {
-                "display_name": {
-                    "type": "string"
-                },
-                "info": {
-                    "$ref": "#/definitions/application.Profile"
-                },
-                "version": {
-                    "type": "integer"
-                }
-            }
-        },
-        "application.Question": {
-            "type": "object",
-            "properties": {
-                "History": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/application.Message"
-                    }
-                },
-                "Question": {
-                    "type": "string"
-                },
-                "Slug": {
-                    "type": "string"
-                }
-            }
-        },
-        "application.ReaderEdit": {
-            "type": "object",
-            "properties": {
-                "display_name": {
-                    "type": "string"
-                },
-                "email": {
-                    "type": "string"
-                },
-                "remove_avatar": {
-                    "type": "boolean"
-                },
-                "remove_bio": {
-                    "type": "boolean"
-                },
-                "remove_links": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "remove_website": {
-                    "type": "boolean"
-                },
-                "username": {
-                    "type": "string"
-                },
-                "version": {
-                    "type": "integer"
-                }
-            }
-        },
-        "application.Report": {
-            "type": "object",
-            "properties": {
-                "Added": {
-                    "type": "integer"
-                },
-                "Articles": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "$ref": "#/definitions/application.ArticleStats"
-                    }
-                },
-                "Comparable": {
-                    "type": "boolean"
-                },
-                "Compared": {
-                    "type": "integer"
-                },
-                "Current": {
-                    "$ref": "#/definitions/application.Totals"
-                },
-                "Days": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "$ref": "#/definitions/application.Daily"
-                    }
-                },
-                "Failures": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "integer"
-                    }
-                },
-                "Groups": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "integer"
-                    }
-                },
-                "Hours": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "Impact": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "integer"
-                    }
-                },
-                "Keys": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "$ref": "#/definitions/application.KeyStats"
-                    }
-                },
-                "Kinds": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "integer"
-                    }
-                },
-                "Latency": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "integer"
-                    }
-                },
-                "Legacy": {
-                    "type": "integer"
-                },
-                "Next": {
-                    "type": "string"
-                },
-                "P95": {
-                    "type": "integer"
-                },
-                "P99": {
-                    "type": "integer"
-                },
-                "Previous": {
-                    "$ref": "#/definitions/application.Totals"
-                },
-                "Removed": {
-                    "type": "integer"
-                },
-                "Rows": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/application.Event"
-                    }
-                },
-                "Tools": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "integer"
-                    }
-                },
-                "Unclassified": {
-                    "type": "integer"
-                },
-                "Volume": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/application.CallBucket"
-                    }
-                }
-            }
-        },
-        "application.Social": {
-            "type": "object",
-            "properties": {
-                "label": {
-                    "type": "string"
-                },
-                "platform": {
-                    "type": "string"
-                },
-                "url": {
-                    "type": "string"
-                },
-                "visibility": {
-                    "type": "string"
-                }
-            }
-        },
-        "application.Term": {
-            "type": "object",
-            "properties": {
-                "color": {
-                    "type": "string"
-                },
-                "icon": {
-                    "type": "string"
-                },
-                "kind": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "priority": {
-                    "type": "integer"
-                },
-                "slug": {
-                    "type": "string"
-                }
-            }
-        },
-        "application.Totals": {
-            "type": "object",
-            "properties": {
-                "AI": {
-                    "type": "integer"
-                },
-                "Active": {
-                    "type": "integer"
-                },
-                "Failures": {
-                    "type": "integer"
-                },
-                "MCP": {
-                    "type": "integer"
-                },
-                "Measured": {
-                    "type": "integer"
-                },
-                "Reported": {
-                    "type": "integer"
-                },
-                "TimeMS": {
-                    "type": "integer"
-                },
-                "Tokens": {
-                    "type": "integer"
-                }
-            }
-        },
-        "application.Usage": {
-            "type": "object",
-            "properties": {
-                "Calls": {
-                    "type": "integer"
-                },
-                "Day": {
-                    "type": "string"
-                },
-                "Failures": {
-                    "type": "integer"
-                },
-                "Kind": {
-                    "type": "string"
-                },
-                "Tokens": {
-                    "type": "integer"
-                }
-            }
-        },
-        "application.View": {
+        "v1.AISettingsResponse": {
             "type": "object",
             "properties": {
                 "Chat": {
@@ -7410,19 +7585,35 @@ const docTemplate = `{
                 }
             }
         },
-        "common.BaseResponse": {
+        "v1.AIUsageResponse": {
             "type": "object",
             "properties": {
-                "code": {
+                "Calls": {
                     "type": "integer"
                 },
-                "data": {},
-                "message": {
+                "Day": {
                     "type": "string"
+                },
+                "Failures": {
+                    "type": "integer"
+                },
+                "Kind": {
+                    "type": "string"
+                },
+                "Tokens": {
+                    "type": "integer"
                 }
             }
         },
-        "content.BatchItem": {
+        "v1.AffectedResponse": {
+            "type": "object",
+            "properties": {
+                "affected": {
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.ArticleBatchItem": {
             "type": "object",
             "required": [
                 "id"
@@ -7439,7 +7630,7 @@ const docTemplate = `{
                 }
             }
         },
-        "content.BatchRequest": {
+        "v1.ArticleBatchRequest": {
             "type": "object",
             "properties": {
                 "action": {
@@ -7455,12 +7646,12 @@ const docTemplate = `{
                     "maxItems": 50,
                     "minItems": 1,
                     "items": {
-                        "$ref": "#/definitions/content.BatchItem"
+                        "$ref": "#/definitions/v1.ArticleBatchItem"
                     }
                 }
             }
         },
-        "content.BatchResult": {
+        "v1.ArticleBatchResult": {
             "type": "object",
             "properties": {
                 "id": {
@@ -7468,163 +7659,6 @@ const docTemplate = `{
                 },
                 "success": {
                     "type": "boolean"
-                }
-            }
-        },
-        "content.FriendCreate": {
-            "type": "object",
-            "properties": {
-                "avatar": {
-                    "type": "string"
-                },
-                "category": {
-                    "type": "string"
-                },
-                "description": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "priority": {
-                    "type": "integer"
-                },
-                "url": {
-                    "type": "string"
-                }
-            }
-        },
-        "content.FriendDelete": {
-            "type": "object",
-            "properties": {
-                "version": {
-                    "type": "integer"
-                }
-            }
-        },
-        "content.PageAction": {
-            "type": "object",
-            "properties": {
-                "revision": {
-                    "type": "integer"
-                },
-                "version": {
-                    "type": "integer"
-                }
-            }
-        },
-        "content.PageSave": {
-            "type": "object",
-            "properties": {
-                "format": {
-                    "type": "string"
-                },
-                "layout": {
-                    "type": "string"
-                },
-                "no_index": {
-                    "type": "boolean"
-                },
-                "seo_description": {
-                    "type": "string"
-                },
-                "seo_title": {
-                    "type": "string"
-                },
-                "slug": {
-                    "type": "string"
-                },
-                "source": {
-                    "type": "string"
-                },
-                "title": {
-                    "type": "string"
-                },
-                "version": {
-                    "type": "integer"
-                }
-            }
-        },
-        "contracts.MailSettings": {
-            "type": "object",
-            "properties": {
-                "Alerts": {
-                    "type": "boolean"
-                },
-                "Enabled": {
-                    "type": "boolean"
-                },
-                "From": {
-                    "type": "string"
-                },
-                "HasPassword": {
-                    "type": "boolean"
-                },
-                "Host": {
-                    "type": "string"
-                },
-                "ImplicitTLS": {
-                    "type": "boolean"
-                },
-                "Name": {
-                    "type": "string"
-                },
-                "Password": {
-                    "type": "string"
-                },
-                "Port": {
-                    "type": "integer"
-                },
-                "Ready": {
-                    "type": "boolean"
-                },
-                "Recovery": {
-                    "type": "boolean"
-                },
-                "Username": {
-                    "type": "string"
-                },
-                "Verify": {
-                    "type": "boolean"
-                },
-                "Version": {
-                    "type": "integer"
-                }
-            }
-        },
-        "user.avatarRequest": {
-            "type": "object",
-            "properties": {
-                "image": {
-                    "type": "string"
-                },
-                "version": {
-                    "type": "integer"
-                }
-            }
-        },
-        "user.mailTest": {
-            "type": "object",
-            "properties": {
-                "Settings": {
-                    "$ref": "#/definitions/contracts.MailSettings"
-                },
-                "To": {
-                    "type": "string"
-                }
-            }
-        },
-        "user.restrictionRequest": {
-            "type": "object",
-            "properties": {
-                "IP": {
-                    "type": "string"
-                },
-                "Minutes": {
-                    "type": "integer"
-                },
-                "Reason": {
-                    "type": "string"
                 }
             }
         },
@@ -7770,6 +7804,17 @@ const docTemplate = `{
                 }
             }
         },
+        "v1.ArticleStats": {
+            "type": "object",
+            "properties": {
+                "Edits": {
+                    "type": "integer"
+                },
+                "Name": {
+                    "type": "string"
+                }
+            }
+        },
         "v1.AssetBatchItem": {
             "type": "object",
             "required": [
@@ -7893,6 +7938,209 @@ const docTemplate = `{
                 }
             }
         },
+        "v1.AuthChannel": {
+            "type": "object",
+            "properties": {
+                "Callback": {
+                    "type": "string"
+                },
+                "ClientID": {
+                    "type": "string"
+                },
+                "Enabled": {
+                    "type": "boolean"
+                },
+                "HasSecret": {
+                    "type": "boolean"
+                },
+                "Secret": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.AuthOptionsResponse": {
+            "type": "object",
+            "properties": {
+                "mail": {
+                    "type": "boolean"
+                },
+                "providers": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "recovery": {
+                    "type": "boolean"
+                },
+                "verify": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "v1.AuthSettings": {
+            "type": "object",
+            "properties": {
+                "Channels": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/v1.AuthChannel"
+                    }
+                },
+                "Force": {
+                    "type": "boolean"
+                },
+                "Ready": {
+                    "type": "boolean"
+                },
+                "Version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.AvatarRequest": {
+            "type": "object",
+            "properties": {
+                "image": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.CSRFResponse": {
+            "type": "object",
+            "properties": {
+                "token": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.CallBucket": {
+            "type": "object",
+            "properties": {
+                "Failed": {
+                    "type": "integer"
+                },
+                "Start": {
+                    "type": "integer"
+                },
+                "Success": {
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.CallReportResponse": {
+            "type": "object",
+            "properties": {
+                "Added": {
+                    "type": "integer"
+                },
+                "Articles": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/v1.ArticleStats"
+                    }
+                },
+                "Comparable": {
+                    "type": "boolean"
+                },
+                "Compared": {
+                    "type": "integer"
+                },
+                "Current": {
+                    "$ref": "#/definitions/v1.Totals"
+                },
+                "Days": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/v1.Daily"
+                    }
+                },
+                "Failures": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "Groups": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "Hours": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "Impact": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "Keys": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/v1.KeyStats"
+                    }
+                },
+                "Kinds": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "Latency": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "Legacy": {
+                    "type": "integer"
+                },
+                "Next": {
+                    "type": "string"
+                },
+                "P95": {
+                    "type": "integer"
+                },
+                "P99": {
+                    "type": "integer"
+                },
+                "Previous": {
+                    "$ref": "#/definitions/v1.Totals"
+                },
+                "Removed": {
+                    "type": "integer"
+                },
+                "Rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.Event"
+                    }
+                },
+                "Tools": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "Unclassified": {
+                    "type": "integer"
+                },
+                "Volume": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.CallBucket"
+                    }
+                }
+            }
+        },
         "v1.ChangePasswordRequest": {
             "type": "object",
             "required": [
@@ -7905,6 +8153,201 @@ const docTemplate = `{
                 },
                 "new_password": {
                     "type": "string"
+                }
+            }
+        },
+        "v1.ChatConfigResponse": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "v1.ChatEvent": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string"
+                },
+                "sources": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.ChatSource"
+                    }
+                },
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.ChatMessage": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.ChatRequest": {
+            "type": "object",
+            "properties": {
+                "History": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.ChatMessage"
+                    }
+                },
+                "Question": {
+                    "type": "string"
+                },
+                "Slug": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.ChatSource": {
+            "type": "object",
+            "properties": {
+                "Slug": {
+                    "type": "string"
+                },
+                "Title": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.CommentRequest": {
+            "type": "object",
+            "required": [
+                "body"
+            ],
+            "properties": {
+                "body": {
+                    "type": "string"
+                },
+                "nickname": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.CommentResponse": {
+            "type": "object",
+            "properties": {
+                "article_id": {
+                    "type": "string"
+                },
+                "body": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "has_avatar": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "nickname": {
+                    "type": "string"
+                },
+                "reply": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                },
+                "website": {
+                    "type": "string"
+                },
+                "website_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.Daily": {
+            "type": "object",
+            "properties": {
+                "AI": {
+                    "type": "integer"
+                },
+                "Active": {
+                    "type": "integer"
+                },
+                "Failures": {
+                    "type": "integer"
+                },
+                "Input": {
+                    "type": "integer"
+                },
+                "MCP": {
+                    "type": "integer"
+                },
+                "Measured": {
+                    "type": "integer"
+                },
+                "Output": {
+                    "type": "integer"
+                },
+                "Reported": {
+                    "type": "integer"
+                },
+                "Split": {
+                    "type": "integer"
+                },
+                "TimeMS": {
+                    "type": "integer"
+                },
+                "Tokens": {
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.DashboardResponse": {
+            "type": "object",
+            "properties": {
+                "categories": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "drafts": {
+                    "type": "integer"
+                },
+                "media": {
+                    "type": "integer"
+                },
+                "pending": {
+                    "type": "integer"
+                },
+                "pending_links": {
+                    "type": "integer"
+                },
+                "published": {
+                    "type": "integer"
+                },
+                "tags": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "trend": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
                 }
             }
         },
@@ -7978,7 +8421,7 @@ const docTemplate = `{
                 }
             }
         },
-        "v1.EmailConfirmation": {
+        "v1.EmailConfirmationRequest": {
             "type": "object",
             "properties": {
                 "password": {
@@ -7998,6 +8441,62 @@ const docTemplate = `{
                 "email": {
                     "type": "string",
                     "maxLength": 254
+                }
+            }
+        },
+        "v1.Event": {
+            "type": "object",
+            "properties": {
+                "Added": {
+                    "type": "integer"
+                },
+                "Created": {
+                    "type": "integer"
+                },
+                "DurationMS": {
+                    "type": "integer"
+                },
+                "Failure": {
+                    "type": "string"
+                },
+                "ID": {
+                    "type": "string"
+                },
+                "Impact": {
+                    "type": "string"
+                },
+                "InputTokens": {
+                    "type": "integer"
+                },
+                "Name": {
+                    "type": "string"
+                },
+                "Operation": {
+                    "type": "string"
+                },
+                "OutputTokens": {
+                    "type": "integer"
+                },
+                "Removed": {
+                    "type": "integer"
+                },
+                "Source": {
+                    "type": "string"
+                },
+                "Success": {
+                    "type": "boolean"
+                },
+                "Target": {
+                    "type": "string"
+                },
+                "TargetName": {
+                    "type": "string"
+                },
+                "TokenID": {
+                    "type": "string"
+                },
+                "Tokens": {
+                    "type": "integer"
                 }
             }
         },
@@ -8027,6 +8526,118 @@ const docTemplate = `{
                 }
             }
         },
+        "v1.FriendCreateRequest": {
+            "type": "object",
+            "properties": {
+                "avatar": {
+                    "type": "string"
+                },
+                "category": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "priority": {
+                    "type": "integer"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.FriendDeleteRequest": {
+            "type": "object",
+            "properties": {
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.FriendPatchRequest": {
+            "type": "object",
+            "properties": {
+                "avatar": {
+                    "type": "string"
+                },
+                "category": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "priority": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.FriendRequest": {
+            "type": "object",
+            "properties": {
+                "avatar": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.FriendResponse": {
+            "type": "object",
+            "properties": {
+                "avatar": {
+                    "type": "string"
+                },
+                "category": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "priority": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
         "v1.HealthResponse": {
             "type": "object",
             "properties": {
@@ -8037,6 +8648,51 @@ const docTemplate = `{
                         "ready"
                     ],
                     "example": "ready"
+                }
+            }
+        },
+        "v1.IdentitiesResponse": {
+            "type": "object",
+            "properties": {
+                "bound": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "boolean"
+                    }
+                },
+                "password": {
+                    "type": "boolean"
+                },
+                "verified": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "v1.InstallRequest": {
+            "type": "object",
+            "properties": {
+                "manifest_sha256": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.KeyStats": {
+            "type": "object",
+            "properties": {
+                "Calls": {
+                    "type": "integer"
+                },
+                "Failures": {
+                    "type": "integer"
+                },
+                "Last": {
+                    "type": "integer"
+                },
+                "Name": {
+                    "type": "string"
                 }
             }
         },
@@ -8057,6 +8713,396 @@ const docTemplate = `{
                 }
             }
         },
+        "v1.LoginResponse": {
+            "type": "object",
+            "properties": {
+                "csrf_token": {
+                    "type": "string"
+                },
+                "user": {
+                    "$ref": "#/definitions/v1.UserResponse"
+                }
+            }
+        },
+        "v1.MCPAssetResponse": {
+            "type": "object",
+            "properties": {
+                "Digest": {
+                    "type": "string"
+                },
+                "Generation": {
+                    "type": "integer"
+                },
+                "ID": {
+                    "type": "string"
+                },
+                "Kind": {
+                    "type": "string"
+                },
+                "MIME": {
+                    "type": "string"
+                },
+                "Name": {
+                    "type": "string"
+                },
+                "OrganizationID": {
+                    "type": "string"
+                },
+                "OwnerID": {
+                    "type": "string"
+                },
+                "Size": {
+                    "type": "integer"
+                },
+                "SourceGroups": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "Visibility": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.MCPCallsResponse": {
+            "type": "object",
+            "properties": {
+                "More": {
+                    "type": "boolean"
+                },
+                "Rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.MCPLog"
+                    }
+                }
+            }
+        },
+        "v1.MCPChange": {
+            "type": "object",
+            "properties": {
+                "After": {
+                    "type": "string"
+                },
+                "Before": {
+                    "type": "string"
+                },
+                "Field": {
+                    "type": "string"
+                },
+                "FullText": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "v1.MCPGrantRequest": {
+            "type": "object",
+            "properties": {
+                "Expires": {
+                    "description": "Unix seconds. Use 253402300799 for no expiration.\nUnix 秒，253402300799 表示无期限。",
+                    "type": "integer"
+                },
+                "Name": {
+                    "type": "string"
+                },
+                "Rotate": {
+                    "type": "boolean"
+                },
+                "Scopes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "v1.MCPLog": {
+            "type": "object",
+            "properties": {
+                "Added": {
+                    "type": "integer"
+                },
+                "Created": {
+                    "type": "integer"
+                },
+                "DurationMS": {
+                    "type": "integer"
+                },
+                "Failure": {
+                    "type": "string"
+                },
+                "ID": {
+                    "type": "string"
+                },
+                "Impact": {
+                    "type": "string"
+                },
+                "Name": {
+                    "type": "string"
+                },
+                "Operation": {
+                    "type": "string"
+                },
+                "Removed": {
+                    "type": "integer"
+                },
+                "Success": {
+                    "type": "boolean"
+                },
+                "Target": {
+                    "type": "string"
+                },
+                "TargetName": {
+                    "type": "string"
+                },
+                "TokenID": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.MCPSwitchRequest": {
+            "type": "object",
+            "properties": {
+                "Enabled": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "v1.MCPTokenResponse": {
+            "type": "object",
+            "properties": {
+                "Expires": {
+                    "type": "integer"
+                },
+                "ID": {
+                    "type": "string"
+                },
+                "LastUsed": {
+                    "type": "integer"
+                },
+                "Name": {
+                    "type": "string"
+                },
+                "Scopes": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.MCPTokensResponse": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "scopes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "tokens": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.MCPTokenResponse"
+                    }
+                }
+            }
+        },
+        "v1.MCPUsage": {
+            "type": "object",
+            "properties": {
+                "Calls": {
+                    "type": "integer"
+                },
+                "Day": {
+                    "type": "string"
+                },
+                "Failures": {
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.MailSettings": {
+            "type": "object",
+            "properties": {
+                "Alerts": {
+                    "type": "boolean"
+                },
+                "Enabled": {
+                    "type": "boolean"
+                },
+                "From": {
+                    "type": "string"
+                },
+                "HasPassword": {
+                    "type": "boolean"
+                },
+                "Host": {
+                    "type": "string"
+                },
+                "ImplicitTLS": {
+                    "type": "boolean"
+                },
+                "Name": {
+                    "type": "string"
+                },
+                "Password": {
+                    "type": "string"
+                },
+                "Port": {
+                    "type": "integer"
+                },
+                "Ready": {
+                    "type": "boolean"
+                },
+                "Recovery": {
+                    "type": "boolean"
+                },
+                "Username": {
+                    "type": "string"
+                },
+                "Verify": {
+                    "type": "boolean"
+                },
+                "Version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.MailTestRequest": {
+            "type": "object",
+            "properties": {
+                "Settings": {
+                    "$ref": "#/definitions/v1.MailSettings"
+                },
+                "To": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.MessageResponse": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.ModerateCommentRequest": {
+            "type": "object",
+            "required": [
+                "status"
+            ],
+            "properties": {
+                "reply": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "approved",
+                        "rejected",
+                        "delete"
+                    ]
+                }
+            }
+        },
+        "v1.OAuthStartResponse": {
+            "type": "object",
+            "properties": {
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.PageActionRequest": {
+            "type": "object",
+            "properties": {
+                "revision": {
+                    "type": "integer"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.PageResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "format": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "layout": {
+                    "type": "string"
+                },
+                "no_index": {
+                    "type": "boolean"
+                },
+                "published_revision": {
+                    "type": "integer"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "seo_description": {
+                    "type": "string"
+                },
+                "seo_title": {
+                    "type": "string"
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.PageSaveRequest": {
+            "type": "object",
+            "properties": {
+                "format": {
+                    "type": "string"
+                },
+                "layout": {
+                    "type": "string"
+                },
+                "no_index": {
+                    "type": "boolean"
+                },
+                "seo_description": {
+                    "type": "string"
+                },
+                "seo_title": {
+                    "type": "string"
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
         "v1.PasswordResetRequest": {
             "type": "object",
             "required": [
@@ -8073,10 +9119,96 @@ const docTemplate = `{
                 }
             }
         },
+        "v1.ProfileFields": {
+            "type": "object",
+            "properties": {
+                "bio": {
+                    "type": "string"
+                },
+                "bio_visibility": {
+                    "type": "string"
+                },
+                "links": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.ProfileLink"
+                    }
+                },
+                "website": {
+                    "type": "string"
+                },
+                "website_name": {
+                    "type": "string"
+                },
+                "website_visibility": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.ProfileLink": {
+            "type": "object",
+            "properties": {
+                "label": {
+                    "type": "string"
+                },
+                "platform": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                },
+                "visibility": {
+                    "type": "string"
+                }
+            }
+        },
         "v1.ProfileRequest": {
             "type": "object",
             "properties": {
                 "display_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.ProfileUpdateRequest": {
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "type": "string"
+                },
+                "info": {
+                    "$ref": "#/definitions/v1.ProfileFields"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.PublicProfileResponse": {
+            "type": "object",
+            "properties": {
+                "avatar": {
+                    "type": "string"
+                },
+                "bio": {
+                    "type": "string"
+                },
+                "display_name": {
+                    "type": "string"
+                },
+                "links": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.ProfileLink"
+                    }
+                },
+                "username": {
+                    "type": "string"
+                },
+                "website": {
+                    "type": "string"
+                },
+                "website_name": {
                     "type": "string"
                 }
             }
@@ -8088,6 +9220,46 @@ const docTemplate = `{
             ],
             "properties": {
                 "expected_revision": {
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.ReaderActionResponse": {
+            "type": "object",
+            "properties": {
+                "link": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.ReaderEditRequest": {
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "remove_avatar": {
+                    "type": "boolean"
+                },
+                "remove_bio": {
+                    "type": "boolean"
+                },
+                "remove_links": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "remove_website": {
+                    "type": "boolean"
+                },
+                "username": {
+                    "type": "string"
+                },
+                "version": {
                     "type": "integer"
                 }
             }
@@ -8106,6 +9278,61 @@ const docTemplate = `{
                 }
             }
         },
+        "v1.ReaderResponse": {
+            "type": "object",
+            "properties": {
+                "avatar": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "display_name": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "info": {
+                    "$ref": "#/definitions/v1.ProfileFields"
+                },
+                "last_login": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.ReadersResponse": {
+            "type": "object",
+            "properties": {
+                "disabled": {
+                    "type": "integer"
+                },
+                "registered": {
+                    "type": "integer"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.ReaderResponse"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "v1.ReauthenticateRequest": {
             "type": "object",
             "required": [
@@ -8113,6 +9340,236 @@ const docTemplate = `{
             ],
             "properties": {
                 "password": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.ReleaseMigrations": {
+            "type": "object",
+            "properties": {
+                "sqlite": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.SQLiteMigration"
+                    }
+                }
+            }
+        },
+        "v1.ReleaseResponse": {
+            "type": "object",
+            "properties": {
+                "archive": {
+                    "type": "string"
+                },
+                "commit": {
+                    "type": "string"
+                },
+                "manifest_sha256": {
+                    "type": "string"
+                },
+                "migrations": {
+                    "$ref": "#/definitions/v1.ReleaseMigrations"
+                },
+                "min_launcher": {
+                    "type": "integer"
+                },
+                "min_version": {
+                    "type": "string"
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "platform": {
+                    "type": "string"
+                },
+                "published_at": {
+                    "type": "string"
+                },
+                "rollback_compatible": {
+                    "type": "boolean"
+                },
+                "runtime": {
+                    "type": "string"
+                },
+                "sha256": {
+                    "type": "string"
+                },
+                "size": {
+                    "type": "integer"
+                },
+                "source_branch": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.RestrictionRequest": {
+            "type": "object",
+            "properties": {
+                "IP": {
+                    "type": "string"
+                },
+                "Minutes": {
+                    "type": "integer"
+                },
+                "Reason": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.SQLiteMigration": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "sha256": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.SecurityEventResponse": {
+            "type": "object",
+            "properties": {
+                "Actor": {
+                    "type": "string"
+                },
+                "Created": {
+                    "type": "integer"
+                },
+                "Detail": {
+                    "type": "string"
+                },
+                "Device": {
+                    "type": "string"
+                },
+                "ID": {
+                    "type": "string"
+                },
+                "IP": {
+                    "type": "string"
+                },
+                "Kind": {
+                    "type": "string"
+                },
+                "Level": {
+                    "type": "string"
+                },
+                "UntilAt": {
+                    "type": "integer"
+                },
+                "UserID": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.SecurityOverviewResponse": {
+            "type": "object",
+            "properties": {
+                "counts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                },
+                "ip": {
+                    "type": "string"
+                },
+                "memory": {
+                    "type": "boolean"
+                },
+                "proxy": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "v1.SecurityPolicy": {
+            "type": "object",
+            "properties": {
+                "Account": {
+                    "type": "integer"
+                },
+                "Accounts": {
+                    "type": "integer"
+                },
+                "Days": {
+                    "type": "integer"
+                },
+                "IPs": {
+                    "type": "integer"
+                },
+                "LockMinutes": {
+                    "type": "integer"
+                },
+                "Pair": {
+                    "type": "integer"
+                },
+                "PairMinutes": {
+                    "type": "integer"
+                },
+                "Rates": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                },
+                "Repeat": {
+                    "type": "integer"
+                },
+                "RepeatMinutes": {
+                    "type": "integer"
+                },
+                "Source": {
+                    "type": "integer"
+                },
+                "SourceLock": {
+                    "type": "integer"
+                },
+                "SourceMinutes": {
+                    "type": "integer"
+                },
+                "SourceRepeat": {
+                    "type": "integer"
+                },
+                "Version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.SessionResponse": {
+            "type": "object",
+            "properties": {
+                "auth_time": {
+                    "type": "integer"
+                },
+                "current": {
+                    "type": "boolean"
+                },
+                "device": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "ip": {
+                    "type": "string"
+                },
+                "last_seen_at": {
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.SessionTokenResponse": {
+            "type": "object",
+            "properties": {
+                "csrf_token": {
                     "type": "string"
                 }
             }
@@ -8366,6 +9823,156 @@ const docTemplate = `{
                 }
             }
         },
+        "v1.SummaryRequest": {
+            "type": "object",
+            "properties": {
+                "Body": {
+                    "type": "string"
+                },
+                "Title": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.TermRequest": {
+            "type": "object",
+            "properties": {
+                "color": {
+                    "type": "string"
+                },
+                "icon": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "priority": {
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.TermResponse": {
+            "type": "object",
+            "properties": {
+                "color": {
+                    "type": "string"
+                },
+                "icon": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "priority": {
+                    "type": "integer"
+                },
+                "slug": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.Totals": {
+            "type": "object",
+            "properties": {
+                "AI": {
+                    "type": "integer"
+                },
+                "Active": {
+                    "type": "integer"
+                },
+                "Failures": {
+                    "type": "integer"
+                },
+                "MCP": {
+                    "type": "integer"
+                },
+                "Measured": {
+                    "type": "integer"
+                },
+                "Reported": {
+                    "type": "integer"
+                },
+                "TimeMS": {
+                    "type": "integer"
+                },
+                "Tokens": {
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.UpdateJobResponse": {
+            "type": "object",
+            "properties": {
+                "actor": {
+                    "type": "string"
+                },
+                "backup": {
+                    "type": "string"
+                },
+                "failed_at": {
+                    "type": "string"
+                },
+                "finished": {
+                    "type": "string"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "manifest_sha256": {
+                    "type": "string"
+                },
+                "phase": {
+                    "type": "string"
+                },
+                "started": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.UpdateStatusResponse": {
+            "type": "object",
+            "properties": {
+                "checked_at": {
+                    "type": "string"
+                },
+                "checking": {
+                    "type": "boolean"
+                },
+                "combined": {
+                    "type": "boolean"
+                },
+                "current": {
+                    "$ref": "#/definitions/v1.VersionResponse"
+                },
+                "jobs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.UpdateJobResponse"
+                    }
+                },
+                "latest": {
+                    "$ref": "#/definitions/v1.ReleaseResponse"
+                },
+                "managed": {
+                    "type": "boolean"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "verified_at": {
+                    "type": "string"
+                }
+            }
+        },
         "v1.UploadBatchRequest": {
             "type": "object",
             "required": [
@@ -8490,173 +10097,6 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "version": {
-                    "type": "string"
-                }
-            }
-        },
-        "version.Info": {
-            "type": "object",
-            "properties": {
-                "build_date": {
-                    "type": "string"
-                },
-                "commit": {
-                    "type": "string"
-                },
-                "go_version": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "version": {
-                    "type": "string"
-                }
-            }
-        },
-        "version.Job": {
-            "type": "object",
-            "properties": {
-                "actor": {
-                    "type": "string"
-                },
-                "backup": {
-                    "type": "string"
-                },
-                "failed_at": {
-                    "type": "string"
-                },
-                "finished": {
-                    "type": "string"
-                },
-                "from": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "manifest_sha256": {
-                    "type": "string"
-                },
-                "phase": {
-                    "type": "string"
-                },
-                "started": {
-                    "type": "string"
-                },
-                "version": {
-                    "type": "string"
-                }
-            }
-        },
-        "version.Release": {
-            "type": "object",
-            "properties": {
-                "archive": {
-                    "type": "string"
-                },
-                "commit": {
-                    "type": "string"
-                },
-                "manifest_sha256": {
-                    "type": "string"
-                },
-                "migrations": {
-                    "type": "object",
-                    "properties": {
-                        "sqlite": {
-                            "type": "array",
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "name": {
-                                        "type": "string"
-                                    },
-                                    "sha256": {
-                                        "type": "string"
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                "min_launcher": {
-                    "type": "integer"
-                },
-                "min_version": {
-                    "type": "string"
-                },
-                "notes": {
-                    "type": "string"
-                },
-                "platform": {
-                    "type": "string"
-                },
-                "published_at": {
-                    "type": "string"
-                },
-                "rollback_compatible": {
-                    "type": "boolean"
-                },
-                "runtime": {
-                    "type": "string"
-                },
-                "sha256": {
-                    "type": "string"
-                },
-                "size": {
-                    "type": "integer"
-                },
-                "source_branch": {
-                    "type": "string"
-                },
-                "version": {
-                    "type": "string"
-                }
-            }
-        },
-        "version.Target": {
-            "type": "object",
-            "properties": {
-                "manifest_sha256": {
-                    "type": "string"
-                },
-                "version": {
-                    "type": "string"
-                }
-            }
-        },
-        "version.UpdateStatus": {
-            "type": "object",
-            "properties": {
-                "checked_at": {
-                    "type": "string"
-                },
-                "checking": {
-                    "type": "boolean"
-                },
-                "combined": {
-                    "type": "boolean"
-                },
-                "current": {
-                    "$ref": "#/definitions/version.Info"
-                },
-                "jobs": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/version.Job"
-                    }
-                },
-                "latest": {
-                    "$ref": "#/definitions/version.Release"
-                },
-                "managed": {
-                    "type": "boolean"
-                },
-                "state": {
-                    "type": "string"
-                },
-                "verified_at": {
                     "type": "string"
                 }
             }

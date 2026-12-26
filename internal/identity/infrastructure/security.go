@@ -46,7 +46,20 @@ func (s *Store) SaveSetting(ctx context.Context, k string, in any, v int64) erro
 	return nil
 }
 
-type eventRow app.SecurityEvent
+type eventRow struct {
+	ID        string
+	UserID    string
+	IP        string
+	Device    string
+	Kind      string
+	Level     string
+	Detail    string
+	Actor     string
+	Created   int64
+	UntilAt   int64
+	SessionID string
+	DeviceKey string
+}
 
 func (eventRow) TableName() string { return "identity_security_events" }
 func (s *Store) RecordEvent(ctx context.Context, v app.SecurityEvent, days int) error {

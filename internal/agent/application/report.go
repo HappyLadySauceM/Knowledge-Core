@@ -31,18 +31,18 @@ type Event struct {
 }
 
 type Filter struct {
-	Source    string `form:"source" binding:"omitempty,oneof=AI MCP"`
-	Status    string `form:"status" binding:"omitempty,oneof=ok failed"`
-	Token     string `form:"token" binding:"max=100"`
-	Operation string `form:"operation" binding:"max=100"`
-	Group     string `form:"group" binding:"max=40"`
-	Impact    string `form:"impact" binding:"max=40"`
-	Target    string `form:"target" binding:"max=100"`
-	Failure   string `form:"failure" binding:"max=200"`
-	Hour      *int   `form:"hour" binding:"omitempty,min=0,max=23"`
-	Latency   string `form:"latency" binding:"max=40"`
-	Search    string `form:"q" binding:"max=120"`
-	Cursor    string `form:"cursor" binding:"max=150"`
+	Source    string
+	Status    string
+	Token     string
+	Operation string
+	Group     string
+	Impact    string
+	Target    string
+	Failure   string
+	Hour      *int
+	Latency   string
+	Search    string
+	Cursor    string
 }
 
 type Totals struct {

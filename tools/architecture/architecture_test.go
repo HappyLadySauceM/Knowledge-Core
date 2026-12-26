@@ -45,8 +45,12 @@ func location(path string) (string, string) {
 	if path == module+"pkg/audit" {
 		return "audit", "infrastructure"
 	}
-	p := strings.Split(strings.TrimPrefix(path, module+"internal/"), "/")
-	if len(p) > 1 && (p[0] == "identity" || p[0] == "organization" || p[0] == "notification" || p[0] == "content" || p[0] == "media" || p[0] == "agent" || p[0] == "execution" || p[0] == "collaboration" || p[0] == "knowledge") {
+	rel, ok := strings.CutPrefix(path, module+"internal/")
+	if !ok {
+		return "", ""
+	}
+	p := strings.Split(rel, "/")
+	if len(p) > 1 {
 		return p[0], p[1]
 	}
 	return "", ""
@@ -56,7 +60,7 @@ func location(path string) (string, string) {
 // inspect 检查源码边界；事务与并发性质仍需数据库测试。
 func inspect(path string, f *ast.File, info *types.Info) []string {
 	ctx, layer := location(path)
-	var failures []string
+	failures := inspectHTTP(path, layer, f, info)
 	fail := func(reason string) { failures = append(failures, reason) }
 	for _, imp := range f.Imports {
 		target, _ := strconv.Unquote(imp.Path.Value)
@@ -73,6 +77,9 @@ func inspect(path string, f *ast.File, info *types.Info) []string {
 		if ctx == "" && other != "" && (otherLayer == "domain" || otherLayer == "infrastructure") && !assemblyPackages[path] {
 			fail("unapproved internal adapter access: " + target)
 		}
+		if ctx != "" && strings.HasPrefix(target, module+"cmd/") {
+			fail("business module imports executable layer: " + target)
+		}
 		if ctx != "" && other != "" && other != ctx && otherLayer != "contracts" {
 			fail("cross-context internal import: " + target)
 		}
@@ -82,7 +89,7 @@ func inspect(path string, f *ast.File, info *types.Info) []string {
 		if layer == "contracts" && strings.Contains(strings.Split(target, "/")[0], ".") {
 			fail("contract external dependency: " + target)
 		}
-		if layer == "application" && (strings.HasPrefix(target, "go.opentelemetry.io/") || target == module+"pkg/observability" || otherLayer == "infrastructure" || target == "gorm.io/gorm" || strings.Contains(target, "gin-gonic") || strings.Contains(target, "go-redis")) {
+		if layer == "application" && (target == "database/sql" || target == "net/http" || strings.HasPrefix(target, "go.opentelemetry.io/") || target == module+"pkg/observability" || otherLayer == "infrastructure" || target == "gorm.io/gorm" || strings.Contains(target, "gin-gonic") || strings.Contains(target, "go-redis")) {
 			fail("application infrastructure dependency: " + target)
 		}
 		if strings.HasPrefix(path, module+"cmd/app/routes/") || path == module+"cmd/app/middleware" {
@@ -98,6 +105,11 @@ func inspect(path string, f *ast.File, info *types.Info) []string {
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch v := n.(type) {
 		case *ast.TypeSpec:
+			if layer == "infrastructure" && strings.HasSuffix(v.Name.Name, "Row") {
+				if _, ok := v.Type.(*ast.StructType); !ok || v.Assign.IsValid() {
+					fail("persistence row must define its own fields: " + v.Name.Name)
+				}
+			}
 			if layer == "domain" {
 				if s, ok := v.Type.(*ast.StructType); ok {
 					detached := snapshotTypes[v.Name.Name]
