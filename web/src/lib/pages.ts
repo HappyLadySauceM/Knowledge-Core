@@ -3,6 +3,7 @@ import type { Site, SiteLink, PageSummary } from "./api/types";
 export const linksPageID = "00000000-0000-4000-8000-000000000002";
 export const layoutTabs = {
   navigation: "顶部导航",
+  sidebar: "侧栏管理",
   footer: "页脚管理",
   social: "社交媒体",
 } as const;

@@ -365,6 +365,9 @@ func (s *Service) SaveSite(ctx context.Context, actor, org string, in Site) erro
 		if err != nil {
 			return err
 		}
+		if in.Sidebar == nil {
+			in.Sidebar = current.Sidebar
+		}
 		if in.Discovery == nil {
 			in.Discovery = current.Discovery
 		}
@@ -389,7 +392,10 @@ func (s *Service) SaveSite(ctx context.Context, actor, org string, in Site) erro
 		if err := domain.ValidateProfile(in.Avatar, in.Nickname, in.Bio, in.Slogan, in.Subtitle, in.Announcement, in.Github, in.Website); err != nil {
 			return err
 		}
-		ids := []string{}
+		ids, err := sidebarImages(in.Sidebar)
+		if err != nil {
+			return err
+		}
 		if in.Avatar != "" {
 			ids = append(ids, in.Avatar)
 		}

@@ -122,7 +122,10 @@ func TestContentOwnerAndVersionHTTPContracts(t *testing.T) {
 			t.Fatal(r.Body)
 		}
 	}
-	settings := `{"title":"KnowledgeCore","expected_version":1,"discovery":{"ga_enabled":true,"measurement_id":"G-KCTEST2026","geo_enabled":true,"no_index":true}}`
+	if r := call("PUT", sitePath, `{"title":"KnowledgeCore","expected_version":1,"sidebar":[{"type":"links","id":"x","links":[{"label":"bad","url":"javascript:alert(1)"}]}]}`); r.Code != 400 {
+		t.Fatal(r.Body)
+	}
+	settings := `{"title":"KnowledgeCore","expected_version":1,"sidebar":[{"id":"x","type":"markdown","markdown":"visible-card"},{"id":"y","type":"markdown","disabled":true,"markdown":"hidden-card"}],"discovery":{"ga_enabled":true,"measurement_id":"G-KCTEST2026","geo_enabled":true,"no_index":true}}`
 	if r := call("PUT", sitePath, settings); r.Code != 200 {
 		t.Fatal(r.Body)
 	}
@@ -133,6 +136,18 @@ func TestContentOwnerAndVersionHTTPContracts(t *testing.T) {
 		t.Fatal(r.Body)
 	}
 	if r := call("GET", sitePath, ""); !strings.Contains(r.Body.String(), "G-KCTEST2026") {
+		t.Fatal(r.Body)
+	}
+	if r := call("GET", sitePath, ""); !strings.Contains(r.Body.String(), "hidden-card") {
+		t.Fatal(r.Body)
+	}
+	if r := call("GET", "/api/v1/blog/site", ""); strings.Contains(r.Body.String(), "hidden-card") || !strings.Contains(r.Body.String(), "visible-card") {
+		t.Fatal(r.Body)
+	}
+	if r := call("PUT", sitePath, `{"title":"KnowledgeCore","expected_version":3,"sidebar":[]}`); r.Code != 200 {
+		t.Fatal(r.Body)
+	}
+	if r := call("GET", "/api/v1/blog/site", ""); !strings.Contains(r.Body.String(), `"sidebar":[]`) {
 		t.Fatal(r.Body)
 	}
 	if r := call("GET", base+"/revisions?limit=101", ""); r.Code != 400 {

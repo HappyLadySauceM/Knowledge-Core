@@ -17,7 +17,7 @@ function move<T>(rows: T[], from: number, to: number) {
   copy.splice(to, 0, ...copy.splice(from, 1));
   return copy;
 }
-function controls<T>(
+export function controls<T>(
   rows: T[],
   i: number,
   set: (rows: T[]) => void,

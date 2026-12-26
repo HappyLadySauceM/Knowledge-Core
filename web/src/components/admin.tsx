@@ -31,7 +31,9 @@ import { useSession } from "@/lib/api/queries";
 import type { Article, Site } from "@/lib/api/types";
 import { SafeLink as Link, useGuard } from "./providers";
 import { ThemeToggle } from "./theme-toggle";
-import { Files, AssetPicker } from "./real/files";
+import { SidebarEditor, SidebarPreview } from "./sidebar-editor";
+import { ImageField } from "./image-field";
+import { Files } from "./real/files";
 import {
   DiscoveryFields,
   DiscoveryPreview,
@@ -83,15 +85,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ask, useAction, useData, prefetchSection } from "./desk-data";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "./ui/sheet";
 import { Modal } from "./ui/modal";
-import {
-  Search,
-  PanelLeft,
-  Layers,
-  RotateCcw,
-  Globe,
-  X,
-  ImageIcon,
-} from "lucide-react";
+import { Search, PanelLeft, Layers, RotateCcw, Globe, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { MediaImage } from "@/components/media-image";
 import { file } from "./blog-home";
@@ -522,7 +516,7 @@ function Settings({
 }: SettingsControls & { site: Site }) {
   const pages = useData<PageSummary[]>("/blog/pages", !!layout);
   const [tab, set] = useState(
-    layout ? { navigation: 6, footer: 4, social: 5 }[layout] : 0,
+    layout ? { navigation: 6, sidebar: 11, footer: 4, social: 5 }[layout] : 0,
   );
   const [draft, update] = useState<{ base: Site; value: Site } | null>(null);
   const [accessDirty, setAccessDirty] = useState(false);
@@ -573,7 +567,7 @@ function Settings({
         aria-label={layout ? "全站布局" : "站点设置"}
         className={layout ? "bar" : "flex flex-wrap gap-2"}
       >
-        {(layout ? [6, 4, 5] : [0, 1, 2, 3, 7, 8, 9, 10]).map((i) => {
+        {(layout ? [6, 11, 4, 5] : [0, 1, 2, 3, 7, 8, 9, 10]).map((i) => {
           const label = [
             "基本信息",
             "站主资料",
@@ -586,6 +580,7 @@ function Settings({
             "访问统计",
             "邮件服务",
             "登录与注册",
+            layoutTabs.sidebar,
           ][i];
           return (
             <Button
@@ -605,7 +600,7 @@ function Settings({
           );
         })}
       </nav>
-      {tab >= 9 && (
+      {(tab === 9 || tab === 10) && (
         <AccessSettings
           key={tab}
           mail={tab === 9}
@@ -616,7 +611,7 @@ function Settings({
         />
       )}
       <div
-        style={tab >= 9 ? { display: "none" } : undefined}
+        style={tab === 9 || tab === 10 ? { display: "none" } : undefined}
         className={
           layout
             ? "sheet-scroll settings-layout"
@@ -858,6 +853,14 @@ function Settings({
                 </fieldset>
               ),
           )}
+          {layout && tab === 11 && (
+            <fieldset disabled={busy}>
+              <SidebarEditor
+                site={v}
+                change={(sidebar) => change({ sidebar })}
+              />
+            </fieldset>
+          )}
         </form>
         <SitePreview
           site={publishedSite(v, pages.data ?? [])}
@@ -865,7 +868,7 @@ function Settings({
           tab={tab}
         />
       </div>
-      <footer style={tab >= 9 ? { display: "none" } : undefined}>
+      <footer style={tab === 9 || tab === 10 ? { display: "none" } : undefined}>
         {draft && site.version !== v.version ? (
           <p className="notice" role="alert">
             站点设置已在其他页面更新。请保留修改内容后重新打开设置。
@@ -939,6 +942,7 @@ function SitePreview({
         />
       </section>
     );
+  if (tab === 11) return <SidebarPreview site={site} />;
   if (tab === 6)
     return (
       <section className="panel self-start site-preview">
@@ -1023,84 +1027,5 @@ function SitePreview({
         </div>
       )}
     </section>
-  );
-}
-function ImageField({
-  set,
-  name,
-  value: id,
-  title,
-}: {
-  set: (value: string) => void;
-  name: "avatar" | "logo_asset_id" | "icon" | "share_image_asset_id";
-  value: string;
-  title: string;
-}) {
-  const [open, toggle] = useState(false);
-  return (
-    <div className="asset-field">
-      <input type="hidden" name={name} value={id} />
-      <div className="asset-swatch">
-        {id ? (
-          <MediaImage alt={title} src={file(id)} width={48} height={48} />
-        ) : name === "logo_asset_id" ? (
-          <Layers />
-        ) : name === "icon" ? (
-          <Globe />
-        ) : (
-          <ImageIcon />
-        )}
-      </div>
-      <div className="min-w-0">
-        <b>{title}</b>
-        {id ? (
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs">
-            <a
-              className="action-link"
-              href={file(id)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              查看原图
-            </a>
-            <button
-              type="button"
-              className="text-destructive"
-              aria-label={"移除" + title}
-              onClick={() => set("")}
-            >
-              移除
-            </button>
-          </div>
-        ) : (
-          <small className="block">
-            {name === "logo_asset_id"
-              ? "默认图标"
-              : name === "icon"
-                ? "浏览器默认"
-                : "未设置"}
-          </small>
-        )}
-      </div>
-      <button
-        type="button"
-        className="asset-select"
-        aria-label={(id ? "更换" : "选择") + title}
-        onClick={() => toggle(true)}
-      >
-        {id ? "更换" : "选择"}图片
-      </button>
-      {open && (
-        <AssetPicker
-          publicImage
-          title={"选择" + title}
-          onClose={() => toggle(false)}
-          onPick={(a) => {
-            set(a.id);
-            toggle(false);
-          }}
-        />
-      )}
-    </div>
   );
 }
