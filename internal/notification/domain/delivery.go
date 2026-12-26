@@ -85,11 +85,18 @@ func (d *EmailDelivery) Retry(attempt int, now time.Time, delay time.Duration) e
 	}
 	return nil
 }
-func (d *EmailDelivery) Expire(now time.Time) error {
+
+// CanExpire reports whether cleanup may discard the payload without interrupting a live lease.
+// CanExpire 判断清理任务能否在不打断有效租约的情况下移除邮件载荷。
+func (d EmailDelivery) CanExpire(now time.Time) bool {
 	v := d.state
 	expired := v.State == Pending && (!now.Before(v.ExpiresAt) || v.Attempts >= MaxDeliveryAttempts)
 	exhausted := v.State == Sending && v.LockedUntil != nil && !now.Before(*v.LockedUntil) && (!now.Before(v.ExpiresAt) || v.Attempts >= MaxDeliveryAttempts)
-	if !expired && !exhausted {
+	return expired || exhausted
+}
+
+func (d *EmailDelivery) Expire(now time.Time) error {
+	if !d.CanExpire(now) {
 		return ErrLeaseLost
 	}
 	d.state.State = Failed

@@ -12,7 +12,6 @@ import (
 	"io"
 	"log/slog"
 	"net"
-	"os"
 	"strconv"
 	"sync"
 	"time"
@@ -198,12 +197,33 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 		return nil, err
 	}
 	if cfg.Identity.Enabled {
-		var preparer notificationcontracts.EmailPreparer = disabledEmail{}
-		key, keyErr := base64.StdEncoding.DecodeString(os.Getenv("KNOWLEDGE_CORE_ACCESS_ENCRYPTION_KEY"))
-		if keyErr != nil || len(key) != 32 {
-			key = nil
-		}
+		identityStore := idinfra.NewStore(db, cache)
 		n := cfg.Notification
+		payload, decodeErr := base64.StdEncoding.DecodeString(n.PayloadEncryptionKey)
+		derivePayload := decodeErr != nil || len(payload) != 32
+		if derivePayload && (n.Enabled || n.PayloadEncryptionKey != "") {
+			return nil, errors.New("invalid notification key")
+		}
+		mailStore := notificationinfra.NewStore(db)
+		if !derivePayload {
+			if err := mailStore.CheckQueuedKey(ctx, payload); err != nil {
+				return nil, err
+			}
+		}
+		key, err := accessKey(cfg.Database, func() error {
+			var encrypted string
+			version, err := identityStore.LoadSetting(ctx, "oauth", &encrypted)
+			if err != nil {
+				return errors.New("cannot check OAuth settings before generating access key")
+			}
+			if version != 0 || encrypted != "" {
+				return errors.New("restore original access encryption key for OAuth settings")
+			}
+			return mailStore.CheckAccessKeyCreation(ctx, derivePayload)
+		})
+		if err != nil {
+			return nil, fmt.Errorf("configure access encryption: %w", err)
+		}
 		m := &notificationinfra.MailManager{DB: db, Key: key, Timeout: n.SendTimeout, Relay: n.SMTPAllowUnauthenticated, Tracer: telemetry.ClientScope("smtp"), Initial: notificationcontracts.MailSettings{Enabled: n.Enabled, Recovery: n.Enabled, Host: n.SMTPHost, Port: n.SMTPPort, Username: n.SMTPUsername, Password: n.SMTPPassword, From: n.SMTPFrom}}
 		if m.Timeout <= 0 {
 			m.Timeout = 10 * time.Second
@@ -213,37 +233,40 @@ func NewServiceContext(parent context.Context, cfg config.Config) (result *Servi
 			site, e := service.Content.Site(ctx)
 			return !site.RegistrationClosed, e
 		}}
-		if n.Enabled || key != nil {
-			payload, err := base64.StdEncoding.DecodeString(n.PayloadEncryptionKey)
-			if err != nil || len(payload) != 32 {
-				if n.Enabled {
-					return nil, errors.New("invalid notification key")
-				}
-				derived := sha256.Sum256(append([]byte("notification-payload:"), key...))
-				payload = derived[:]
-			}
-			outbox := notificationapp.NewTransactionalOutbox(notificationinfra.NewDeliveryWork(db))
-			if n.WorkerCount <= 0 {
-				n.WorkerCount = 2
-			}
-			if n.PollInterval <= 0 {
-				n.PollInterval = time.Second
-			}
-			notificationService, err := notificationapp.NewService(outbox, m, payload, notificationapp.WorkerConfig{WorkerCount: n.WorkerCount, PollInterval: n.PollInterval, SendTimeout: m.Timeout}, assembly.NotificationObserver{Runtime: telemetry})
-			if err != nil {
-				return nil, fmt.Errorf("configure notification services: %w", err)
-			}
-			preparer = notificationService
-			service.Notification = notificationService
+		if derivePayload {
+			derived := sha256.Sum256(append([]byte("notification-payload:"), key...))
+			payload = derived[:]
 		}
+		outbox := notificationapp.NewTransactionalOutbox(notificationinfra.NewDeliveryWork(db))
+		if n.WorkerCount <= 0 {
+			n.WorkerCount = 2
+		}
+		if n.PollInterval <= 0 {
+			n.PollInterval = time.Second
+		}
+		notificationService, err := notificationapp.NewService(outbox, m, payload, notificationapp.WorkerConfig{WorkerCount: n.WorkerCount, PollInterval: n.PollInterval, SendTimeout: m.Timeout}, assembly.NotificationObserver{Runtime: telemetry})
+		if err != nil {
+			return nil, fmt.Errorf("configure notification services: %w", err)
+		}
+		service.Notification = notificationService
 		var github idapp.GitHubProvider
 		if cfg.Identity.GitHubClientID != "" {
 			github = idinfra.NewGitHubClient(cfg.Identity.GitHubClientID, cfg.Identity.GitHubSecret, cfg.Identity.GitHubCallback, telemetry.HTTPTransport(nil))
 		}
-		identityStore := idinfra.NewStore(db, cache)
-		identityService, err := idapp.New(idapp.Dependencies{Security: identityStore, State: cache, Access: access, Profiles: identityStore, Tracer: telemetry.Scope("identity"), Accounts: identityStore, Sessions: identityStore, Tokens: identityStore, Flows: identityStore, Work: assembly.NewIdentityWork(db, telemetry), Passwords: idinfra.NewPasswords(), EmailPreparer: preparer, GitHub: github}, cfg.Identity.WebBaseURL, cfg.Identity.SessionIdleTTL, cfg.Identity.SessionMaxTTL)
+		identityService, err := idapp.New(idapp.Dependencies{Security: identityStore, State: cache, Access: access, Profiles: identityStore, Tracer: telemetry.Scope("identity"), Accounts: identityStore, Sessions: identityStore, Tokens: identityStore, Flows: identityStore, Work: assembly.NewIdentityWork(db, telemetry), Passwords: idinfra.NewPasswords(), EmailPreparer: configuredEmail{m, notificationService}, GitHub: github}, cfg.Identity.WebBaseURL, cfg.Identity.SessionIdleTTL, cfg.Identity.SessionMaxTTL)
 		if err != nil {
 			return nil, fmt.Errorf("configure identity services: %w", err)
+		}
+		if _, err := identityService.AuthSettings(ctx); err != nil {
+			return nil, errors.New("cannot read OAuth settings: check original access encryption key and database")
+		}
+		if _, err := m.Settings(ctx); err != nil {
+			return nil, errors.New("cannot read SMTP settings: check original access encryption key and database")
+		}
+		if derivePayload {
+			if err := mailStore.CheckQueuedKey(ctx, payload); err != nil {
+				return nil, err
+			}
 		}
 		service.Identity, service.Organization = identityService, orgapp.New(organizationStore)
 		service.configureAgent(cfg.Database)
@@ -359,10 +382,16 @@ func (s *ServiceContext) Close() error {
 	return s.closeErr
 }
 
-// disabledEmail rejects email-dependent operations before any business write.
-// disabledEmail 在业务写入前拒绝依赖邮件的操作。
-type disabledEmail struct{}
+// configuredEmail checks the current SMTP switch before creating tokens or queued mail.
+// configuredEmail 在生成令牌或邮件入队前检查当前 SMTP 开关。
+type configuredEmail struct {
+	mail    *notificationinfra.MailManager
+	service *notificationapp.Service
+}
 
-func (disabledEmail) Prepare(context.Context, notificationcontracts.EmailCommand) (notificationcontracts.PreparedEmail, error) {
-	return notificationcontracts.PreparedEmail{}, idapp.ErrUnavailable
+func (e configuredEmail) Prepare(ctx context.Context, command notificationcontracts.EmailCommand) (notificationcontracts.PreparedEmail, error) {
+	if !e.mail.Enabled(ctx) {
+		return notificationcontracts.PreparedEmail{}, idapp.ErrUnavailable
+	}
+	return e.service.Prepare(ctx, command)
 }
