@@ -1,0 +1,91 @@
+name: "ci: 独立构建与测试"
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CGO_ENABLED: "0"
+      NEXT_TELEMETRY_DISABLED: "1"
+      RELEASE_VERSION: ""
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: extractions/setup-just@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+          cache: true
+          cache_dependency_path: web/pnpm-lock.yaml
+      - uses: actions/cache@v6
+        with:
+          path: web/.next/cache
+          key: next-linux-node24-${{ hashFiles('web/pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            next-linux-node24-${{ hashFiles('web/pnpm-lock.yaml') }}-
+      - name: 安装 Web 依赖
+        working-directory: web
+        run: pnpm install --frozen-lockfile --config.node-linker=hoisted
+      - name: 并行校验 Go 和 Web
+        run: |
+          just api
+          just verify &
+          go_pid=$!
+          (
+            cd web
+            pnpm lint
+            pnpm test
+            pnpm typecheck
+          ) &
+          web_pid=$!
+          status=0
+          wait "$go_pid" || status=1
+          wait "$web_pid" || status=1
+          if [[ "$status" != 0 ]]; then exit 1; fi
+          git diff --exit-code
+      - name: Web 生产构建
+        working-directory: web
+        run: pnpm build
+      - name: 组装 API 和 Web
+        run: |
+          version="${RELEASE_VERSION:-$(go run ./tools/imageversion)}"
+          bash scripts/build/build-binary.sh "$version"
+          node scripts/build/assemble.mjs "$version" --standalone
+          link=$(find bin/.seed/web -type l -print -quit)
+          if [[ -n "$link" ]]; then echo "Unexpected symlink: $link"; exit 1; fi
+          cp scripts/build/release.pub bin/.seed/release.pub
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "LOCAL_IMAGE=knowledge-core:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
+          echo "CREATED=$(git log -1 --format=%cI)" >> "$GITHUB_ENV"
+      - name: 校验并打包 1Panel 本地应用
+        run: |
+          python3 -B -m unittest discover -s deploy/1panel
+          node scripts/build/1panel.mjs
+      - name: 验证运行镜像
+        run: |
+          docker build --build-arg BASE_IMAGE=node:24-alpine -t "$LOCAL_IMAGE" .
+          bash scripts/build/smoke.sh "$LOCAL_IMAGE"
