@@ -93,7 +93,7 @@ func TestAccountSnapshotAndCredentialInvariants(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e := a.UnbindGitHub(); !errors.Is(e, ErrConflict) {
+	if e := a.UnbindExternal("github", nil); !errors.Is(e, ErrConflict) {
 		t.Fatal("last credential removed")
 	}
 	v := a.Snapshot()

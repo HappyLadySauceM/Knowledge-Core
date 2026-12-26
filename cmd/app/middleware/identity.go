@@ -50,14 +50,13 @@ func IdentityRoute(path string) string {
 }
 
 type Principal struct {
-	AuthenticatedUser                     identity.User
-	UserID, Email, DisplayName, SessionID string
-	AuthTime                              int64
-	CSRFHash                              string
+	AuthenticatedUser              identity.User
+	UserID, DisplayName, SessionID string
+	AuthTime                       int64
+	CSRFHash                       string
 }
 type Authenticator interface {
 	Authenticate(context.Context, string) (identity.User, identity.Session, error)
-	VerifyCSRF(identity.Session, string) bool
 }
 
 // IdentityLimiter binds the temporary-state port, keeping route registration independent of backend types.
@@ -115,8 +114,8 @@ func (l *IdentityLimiter) dynamic(scope string, n int64, handler func(int64) gin
 	}
 }
 
-// NoStore prevents caching and referrer leakage on identity and organization responses.
-// NoStore 阻止身份与组织响应被缓存或通过来源头泄露地址。
+// NoStore prevents caching and referrer leakage on private responses.
+// NoStore 阻止私有响应被缓存或通过来源头泄露地址。
 func NoStore() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store, private")
@@ -156,7 +155,7 @@ func IdentityAuth(service Authenticator) gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		c.Set(PrincipalKey, Principal{AuthenticatedUser: user, UserID: user.ID, Email: user.Email, DisplayName: user.DisplayName, SessionID: session.ID, AuthTime: session.AuthTime, CSRFHash: session.CSRFHash})
+		c.Set(PrincipalKey, Principal{AuthenticatedUser: user, UserID: user.ID, DisplayName: user.DisplayName, SessionID: session.ID, AuthTime: session.AuthTime, CSRFHash: session.CSRFHash})
 		c.Next()
 	}
 }
