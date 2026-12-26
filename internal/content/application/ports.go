@@ -73,6 +73,48 @@ type SocialLink struct {
 	URL      string `json:"url"`
 	Enabled  bool   `json:"enabled"`
 }
+type SidebarFields struct {
+	ID          string   `json:"id"`
+	Type        string   `json:"type"`
+	Title       string   `json:"title,omitempty"`
+	Icon        string   `json:"icon,omitempty"`
+	Background  string   `json:"background,omitempty"`
+	Color       string   `json:"color,omitempty"`
+	EndColor    string   `json:"end_color,omitempty"`
+	Image       string   `json:"image,omitempty"`
+	Avatar      string   `json:"avatar,omitempty"`
+	Nickname    string   `json:"nickname,omitempty"`
+	Bio         string   `json:"bio,omitempty"`
+	Github      string   `json:"github,omitempty"`
+	Website     string   `json:"website,omitempty"`
+	Button      string   `json:"button,omitempty"`
+	URL         string   `json:"url,omitempty"`
+	Sort        string   `json:"sort,omitempty"`
+	Category    string   `json:"category,omitempty"`
+	Markdown    string   `json:"markdown,omitempty"`
+	Alt         string   `json:"alt,omitempty"`
+	Disabled    bool     `json:"disabled,omitempty"`
+	MobileOnly  bool     `json:"mobile_only,omitempty"`
+	DesktopOnly bool     `json:"desktop_only,omitempty"`
+	Custom      bool     `json:"custom,omitempty"`
+	Yearly      bool     `json:"yearly,omitempty"`
+	ShowDate    bool     `json:"show_date,omitempty"`
+	Limit       int      `json:"limit,omitempty"`
+	Exclude     []string `json:"exclude,omitempty"`
+	Hide        []string `json:"hide,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
+}
+
+type SidebarLink struct {
+	Label string `json:"label"`
+	URL   string `json:"url"`
+}
+
+type SidebarItem struct {
+	SidebarFields
+	Links []SidebarLink `json:"links,omitempty"`
+}
+
 type FooterLink struct {
 	Preview bool   `json:"preview,omitempty"`
 	Icon    string `json:"icon,omitempty"`
@@ -83,24 +125,25 @@ type FooterLink struct {
 	URL     string `json:"url,omitempty"`
 }
 type Site struct {
-	Discovery          *Discovery   `json:"discovery,omitempty"`
-	FoundedOn          string       `json:"founded_on"`
-	RegistrationClosed bool         `json:"registration_closed"`
-	IcpNumber          string       `json:"icp_number"`
-	PoliceNumber       string       `json:"police_number"`
-	Copyright          string       `json:"copyright"`
-	Navigation         []FooterLink `json:"navigation"`
-	BottomLinks        []FooterLink `json:"bottom_links"`
-	SocialLinks        []SocialLink `json:"social_links"`
-	FooterLinks        []FooterLink `json:"footer_links"`
-	Avatar             string       `json:"avatar"`
-	Nickname           string       `json:"nickname"`
-	Bio                string       `json:"bio"`
-	Slogan             string       `json:"slogan"`
-	Subtitle           string       `json:"subtitle"`
-	Announcement       string       `json:"announcement"`
-	Github             string       `json:"github"`
-	Website            string       `json:"website"`
+	Discovery          *Discovery    `json:"discovery,omitempty"`
+	FoundedOn          string        `json:"founded_on"`
+	RegistrationClosed bool          `json:"registration_closed"`
+	IcpNumber          string        `json:"icp_number"`
+	PoliceNumber       string        `json:"police_number"`
+	Copyright          string        `json:"copyright"`
+	Sidebar            []SidebarItem `json:"sidebar"`
+	Navigation         []FooterLink  `json:"navigation"`
+	BottomLinks        []FooterLink  `json:"bottom_links"`
+	SocialLinks        []SocialLink  `json:"social_links"`
+	FooterLinks        []FooterLink  `json:"footer_links"`
+	Avatar             string        `json:"avatar"`
+	Nickname           string        `json:"nickname"`
+	Bio                string        `json:"bio"`
+	Slogan             string        `json:"slogan"`
+	Subtitle           string        `json:"subtitle"`
+	Announcement       string        `json:"announcement"`
+	Github             string        `json:"github"`
+	Website            string        `json:"website"`
 
 	Closed bool
 	Icon   string

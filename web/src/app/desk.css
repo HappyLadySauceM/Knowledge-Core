@@ -2915,3 +2915,25 @@ a.reference-card:is(:hover, :focus-visible) {
     font-size: 13px;
   }
 }
+
+.journal.sidebar-preview {
+  max-width: 100%;
+  min-height: 0;
+  margin: auto;
+  padding: 0;
+}
+.sidebar-preview .rail { display: flex; }
+.sidebar-preview:empty::before { content: "当前页面和设备暂无可展示的组件"; }
+@media (min-width: 1024px) {
+  .sidebar-panel {
+    position: sticky;
+    top: 0;
+    max-height: calc(100dvh - 270px);
+    overflow-y: auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .sidebar-panel .sidebar-preview {
+    overflow-y: auto;
+    max-height: 100%;
+  }
+}

@@ -478,7 +478,7 @@
   display: block;
   font-size: 19px;
 }
-.profile > div:last-of-type a {
+.profile > .profile-actions a {
   background: #ffffff26;
   border-radius: 10px;
   display: flex;
@@ -1674,4 +1674,21 @@
   .journal .pagination .jump {
     display: none;
   }
+}
+
+.rail-item { min-width: 0; }
+.rail .profile-actions { flex-wrap: wrap; }
+.rail .profile-actions a { white-space: normal; }
+.rail-markdown { font-size: 14px; overflow: auto; }
+.rail-markdown > * + * { margin-top: .75em; }
+.rail-markdown a { color: var(--primary); text-decoration: underline; }
+.rail-markdown :is(ul,ol) { list-style: revert; padding-left: 1.4em; }
+.rail-markdown :is(h1,h2,h3,h4) { font-weight: bold; font-size: 1.1em; }
+.rail-markdown pre { overflow: auto; }
+@media (width > 760px) {
+ .rail .mobile-only, .feed > .rail:not(:has(.rail-item:not(.mobile-only))) { display:none; }
+ .feed:not(:has(> .rail .rail-item:not(.mobile-only))) { grid-template-columns:1fr; }
+}
+@media (width <= 760px) {
+ .rail .desktop-only, .feed > .rail:not(:has(.rail-item:not(.desktop-only))) { display:none; }
 }

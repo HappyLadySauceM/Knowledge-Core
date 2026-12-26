@@ -1424,6 +1424,84 @@ definitions:
     - expected_version
     - username
     type: object
+  v1.SidebarItem:
+    properties:
+      alt:
+        type: string
+      avatar:
+        type: string
+      background:
+        type: string
+      bio:
+        type: string
+      button:
+        type: string
+      category:
+        type: string
+      color:
+        type: string
+      custom:
+        type: boolean
+      desktop_only:
+        type: boolean
+      disabled:
+        type: boolean
+      end_color:
+        type: string
+      exclude:
+        items:
+          type: string
+        type: array
+      github:
+        type: string
+      hide:
+        items:
+          type: string
+        type: array
+      icon:
+        type: string
+      id:
+        type: string
+      image:
+        type: string
+      limit:
+        type: integer
+      links:
+        items:
+          $ref: '#/definitions/v1.SidebarLink'
+        type: array
+      markdown:
+        type: string
+      mobile_only:
+        type: boolean
+      nickname:
+        type: string
+      show_date:
+        type: boolean
+      sort:
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
+      title:
+        type: string
+      type:
+        type: string
+      url:
+        type: string
+      website:
+        type: string
+      yearly:
+        type: boolean
+    type: object
+  v1.SidebarLink:
+    properties:
+      label:
+        type: string
+      url:
+        type: string
+    type: object
   v1.SiteRequest:
     properties:
       announcement:
@@ -1479,6 +1557,10 @@ definitions:
         type: string
       share_image_asset_id:
         type: string
+      sidebar:
+        items:
+          $ref: '#/definitions/v1.SidebarItem'
+        type: array
       slogan:
         type: string
       social_links:
@@ -1550,6 +1632,10 @@ definitions:
         type: string
       share_image_asset_id:
         type: string
+      sidebar:
+        items:
+          $ref: '#/definitions/v1.SidebarItem'
+        type: array
       slogan:
         type: string
       social_links:

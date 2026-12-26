@@ -9589,6 +9589,124 @@
                 }
             }
         },
+        "v1.SidebarItem": {
+            "type": "object",
+            "properties": {
+                "alt": {
+                    "type": "string"
+                },
+                "avatar": {
+                    "type": "string"
+                },
+                "background": {
+                    "type": "string"
+                },
+                "bio": {
+                    "type": "string"
+                },
+                "button": {
+                    "type": "string"
+                },
+                "category": {
+                    "type": "string"
+                },
+                "color": {
+                    "type": "string"
+                },
+                "custom": {
+                    "type": "boolean"
+                },
+                "desktop_only": {
+                    "type": "boolean"
+                },
+                "disabled": {
+                    "type": "boolean"
+                },
+                "end_color": {
+                    "type": "string"
+                },
+                "exclude": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "github": {
+                    "type": "string"
+                },
+                "hide": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "icon": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "image": {
+                    "type": "string"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "links": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.SidebarLink"
+                    }
+                },
+                "markdown": {
+                    "type": "string"
+                },
+                "mobile_only": {
+                    "type": "boolean"
+                },
+                "nickname": {
+                    "type": "string"
+                },
+                "show_date": {
+                    "type": "boolean"
+                },
+                "sort": {
+                    "type": "string"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                },
+                "website": {
+                    "type": "string"
+                },
+                "yearly": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "v1.SidebarLink": {
+            "type": "object",
+            "properties": {
+                "label": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
         "v1.SiteRequest": {
             "type": "object",
             "required": [
@@ -9674,6 +9792,12 @@
                 },
                 "share_image_asset_id": {
                     "type": "string"
+                },
+                "sidebar": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.SidebarItem"
+                    }
                 },
                 "slogan": {
                     "type": "string"
@@ -9776,6 +9900,12 @@
                 },
                 "share_image_asset_id": {
                     "type": "string"
+                },
+                "sidebar": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.SidebarItem"
+                    }
                 },
                 "slogan": {
                     "type": "string"

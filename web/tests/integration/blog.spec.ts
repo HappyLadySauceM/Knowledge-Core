@@ -1462,3 +1462,54 @@ test("点击页面后并行取数，保存后只刷新关联数据", async ({ pa
   await page.getByRole("link", { name: "返回页面管理" }).click();
   await expect(page.getByRole("link", { name: /导航更新/ })).toBeVisible();
 });
+
+test("侧栏管理按页面和设备展示已保存的卡片", async ({ page: p }) => {
+  await login(p);
+  await p.goto("/admin/pages");
+  await p.getByRole("button", { name: "侧栏管理" }).click();
+  const dialog = p.getByRole("dialog");
+  await dialog.getByLabel("添加组件").selectOption("markdown");
+  await dialog.getByLabel("Markdown 内容").fill("**侧栏测试**");
+  await expect(dialog.locator(".rail-markdown strong")).toHaveText("侧栏测试");
+  await dialog.getByRole("switch", { name: "分类", exact: true }).click();
+  await dialog.getByLabel("展示设备").selectOption("desktop");
+  await dialog.getByLabel("预览设备").selectOption("mobile");
+  await expect(dialog.locator(".rail-markdown")).toHaveCount(0);
+  await dialog.getByLabel("预览设备").selectOption("desktop");
+  await dialog
+    .getByRole("button", { name: "上移", exact: true })
+    .last()
+    .click();
+  await dialog.getByRole("button", { name: "保存设置" }).click();
+  await expect(dialog.getByText("已保存")).toBeVisible();
+  await p.goto("/");
+  await expect(p.locator(".rail-markdown strong")).toHaveText("侧栏测试");
+  await expect(
+    p.locator(".rail-item").last().locator(".site-counts"),
+  ).toHaveCount(1);
+  await p.setViewportSize({ width: 390, height: 850 });
+  await expect(p.locator(".rail-markdown")).toBeHidden();
+  await p.setViewportSize({ width: 1440, height: 1000 });
+  await p.goto("/categories");
+  await expect(p.locator(".rail-markdown")).toHaveCount(0);
+
+  await p.goto("/admin/pages");
+  await p.getByRole("button", { name: "侧栏管理" }).click();
+  const remove = dialog.getByRole("button", { name: "移除", exact: true });
+  await expect(remove).toHaveCount(6);
+  for (let i = 0; i < 6; i++) await remove.first().click();
+  await dialog.getByRole("button", { name: "保存设置" }).click();
+  await expect(dialog.getByText("已保存")).toBeVisible();
+  await p.goto("/");
+  await expect(p.locator(".feed")).toBeAttached();
+  await expect(p.locator(".rail")).toHaveCount(0);
+  await p.goto("/admin/pages");
+  await p.getByRole("button", { name: "侧栏管理" }).click();
+  await dialog.getByRole("button", { name: "恢复默认" }).click();
+  await p.getByRole("button", { name: "确认", exact: true }).click();
+  await expect(remove).toHaveCount(5);
+  await dialog.getByRole("button", { name: "保存设置" }).click();
+  await expect(dialog.getByText("已保存")).toBeVisible();
+  await p.goto("/");
+  await expect(p.locator(".rail .profile")).toHaveCount(1);
+});

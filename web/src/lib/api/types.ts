@@ -61,6 +61,7 @@ export type Site = {
   police_number: string;
   copyright: string;
   footer_links: SiteLink[];
+  sidebar?: SidebarItem[] | null;
   navigation: SiteLink[] | null;
   bottom_links?: SiteLink[] | null;
   avatar: string;
@@ -182,4 +183,37 @@ export type PageData = PageSummary & PageInput;
 export type ManagedPage = PageData & {
   version: number;
   published_revision?: number;
+};
+
+export type SidebarItem = {
+  id: string;
+  type: keyof typeof import("../sidebar").cards;
+  title?: string;
+  icon?: string;
+  background?: string;
+  color?: string;
+  end_color?: string;
+  image?: string;
+  avatar?: string;
+  nickname?: string;
+  bio?: string;
+  github?: string;
+  website?: string;
+  button?: string;
+  url?: string;
+  sort?: string;
+  category?: string;
+  markdown?: string;
+  alt?: string;
+  disabled?: boolean;
+  mobile_only?: boolean;
+  desktop_only?: boolean;
+  custom?: boolean;
+  yearly?: boolean;
+  show_date?: boolean;
+  limit?: number;
+  exclude?: string[];
+  hide?: string[];
+  tags?: string[];
+  links?: { label: string; url: string }[];
 };

@@ -8,6 +8,7 @@ import {
   FileCode2,
   Menu,
   PanelBottom,
+  PanelRight,
   Share2,
   Plus,
   Copy,
@@ -91,7 +92,12 @@ const PagePreview = memo(function PagePreview({ page }: { page: PageInput }) {
   );
 });
 const path = "/admin/pages";
-const tabIcons = { navigation: Menu, footer: PanelBottom, social: Share2 };
+const tabIcons = {
+  sidebar: PanelRight,
+  navigation: Menu,
+  footer: PanelBottom,
+  social: Share2,
+};
 const blank: PageInput = {
   title: "",
   slug: "",
@@ -181,7 +187,7 @@ function Directory({ layout }: { layout: (tab: LayoutTab) => void }) {
       <div className="row">
         <div>
           <h1>页面管理</h1>
-          <small>管理站内页面、导航与页脚。</small>
+          <small>管理站内页面、导航、侧栏与页脚。</small>
         </div>
         <Link className="solid" href={path + "/new"}>
           <Plus size={16} />
