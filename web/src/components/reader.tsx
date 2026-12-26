@@ -98,7 +98,7 @@ export function AccountDrawer({
       }}
     >
       {children && <SheetTrigger asChild>{children}</SheetTrigger>}
-      <SheetContent className="account-drawer workspace-content">
+      <SheetContent className="account-drawer panel-content">
         <header className="flex flex-wrap items-center gap-2 bg-card">
           <SheetTitle className="mr-auto">个人中心</SheetTitle>
           <SheetDescription className="sr-only">

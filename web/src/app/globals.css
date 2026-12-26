@@ -115,42 +115,20 @@
   }
 }
 @layer components {
-  .workspace-layout {
-    --background: #f5f7fb;
-    --muted: #eef2f7;
-    --border: #dfe5ee;
-    --radius: 0.625rem;
-  }
-  .dark .workspace-layout {
-    --background: #10141d;
-    --card: #181e29;
-    --muted: #222c3b;
-    --border: #303a4a;
-  }
-  .workspace-layout [data-slot="card"] {
-    box-shadow: 0 2px 4px rgb(15 23 42 / 0.035);
-  }
-  .workspace-layout h1 > svg {
-    flex-shrink: 0;
-  }
-  .workspace-layout :where(input, select, textarea):focus-visible {
-    outline: 2px solid var(--primary);
-    outline-offset: 1px;
-  }
-  .workspace-content {
+  .panel-content {
     scrollbar-gutter: stable;
   }
-  .workspace-content :where(h1, h2, h3) {
+  .panel-content :where(h1, h2, h3) {
     overflow-wrap: anywhere;
     letter-spacing: -0.025em;
     line-height: 1.35;
   }
-  .workspace-content :where(input, textarea, select) {
+  .panel-content :where(input, textarea, select) {
     max-width: 100%;
     min-width: 0;
     accent-color: var(--primary);
   }
-  .workspace-content
+  .panel-content
     :where(
       input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not(
           [type="file"]
@@ -165,14 +143,14 @@
     font-size: 0.875rem;
     line-height: 1.6;
   }
-  .workspace-content :where(input, textarea, select):disabled {
+  .panel-content :where(input, textarea, select):disabled {
     cursor: not-allowed;
     opacity: 0.6;
   }
-  .workspace-content :where(button):disabled {
+  .panel-content :where(button):disabled {
     cursor: not-allowed;
   }
-  .workspace-content :where([role="alert"]) {
+  .panel-content :where([role="alert"]) {
     overflow-wrap: anywhere;
     border-left: 3px solid var(--destructive);
     border-radius: var(--radius-sm);
@@ -181,28 +159,10 @@
     color: var(--destructive);
     font-size: 0.875rem;
   }
-  .workspace-content :where([role="status"]) {
+  .panel-content :where([role="status"]) {
     overflow-wrap: anywhere;
     font-size: 0.875rem;
     line-height: 1.6;
-  }
-  @media (max-width: 767px) {
-    .workspace-layout
-      :where(
-        button:not([role="checkbox"]):not([role="switch"]):not([role="radio"]),
-        select,
-        input:not([type="checkbox"]):not([type="radio"]):not(
-            [type="color"]
-          ):not([type="file"])
-      ) {
-      min-height: 44px;
-    }
-    .workspace-layout
-      :where(
-        button:not([role="checkbox"]):not([role="switch"]):not([role="radio"])
-      ) {
-      min-width: 44px;
-    }
   }
 }
 .reading {
@@ -334,21 +294,6 @@
 .cm-token-code {
   color: var(--accent-foreground);
 }
-.cm-mergeView {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-}
-.cm-mergeView .cm-editor {
-  max-height: 420px;
-  min-width: 0;
-}
-.dark .cm-changedLine {
-  background: #243d32 !important;
-}
-.dark .cm-deletedChunk {
-  background: #482936 !important;
-}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -359,47 +304,14 @@
   }
 }
 
-.workspace-select {
-  min-width: 0;
-  width: 100%;
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--input);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--foreground);
-  font-size: 13px;
-}
-.workspace-page {
-  overflow-wrap: anywhere;
-}
 /* Keep configured brand backgrounds, but use readable accents on page surfaces.
    保留配置的品牌底色，同时让页面上的强调文字适应明暗背景。 */
-.workspace-page .text-primary,
-.workspace-content .text-primary,
-.real-public-site .text-primary,
-.real-public-site .reading a {
+.panel-content .text-primary {
   color: color-mix(in srgb, var(--primary), #000 60%);
 }
-.dark .workspace-page .text-primary,
-.dark .workspace-content .text-primary,
-.dark .real-public-site .text-primary,
-.dark .real-public-site .reading a {
+.dark .panel-content .text-primary {
   color: color-mix(in srgb, var(--primary), #fff 60%);
 }
-.public-site {
-  --primary: var(--site-brand, #2563eb);
-  --primary-foreground: var(--site-brand-foreground, #fff);
-}
-.public-site .text-primary,
-.public-site .reading a {
-  color: var(--site-text-light, #2563eb);
-}
-.dark .public-site .text-primary,
-.dark .public-site .reading a {
-  color: var(--site-text-dark, #60a5fa);
-}
-
 /* Blog reading and publishing surfaces.
    博客阅读与发布界面。 */
 .journal header,
@@ -444,7 +356,6 @@
 }
 .chips a,
 .bar button,
-.attributes button,
 .line button,
 .solid,
 .lookup button {
@@ -488,7 +399,7 @@
 .lookup {
   margin-bottom: 28px;
 }
-:is(.discussion, .fields, .attributes, .bar, .lookup)
+:is(.discussion, .fields, .bar, .lookup)
   :is(input:not([type="checkbox"], [type="hidden"]), textarea, select),
 .headline {
   max-width: 100%;
@@ -587,8 +498,7 @@
 }
 .fields label,
 .fields input:not([type="checkbox"]),
-.fields select,
-.attributes :is(input:not([type="checkbox"]), select, textarea) {
+.fields select {
   width: 100%;
   display: block;
   margin-top: 6px;
@@ -610,24 +520,6 @@
   font-size: 26px;
   font-weight: 600;
   width: 100%;
-}
-.split {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-top: 1px solid var(--border);
-}
-.split > div {
-  height: 48vh;
-  min-height: 300px;
-  overflow: auto;
-  padding: 12px 0;
-}
-.split > div + div {
-  padding: 16px 24px;
-  border-left: 1px solid var(--border);
-}
-.split .cm-editor {
-  height: 100%;
 }
 .hljs-keyword,
 .hljs-tag,
@@ -656,7 +548,6 @@
 }
 @media (max-width: 980px) {
   .issues,
-  .attributes,
   .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -699,14 +590,8 @@
     width: 100%;
   }
   .features,
-  .issues,
-  .attributes,
-  .split {
+  .issues {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .split > div + div {
-    border: 0;
-    border-top: 1px solid var(--border);
   }
 }
 .journal-start {
@@ -727,8 +612,7 @@
 .neighbors:empty {
   display: none;
 }
-.desk .bar button:not(:disabled):hover,
-.attributes button:hover {
+.desk .bar button:not(:disabled):hover {
   border-color: var(--primary);
 }
 
@@ -828,7 +712,7 @@
     .lookup,
     .auth-shell,
     .discussion,
-    .workspace-content,
+    .panel-content,
     [role="dialog"]
   )
   :is(

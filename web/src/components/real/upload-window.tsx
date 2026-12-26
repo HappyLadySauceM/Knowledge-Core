@@ -9,7 +9,6 @@ import { Button } from "../ui/button";
 import { Modal } from "../ui/modal";
 
 const MiB = 1024 * 1024;
-const path = "/admin";
 const labels = { image: "图片", audio: "音频", video: "视频", file: "文件" };
 export type UploadKind = keyof typeof labels;
 
@@ -63,23 +62,21 @@ export function UploadWindow({
   const [dragging, drag] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
-  const active = useRef<
-    { controller: AbortController; id?: string; path: string } | undefined
-  >(undefined);
+  const active = useRef<AbortController | undefined>(undefined);
   useEffect(
     () => () => {
-      active.current?.controller.abort();
+      active.current?.abort();
     },
     [],
   );
   async function transfer(file: Blob, name: string, asset?: Asset) {
     const controller = new AbortController();
-    active.current = { controller, path };
+    active.current = controller;
 
     setProgress(0);
     let upload: Upload | undefined;
     try {
-      upload = await api<Upload>(path + "/uploads", {
+      upload = await api<Upload>("/admin/uploads", {
         method: "POST",
         body: {
           name,
@@ -90,9 +87,8 @@ export function UploadWindow({
         },
         signal: controller.signal,
       });
-      active.current.id = upload.id;
       const result = await uploadBytes<Asset>(
-        path + "/uploads/" + upload.id + "/bytes",
+        "/admin/uploads/" + upload.id + "/bytes",
         file,
         controller.signal,
         setProgress,
@@ -101,20 +97,12 @@ export function UploadWindow({
       return result;
     } finally {
       if (upload)
-        await api(path + "/uploads/" + upload.id, { method: "DELETE" }).catch(
+        await api("/admin/uploads/" + upload.id, { method: "DELETE" }).catch(
           () => {},
         );
       active.current = undefined;
     }
   }
-  function cancel() {
-    active.current?.controller.abort();
-    if (active.current?.id)
-      void api(active.current.path + "/uploads/" + active.current.id, {
-        method: "DELETE",
-      }).catch(() => {});
-  }
-
   function addFiles(files: FileList) {
     drag(false);
     if (busy || !files.length) return;
@@ -288,7 +276,7 @@ export function UploadWindow({
               max={100}
               aria-label="上传字节进度"
             />
-            <Button variant="outline" onClick={cancel}>
+            <Button variant="outline" onClick={() => active.current?.abort()}>
               中止上传
             </Button>
           </div>

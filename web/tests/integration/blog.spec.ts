@@ -261,11 +261,61 @@ test("分类、标签、设置与响应式导航", async ({ page: p }) => {
     await expect(p.getByRole("button", { name: "保存设置" })).toBeDisabled();
   });
 });
-test("旧链接、媒体私有保护、封面、搜索与删除", async ({ page: p }) => {
-  const response = await p.request.get("/workspace/documents", {
-    maxRedirects: 0,
+
+test("中止上传只释放一次预留并保留待传文件", async ({ page: p }) => {
+  await login(p);
+  await p.goto("/admin/media");
+  await p.getByRole("button", { name: "上传文件" }).click();
+  await p
+    .getByRole("dialog")
+    .locator('input[type="file"]')
+    .setInputFiles({
+      name: "cancel.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("cancel"),
+    });
+  const releases: string[] = [];
+  p.on("request", (request) => {
+    if (
+      request.method() === "DELETE" &&
+      request.url().includes("/api/v1/admin/uploads/")
+    )
+      releases.push(request.url());
   });
-  expect(response.status()).toBe(308);
+  await p.route(
+    "**/api/v1/admin/uploads/*/bytes",
+    async (route) => {
+      await p.getByRole("button", { name: "中止上传" }).click();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  const transfer = p.waitForRequest("**/api/v1/admin/uploads/*/bytes");
+  await p.getByRole("button", { name: "开始上传" }).click();
+  await expect(p.getByText("上传已中止，可继续上传剩余文件。")).toBeVisible();
+  await p.getByRole("button", { name: "开始上传" }).click();
+  await expect(p.getByRole("dialog")).toHaveCount(0);
+  await expect(p.getByText("cancel.txt", { exact: true })).toBeVisible();
+  expect(releases).toEqual([(await transfer).url().replace(/\/bytes$/, "")]);
+});
+
+test("旧工作区链接永久跳转到对应管理页", async ({ request }) => {
+  for (const [from, to] of [
+    ["/workspace", "/admin"],
+    ["/workspace/documents", "/admin/posts"],
+    ["/workspace/documents/new", "/admin/posts/new"],
+    ["/workspace/files", "/admin/media"],
+    ["/workspace/settings/site", "/admin/settings"],
+  ]) {
+    const response = await request.get(from, { maxRedirects: 0 });
+    expect(response.status()).toBe(308);
+    expect(new URL(response.headers().location, response.url()).pathname).toBe(
+      to,
+    );
+  }
+});
+
+test("媒体私有保护、封面、搜索与删除", async ({ page: p }) => {
   expect((await p.request.get("/api/v1/admin/articles")).status()).toBe(401);
   expect((await p.request.get("/api/v1/auth/register")).status()).toBe(405);
   for (const path of [
@@ -352,10 +402,13 @@ test("旧链接、媒体私有保护、封面、搜索与删除", async ({ page:
   await p.getByText("添加封面").click();
   await p.getByText("从媒体库选择").click();
   await p.getByRole("button", { name: "预览图片 cover-new.png" }).click();
+  const preview = p.getByRole("dialog", { name: "cover-new.png" });
+  await preview.getByRole("button", { name: "放大", exact: true }).click();
   await expect(
-    p.getByRole("button", { name: "放大", exact: true }),
-  ).toBeVisible();
+    preview.getByRole("img", { name: "cover-new.png" }),
+  ).toHaveJSProperty("naturalWidth", 1);
   await p.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
   await p.getByRole("button", { name: /^cover-new.png/ }).click();
   await p.getByText("编辑封面").click();
   await p
@@ -865,8 +918,10 @@ test("整库导入还原路径、共享图片和双向链接", async ({ page: p 
     "naturalWidth",
     1,
   );
-  await p.locator(".bn-editor p").first().click();
-  await p.keyboard.press("Control+Home");
+  await p
+    .locator(".bn-editor p")
+    .first()
+    .click({ position: { x: 1, y: 10 } });
   await p.keyboard.insertText("新增中文 ");
   await p.getByRole("button", { name: "保存草稿" }).click();
   await expect(p.getByRole("status", { name: "保存状态" })).toHaveText(
@@ -894,7 +949,7 @@ test("整库导入还原路径、共享图片和双向链接", async ({ page: p 
   await expect(p.getByText("已复制", { exact: true })).toBeVisible();
   await p.keyboard.press("Escape");
   await p.locator(".bn-editor p").first().click();
-  await p.keyboard.press("Control+v");
+  await p.keyboard.press("ControlOrMeta+v");
   await expect(p.locator(".bn-editor img")).toHaveCount(2);
   await p.getByRole("button", { name: "阅读模式" }).click();
   await expect(p.locator(".reading img")).toHaveCount(2);
@@ -1071,7 +1126,9 @@ test("代码块语言与深浅主题在编辑和阅读中保持一致", async ({
     .toBe("const answer = 42;");
   await expect(block.locator(".hljs-keyword")).toHaveText("const");
   await block.locator(".hljs-keyword").click();
-  await p.keyboard.press("End");
+  await p.keyboard.press(
+    process.platform === "darwin" ? "Meta+ArrowRight" : "End",
+  );
   await p.keyboard.insertText(" // 最新");
   await expect(block.locator("code")).toHaveText("const answer = 42; // 最新");
   await block.getByRole("button", { name: "复制代码" }).click();
