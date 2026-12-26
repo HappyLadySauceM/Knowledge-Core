@@ -399,7 +399,7 @@ export async function agentFlow(p: Page) {
     source:
       "# 友链\n欢迎浏览友链。\n" + context + "\n{{friends}}\n每月更新一次。",
   });
-  await tool("update_page", {
+  const modifiedPage = await tool("update_page", {
     ...pageInput,
     version: previousPage.version,
     title: "修改后的友链",
@@ -585,6 +585,7 @@ export async function agentFlow(p: Page) {
   await expect(calls).toContainText("delete_article");
   await p.getByRole("button", { name: "清除筛选" }).click();
   await expect(calls).not.toContainText("站内问答");
+  await tool("reset_page", { id: example.id, version: modifiedPage.version });
   await p.goto("/admin/mcp");
   await p.getByRole("button", { name: "撤销", exact: true }).click();
   await p.getByRole("button", { name: "确认", exact: true }).click();
