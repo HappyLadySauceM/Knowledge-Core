@@ -1,7 +1,6 @@
 package options
 
 import (
-	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 	"time"
 )
@@ -38,8 +37,4 @@ func (o *MediaOptions) bindings() []optionBinding {
 		{key: "media.s3-secret-key", env: "KNOWLEDGE_CORE_MEDIA_S3_SECRET_KEY", value: o.S3SecretKey},
 	}
 }
-func (o *MediaOptions) AddFlags(fs *pflag.FlagSet)     { addFlags(fs, o.bindings()) }
 func (o *MediaOptions) BindViper(v *viper.Viper) error { return bindDefaultsAndEnv(v, o.bindings()) }
-func (o *MediaOptions) BindFlags(v *viper.Viper, fs *pflag.FlagSet) error {
-	return bindFlags(v, fs, o.bindings())
-}
