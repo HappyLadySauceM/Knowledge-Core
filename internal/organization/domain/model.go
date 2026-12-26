@@ -1,5 +1,5 @@
-// Package domain contains organization membership and department invariants.
-// Package domain 保存组织成员与部门领域规则。
+// Package domain contains site ownership and membership invariants.
+// Package domain 保存站主与成员领域规则。
 package domain
 
 import (
@@ -10,12 +10,10 @@ import (
 )
 
 var (
-	ErrUnavailable              = errors.New("organization dependency unavailable")
-	ErrForbidden                = errors.New("organization permission denied")
-	ErrNotFound                 = errors.New("organization resource not found")
-	ErrConflict                 = errors.New("organization operation conflicts with current state")
-	ErrInvalid                  = errors.New("invalid organization input")
-	ErrReauthenticationRequired = errors.New("recent authentication is required")
+	ErrForbidden = errors.New("organization permission denied")
+	ErrNotFound  = errors.New("organization resource not found")
+	ErrConflict  = errors.New("organization operation conflicts with current state")
+	ErrInvalid   = errors.New("invalid organization input")
 )
 
 const (

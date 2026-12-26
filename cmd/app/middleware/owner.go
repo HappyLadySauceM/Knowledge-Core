@@ -13,15 +13,15 @@ func SiteOwner(owners *organization.Service) gin.HandlerFunc {
 		if !ok {
 			return
 		}
-		sites, err := owners.List(c.Request.Context(), p.UserID)
+		siteID, err := owners.OwnedSiteID(c.Request.Context(), p.UserID)
 		if err != nil {
 			c.AbortWithStatus(503)
 			return
 		}
-		if len(sites) != 1 || sites[0].Role != "owner" {
+		if siteID == "" {
 			c.AbortWithStatus(403)
 			return
 		}
-		c.Set("site", sites[0].ID)
+		c.Set("site", siteID)
 	}
 }

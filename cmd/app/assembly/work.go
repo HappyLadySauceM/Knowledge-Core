@@ -37,7 +37,7 @@ func (w *IdentityWork) Within(ctx context.Context, fn func(identity.Transaction)
 	}
 	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		store := identityinfra.NewStore(tx, nil)
-		return fn(identity.Transaction{Profiles: store, InitialOrganization: initialOrganization{NewOrganizationWork(tx, w.telemetry).ports(tx)}, Accounts: store, Sessions: store, Tokens: store, Emails: bindQueue(notificationinfra.NewStore(tx), w.telemetry), Audit: identityAudit{audit.NewStore(tx)}})
+		return fn(identity.Transaction{Profiles: store, InitialOrganization: initialOrganization{organizationPorts(tx)}, Accounts: store, Sessions: store, Tokens: store, Emails: bindQueue(notificationinfra.NewStore(tx), w.telemetry), Audit: identityAudit{audit.NewStore(tx)}})
 	})
 }
 
@@ -49,15 +49,7 @@ func (a identityAudit) Record(ctx context.Context, v identity.AuditRecord) error
 	return a.store.Append(ctx, audit.Entry{ActorID: v.ActorID, Action: v.Action, TargetID: v.TargetID})
 }
 
-type OrganizationWork struct {
-	db        *gorm.DB
-	telemetry *observability.Runtime
-}
-
-func NewOrganizationWork(db *gorm.DB, telemetry *observability.Runtime) *OrganizationWork {
-	return &OrganizationWork{db: db, telemetry: telemetry}
-}
-func (w *OrganizationWork) ports(tx *gorm.DB) organization.Transaction {
+func organizationPorts(tx *gorm.DB) organization.Transaction {
 	store := organizationinfra.NewStore(tx)
 	return organization.Transaction{Organizations: store, Memberships: store, Audit: organizationAudit{audit.NewStore(tx)}}
 }
@@ -66,12 +58,6 @@ type organizationAudit struct{ store *audit.Store }
 
 func (a organizationAudit) Record(ctx context.Context, v organization.AuditRecord) error {
 	return a.store.Append(ctx, audit.Entry{OrganizationID: v.OrganizationID, ActorID: v.ActorID, Action: v.Action, TargetID: v.TargetID})
-}
-func (w *OrganizationWork) Within(ctx context.Context, fn func(organization.Transaction) error) error {
-	if w == nil || w.db == nil || ctx == nil || fn == nil {
-		return errors.New("invalid organization transaction")
-	}
-	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return fn(w.ports(tx)) })
 }
 
 type initialOrganization struct{ ports organization.Transaction }
@@ -86,19 +72,20 @@ func (p membershipReader) Membership(ctx context.Context, in orgcontracts.Member
 	return organization.ReadMembership(ctx, in, p.ports)
 }
 
-type ContentWork struct {
-	db        *gorm.DB
-	telemetry *observability.Runtime
-}
+type ContentWork struct{ db *gorm.DB }
 
-func NewContentWork(db *gorm.DB, telemetry *observability.Runtime) *ContentWork {
-	return &ContentWork{db: db, telemetry: telemetry}
-}
-func (w *ContentWork) ports(tx *gorm.DB) content.Transaction {
-	return content.Transaction{Media: mediaReferences{NewMediaWork(tx, w.telemetry).ports(tx)}, Audit: contentAudit{audit.NewStore(tx)}, Articles: contentinfra.NewStore(tx), Memberships: membershipReader{NewOrganizationWork(tx, w.telemetry).ports(tx)}}
-}
+func NewContentWork(db *gorm.DB) *ContentWork { return &ContentWork{db} }
+
 func (w *ContentWork) Within(ctx context.Context, fn func(content.Transaction) error) error {
-	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return fn(w.ports(tx)) })
+	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		memberships := membershipReader{organizationPorts(tx)}
+		return fn(content.Transaction{
+			Media:       mediaReferences{mediaPorts(tx, memberships)},
+			Audit:       contentAudit{audit.NewStore(tx)},
+			Articles:    contentinfra.NewStore(tx),
+			Memberships: memberships,
+		})
+	})
 }
 
 type contentAudit struct{ store *audit.Store }

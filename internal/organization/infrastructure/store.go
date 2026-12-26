@@ -43,18 +43,9 @@ type memberRow struct {
 
 func (memberRow) TableName() string { return "memberships" }
 
-func lock(q *gorm.DB, mode application.LockMode) *gorm.DB {
-	switch mode {
-	case application.SharedLock:
-		return q.Clauses(clause.Locking{Strength: "SHARE"})
-	case application.ExclusiveLock:
-		return q.Clauses(clause.Locking{Strength: "UPDATE"})
-	}
-	return q
-}
-func (s *Store) LoadOrganization(ctx context.Context, id string, mode application.LockMode) (domain.Organization, error) {
+func (s *Store) LoadOrganization(ctx context.Context, id string) (domain.Organization, error) {
 	var r orgRow
-	if err := lock(s.db.WithContext(ctx), mode).First(&r, "id=?", id).Error; err != nil {
+	if err := s.db.WithContext(ctx).Clauses(clause.Locking{Strength: "SHARE"}).First(&r, "id=?", id).Error; err != nil {
 		return domain.Organization{}, notFound(err)
 	}
 	if r.OwnerMembershipID == nil {
@@ -71,9 +62,9 @@ func (s *Store) InsertOrganization(ctx context.Context, o domain.Organization) e
 	}
 	return s.db.WithContext(ctx).Exec("INSERT INTO organization_topologies (organization_id) VALUES (?)", v.ID).Error
 }
-func (s *Store) MemberByUser(ctx context.Context, org, user string, mode application.LockMode) (domain.Membership, error) {
+func (s *Store) MemberByUser(ctx context.Context, org, user string) (domain.Membership, error) {
 	var r memberRow
-	if err := lock(s.db.WithContext(ctx), mode).First(&r, "organization_id=? AND user_id=?", org, user).Error; err != nil {
+	if err := s.db.WithContext(ctx).Clauses(clause.Locking{Strength: "SHARE"}).First(&r, "organization_id=? AND user_id=?", org, user).Error; err != nil {
 		return domain.Membership{}, notFound(err)
 	}
 	v := domain.MembershipState{ID: domain.MembershipID(r.ID), OrganizationID: domain.OrganizationID(r.OrganizationID), UserID: r.UserID, Role: domain.Role(r.Role), Status: domain.MembershipStatus(r.Status), Version: r.Version}
@@ -84,11 +75,18 @@ func (s *Store) InsertMembership(ctx context.Context, m domain.Membership) error
 	now := time.Now().UTC()
 	return conflict(s.db.WithContext(ctx).Create(&memberRow{ID: string(v.ID), OrganizationID: string(v.OrganizationID), UserID: v.UserID, Role: string(v.Role), Status: string(v.Status), Version: v.Version, CreatedAt: now, UpdatedAt: now}).Error)
 }
-func (s *Store) Organizations(ctx context.Context, user string) ([]application.Organization, error) {
-	out := make([]application.Organization, 0)
-	err := s.db.WithContext(ctx).Table("organizations o").Select("o.id,o.name,CASE WHEN o.owner_membership_id=m.id THEN 'owner' ELSE m.role END AS role").Joins("JOIN memberships m ON m.organization_id=o.id").Where("m.user_id=? AND m.status='active'", user).Order("o.name,o.id").Scan(&out).Error
+
+// ActiveMemberships only needs a second row to detect ambiguous site access.
+// ActiveMemberships 读取至多两行即可识别站点归属不唯一的情况。
+func (s *Store) ActiveMemberships(ctx context.Context, user string) ([]application.SiteMembership, error) {
+	var out []application.SiteMembership
+	err := s.db.WithContext(ctx).Table("organizations o").
+		Select("o.id AS site_id, m.id = o.owner_membership_id AS is_owner").
+		Joins("JOIN memberships m ON m.organization_id = o.id").
+		Where("m.user_id = ? AND m.status = 'active'", user).Limit(2).Scan(&out).Error
 	return out, err
 }
+
 func notFound(err error) error {
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return domain.ErrNotFound

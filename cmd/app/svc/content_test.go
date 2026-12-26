@@ -137,6 +137,9 @@ func TestPrivateArticlesRejectOtherMembers(t *testing.T) {
 	if err = orginfra.NewStore(service.DB).InsertMembership(ctx, member); err != nil {
 		t.Fatal(err)
 	}
+	if id, err := service.Organization.OwnedSiteID(ctx, user); err != nil || id != "" {
+		t.Fatal("non-owner resolved to a site", id, err)
+	}
 	article, err := service.Content.Create(ctx, content.ArticleCommand{ActorID: owner.UserID, OrganizationID: owner.OrganizationID, Title: "Private", Slug: "private", Visibility: "private"})
 	if err != nil {
 		t.Fatal(err)

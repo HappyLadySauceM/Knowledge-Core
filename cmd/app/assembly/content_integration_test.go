@@ -11,7 +11,41 @@ import (
 	contentinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/content/infrastructure"
 	orgapp "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
 	orgdomain "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/domain"
+	orginfra "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/infrastructure"
+	"gorm.io/gorm"
 )
+
+// TestOwnedSiteRequiresActiveOwner distinguishes the owner from other historical admins.
+// TestOwnedSiteRequiresActiveOwner 验证只有活跃的站主可访问后台，旧管理员没有站主权限。
+func TestOwnedSiteRequiresActiveOwner(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			f := organizationFixture(t, backend)
+			site, owner := organizationOwner(t, f)
+			admin := string(f.account(t, "admin@example.com").Snapshot().ID)
+			member, err := orgdomain.NewMembership(orgdomain.MembershipID(schemaID(t)), orgdomain.OrganizationID(site), admin, orgdomain.RoleAdmin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := f.orgs.InsertMembership(f.ctx, member); err != nil {
+				t.Fatal(err)
+			}
+			owners := orgapp.New(f.orgs)
+			if id, err := owners.OwnedSiteID(f.ctx, owner); err != nil || id != site {
+				t.Fatal("active owner lost site access", id, err)
+			}
+			if id, err := owners.OwnedSiteID(f.ctx, admin); err != nil || id != "" {
+				t.Fatal("admin treated as owner", id, err)
+			}
+			if err := f.db.WithContext(f.ctx).Table("memberships").Where("user_id = ?", owner).Update("status", "suspended").Error; err != nil {
+				t.Fatal(err)
+			}
+			if id, err := owners.OwnedSiteID(f.ctx, owner); err != nil || id != "" {
+				t.Fatal("suspended owner retained site access", id, err)
+			}
+		})
+	}
+}
 
 // TestContentDeploymentBoundary rejects imported multi-organization data on both backends.
 // TestContentDeploymentBoundary 验证双方言均拒绝导入的多组织部署。
@@ -35,13 +69,17 @@ func TestContentDeploymentBoundary(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := assembly.NewOrganizationWork(f.db, nil).Within(f.ctx, func(tx orgapp.Transaction) error {
-				if err := tx.Organizations.InsertOrganization(f.ctx, org); err != nil {
+			if err := f.db.WithContext(f.ctx).Transaction(func(tx *gorm.DB) error {
+				store := orginfra.NewStore(tx)
+				if err := store.InsertOrganization(f.ctx, org); err != nil {
 					return err
 				}
-				return tx.Memberships.InsertMembership(f.ctx, member)
+				return store.InsertMembership(f.ctx, member)
 			}); err != nil {
 				t.Fatal(err)
+			}
+			if id, err := orgapp.New(f.orgs).OwnedSiteID(f.ctx, actor); err != nil || id != "" {
+				t.Fatal("ambiguous owner resolved to a site", id, err)
 			}
 			if err := orgapp.ValidateDeployment(f.ctx, f.orgs); err == nil {
 				t.Fatal("multiple organizations accepted")
@@ -84,8 +122,8 @@ func TestContentRollbackPermissionsAndVersionProtection(t *testing.T) {
 			}
 			actor := string(member.Snapshot().ID)
 			store := contentinfra.NewStore(f.db)
-			service := content.New(assembly.NewContentWork(f.db, nil), store)
-			broken := content.New(failedContentWork{assembly.NewContentWork(f.db, nil)}, store)
+			service := content.New(assembly.NewContentWork(f.db), store)
+			broken := content.New(failedContentWork{assembly.NewContentWork(f.db)}, store)
 			article, err := service.Create(f.ctx, content.ArticleCommand{ActorID: owner, OrganizationID: org, Title: "First", Slug: "first", Body: "public snapshot", Visibility: "organization"})
 			if err != nil {
 				t.Fatal(err)
@@ -152,6 +190,12 @@ func TestContentRollbackPermissionsAndVersionProtection(t *testing.T) {
 			if _, err := service.PublishedBySlug(f.ctx, "first"); !errors.Is(err, content.ErrNotFound) {
 				t.Fatal("withdrawal did not hide publication", err)
 			}
+			if err := f.db.WithContext(f.ctx).Table("memberships").Where("id = ?", m.Snapshot().ID).Update("status", "suspended").Error; err != nil {
+				t.Fatal(err)
+			}
+			if _, err := service.Get(f.ctx, query); !errors.Is(err, orgapp.ErrForbidden) {
+				t.Fatal("suspended membership was not rejected", err)
+			}
 		})
 	}
 }
@@ -161,7 +205,7 @@ func TestContentHistoryPaginationBeyondOneHundred(t *testing.T) {
 		t.Run(backend, func(t *testing.T) {
 			f := organizationFixture(t, backend)
 			org, owner := organizationOwner(t, f)
-			service := content.New(assembly.NewContentWork(f.db, nil), contentinfra.NewStore(f.db))
+			service := content.New(assembly.NewContentWork(f.db), contentinfra.NewStore(f.db))
 			command := content.ArticleCommand{ActorID: owner, OrganizationID: org, Title: "History", Slug: "history", Visibility: "private"}
 			article, err := service.Create(f.ctx, command)
 			if err != nil {
@@ -197,7 +241,7 @@ func TestBlogPublicationAndModeration(t *testing.T) {
 			f := organizationFixture(t, driver)
 			site, actor := organizationOwner(t, f)
 			ctx := f.ctx
-			s := content.New(assembly.NewContentWork(f.db, nil), contentinfra.NewStore(f.db))
+			s := content.New(assembly.NewContentWork(f.db), contentinfra.NewStore(f.db))
 			check := func(err error) {
 				t.Helper()
 				if err != nil {
@@ -274,7 +318,7 @@ func TestFriendModeration(t *testing.T) {
 		t.Run(driver, func(t *testing.T) {
 			f := organizationFixture(t, driver)
 			ctx := f.ctx
-			s := content.New(assembly.NewContentWork(f.db, nil), contentinfra.NewStore(f.db))
+			s := content.New(assembly.NewContentWork(f.db), contentinfra.NewStore(f.db))
 			input := content.FriendInput{Name: "山间", URL: "https://EXAMPLE.org/"}
 			row, err := s.AddFriend(ctx, input, "推荐", 10, true)
 			if err != nil || row.Status != "pending" || row.Priority != 0 || row.Category != "" {
@@ -317,7 +361,7 @@ func TestPagePublication(t *testing.T) {
 		t.Run(driver, func(t *testing.T) {
 			f := organizationFixture(t, driver)
 			org, actor := organizationOwner(t, f)
-			s := content.New(assembly.NewContentWork(f.db, nil), contentinfra.NewStore(f.db))
+			s := content.New(assembly.NewContentWork(f.db), contentinfra.NewStore(f.db))
 			o := content.PageOwner{Org: org, Actor: actor}
 			input := content.PageInput{Title: "关于", Slug: "profile", Layout: "site", Format: "html", Source: "<h2>Hello</h2>"}
 			c := content.PageChange{}

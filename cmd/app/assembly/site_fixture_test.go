@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/assembly"
-	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
+	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/database"
@@ -63,8 +63,8 @@ func organizationOwner(t *testing.T, f *fixture) (string, string) {
 }
 
 func initSite(ctx context.Context, f *fixture, actor string) (org contracts.InitialOrganization, err error) {
-	err = assembly.NewOrganizationWork(f.db, nil).Within(ctx, func(tx organization.Transaction) error {
-		org, err = organization.InitializeOrganization(ctx, contracts.InitializationCommand{UserID: actor, Name: "Blog"}, tx)
+	err = assembly.NewIdentityWork(f.db, nil).Within(ctx, func(tx identity.Transaction) error {
+		org, err = tx.InitialOrganization.Initialize(ctx, contracts.InitializationCommand{UserID: actor, Name: "Blog"})
 		return err
 	})
 	return
