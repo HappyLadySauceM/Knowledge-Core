@@ -6,13 +6,16 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
+	"syscall"
 	"time"
 
 	app "github.com/HappyLadySauceM/Knowledge-Core/internal/agent/application"
@@ -69,6 +72,40 @@ func rejectsStreamOptions(body io.Reader) bool {
 		strings.Contains(strings.ToLower(v.Error.Message), "stream_options")
 }
 
+func requestFailure(err error) error {
+	// A DNS failure can itself be wrapped in a TCP dial error.
+	// TCP 拨号错误内部可能包含 DNS 解析错误。
+	var dns *net.DNSError
+	var op *net.OpError
+	var cert *tls.CertificateVerificationError
+	switch {
+	case errors.As(err, &dns):
+		if dns.Timeout() {
+			return app.ErrProviderDNSTimeout
+		}
+		if dns.IsNotFound {
+			return app.ErrProviderDNSNotFound
+		}
+		return app.ErrProviderDNS
+	case errors.As(err, &op) && op.Op == "dial" && strings.HasPrefix(op.Net, "tcp"):
+		if op.Timeout() {
+			return app.ErrProviderTCPTimeout
+		}
+		if errors.Is(err, syscall.ECONNREFUSED) {
+			return app.ErrProviderTCPRefused
+		}
+		return app.ErrProviderTCP
+	case errors.As(err, &cert):
+		return app.ErrProviderTLS
+	case errors.Is(err, context.DeadlineExceeded):
+		return context.DeadlineExceeded
+	case errors.Is(err, app.Invalid):
+		return app.Invalid
+	default:
+		return app.ErrProviderNetwork
+	}
+}
+
 func (p *Provider) Generate(ctx context.Context, c app.Settings, secret, model string, msg []app.Message, stream bool, emit func(string) error) (app.TokenUsage, error) {
 	var usage app.TokenUsage
 	if !p.Ready() || p.Validate(c.URL) != nil {
@@ -110,33 +147,22 @@ func (p *Provider) Generate(ctx context.Context, c app.Settings, secret, model s
 		resp, e = request()
 	}
 	if e != nil {
-		if errors.Is(e, context.DeadlineExceeded) {
-			return usage, context.DeadlineExceeded
-		}
-		return usage, app.ErrProviderNetwork
+		return usage, requestFailure(e)
 	}
 	defer resp.Body.Close()
-	switch resp.StatusCode {
-	case 401, 403:
-		return usage, app.ErrProviderAuth
-	case 404:
-		return usage, app.ErrProviderEndpoint
-	case 400, 422:
-		return usage, app.Invalid
-	case 429:
-		return usage, app.Limited
-	case 408, 504:
-		return usage, context.DeadlineExceeded
-	}
-	if resp.StatusCode != 200 {
-		return usage, app.Unavailable
+	if resp.StatusCode != http.StatusOK {
+		return usage, app.ProviderHTTPError(resp.StatusCode)
 	}
 	body := &io.LimitedReader{R: resp.Body, N: 4 << 20}
+	isStream := stream && !strings.Contains(resp.Header.Get("Content-Type"), "application/json")
 	var size int
 	var stopped bool
 	read := func(v completion) error {
 		if len(v.Error) > 0 && string(v.Error) != "null" {
-			return app.Unavailable
+			if isStream {
+				return app.ErrProviderStreamError
+			}
+			return app.ErrProviderJSONError
 		}
 		if v.Usage.Input != nil {
 			usage.Input = v.Usage.Input
@@ -158,24 +184,43 @@ func (p *Provider) Generate(ctx context.Context, c app.Settings, secret, model s
 		}
 		size += len(text)
 		if size > min(131072, c.Output*16) {
-			return app.Unavailable
+			return app.ErrProviderOutputLimit
 		}
 		if emit != nil && text != "" {
-			return emit(text)
+			if err := emit(text); err != nil {
+				return app.ErrAnswerWrite
+			}
 		}
 		return nil
 	}
-	if !stream || strings.Contains(resp.Header.Get("Content-Type"), "application/json") {
+	if !isStream {
 		var v completion
-		if json.NewDecoder(body).Decode(&v) != nil || read(v) != nil || size == 0 {
+		if err := json.NewDecoder(body).Decode(&v); err != nil {
+			if errors.Is(err, context.DeadlineExceeded) {
+				return usage, context.DeadlineExceeded
+			}
+			if body.N == 0 {
+				return usage, app.ErrProviderBodyLimit
+			}
 			return usage, app.ErrProviderResponse
+		}
+		if err := read(v); err != nil {
+			return usage, err
+		}
+		if size == 0 {
+			return usage, app.ErrProviderEmpty
 		}
 		return usage, nil
 	}
 	scan := bufio.NewScanner(body)
 	scan.Buffer(nil, 1<<20)
+	var sawData bool
 	for scan.Scan() {
-		value, ok := strings.CutPrefix(scan.Text(), "data:")
+		line := scan.Text()
+		if event, ok := strings.CutPrefix(line, "event:"); ok && strings.TrimSpace(event) == "error" {
+			return usage, app.ErrProviderStreamError
+		}
+		value, ok := strings.CutPrefix(line, "data:")
 		if !ok {
 			continue
 		}
@@ -183,12 +228,19 @@ func (p *Provider) Generate(ctx context.Context, c app.Settings, secret, model s
 		if value == "" {
 			continue
 		}
-		if value == "[DONE]" && size > 0 {
+		sawData = true
+		if value == "[DONE]" {
+			if size == 0 {
+				return usage, app.ErrProviderEmpty
+			}
 			return usage, nil
 		}
 		var v completion
 		if json.Unmarshal([]byte(value), &v) != nil {
-			return usage, app.ErrProviderResponse
+			if body.N == 0 {
+				return usage, app.ErrProviderBodyLimit
+			}
+			return usage, app.ErrProviderStreamFormat
 		}
 		if e := read(v); e != nil {
 			return usage, e
@@ -197,8 +249,20 @@ func (p *Provider) Generate(ctx context.Context, c app.Settings, secret, model s
 	if errors.Is(scan.Err(), context.DeadlineExceeded) {
 		return usage, context.DeadlineExceeded
 	}
-	if scan.Err() == nil && body.N > 0 && stopped && size > 0 {
-		return usage, nil
+	if scan.Err() != nil {
+		return usage, app.ErrProviderStreamRead
 	}
-	return usage, app.ErrProviderResponse
+	if body.N == 0 {
+		return usage, app.ErrProviderBodyLimit
+	}
+	if !sawData {
+		return usage, app.ErrProviderStreamNoData
+	}
+	if !stopped {
+		return usage, app.ErrProviderStreamIncomplete
+	}
+	if size == 0 {
+		return usage, app.ErrProviderEmpty
+	}
+	return usage, nil
 }

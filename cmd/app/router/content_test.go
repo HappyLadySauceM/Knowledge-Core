@@ -8,8 +8,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/middleware"
 	appoptions "github.com/HappyLadySauceM/Knowledge-Core/cmd/app/options"
@@ -168,10 +170,63 @@ func TestPublicChatRecommendation(t *testing.T) {
 	if err != nil || len(calls) != 3 {
 		t.Fatal("unexpected call count", len(calls), err)
 	}
-	for _, call := range calls {
-		if call.Kind == "chat" && strings.Contains(call.Failure, "连接失败") {
-			return
-		}
+	if !slices.ContainsFunc(calls, func(c ai.Call) bool { return c.Kind == "chat" && strings.Contains(c.Failure, "TCP 连接失败") }) {
+		t.Fatal("missing TCP diagnosis")
 	}
-	t.Fatal("missing network diagnosis")
+	for _, tc := range []struct {
+		status       int
+		body, reason string
+	}{
+		{302, "", "HTTP 302 · 上游重定向，未跟随"},
+		{401, "", "HTTP 401 · 模型服务认证或授权失败"},
+		{404, "", "HTTP 404 · 模型接口或模型不存在"},
+		{422, "", "HTTP 422 · 模型请求参数无效"},
+		{429, "", "HTTP 429 · 模型服务限流"},
+		{502, "", "HTTP 502 · 上游网关错误"},
+		{503, "", "HTTP 503 · 上游服务不可用"},
+		{504, "", "HTTP 504 · 模型请求超时"},
+		{529, "", "HTTP 529 · 上游返回异常状态"},
+		{200, `data: {"error":{"message":"fixture-key private.invalid"}}`, "上游 SSE 返回错误事件"},
+		{200, "data: {\"choices\":[{\"delta\":{\"content\":\"片段\"}}]}\n\ndata: fixture-key private.invalid", "SSE 数据帧格式错误"},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				if tc.status == 302 {
+					w.Header().Set("Location", "/private/fixture-key")
+				}
+				w.WriteHeader(tc.status)
+				if tc.status != 200 {
+					io.WriteString(w, "fixture-key private.invalid")
+					return
+				}
+				io.WriteString(w, tc.body)
+			}))
+			defer upstream.Close()
+			current, err := service.AI.Config(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			current.URL = upstream.URL + "/private"
+			if err := service.AI.Save(ctx, ai.Input{Settings: current.Settings, Key: "fixture-key"}); err != nil {
+				t.Fatal(err)
+			}
+			rec := ask()
+			body := rec.Body.String()
+			if strings.Contains(body, tc.reason) || strings.Contains(body, "fixture-key") || strings.Contains(body, "private") || strings.Contains(body, upstream.URL) {
+				t.Fatal("diagnostic leaked into public response")
+			}
+			if strings.Contains(tc.body, "片段") {
+				if rec.Code != 200 || !strings.Contains(body, "片段") || !strings.Contains(body, "回答中断，请重试") {
+					t.Fatal("missing public interruption notice")
+				}
+			} else if rec.Code != 503 || !strings.Contains(body, "站内问答暂时不可用") {
+				t.Fatal("missing public failure notice", rec.Code)
+			}
+			report, err := service.AI.ReportCalls(ctx, 0, 0, time.Now().Unix()+1, ai.Filter{Source: "AI", Operation: "chat", Failure: tc.reason}, nil)
+			if err != nil || len(report.Rows) != 1 || report.Rows[0].Failure != tc.reason || report.Failures[tc.reason] != 1 {
+				t.Fatal("unexpected monitoring diagnosis", err)
+			}
+		})
+	}
 }

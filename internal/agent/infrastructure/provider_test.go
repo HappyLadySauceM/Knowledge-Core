@@ -5,9 +5,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -100,7 +104,10 @@ func TestCompatibleChatStream(t *testing.T) {
 		{"usage", "data: {\"choices\":[],\"usage\":{\"total_tokens\":12}}\n\ndata: [DONE]\n\n", 1, 12, nil},
 		{"unsupported options", "data: [DONE]\n\n", 2, 0, nil},
 		{"explicit stop", "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n", 1, 0, nil},
-		{"truncated", "", 1, 0, app.ErrProviderResponse},
+		{"truncated", "", 1, 0, app.ErrProviderStreamIncomplete},
+		{"error frame", "data: {\"error\":{\"message\":\"fixture-secret\"}}\n\n", 1, 0, app.ErrProviderStreamError},
+		{"error event", "event: error\ndata: fixture-secret\n\n", 1, 0, app.ErrProviderStreamError},
+		{"malformed", "data: fixture-secret\n\n", 1, 0, app.ErrProviderStreamFormat},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls atomic.Int32
@@ -135,6 +142,57 @@ func TestCompatibleChatStream(t *testing.T) {
 			usage, err := p.Generate(t.Context(), c, key, "group/hy4-flash", nil, true, func(s string) error { answer += s; return nil })
 			if err != tc.want || answer != "Go 入门" || calls.Load() != tc.requests || usage.Total != tc.tokens {
 				t.Fatalf("answer %q, calls %d, usage %v, error %v", answer, calls.Load(), usage, err)
+			}
+		})
+	}
+}
+
+func TestProviderDialDiagnostics(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		cause, want error
+	}{
+		{"dns", &net.DNSError{Name: "fixture.invalid", Err: "fixture-secret", IsNotFound: true}, app.ErrProviderDNSNotFound},
+		{"dns failure", &net.DNSError{Name: "fixture.invalid", Err: "fixture-secret"}, app.ErrProviderDNS},
+		{"dns timeout", &net.DNSError{Name: "fixture.invalid", Err: "fixture-secret", IsTimeout: true}, app.ErrProviderDNSTimeout},
+		{"tcp refused", syscall.ECONNREFUSED, app.ErrProviderTCPRefused},
+		{"tcp timeout", context.DeadlineExceeded, app.ErrProviderTCPTimeout},
+		{"tcp unreachable", syscall.ENETUNREACH, app.ErrProviderTCP},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wrapped := &url.Error{Op: "Post", URL: "http://fixture.invalid/private", Err: &net.OpError{Op: "dial", Net: "tcp", Err: tc.cause}}
+			if got := requestFailure(wrapped); got != tc.want {
+				t.Errorf("unexpected diagnosis %v", got)
+			}
+		})
+	}
+}
+
+func TestProviderResponseDiagnostics(t *testing.T) {
+	for _, tc := range []struct {
+		name, format, body string
+		want               error
+	}{
+		{"json error", "application/json", `{"error":{"message":"fixture-secret"}}`, app.ErrProviderJSONError},
+		{"bad json", "application/json", "fixture-secret", app.ErrProviderResponse},
+		{"no data", "text/html", "<html>fixture-secret</html>", app.ErrProviderStreamNoData},
+		{"empty", "text/event-stream", "data: [DONE]\n\n", app.ErrProviderEmpty},
+		{"line limit", "text/event-stream", "data: " + strings.Repeat("x", 1<<20), app.ErrProviderStreamRead},
+		{"body limit", "text/event-stream", strings.Repeat(": comment\n", 420000), app.ErrProviderBodyLimit},
+		{"output limit", "text/event-stream", `data: {"choices":[{"delta":{"content":"` + strings.Repeat("x", 1025) + `"}}]}`, app.ErrProviderOutputLimit},
+		{"write", "text/event-stream", `data: {"choices":[{"delta":{"content":"text"}}]}`, app.ErrAnswerWrite},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", tc.format)
+				io.WriteString(w, tc.body)
+			}))
+			defer server.Close()
+			p := NewProvider(base64.StdEncoding.EncodeToString(make([]byte, 32)))
+			key, _ := p.Seal(server.URL, "fixture")
+			_, err := p.Generate(t.Context(), app.Settings{URL: server.URL, Output: 64}, key, "fixture", nil, true, func(string) error { return io.ErrClosedPipe })
+			if err != tc.want {
+				t.Fatalf("unexpected diagnosis %v", err)
 			}
 		})
 	}
