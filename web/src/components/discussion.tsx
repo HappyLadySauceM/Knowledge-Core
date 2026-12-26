@@ -108,7 +108,7 @@ export function Discussion({
           <div className="row">
             <small>{length} / 2000</small>
             <button
-              className="solid inline-flex items-center gap-2"
+              className="solid inline-flex! items-center gap-2 whitespace-nowrap"
               disabled={pending}
             >
               <Send size={15} />
