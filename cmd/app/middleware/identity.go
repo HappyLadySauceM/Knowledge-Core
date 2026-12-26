@@ -49,6 +49,7 @@ func IdentityRoute(path string) string {
 }
 
 type Principal struct {
+	AuthenticatedUser                     identity.User
 	UserID, Email, DisplayName, SessionID string
 	AuthTime                              int64
 	CSRFHash                              string
@@ -154,7 +155,7 @@ func IdentityAuth(service Authenticator) gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		c.Set(PrincipalKey, Principal{UserID: user.ID, Email: user.Email, DisplayName: user.DisplayName, SessionID: session.ID, AuthTime: session.AuthTime, CSRFHash: session.CSRFHash})
+		c.Set(PrincipalKey, Principal{AuthenticatedUser: user, UserID: user.ID, Email: user.Email, DisplayName: user.DisplayName, SessionID: session.ID, AuthTime: session.AuthTime, CSRFHash: session.CSRFHash})
 		c.Next()
 	}
 }
