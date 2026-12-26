@@ -193,6 +193,7 @@ func updateSiteContract(_ v1.SiteRequest) {}
 // @Param exclude query string false "排除的文章别名"
 // @Param featured query int false "传 1 仅返回精选文章"
 // @Param compact query int false "传 1 仅返回正文前 100 个字符"
+// @Param directory query int false "传 1 返回目录元数据，固定每批最多 1000 篇，不含正文和摘要"
 // @Router /api/v1/blog/articles [get]
 func publishedArticlesContract() {}
 

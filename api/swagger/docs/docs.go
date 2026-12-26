@@ -5173,6 +5173,12 @@ const docTemplate = `{
                         "description": "传 1 仅返回正文前 100 个字符",
                         "name": "compact",
                         "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "传 1 返回目录元数据，固定每批最多 1000 篇，不含正文和摘要",
+                        "name": "directory",
+                        "in": "query"
                     }
                 ],
                 "responses": {

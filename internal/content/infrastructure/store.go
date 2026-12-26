@@ -14,7 +14,10 @@ import (
 	"time"
 )
 
-type Store struct{ db *gorm.DB }
+type Store struct {
+	db     *gorm.DB
+	public publicCache
+}
 
 func NewStore(db *gorm.DB) *Store { return &Store{db: db} }
 
@@ -42,6 +45,7 @@ type articleRow struct {
 func (articleRow) TableName() string { return "content_articles" }
 
 type revisionRow struct {
+	BodyLength     int `gorm:"->;-:migration"`
 	SEOTitle       string
 	SEODescription string
 	NoIndex        bool
@@ -295,7 +299,7 @@ func escapeLike(value string) string {
 func (s *Store) Published(ctx context.Context, search string, offset, limit int) ([]application.ArticleView, error) {
 	return s.Browse(ctx, application.ArticleQuery{Search: search, Offset: offset, Limit: limit}, false, "")
 }
-func (s *Store) Browse(ctx context.Context, in application.ArticleQuery, featured bool, exclude string) ([]application.ArticleView, error) {
+func (s *Store) browse(ctx context.Context, in application.ArticleQuery, featured bool, exclude string) ([]application.ArticleView, error) {
 	search, offset, limit := in.Search, in.Offset, in.Limit
 	var rows []revisionRow
 	q := s.db.WithContext(ctx).Table("content_revisions AS r").Joins("JOIN content_articles AS a ON a.id=r.article_id AND a.published_revision=r.revision")
@@ -319,7 +323,15 @@ func (s *Store) Browse(ctx context.Context, in application.ArticleQuery, feature
  ((t.kind='categories' AND t.slug=r.category) OR (t.kind='tags' AND r.tags LIKE ('%"' || t.slug || '"%'))))`, term, term, term, term, term, term)
 	}
 	q = q.Where("NOT EXISTS (SELECT 1 FROM content_provenance p WHERE p.organization_id = a.organization_id AND p.article_id = a.id AND (p.slot = 'published' OR p.slot = ('revision:' || CAST(r.revision AS TEXT))))")
-	if err := q.Select("r.*,a.published_at").Order("a.published_at DESC,a.id").Offset(offset).Limit(limit).Scan(&rows).Error; err != nil {
+	switch {
+	case in.Directory:
+		q = q.Select("r.article_id,r.revision,r.title,r.slug,r.category,r.tags,r.cover,r.cover_position,r.featured,r.closed,r.no_index,a.published_at,length(r.body) AS body_length")
+	case in.Compact:
+		q = q.Select("r.article_id,r.revision,r.title,r.slug,r.category,r.tags,r.cover,r.cover_position,r.featured,r.closed,r.no_index,a.published_at,length(r.body) AS body_length,r.summary,r.seo_title,r.seo_description,substr(r.body,1,100) AS body")
+	default:
+		q = q.Select("r.*,a.published_at")
+	}
+	if err := q.Order("a.published_at DESC,a.id").Offset(offset).Limit(limit).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := []application.ArticleView{}
@@ -328,11 +340,12 @@ func (s *Store) Browse(ctx context.Context, in application.ArticleQuery, feature
 		if err != nil {
 			return nil, err
 		}
+		v.BodyLength = r.BodyLength
 		out = append(out, v)
 	}
 	return out, nil
 }
-func (s *Store) PublishedBySlug(ctx context.Context, slug string) (application.ArticleView, error) {
+func (s *Store) publishedBySlug(ctx context.Context, slug string) (application.ArticleView, error) {
 	var r revisionRow
 	result := s.db.WithContext(ctx).Table("content_revisions AS r").Joins("JOIN content_articles AS a ON a.id=r.article_id AND a.published_revision=r.revision").Where("a.public_slug=?", slug).Where("NOT EXISTS (SELECT 1 FROM content_provenance p WHERE p.organization_id = a.organization_id AND p.article_id = a.id AND (p.slot = 'published' OR p.slot = ('revision:' || CAST(r.revision AS TEXT))))").Select("r.*,a.published_at").Take(&r)
 	if result.Error != nil {

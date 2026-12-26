@@ -4650,6 +4650,10 @@ paths:
         in: query
         name: compact
         type: integer
+      - description: 传 1 返回目录元数据，固定每批最多 1000 篇，不含正文和摘要
+        in: query
+        name: directory
+        type: integer
       produces:
       - application/json
       responses:

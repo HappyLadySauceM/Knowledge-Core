@@ -1,8 +1,8 @@
-import { catalog, origin, publicSite } from "@/lib/api/public";
+import { articleCards, origin, publicSite } from "@/lib/api/public";
 const xml = (s: string) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 export async function GET() {
-  const site = await publicSite();
+  const [site, recent] = await Promise.all([publicSite(), articleCards(0, 20)]);
   return new Response(
     '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>' +
       xml(site.title) +
@@ -11,8 +11,7 @@ export async function GET() {
       "</description><link>" +
       origin() +
       "</link>" +
-      (await catalog())
-        .slice(0, 20)
+      recent
         .map(
           (a) =>
             "<item><title>" +

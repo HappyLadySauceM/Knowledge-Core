@@ -25,6 +25,7 @@ import {
   publicArticle,
   terms,
   catalog,
+  articleCards,
   origin,
   PublicAPIError,
 } from "@/lib/api/public";
@@ -160,11 +161,13 @@ export async function generateMetadata({
   searchParams,
 }: Props): Promise<Metadata> {
   const path = (await params).path || [],
-    [part, slug] = path,
-    site = await publicSite(),
-    d = site.discovery;
-  const a = part === "posts" && slug ? await post(slug) : null;
-  const page = await loadPage(part, slug);
+    [part, slug] = path;
+  const [site, a, page] = await Promise.all([
+    publicSite(),
+    part === "posts" && slug ? post(slug) : null,
+    loadPage(part, slug),
+  ]);
+  const d = site.discovery;
   const title =
     page?.seo_title ||
     page?.title ||
@@ -251,15 +254,28 @@ export default async function Blog({ params, searchParams }: Props) {
     (slug && ["archives", "search", "links"].includes(part))
   )
     notFound();
-  const [config, all, names, directory, a] = await Promise.all([
-    publicSite(),
-    catalog(q),
-    terms(),
-    pages(),
-    part === "posts" ? post(slug) : null,
-  ]);
+  const requestedPage = Math.max(1, parseInt(query.page || "1") || 1);
+  const cardsNeeded =
+    !part || (!!slug && (part === "categories" || part === "tags"));
+  const cardsFor = (n: number) =>
+    articleCards(
+      (n - 1) * pageSize,
+      pageSize,
+      part === "categories" ? slug : "",
+      part === "tags" ? slug : "",
+    );
+  const [config, all, names, directory, a, firstCards, custom] =
+    await Promise.all([
+      publicSite(),
+      catalog(q, part !== "search"),
+      terms(),
+      pages(),
+      part === "posts" ? post(slug) : null,
+      cardsNeeded && requestedPage === 1 ? cardsFor(1) : null,
+      loadPage(part, slug),
+    ]);
   const site = publishedSite(config, directory);
-  const custom = await loadPage(part, slug);
+
   const shared = !part || ["categories", "tags", "archives"].includes(part);
   const friends =
     (part === "links" && !custom) ||
@@ -293,6 +309,9 @@ export default async function Blog({ params, searchParams }: Props) {
     categories = names.filter(
       (t) => t.kind === "categories" && all.some((a) => a.category === t.slug),
     );
+  const visibleRows = cardsNeeded
+    ? (firstCards ?? (await cardsFor(page)))
+    : rows.slice((page - 1) * pageSize, page * pageSize);
   const postLink = (a: Article) => (
     <Link prefetch={false} key={a.id} href={href(a)} className="issue">
       <Opening />
@@ -470,7 +489,7 @@ export default async function Blog({ params, searchParams }: Props) {
         ) : (
           <>
             <section className="issues" id="articles">
-              {rows.slice((page - 1) * pageSize, page * pageSize).map(postLink)}
+              {visibleRows.map(postLink)}
             </section>
             {!rows.length && (
               <div className="empty">
