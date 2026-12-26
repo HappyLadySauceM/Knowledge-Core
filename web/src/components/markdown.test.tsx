@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Markdown, headings } from "./markdown";
+import { Markdown } from "./markdown";
+import { headings } from "@/lib/headings";
 
 describe("shared Markdown trust boundary", () => {
   it("drops scripts, raw HTML and executable URLs", () => {

@@ -1,4 +1,4 @@
-export const workspaceHome = "/admin";
+const adminHome = "/admin";
 
 export function destination(value: unknown) {
   if (
@@ -8,7 +8,7 @@ export function destination(value: unknown) {
     value.includes("\\") ||
     Array.from(value).some((c) => c.charCodeAt(0) < 32)
   )
-    return workspaceHome;
+    return adminHome;
   const url = new URL(value, "https://localhost");
   if (
     url.pathname.startsWith("//") ||
@@ -16,7 +16,7 @@ export function destination(value: unknown) {
       url.pathname,
     )
   )
-    return workspaceHome;
+    return adminHome;
   url.searchParams.delete("_rsc");
   return url.pathname + url.search + url.hash;
 }
@@ -26,7 +26,7 @@ export function authPath(
   target: string,
 ) {
   const next = destination(target);
-  return next === workspaceHome
+  return next === adminHome
     ? page
     : page + "?next=" + encodeURIComponent(next);
 }

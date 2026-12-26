@@ -261,11 +261,24 @@ test("分类、标签、设置与响应式导航", async ({ page: p }) => {
     await expect(p.getByRole("button", { name: "保存设置" })).toBeDisabled();
   });
 });
-test("旧链接、媒体私有保护、封面、搜索与删除", async ({ page: p }) => {
-  const response = await p.request.get("/workspace/documents", {
-    maxRedirects: 0,
-  });
-  expect(response.status()).toBe(308);
+
+test("旧工作区链接永久跳转到对应管理页", async ({ request }) => {
+  for (const [from, to] of [
+    ["/workspace", "/admin"],
+    ["/workspace/documents", "/admin/posts"],
+    ["/workspace/documents/new", "/admin/posts/new"],
+    ["/workspace/files", "/admin/media"],
+    ["/workspace/settings/site", "/admin/settings"],
+  ]) {
+    const response = await request.get(from, { maxRedirects: 0 });
+    expect(response.status()).toBe(308);
+    expect(new URL(response.headers().location, response.url()).pathname).toBe(
+      to,
+    );
+  }
+});
+
+test("媒体私有保护、封面、搜索与删除", async ({ page: p }) => {
   expect((await p.request.get("/api/v1/admin/articles")).status()).toBe(401);
   expect((await p.request.get("/api/v1/auth/register")).status()).toBe(405);
   for (const path of [

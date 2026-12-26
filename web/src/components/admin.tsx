@@ -325,7 +325,7 @@ export function Admin({ section, id }: { section: string; id?: string }) {
             <LogOut size={17} />
           </button>
         </header>
-        <main className="workspace-content">
+        <main className="panel-content">
           {error && <p role="alert">{error}</p>}
           {section === "settings" || section === "ai" ? (
             <PreferencesPage

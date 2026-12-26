@@ -122,7 +122,7 @@ export function Login({
     }
   }
   return (
-    <main className="auth-shell workspace-content bg-[radial-gradient(ellipse_at_top,var(--muted),transparent_70%)] flex min-h-dvh flex-col items-center justify-center px-5 py-10 sm:py-16">
+    <main className="auth-shell panel-content bg-[radial-gradient(ellipse_at_top,var(--muted),transparent_70%)] flex min-h-dvh flex-col items-center justify-center px-5 py-10 sm:py-16">
       <div className="mb-8 flex w-full max-w-md items-center justify-between">
         <SafeLink href="/">
           <Brand />
@@ -292,7 +292,7 @@ export function ForcePasswordChange({ destination }: { destination?: string }) {
     }
   }
   return (
-    <main className="auth-shell workspace-content mx-auto flex min-h-dvh max-w-lg flex-col justify-center px-5 py-12">
+    <main className="auth-shell panel-content mx-auto flex min-h-dvh max-w-lg flex-col justify-center px-5 py-12">
       <div className="mb-8 flex items-center justify-between">
         <SafeLink href="/">
           <Brand />

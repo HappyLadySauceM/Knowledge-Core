@@ -13,7 +13,7 @@ import { assetBytes } from "@/lib/api/client";
 import { Modal } from "../ui/modal";
 import { Button } from "../ui/button";
 import { Markdown } from "../markdown";
-const PdfReader = dynamic(() => import("../workspace/pdf-reader"), {
+const PdfReader = dynamic(() => import("./pdf-reader"), {
   ssr: false,
   loading: () => <p role="status">正在加载 PDF…</p>,
 });

@@ -213,7 +213,6 @@ export function Files() {
     guard.setDirty(busy);
     return () => guard.setDirty(false);
   }, [busy, guard]);
-  const path = "/admin";
   const query = useFiles(user.data?.id, q, kind, visibility, offset);
   async function refresh() {
     setSelected([]);
@@ -242,7 +241,7 @@ export function Files() {
       return;
     await action(async () => {
       const results = await api<{ id: string; error?: string }[]>(
-        path + "/files/batch",
+        "/admin/files/batch",
         {
           method: "POST",
           body: {
@@ -680,7 +679,7 @@ export function Files() {
                               disabled={busy}
                               onClick={() =>
                                 void action(async () => {
-                                  await api(path + "/files/" + a.id, {
+                                  await api("/admin/files/" + a.id, {
                                     method: "PATCH",
                                     body: {
                                       visibility:
@@ -706,7 +705,7 @@ export function Files() {
                               onClick={async () => {
                                 if (await ask("确认删除 " + a.name + "？"))
                                   void action(() =>
-                                    api(path + "/files/" + a.id, {
+                                    api("/admin/files/" + a.id, {
                                       method: "DELETE",
                                       body: {
                                         expected_generation: a.generation,
@@ -809,7 +808,7 @@ export function Files() {
               e.preventDefault();
               const name = new FormData(e.currentTarget).get("name");
               void action(async () => {
-                await api(path + "/files/" + rename.id, {
+                await api("/admin/files/" + rename.id, {
                   method: "PATCH",
                   body: { name, expected_generation: rename.generation },
                 });
@@ -948,10 +947,9 @@ function TextEditor({
     setBusy(true);
     setError("");
     let upload: Upload | undefined;
-    const path = "/admin";
     try {
       const file = new Blob([text], { type: "text/plain;charset=utf-8" });
-      upload = await api<Upload>(path + "/uploads", {
+      upload = await api<Upload>("/admin/uploads", {
         method: "POST",
         body: {
           name,
@@ -963,7 +961,7 @@ function TextEditor({
         },
       });
       await uploadBytes(
-        path + "/uploads/" + upload.id + "/bytes",
+        "/admin/uploads/" + upload.id + "/bytes",
         file,
         new AbortController().signal,
         () => {},
@@ -975,7 +973,7 @@ function TextEditor({
       setError(message(e));
     } finally {
       if (upload)
-        await api(path + "/uploads/" + upload.id, { method: "DELETE" }).catch(
+        await api("/admin/uploads/" + upload.id, { method: "DELETE" }).catch(
           () => {},
         );
       setBusy(false);

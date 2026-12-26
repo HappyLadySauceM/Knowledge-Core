@@ -17,7 +17,6 @@ import {
 } from "@/lib/headings";
 import { Modal } from "./ui/modal";
 import { MediaImage } from "@/components/media-image";
-export { headingID, headings } from "@/lib/headings";
 function textOf(node: ReactNode): string {
   return Children.toArray(node)
     .map((child) =>
