@@ -23,6 +23,7 @@ description: 在 Knowledge-Core 仓库开展编码、设计、缺陷修复、重
 
 - 所有相关任务必读 [防乱改约束](references/change-scope.md)。
 - 实施代码修改、设计或架构审查时，读取 [编码架构约束](references/architecture.md)。
+  涉及 HTTP、Swagger 或模块边界时，按其中的「HTTP 契约与分层」核对请求、响应及架构检查。
 - 分析测试、新增或修改或删除测试、选择代码修改的验证方式时，读取
   [测试约束](references/testing.md)。撤销后的必要验证也遵循该文件。
 - 新增、调整或审查代码注释（包括函数文档注释）时，读取
