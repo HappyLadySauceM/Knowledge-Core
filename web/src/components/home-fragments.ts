@@ -105,7 +105,8 @@ function sample(image: HTMLImageElement, width: number, height: number) {
 }
 
 type Art = NonNullable<ReturnType<typeof sample>>;
-const railItems = ".rail > section, .site-counts > div";
+const railCard = ".rail-item > section";
+const railItems = `${railCard}, .site-counts > div`;
 const feedItems = `.issues > .issue, ${railItems}`;
 const transitionItems = `.announcement, .mosaic > *, ${feedItems}, .category-tabs`;
 
@@ -173,13 +174,13 @@ export function homeFragments(stage: HTMLElement, hero: HTMLElement) {
     const threshold = card.matches(".site-counts > div")
       ? rect.height * rowVisibility
       : 0;
-    return rect.top + threshold >= innerHeight;
+    return !rect.width || rect.top + threshold >= innerHeight;
   }
 
   function visibleCard(card: HTMLElement) {
     const box = card.matches(".issue, .features")
       ? card.querySelector(".cover-layer")
-      : null;
+      : card.querySelector(".rail-image");
     const rect = (box ?? card).getBoundingClientRect();
     if (belowFold(card, rect) || rect.bottom <= 0) return;
     const art = artwork(
@@ -269,8 +270,9 @@ export function homeFragments(stage: HTMLElement, hero: HTMLElement) {
           }
           // Only sample a direct cover, never a thumbnail nested in the sidebar.
           // 只采样卡片自身的封面，避免将侧栏内的缩略图当作区块封面。
-          const cover = card.querySelector<HTMLElement>(":scope > .cover");
-          const layer = cover?.querySelector(".cover-layer");
+          const layer = card.querySelector<HTMLElement>(
+            ":scope > .cover > .cover-layer, .rail-image",
+          );
           const image = layer?.querySelector("img");
           if (layer && !image?.complete && now - start < 1200) {
             state.frame = requestAnimationFrame(prepare);
@@ -295,7 +297,7 @@ export function homeFragments(stage: HTMLElement, hero: HTMLElement) {
             }
             lastEntrance = time;
             state.frame = undefined;
-            const box = cover?.getBoundingClientRect();
+            const box = layer?.getBoundingClientRect();
             const art = box && artwork(image ?? null, box.width, box.height);
             card.style.removeProperty("opacity");
             enterCard(card, art, 0);
@@ -358,7 +360,7 @@ export function homeFragments(stage: HTMLElement, hero: HTMLElement) {
     const items = Array.from(stage.querySelectorAll<HTMLElement>(feedItems));
     const pending = items.filter((card) => {
       if (entrances.has(card) || shownRail.has(card)) return false;
-      if (newList && card.matches(".issue")) return true;
+      if (newList) return true;
       if (belowFold(card, card.getBoundingClientRect())) return true;
       if (card.matches(railItems)) shownRail.add(card);
       return false;
@@ -375,7 +377,7 @@ export function homeFragments(stage: HTMLElement, hero: HTMLElement) {
   function focus(event: FocusEvent) {
     const card =
       event.target instanceof Element &&
-      event.target.closest<HTMLElement>(".issue, .rail > section");
+      event.target.closest<HTMLElement>(`.issue, ${railCard}`);
     if (card) restore(card);
   }
 
@@ -409,7 +411,8 @@ export function homeFragments(stage: HTMLElement, hero: HTMLElement) {
       { delay, duration, fill: "backwards", easing: "ease-in-out" },
     );
     animations.push(entrance);
-    const cover = card.querySelector<HTMLElement>(".cover") ?? card;
+    const cover =
+      card.querySelector<HTMLElement>(":scope > .cover, .rail-image") ?? card;
     let overlay: HTMLElement | undefined;
     let stopParticles: (() => void) | undefined;
     const attach = () => {
@@ -428,7 +431,7 @@ export function homeFragments(stage: HTMLElement, hero: HTMLElement) {
           overlay.animate([{ opacity: 1 }, { opacity: 0 }], crossfade),
         );
         const content = card.querySelectorAll(
-          ":scope > .cover > .cover-layer, :scope > .cover + div > :not(h2), :scope > a > .cover-layer, :scope > a > div > span, :scope > .dots",
+          ":scope > .cover > .cover-layer, :scope > .cover + div > :not(h2), :scope > a > .cover-layer, :scope > a > div > span, :scope > .dots, .rail-image > img",
         );
         for (const item of content) {
           animations.push(

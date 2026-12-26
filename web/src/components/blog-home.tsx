@@ -397,13 +397,15 @@ export function Rail({
       case "image": {
         if (!w.image) return null;
         const img = (
-          <MediaImage
-            src={file(w.image)}
-            alt={w.alt || w.title || ""}
-            width={640}
-            height={480}
-            className="h-auto w-full rounded-lg"
-          />
+          <span className="rail-image relative block overflow-hidden rounded-lg">
+            <MediaImage
+              src={file(w.image)}
+              alt={w.alt || w.title || ""}
+              width={640}
+              height={480}
+              className="h-auto w-full"
+            />
+          </span>
         );
         return w.url ? <a href={destination(w.url)}>{img}</a> : img;
       }

@@ -1758,6 +1758,7 @@ test("侧栏管理按页面和设备展示已保存的卡片", async ({ page: p 
   await p.getByRole("button", { name: "侧栏管理" }).click();
   const dialog = p.getByRole("dialog");
   await dialog.getByLabel("添加组件").selectOption("markdown");
+  await dialog.getByLabel("组件标题").fill("自定义推荐");
   await dialog.getByLabel("Markdown 内容").fill("**侧栏测试**");
   await expect(dialog.locator(".rail-markdown strong")).toHaveText("侧栏测试");
   await dialog.getByRole("switch", { name: "分类", exact: true }).click();
@@ -1773,6 +1774,13 @@ test("侧栏管理按页面和设备展示已保存的卡片", async ({ page: p 
   await expect(dialog.getByText("已保存")).toBeVisible();
   await p.goto("/");
   await expect(p.locator(".rail-markdown strong")).toHaveText("侧栏测试");
+  await p.setViewportSize({ width: 1440, height: 1800 });
+  const custom = p.locator(".rail-item > section:has(.rail-markdown)");
+  await p.locator(".home-stage[data-ready] .hero-down").click();
+  await expect(custom.locator(":scope > canvas")).toHaveCount(1);
+  await expect(custom.locator("h3")).toHaveCSS("clip-path", /inset/);
+  await expect(custom.locator("canvas")).toHaveCount(0);
+  await expect(custom.locator("h3")).toHaveCSS("clip-path", "none");
   await expect(
     p.locator(".rail-item").last().locator(".site-counts"),
   ).toHaveCount(1);

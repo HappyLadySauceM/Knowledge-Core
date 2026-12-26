@@ -79,7 +79,11 @@ const inkCache = new WeakMap<
 >();
 
 export function cardTitles(card: HTMLElement, box: DOMRect) {
-  const selector = card.matches(".site-counts > div") ? "dt, dd" : "h1, h2, h3";
+  const selector = card.matches(".site-counts > div")
+    ? "dt, dd"
+    : card.matches(".rail-item > section")
+      ? ":scope > h2, :scope > h3"
+      : "h1, h2, h3";
   return Array.from(card.querySelectorAll<HTMLElement>(selector), (heading) => {
     const rect = heading.getBoundingClientRect();
     const style = getComputedStyle(heading);
