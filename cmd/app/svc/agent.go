@@ -2,8 +2,6 @@ package svc
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"log/slog"
 	"os"
@@ -17,44 +15,8 @@ import (
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/config"
 )
 
-// Use a private file for single-instance deployments. Publish only a complete key,
-// so concurrent starters never overwrite each other's keys or read partial bytes.
-// 单实例部署使用私有文件。仅在密钥写完后创建目标链接，避免并发启动覆盖或读取半成品。
 func localAIKey(path string) (string, error) {
-	info, err := os.Lstat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		dir := filepath.Dir(path)
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			return "", err
-		}
-		var f *os.File
-		f, err = os.CreateTemp(dir, ".kc-ai-*")
-		if err != nil {
-			return "", err
-		}
-		defer os.Remove(f.Name())
-		key := make([]byte, 32)
-		rand.Read(key)
-		_, err = f.WriteString(base64.StdEncoding.EncodeToString(key))
-		if err == nil {
-			err = f.Sync()
-		}
-		if err = errors.Join(err, f.Close()); err != nil {
-			return "", err
-		}
-		if err = os.Link(f.Name(), path); err != nil && !errors.Is(err, os.ErrExist) {
-			return "", err
-		}
-		info, err = os.Lstat(path)
-	}
-	if err != nil {
-		return "", err
-	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() != 44 {
-		return "", errors.New("invalid AI key file or permissions")
-	}
-	b, err := os.ReadFile(path)
-	return string(b), err
+	return localKey(path, ".kc-ai-*", nil)
 }
 
 func (s *ServiceContext) configureAgent(db config.DatabaseConfig) {

@@ -132,3 +132,62 @@ func (m *MailManager) Send(ctx context.Context, to, subject, body string) error 
 	}
 	return t.Send(ctx, to, subject, body)
 }
+
+// CheckAccessKeyCreation prevents replacing a missing key while dependent ciphertext remains.
+// CheckAccessKeyCreation 在仍有依赖旧密钥的密文时阻止生成替代密钥。
+func (s *Store) CheckAccessKeyCreation(ctx context.Context, derivedPayload bool) error {
+	db := s.db.WithContext(ctx)
+	var count int64
+	if err := db.Model(&mailRow{}).Count(&count).Error; err != nil {
+		return errors.New("cannot check SMTP settings before generating access key")
+	}
+	if count != 0 {
+		return errors.New("restore original access encryption key for SMTP settings")
+	}
+	if derivedPayload {
+		return s.CheckQueuedKey(ctx, nil)
+	}
+	return nil
+}
+
+// CheckQueuedKey authenticates every retained payload without claiming or changing any delivery.
+// CheckQueuedKey 逐条验证仍须保留的邮件载荷，不认领或更改任何投递。
+func (s *Store) CheckQueuedKey(ctx context.Context, key []byte) error {
+	db := s.db.WithContext(ctx)
+	unavailable := errors.New("cannot check encrypted email queue")
+	now, err := databaseNow(db)
+	if err != nil {
+		return unavailable
+	}
+	rows, err := db.Model(&outboxRow{}).
+		Select("id, state, attempts, available_at, expires_at, locked_until, ciphertext").
+		Where("state IN ?", []string{"pending", "sending"}).Rows()
+	if err != nil {
+		return unavailable
+	}
+	defer rows.Close()
+	box := cryptoutil.NewCrypto(key)
+	for rows.Next() {
+		var row outboxRow
+		if err := rows.Scan(&row.ID, &row.State, &row.Attempts, &row.AvailableAt, &row.ExpiresAt, &row.LockedUntil, &row.Ciphertext); err != nil {
+			return unavailable
+		}
+		delivery, err := restoreDelivery(row)
+		if err != nil {
+			return unavailable
+		}
+		if delivery.CanExpire(now) {
+			continue
+		}
+		if len(key) != 32 {
+			return errors.New("restore original access or notification encryption key for queued email")
+		}
+		if _, err := box.Open(row.Ciphertext); err != nil {
+			return errors.New("cannot authenticate queued email: check original encryption keys and queue integrity")
+		}
+	}
+	if rows.Err() != nil {
+		return unavailable
+	}
+	return nil
+}

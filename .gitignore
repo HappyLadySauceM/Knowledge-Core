@@ -7,6 +7,8 @@
 
 /configs/config.yaml
 /data/
+*.access-key
+.kc-access-*
 *.ai-key
 .kc-ai-*
 /bin/

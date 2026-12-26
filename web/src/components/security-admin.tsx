@@ -147,8 +147,7 @@ export function AccessSettings({
       <div className={mail ? "access-panels mail-panels" : "access-panels"}>
         {!v.Ready && (
           <p className="rounded-lg bg-muted p-3 text-sm">
-            请在服务器设置 KNOWLEDGE_CORE_ACCESS_ENCRYPTION_KEY，使用 Base64
-            编码的 32 字节随机密钥，重启后即可保存凭据。
+            凭据加密暂不可用。请检查服务器密钥文件的持久化和权限，升级或迁移后请确认已恢复原密钥。
           </p>
         )}
         {"Host" in v ? (
