@@ -262,6 +262,43 @@ test("分类、标签、设置与响应式导航", async ({ page: p }) => {
   });
 });
 
+test("中止上传只释放一次预留并保留待传文件", async ({ page: p }) => {
+  await login(p);
+  await p.goto("/admin/media");
+  await p.getByRole("button", { name: "上传文件" }).click();
+  await p
+    .getByRole("dialog")
+    .locator('input[type="file"]')
+    .setInputFiles({
+      name: "cancel.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("cancel"),
+    });
+  const releases: string[] = [];
+  p.on("request", (request) => {
+    if (
+      request.method() === "DELETE" &&
+      request.url().includes("/api/v1/admin/uploads/")
+    )
+      releases.push(request.url());
+  });
+  await p.route(
+    "**/api/v1/admin/uploads/*/bytes",
+    async (route) => {
+      await p.getByRole("button", { name: "中止上传" }).click();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  const transfer = p.waitForRequest("**/api/v1/admin/uploads/*/bytes");
+  await p.getByRole("button", { name: "开始上传" }).click();
+  await expect(p.getByText("上传已中止，可继续上传剩余文件。")).toBeVisible();
+  await p.getByRole("button", { name: "开始上传" }).click();
+  await expect(p.getByRole("dialog")).toHaveCount(0);
+  await expect(p.getByText("cancel.txt", { exact: true })).toBeVisible();
+  expect(releases).toEqual([(await transfer).url().replace(/\/bytes$/, "")]);
+});
+
 test("旧工作区链接永久跳转到对应管理页", async ({ request }) => {
   for (const [from, to] of [
     ["/workspace", "/admin"],
