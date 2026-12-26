@@ -14,7 +14,6 @@ import (
 	content "github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
 	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	media "github.com/HappyLadySauceM/Knowledge-Core/internal/media/application"
-	"github.com/gin-gonic/gin"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -50,42 +49,6 @@ func pageOp(op string) bool {
 		return true
 	}
 	return false
-}
-
-// Resolve missing names in one batch and distinguish them from historical snapshots.
-// 批量补齐缺失的名称，明确区分当前标题与历史快照。
-func (s Services) resolveTitles(c *gin.Context, rows []identity.MCPLog) error {
-	var articles, pages []string
-	for _, r := range rows {
-		if r.TargetName != "" || r.Target == "" {
-			continue
-		}
-		if articleOp(r.Operation) {
-			articles = append(articles, r.Target)
-		}
-		if pageOp(r.Operation) {
-			pages = append(pages, r.Target)
-		}
-	}
-	if len(articles)+len(pages) == 0 {
-		return nil
-	}
-	titles, err := s.Content.Titles(c.Request.Context(), content.PageOwner{Org: c.GetString("site"), Actor: actor(c)}, articles, pages)
-	if err != nil {
-		return err
-	}
-	for i, r := range rows {
-		var title string
-		if articleOp(r.Operation) {
-			title = titles.Articles[r.Target]
-		} else if pageOp(r.Operation) {
-			title = titles.Pages[r.Target]
-		}
-		if title != "" && r.TargetName == "" {
-			rows[i].TargetName = redact(title) + "（当前标题）"
-		}
-	}
-	return nil
 }
 
 func (a *access) beginAudit(ctx context.Context, op string, in auditInput) *callAudit {

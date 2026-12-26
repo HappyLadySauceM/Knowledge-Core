@@ -3,13 +3,13 @@ package content
 import (
 	v1 "github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/api/v1"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
-	"github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
 )
 
 var _ common.BaseResponse
 
 // listArticlesContract documents the registered blog operation.
 // listArticlesContract 声明已注册的博客操作契约。
+// @Description 默认 data 为数组。传 page=1 时 data 为 v1.ArticlePageResponse，包含 rows 数组和 total 总数。
 // @Summary 列出可访问的文章
 // @Tags content
 // @Produce json
@@ -181,7 +181,7 @@ func updateSiteContract(_ v1.SiteRequest) {}
 // @Summary 检索公开发布文章
 // @Tags content
 // @Produce json
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=[]v1.ArticleResponse}
 // @Failure 400 {object} common.BaseResponse
 // @Failure 404 {object} common.BaseResponse
 // @Failure 504 {object} common.BaseResponse
@@ -203,7 +203,7 @@ func publishedArticlesContract() {}
 // @Tags content
 // @Produce json
 // @Param slug path string true "Resource identifier"
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=v1.ArticleResponse}
 // @Failure 400 {object} common.BaseResponse
 // @Failure 404 {object} common.BaseResponse
 // @Failure 504 {object} common.BaseResponse
@@ -224,7 +224,7 @@ func siteSettingsContract() {}
 
 // @Summary 读取分类与标签
 // @Tags content
-// @Success 200 {object} common.BaseResponse{data=[]application.Term}
+// @Success 200 {object} common.BaseResponse{data=[]v1.TermResponse}
 // @Router /api/v1/blog/terms [get]
 func termsContract() {}
 
@@ -233,7 +233,9 @@ func termsContract() {}
 // @Security SessionCookie
 // @Param kind path string true "kind"
 // @Param slug path string true "slug"
-// @Param body body application.Term true "创建分类或标签"
+// @Param body body v1.TermRequest true "创建分类或标签"
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
 // @Success 200 {object} common.BaseResponse
 // @Router /api/v1/admin/terms/{kind}/{slug} [post]
 func createTermContract() {}
@@ -243,7 +245,9 @@ func createTermContract() {}
 // @Security SessionCookie
 // @Param kind path string true "kind"
 // @Param slug path string true "slug"
-// @Param body body application.Term true "修改分类或标签名称"
+// @Param body body v1.TermRequest true "修改分类或标签名称"
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
 // @Success 200 {object} common.BaseResponse
 // @Router /api/v1/admin/terms/{kind}/{slug} [patch]
 func renameTermContract() {}
@@ -253,6 +257,7 @@ func renameTermContract() {}
 // @Security SessionCookie
 // @Param kind path string true "kind"
 // @Param slug path string true "slug"
+// @Param X-CSRF-Token header string true "CSRF token"
 // @Success 200 {object} common.BaseResponse
 // @Router /api/v1/admin/terms/{kind}/{slug} [delete]
 func deleteTermContract() {}
@@ -261,23 +266,26 @@ func deleteTermContract() {}
 // @Tags content
 // @Param slug path string true "slug"
 // @Param offset query int false "Offset"
-// @Success 200 {object} common.BaseResponse{data=[]application.Comment}
+// @Success 200 {object} common.BaseResponse{data=[]v1.CommentResponse}
 // @Router /api/v1/blog/articles/{slug}/comments [get]
 func publicCommentsContract() {}
 
 // @Summary 提交待审评论
 // @Tags content
 // @Param slug path string true "slug"
-// @Param body body application.Comment true "提交待审评论"
+// @Param body body v1.CommentRequest true "提交待审评论，访客需填写昵称，登录用户使用账号昵称"
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
 // @Success 200 {object} common.BaseResponse
 // @Router /api/v1/blog/articles/{slug}/comments [post]
 func submitCommentContract() {}
 
+// @Description 默认 data 为数组。传 page=1 时 data 为 v1.CommentPageResponse，包含 rows 数组和 total 总数。
 // @Summary 读取评论队列
 // @Tags content
 // @Security SessionCookie
 // @Param offset query int false "Offset"
-// @Success 200 {object} common.BaseResponse{data=[]application.Comment}
+// @Success 200 {object} common.BaseResponse{data=[]v1.CommentResponse}
 // @Param page query int false "传 1 返回 rows 和 total"
 // @Param status query string false "pending、approved 或 rejected"
 // @Param limit query int false "每页条数"
@@ -288,7 +296,9 @@ func commentsContract() {}
 // @Tags content
 // @Security SessionCookie
 // @Param id path string true "id"
-// @Param body body application.Comment true "审核评论及公开回复"
+// @Param body body v1.ModerateCommentRequest true "审核评论及公开回复"
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
 // @Success 200 {object} common.BaseResponse
 // @Router /api/v1/admin/comments/{id} [patch]
 func moderateContract() {}
@@ -297,11 +307,10 @@ func moderateContract() {}
 // @Tags content
 // @Security SessionCookie
 // @Param id path string true "id"
+// @Param X-CSRF-Token header string true "CSRF token"
 // @Success 200 {object} common.BaseResponse
 // @Router /api/v1/admin/comments/{id} [delete]
 func deleteCommentContract() {}
-
-var _ application.Term
 
 // deleteRevisionContract documents removal of one historical revision.
 // deleteRevisionContract 声明删除单条文章历史修订的契约。

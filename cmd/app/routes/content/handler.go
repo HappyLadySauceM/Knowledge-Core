@@ -264,7 +264,7 @@ func (h handler) list(c *gin.Context) {
 				}
 			}
 		}
-		common.Success(c, gin.H{"rows": out, "total": total})
+		common.Success(c, v1.ArticlePageResponse{Rows: out, Total: total})
 		return
 	}
 	rows, err := h.service.List(c.Request.Context(), q)

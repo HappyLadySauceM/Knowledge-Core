@@ -2,82 +2,69 @@ package content
 
 import (
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/middleware"
+	v1 "github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/api/v1"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
 	"github.com/gin-gonic/gin"
 	"time"
 )
 
-type FriendCreate struct {
-	application.FriendInput
-	Category string `json:"category"`
-	Priority int    `json:"priority"`
-}
-type FriendDelete struct {
-	Version int64 `json:"version"`
-}
-
 func linkRoutes(public, admin *gin.RouterGroup, s *application.Service, limiter *middleware.IdentityLimiter, origin string) {
-	respond := func(c *gin.Context, v any, err error) {
-		if err != nil {
-			fail(c, err)
-			return
-		}
-		common.Success(c, v)
-	}
 	public.GET("/links", func(c *gin.Context) {
 		rows, err := s.FriendLinks(c.Request.Context(), "approved")
-		respond(c, rows, err)
+		common.Result(c, fail, common.MapSlice(rows, friendResponse), err)
 	})
 	if admin == nil {
 		return
 	}
 	public.POST("/links/applications", middleware.SameOriginCSRF(origin), limiter.RateLimit("blog-links", 5, time.Minute, nil), func(c *gin.Context) {
-		var v application.FriendInput
+		var v v1.FriendRequest
 		if !common.DecodeJSON(c, &v) {
 			return
 		}
-		_, err := s.AddFriend(c.Request.Context(), v, "", 0, true)
-		respond(c, nil, err)
+		_, err := s.AddFriend(c.Request.Context(), application.FriendInput(v), "", 0, true)
+		common.Result(c, fail, nil, err)
 	})
 	admin.GET("/links", func(c *gin.Context) {
 		rows, err := s.FriendLinks(c.Request.Context(), c.Query("status"))
-		respond(c, rows, err)
+		common.Result(c, fail, common.MapSlice(rows, friendResponse), err)
 	})
 	admin.POST("/links", func(c *gin.Context) {
-		var v FriendCreate
+		var v v1.FriendCreateRequest
 		if !common.DecodeJSON(c, &v) {
 			return
 		}
-		row, err := s.AddFriend(c.Request.Context(), v.FriendInput, v.Category, v.Priority, false)
-		respond(c, row, err)
+		row, err := s.AddFriend(c.Request.Context(), application.FriendInput(v.FriendRequest), v.Category, v.Priority, false)
+		common.Result(c, fail, friendResponse(row), err)
 	})
 	admin.PATCH("/links/:id", func(c *gin.Context) {
-		var v application.FriendPatch
+		var v v1.FriendPatchRequest
 		if !common.DecodeJSON(c, &v) {
 			return
 		}
-		row, err := s.EditFriend(c.Request.Context(), c.Param("id"), v)
-		respond(c, row, err)
+		row, err := s.EditFriend(c.Request.Context(), c.Param("id"), application.FriendPatch(v))
+		common.Result(c, fail, friendResponse(row), err)
 	})
 	admin.DELETE("/links/:id", func(c *gin.Context) {
-		var v FriendDelete
+		var v v1.FriendDeleteRequest
 		if !common.DecodeJSON(c, &v) {
 			return
 		}
-		respond(c, nil, s.DeleteFriend(c.Request.Context(), c.Param("id"), v.Version))
+		common.Result(c, fail, nil, s.DeleteFriend(c.Request.Context(), c.Param("id"), v.Version))
 	})
 }
 
 // @Summary 公开友链
 // @Tags content
-// @Success 200 {object} common.BaseResponse{data=[]application.FriendLink}
+// @Success 200 {object} common.BaseResponse{data=[]v1.FriendResponse}
 // @Router /api/v1/blog/links [get]
 func publicLinksContract() {}
 
 // @Summary 申请友链
 // @Tags content
-// @Param body body application.FriendInput true "申请友链"
+// @Param body body v1.FriendRequest true "申请友链"
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
 // @Success 200 {object} common.BaseResponse
 // @Router /api/v1/blog/links/applications [post]
 func applyLinkContract() {}
@@ -86,15 +73,17 @@ func applyLinkContract() {}
 // @Tags content
 // @Security SessionCookie
 // @Param status query string false "审核状态"
-// @Success 200 {object} common.BaseResponse{data=[]application.FriendLink}
+// @Success 200 {object} common.BaseResponse{data=[]v1.FriendResponse}
 // @Router /api/v1/admin/links [get]
 func listLinksContract() {}
 
 // @Summary 新增友链
 // @Tags content
 // @Security SessionCookie
-// @Param body body FriendCreate true "新增友链"
-// @Success 200 {object} common.BaseResponse{data=application.FriendLink}
+// @Param body body v1.FriendCreateRequest true "新增友链"
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Success 200 {object} common.BaseResponse{data=v1.FriendResponse}
 // @Router /api/v1/admin/links [post]
 func createLinkContract() {}
 
@@ -102,8 +91,10 @@ func createLinkContract() {}
 // @Tags content
 // @Security SessionCookie
 // @Param id path string true "友链标识"
-// @Param body body application.FriendPatch true "修改或审核友链"
-// @Success 200 {object} common.BaseResponse{data=application.FriendLink}
+// @Param body body v1.FriendPatchRequest true "修改或审核友链"
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Success 200 {object} common.BaseResponse{data=v1.FriendResponse}
 // @Router /api/v1/admin/links/{id} [patch]
 func editLinkContract() {}
 
@@ -111,7 +102,13 @@ func editLinkContract() {}
 // @Tags content
 // @Security SessionCookie
 // @Param id path string true "友链标识"
-// @Param body body FriendDelete true "删除友链"
+// @Param body body v1.FriendDeleteRequest true "删除友链"
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
 // @Success 200 {object} common.BaseResponse
 // @Router /api/v1/admin/links/{id} [delete]
 func deleteLinkContract() {}
+
+func friendResponse(v application.FriendLink) v1.FriendResponse {
+	return v1.FriendResponse{FriendRequest: v1.FriendRequest(v.FriendInput), ID: v.ID, Category: v.Category, Priority: v.Priority, Status: v.Status, Version: v.Version, CreatedAt: v.CreatedAt}
+}

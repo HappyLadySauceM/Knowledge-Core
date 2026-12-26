@@ -1,49 +1,14 @@
 basePath: /
 definitions:
-  agent.Switch:
+  common.BaseResponse:
     properties:
-      Enabled:
-        type: boolean
-    type: object
-  agent.callPage-application_Call:
-    properties:
-      More:
-        type: boolean
-      Rows:
-        items:
-          $ref: '#/definitions/application.Call'
-        type: array
-    type: object
-  agent.callPage-application_MCPLog:
-    properties:
-      More:
-        type: boolean
-      Rows:
-        items:
-          $ref: '#/definitions/application.MCPLog'
-        type: array
-    type: object
-  application.ArticleStats:
-    properties:
-      Edits:
+      code:
         type: integer
-      Name:
+      data: {}
+      message:
         type: string
     type: object
-  application.AuthSettings:
-    properties:
-      Channels:
-        additionalProperties:
-          $ref: '#/definitions/application.Channel'
-        type: object
-      Force:
-        type: boolean
-      Ready:
-        type: boolean
-      Version:
-        type: integer
-    type: object
-  application.Call:
+  v1.AICallResponse:
     properties:
       Created:
         type: integer
@@ -66,211 +31,16 @@ definitions:
       Tokens:
         type: integer
     type: object
-  application.CallBucket:
+  v1.AICallsResponse:
     properties:
-      Failed:
-        type: integer
-      Start:
-        type: integer
-      Success:
-        type: integer
-    type: object
-  application.Channel:
-    properties:
-      Callback:
-        type: string
-      ClientID:
-        type: string
-      Enabled:
+      More:
         type: boolean
-      HasSecret:
-        type: boolean
-      Secret:
-        type: string
-    type: object
-  application.Comment:
-    properties:
-      article_id:
-        type: string
-      body:
-        type: string
-      created_at:
-        type: string
-      id:
-        type: string
-      nickname:
-        type: string
-      reply:
-        type: string
-      status:
-        type: string
-      title:
-        type: string
-    type: object
-  application.Daily:
-    properties:
-      AI:
-        type: integer
-      Active:
-        type: integer
-      Failures:
-        type: integer
-      Input:
-        type: integer
-      MCP:
-        type: integer
-      Measured:
-        type: integer
-      Output:
-        type: integer
-      Reported:
-        type: integer
-      Split:
-        type: integer
-      TimeMS:
-        type: integer
-      Tokens:
-        type: integer
-    type: object
-  application.Dashboard:
-    properties:
-      categories:
-        additionalProperties:
-          type: integer
-        type: object
-      drafts:
-        type: integer
-      media:
-        type: integer
-      pending:
-        type: integer
-      pending_links:
-        type: integer
-      published:
-        type: integer
-      tags:
-        additionalProperties:
-          type: integer
-        type: object
-      trend:
-        additionalProperties:
-          type: integer
-        type: object
-    type: object
-  application.Draft:
-    properties:
-      Body:
-        type: string
-      Title:
-        type: string
-    type: object
-  application.Event:
-    properties:
-      Added:
-        type: integer
-      Created:
-        type: integer
-      DurationMS:
-        type: integer
-      Failure:
-        type: string
-      ID:
-        type: string
-      Impact:
-        type: string
-      InputTokens:
-        type: integer
-      Name:
-        type: string
-      Operation:
-        type: string
-      OutputTokens:
-        type: integer
-      Removed:
-        type: integer
-      Source:
-        type: string
-      Success:
-        type: boolean
-      Target:
-        type: string
-      TargetName:
-        type: string
-      TokenID:
-        type: string
-      Tokens:
-        type: integer
-    type: object
-  application.FriendInput:
-    properties:
-      avatar:
-        type: string
-      description:
-        type: string
-      name:
-        type: string
-      url:
-        type: string
-    type: object
-  application.FriendLink:
-    properties:
-      avatar:
-        type: string
-      category:
-        type: string
-      created_at:
-        type: string
-      description:
-        type: string
-      id:
-        type: string
-      name:
-        type: string
-      priority:
-        type: integer
-      status:
-        type: string
-      url:
-        type: string
-      version:
-        type: integer
-    type: object
-  application.FriendPatch:
-    properties:
-      avatar:
-        type: string
-      category:
-        type: string
-      description:
-        type: string
-      name:
-        type: string
-      priority:
-        type: integer
-      status:
-        type: string
-      url:
-        type: string
-      version:
-        type: integer
-    type: object
-  application.Grant:
-    properties:
-      Expires:
-        description: |-
-          Unix seconds. Use 253402300799 for no expiration.
-          Unix 秒，253402300799 表示无期限。
-        type: integer
-      Name:
-        type: string
-      Rotate:
-        type: boolean
-      Scopes:
+      Rows:
         items:
-          type: string
+          $ref: '#/definitions/v1.AICallResponse'
         type: array
     type: object
-  application.Input:
+  v1.AISettingsRequest:
     properties:
       Chat:
         type: boolean
@@ -299,328 +69,7 @@ definitions:
       Version:
         type: integer
     type: object
-  application.KeyStats:
-    properties:
-      Calls:
-        type: integer
-      Failures:
-        type: integer
-      Last:
-        type: integer
-      Name:
-        type: string
-    type: object
-  application.MCPChange:
-    properties:
-      After:
-        type: string
-      Before:
-        type: string
-      Field:
-        type: string
-      FullText:
-        type: boolean
-    type: object
-  application.MCPLog:
-    properties:
-      Added:
-        type: integer
-      Created:
-        type: integer
-      DurationMS:
-        type: integer
-      Failure:
-        type: string
-      ID:
-        type: string
-      Impact:
-        type: string
-      Name:
-        type: string
-      Operation:
-        type: string
-      Removed:
-        type: integer
-      Success:
-        type: boolean
-      Target:
-        type: string
-      TargetName:
-        type: string
-      TokenID:
-        type: string
-    type: object
-  application.MCPUsage:
-    properties:
-      Calls:
-        type: integer
-      Day:
-        type: string
-      Failures:
-        type: integer
-    type: object
-  application.Message:
-    properties:
-      content:
-        type: string
-      role:
-        type: string
-    type: object
-  application.PageView:
-    properties:
-      created_at:
-        type: string
-      format:
-        type: string
-      id:
-        type: string
-      layout:
-        type: string
-      no_index:
-        type: boolean
-      published_revision:
-        type: integer
-      revision:
-        type: integer
-      seo_description:
-        type: string
-      seo_title:
-        type: string
-      slug:
-        type: string
-      source:
-        type: string
-      title:
-        type: string
-      version:
-        type: integer
-    type: object
-  application.Policy:
-    properties:
-      Account:
-        type: integer
-      Accounts:
-        type: integer
-      Days:
-        type: integer
-      IPs:
-        type: integer
-      LockMinutes:
-        type: integer
-      Pair:
-        type: integer
-      PairMinutes:
-        type: integer
-      Rates:
-        additionalProperties:
-          format: int64
-          type: integer
-        type: object
-      Repeat:
-        type: integer
-      RepeatMinutes:
-        type: integer
-      Source:
-        type: integer
-      SourceLock:
-        type: integer
-      SourceMinutes:
-        type: integer
-      SourceRepeat:
-        type: integer
-      Version:
-        type: integer
-    type: object
-  application.Profile:
-    properties:
-      bio:
-        type: string
-      bio_visibility:
-        type: string
-      links:
-        items:
-          $ref: '#/definitions/application.Social'
-        type: array
-      website:
-        type: string
-      website_name:
-        type: string
-      website_visibility:
-        type: string
-    type: object
-  application.ProfileUpdate:
-    properties:
-      display_name:
-        type: string
-      info:
-        $ref: '#/definitions/application.Profile'
-      version:
-        type: integer
-    type: object
-  application.Question:
-    properties:
-      History:
-        items:
-          $ref: '#/definitions/application.Message'
-        type: array
-      Question:
-        type: string
-      Slug:
-        type: string
-    type: object
-  application.ReaderEdit:
-    properties:
-      display_name:
-        type: string
-      email:
-        type: string
-      remove_avatar:
-        type: boolean
-      remove_bio:
-        type: boolean
-      remove_links:
-        items:
-          type: integer
-        type: array
-      remove_website:
-        type: boolean
-      username:
-        type: string
-      version:
-        type: integer
-    type: object
-  application.Report:
-    properties:
-      Added:
-        type: integer
-      Articles:
-        additionalProperties:
-          $ref: '#/definitions/application.ArticleStats'
-        type: object
-      Comparable:
-        type: boolean
-      Compared:
-        type: integer
-      Current:
-        $ref: '#/definitions/application.Totals'
-      Days:
-        additionalProperties:
-          $ref: '#/definitions/application.Daily'
-        type: object
-      Failures:
-        additionalProperties:
-          type: integer
-        type: object
-      Groups:
-        additionalProperties:
-          type: integer
-        type: object
-      Hours:
-        items:
-          type: integer
-        type: array
-      Impact:
-        additionalProperties:
-          type: integer
-        type: object
-      Keys:
-        additionalProperties:
-          $ref: '#/definitions/application.KeyStats'
-        type: object
-      Kinds:
-        additionalProperties:
-          type: integer
-        type: object
-      Latency:
-        additionalProperties:
-          type: integer
-        type: object
-      Legacy:
-        type: integer
-      Next:
-        type: string
-      P95:
-        type: integer
-      P99:
-        type: integer
-      Previous:
-        $ref: '#/definitions/application.Totals'
-      Removed:
-        type: integer
-      Rows:
-        items:
-          $ref: '#/definitions/application.Event'
-        type: array
-      Tools:
-        additionalProperties:
-          type: integer
-        type: object
-      Unclassified:
-        type: integer
-      Volume:
-        items:
-          $ref: '#/definitions/application.CallBucket'
-        type: array
-    type: object
-  application.Social:
-    properties:
-      label:
-        type: string
-      platform:
-        type: string
-      url:
-        type: string
-      visibility:
-        type: string
-    type: object
-  application.Term:
-    properties:
-      color:
-        type: string
-      icon:
-        type: string
-      kind:
-        type: string
-      name:
-        type: string
-      priority:
-        type: integer
-      slug:
-        type: string
-    type: object
-  application.Totals:
-    properties:
-      AI:
-        type: integer
-      Active:
-        type: integer
-      Failures:
-        type: integer
-      MCP:
-        type: integer
-      Measured:
-        type: integer
-      Reported:
-        type: integer
-      TimeMS:
-        type: integer
-      Tokens:
-        type: integer
-    type: object
-  application.Usage:
-    properties:
-      Calls:
-        type: integer
-      Day:
-        type: string
-      Failures:
-        type: integer
-      Kind:
-        type: string
-      Tokens:
-        type: integer
-    type: object
-  application.View:
+  v1.AISettingsResponse:
     properties:
       Chat:
         type: boolean
@@ -649,15 +98,25 @@ definitions:
       Version:
         type: integer
     type: object
-  common.BaseResponse:
+  v1.AIUsageResponse:
     properties:
-      code:
+      Calls:
         type: integer
-      data: {}
-      message:
+      Day:
         type: string
+      Failures:
+        type: integer
+      Kind:
+        type: string
+      Tokens:
+        type: integer
     type: object
-  content.BatchItem:
+  v1.AffectedResponse:
+    properties:
+      affected:
+        type: integer
+    type: object
+  v1.ArticleBatchItem:
     properties:
       id:
         type: string
@@ -668,7 +127,7 @@ definitions:
     required:
     - id
     type: object
-  content.BatchRequest:
+  v1.ArticleBatchRequest:
     properties:
       action:
         enum:
@@ -678,119 +137,17 @@ definitions:
         type: string
       items:
         items:
-          $ref: '#/definitions/content.BatchItem'
+          $ref: '#/definitions/v1.ArticleBatchItem'
         maxItems: 50
         minItems: 1
         type: array
     type: object
-  content.BatchResult:
+  v1.ArticleBatchResult:
     properties:
       id:
         type: string
       success:
         type: boolean
-    type: object
-  content.FriendCreate:
-    properties:
-      avatar:
-        type: string
-      category:
-        type: string
-      description:
-        type: string
-      name:
-        type: string
-      priority:
-        type: integer
-      url:
-        type: string
-    type: object
-  content.FriendDelete:
-    properties:
-      version:
-        type: integer
-    type: object
-  content.PageAction:
-    properties:
-      revision:
-        type: integer
-      version:
-        type: integer
-    type: object
-  content.PageSave:
-    properties:
-      format:
-        type: string
-      layout:
-        type: string
-      no_index:
-        type: boolean
-      seo_description:
-        type: string
-      seo_title:
-        type: string
-      slug:
-        type: string
-      source:
-        type: string
-      title:
-        type: string
-      version:
-        type: integer
-    type: object
-  contracts.MailSettings:
-    properties:
-      Alerts:
-        type: boolean
-      Enabled:
-        type: boolean
-      From:
-        type: string
-      HasPassword:
-        type: boolean
-      Host:
-        type: string
-      ImplicitTLS:
-        type: boolean
-      Name:
-        type: string
-      Password:
-        type: string
-      Port:
-        type: integer
-      Ready:
-        type: boolean
-      Recovery:
-        type: boolean
-      Username:
-        type: string
-      Verify:
-        type: boolean
-      Version:
-        type: integer
-    type: object
-  user.avatarRequest:
-    properties:
-      image:
-        type: string
-      version:
-        type: integer
-    type: object
-  user.mailTest:
-    properties:
-      Settings:
-        $ref: '#/definitions/contracts.MailSettings'
-      To:
-        type: string
-    type: object
-  user.restrictionRequest:
-    properties:
-      IP:
-        type: string
-      Minutes:
-        type: integer
-      Reason:
-        type: string
     type: object
   v1.ArticleRequest:
     properties:
@@ -887,6 +244,13 @@ definitions:
       word_count:
         type: integer
     type: object
+  v1.ArticleStats:
+    properties:
+      Edits:
+        type: integer
+      Name:
+        type: string
+    type: object
   v1.AssetBatchItem:
     properties:
       expected_generation:
@@ -969,6 +333,139 @@ definitions:
       visibility:
         type: string
     type: object
+  v1.AuthChannel:
+    properties:
+      Callback:
+        type: string
+      ClientID:
+        type: string
+      Enabled:
+        type: boolean
+      HasSecret:
+        type: boolean
+      Secret:
+        type: string
+    type: object
+  v1.AuthOptionsResponse:
+    properties:
+      mail:
+        type: boolean
+      providers:
+        items:
+          type: string
+        type: array
+      recovery:
+        type: boolean
+      verify:
+        type: boolean
+    type: object
+  v1.AuthSettings:
+    properties:
+      Channels:
+        additionalProperties:
+          $ref: '#/definitions/v1.AuthChannel'
+        type: object
+      Force:
+        type: boolean
+      Ready:
+        type: boolean
+      Version:
+        type: integer
+    type: object
+  v1.AvatarRequest:
+    properties:
+      image:
+        type: string
+      version:
+        type: integer
+    type: object
+  v1.CSRFResponse:
+    properties:
+      token:
+        type: string
+    type: object
+  v1.CallBucket:
+    properties:
+      Failed:
+        type: integer
+      Start:
+        type: integer
+      Success:
+        type: integer
+    type: object
+  v1.CallReportResponse:
+    properties:
+      Added:
+        type: integer
+      Articles:
+        additionalProperties:
+          $ref: '#/definitions/v1.ArticleStats'
+        type: object
+      Comparable:
+        type: boolean
+      Compared:
+        type: integer
+      Current:
+        $ref: '#/definitions/v1.Totals'
+      Days:
+        additionalProperties:
+          $ref: '#/definitions/v1.Daily'
+        type: object
+      Failures:
+        additionalProperties:
+          type: integer
+        type: object
+      Groups:
+        additionalProperties:
+          type: integer
+        type: object
+      Hours:
+        items:
+          type: integer
+        type: array
+      Impact:
+        additionalProperties:
+          type: integer
+        type: object
+      Keys:
+        additionalProperties:
+          $ref: '#/definitions/v1.KeyStats'
+        type: object
+      Kinds:
+        additionalProperties:
+          type: integer
+        type: object
+      Latency:
+        additionalProperties:
+          type: integer
+        type: object
+      Legacy:
+        type: integer
+      Next:
+        type: string
+      P95:
+        type: integer
+      P99:
+        type: integer
+      Previous:
+        $ref: '#/definitions/v1.Totals'
+      Removed:
+        type: integer
+      Rows:
+        items:
+          $ref: '#/definitions/v1.Event'
+        type: array
+      Tools:
+        additionalProperties:
+          type: integer
+        type: object
+      Unclassified:
+        type: integer
+      Volume:
+        items:
+          $ref: '#/definitions/v1.CallBucket'
+        type: array
+    type: object
   v1.ChangePasswordRequest:
     properties:
       current_password:
@@ -978,6 +475,133 @@ definitions:
     required:
     - current_password
     - new_password
+    type: object
+  v1.ChatConfigResponse:
+    properties:
+      enabled:
+        type: boolean
+    type: object
+  v1.ChatEvent:
+    properties:
+      error:
+        type: string
+      sources:
+        items:
+          $ref: '#/definitions/v1.ChatSource'
+        type: array
+      text:
+        type: string
+    type: object
+  v1.ChatMessage:
+    properties:
+      content:
+        type: string
+      role:
+        type: string
+    type: object
+  v1.ChatRequest:
+    properties:
+      History:
+        items:
+          $ref: '#/definitions/v1.ChatMessage'
+        type: array
+      Question:
+        type: string
+      Slug:
+        type: string
+    type: object
+  v1.ChatSource:
+    properties:
+      Slug:
+        type: string
+      Title:
+        type: string
+    type: object
+  v1.CommentRequest:
+    properties:
+      body:
+        type: string
+      nickname:
+        type: string
+    required:
+    - body
+    type: object
+  v1.CommentResponse:
+    properties:
+      article_id:
+        type: string
+      body:
+        type: string
+      created_at:
+        type: string
+      has_avatar:
+        type: boolean
+      id:
+        type: string
+      nickname:
+        type: string
+      reply:
+        type: string
+      status:
+        type: string
+      title:
+        type: string
+      username:
+        type: string
+      website:
+        type: string
+      website_name:
+        type: string
+    type: object
+  v1.Daily:
+    properties:
+      AI:
+        type: integer
+      Active:
+        type: integer
+      Failures:
+        type: integer
+      Input:
+        type: integer
+      MCP:
+        type: integer
+      Measured:
+        type: integer
+      Output:
+        type: integer
+      Reported:
+        type: integer
+      Split:
+        type: integer
+      TimeMS:
+        type: integer
+      Tokens:
+        type: integer
+    type: object
+  v1.DashboardResponse:
+    properties:
+      categories:
+        additionalProperties:
+          type: integer
+        type: object
+      drafts:
+        type: integer
+      media:
+        type: integer
+      pending:
+        type: integer
+      pending_links:
+        type: integer
+      published:
+        type: integer
+      tags:
+        additionalProperties:
+          type: integer
+        type: object
+      trend:
+        additionalProperties:
+          type: integer
+        type: object
     type: object
   v1.DeleteRevisionsRequest:
     properties:
@@ -1026,7 +650,7 @@ definitions:
       title_template:
         type: string
     type: object
-  v1.EmailConfirmation:
+  v1.EmailConfirmationRequest:
     properties:
       password:
         type: string
@@ -1040,6 +664,43 @@ definitions:
         type: string
     required:
     - email
+    type: object
+  v1.Event:
+    properties:
+      Added:
+        type: integer
+      Created:
+        type: integer
+      DurationMS:
+        type: integer
+      Failure:
+        type: string
+      ID:
+        type: string
+      Impact:
+        type: string
+      InputTokens:
+        type: integer
+      Name:
+        type: string
+      Operation:
+        type: string
+      OutputTokens:
+        type: integer
+      Removed:
+        type: integer
+      Source:
+        type: string
+      Success:
+        type: boolean
+      Target:
+        type: string
+      TargetName:
+        type: string
+      TokenID:
+        type: string
+      Tokens:
+        type: integer
     type: object
   v1.FooterLink:
     properties:
@@ -1058,6 +719,79 @@ definitions:
       url:
         type: string
     type: object
+  v1.FriendCreateRequest:
+    properties:
+      avatar:
+        type: string
+      category:
+        type: string
+      description:
+        type: string
+      name:
+        type: string
+      priority:
+        type: integer
+      url:
+        type: string
+    type: object
+  v1.FriendDeleteRequest:
+    properties:
+      version:
+        type: integer
+    type: object
+  v1.FriendPatchRequest:
+    properties:
+      avatar:
+        type: string
+      category:
+        type: string
+      description:
+        type: string
+      name:
+        type: string
+      priority:
+        type: integer
+      status:
+        type: string
+      url:
+        type: string
+      version:
+        type: integer
+    type: object
+  v1.FriendRequest:
+    properties:
+      avatar:
+        type: string
+      description:
+        type: string
+      name:
+        type: string
+      url:
+        type: string
+    type: object
+  v1.FriendResponse:
+    properties:
+      avatar:
+        type: string
+      category:
+        type: string
+      created_at:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      priority:
+        type: integer
+      status:
+        type: string
+      url:
+        type: string
+      version:
+        type: integer
+    type: object
   v1.HealthResponse:
     properties:
       status:
@@ -1065,6 +799,35 @@ definitions:
         - alive
         - ready
         example: ready
+        type: string
+    type: object
+  v1.IdentitiesResponse:
+    properties:
+      bound:
+        additionalProperties:
+          type: boolean
+        type: object
+      password:
+        type: boolean
+      verified:
+        type: boolean
+    type: object
+  v1.InstallRequest:
+    properties:
+      manifest_sha256:
+        type: string
+      version:
+        type: string
+    type: object
+  v1.KeyStats:
+    properties:
+      Calls:
+        type: integer
+      Failures:
+        type: integer
+      Last:
+        type: integer
+      Name:
         type: string
     type: object
   v1.LoginRequest:
@@ -1081,6 +844,263 @@ definitions:
     - identifier
     - password
     type: object
+  v1.LoginResponse:
+    properties:
+      csrf_token:
+        type: string
+      user:
+        $ref: '#/definitions/v1.UserResponse'
+    type: object
+  v1.MCPAssetResponse:
+    properties:
+      Digest:
+        type: string
+      Generation:
+        type: integer
+      ID:
+        type: string
+      Kind:
+        type: string
+      MIME:
+        type: string
+      Name:
+        type: string
+      OrganizationID:
+        type: string
+      OwnerID:
+        type: string
+      Size:
+        type: integer
+      SourceGroups:
+        items:
+          type: string
+        type: array
+      Visibility:
+        type: string
+    type: object
+  v1.MCPCallsResponse:
+    properties:
+      More:
+        type: boolean
+      Rows:
+        items:
+          $ref: '#/definitions/v1.MCPLog'
+        type: array
+    type: object
+  v1.MCPChange:
+    properties:
+      After:
+        type: string
+      Before:
+        type: string
+      Field:
+        type: string
+      FullText:
+        type: boolean
+    type: object
+  v1.MCPGrantRequest:
+    properties:
+      Expires:
+        description: |-
+          Unix seconds. Use 253402300799 for no expiration.
+          Unix 秒，253402300799 表示无期限。
+        type: integer
+      Name:
+        type: string
+      Rotate:
+        type: boolean
+      Scopes:
+        items:
+          type: string
+        type: array
+    type: object
+  v1.MCPLog:
+    properties:
+      Added:
+        type: integer
+      Created:
+        type: integer
+      DurationMS:
+        type: integer
+      Failure:
+        type: string
+      ID:
+        type: string
+      Impact:
+        type: string
+      Name:
+        type: string
+      Operation:
+        type: string
+      Removed:
+        type: integer
+      Success:
+        type: boolean
+      Target:
+        type: string
+      TargetName:
+        type: string
+      TokenID:
+        type: string
+    type: object
+  v1.MCPSwitchRequest:
+    properties:
+      Enabled:
+        type: boolean
+    type: object
+  v1.MCPTokenResponse:
+    properties:
+      Expires:
+        type: integer
+      ID:
+        type: string
+      LastUsed:
+        type: integer
+      Name:
+        type: string
+      Scopes:
+        type: string
+    type: object
+  v1.MCPTokensResponse:
+    properties:
+      enabled:
+        type: boolean
+      scopes:
+        items:
+          type: string
+        type: array
+      tokens:
+        items:
+          $ref: '#/definitions/v1.MCPTokenResponse'
+        type: array
+    type: object
+  v1.MCPUsage:
+    properties:
+      Calls:
+        type: integer
+      Day:
+        type: string
+      Failures:
+        type: integer
+    type: object
+  v1.MailSettings:
+    properties:
+      Alerts:
+        type: boolean
+      Enabled:
+        type: boolean
+      From:
+        type: string
+      HasPassword:
+        type: boolean
+      Host:
+        type: string
+      ImplicitTLS:
+        type: boolean
+      Name:
+        type: string
+      Password:
+        type: string
+      Port:
+        type: integer
+      Ready:
+        type: boolean
+      Recovery:
+        type: boolean
+      Username:
+        type: string
+      Verify:
+        type: boolean
+      Version:
+        type: integer
+    type: object
+  v1.MailTestRequest:
+    properties:
+      Settings:
+        $ref: '#/definitions/v1.MailSettings'
+      To:
+        type: string
+    type: object
+  v1.MessageResponse:
+    properties:
+      status:
+        type: string
+    type: object
+  v1.ModerateCommentRequest:
+    properties:
+      reply:
+        type: string
+      status:
+        enum:
+        - approved
+        - rejected
+        - delete
+        type: string
+    required:
+    - status
+    type: object
+  v1.OAuthStartResponse:
+    properties:
+      url:
+        type: string
+    type: object
+  v1.PageActionRequest:
+    properties:
+      revision:
+        type: integer
+      version:
+        type: integer
+    type: object
+  v1.PageResponse:
+    properties:
+      created_at:
+        type: string
+      format:
+        type: string
+      id:
+        type: string
+      layout:
+        type: string
+      no_index:
+        type: boolean
+      published_revision:
+        type: integer
+      revision:
+        type: integer
+      seo_description:
+        type: string
+      seo_title:
+        type: string
+      slug:
+        type: string
+      source:
+        type: string
+      title:
+        type: string
+      version:
+        type: integer
+    type: object
+  v1.PageSaveRequest:
+    properties:
+      format:
+        type: string
+      layout:
+        type: string
+      no_index:
+        type: boolean
+      seo_description:
+        type: string
+      seo_title:
+        type: string
+      slug:
+        type: string
+      source:
+        type: string
+      title:
+        type: string
+      version:
+        type: integer
+    type: object
   v1.PasswordResetRequest:
     properties:
       new_password:
@@ -1092,9 +1112,65 @@ definitions:
     - new_password
     - token
     type: object
+  v1.ProfileFields:
+    properties:
+      bio:
+        type: string
+      bio_visibility:
+        type: string
+      links:
+        items:
+          $ref: '#/definitions/v1.ProfileLink'
+        type: array
+      website:
+        type: string
+      website_name:
+        type: string
+      website_visibility:
+        type: string
+    type: object
+  v1.ProfileLink:
+    properties:
+      label:
+        type: string
+      platform:
+        type: string
+      url:
+        type: string
+      visibility:
+        type: string
+    type: object
   v1.ProfileRequest:
     properties:
       display_name:
+        type: string
+    type: object
+  v1.ProfileUpdateRequest:
+    properties:
+      display_name:
+        type: string
+      info:
+        $ref: '#/definitions/v1.ProfileFields'
+      version:
+        type: integer
+    type: object
+  v1.PublicProfileResponse:
+    properties:
+      avatar:
+        type: string
+      bio:
+        type: string
+      display_name:
+        type: string
+      links:
+        items:
+          $ref: '#/definitions/v1.ProfileLink'
+        type: array
+      username:
+        type: string
+      website:
+        type: string
+      website_name:
         type: string
     type: object
   v1.PublishRequest:
@@ -1103,6 +1179,32 @@ definitions:
         type: integer
     required:
     - expected_revision
+    type: object
+  v1.ReaderActionResponse:
+    properties:
+      link:
+        type: string
+    type: object
+  v1.ReaderEditRequest:
+    properties:
+      display_name:
+        type: string
+      email:
+        type: string
+      remove_avatar:
+        type: boolean
+      remove_bio:
+        type: boolean
+      remove_links:
+        items:
+          type: integer
+        type: array
+      remove_website:
+        type: boolean
+      username:
+        type: string
+      version:
+        type: integer
     type: object
   v1.ReaderRegistrationRequest:
     properties:
@@ -1113,12 +1215,199 @@ definitions:
       username:
         type: string
     type: object
+  v1.ReaderResponse:
+    properties:
+      avatar:
+        type: string
+      created_at:
+        type: string
+      display_name:
+        type: string
+      email:
+        type: string
+      id:
+        type: string
+      info:
+        $ref: '#/definitions/v1.ProfileFields'
+      last_login:
+        type: string
+      status:
+        type: string
+      username:
+        type: string
+      version:
+        type: integer
+    type: object
+  v1.ReadersResponse:
+    properties:
+      disabled:
+        type: integer
+      registered:
+        type: integer
+      rows:
+        items:
+          $ref: '#/definitions/v1.ReaderResponse'
+        type: array
+      total:
+        type: integer
+    type: object
   v1.ReauthenticateRequest:
     properties:
       password:
         type: string
     required:
     - password
+    type: object
+  v1.ReleaseMigrations:
+    properties:
+      sqlite:
+        items:
+          $ref: '#/definitions/v1.SQLiteMigration'
+        type: array
+    type: object
+  v1.ReleaseResponse:
+    properties:
+      archive:
+        type: string
+      commit:
+        type: string
+      manifest_sha256:
+        type: string
+      migrations:
+        $ref: '#/definitions/v1.ReleaseMigrations'
+      min_launcher:
+        type: integer
+      min_version:
+        type: string
+      notes:
+        type: string
+      platform:
+        type: string
+      published_at:
+        type: string
+      rollback_compatible:
+        type: boolean
+      runtime:
+        type: string
+      sha256:
+        type: string
+      size:
+        type: integer
+      source_branch:
+        type: string
+      version:
+        type: string
+    type: object
+  v1.RestrictionRequest:
+    properties:
+      IP:
+        type: string
+      Minutes:
+        type: integer
+      Reason:
+        type: string
+    type: object
+  v1.SQLiteMigration:
+    properties:
+      name:
+        type: string
+      sha256:
+        type: string
+    type: object
+  v1.SecurityEventResponse:
+    properties:
+      Actor:
+        type: string
+      Created:
+        type: integer
+      Detail:
+        type: string
+      Device:
+        type: string
+      ID:
+        type: string
+      IP:
+        type: string
+      Kind:
+        type: string
+      Level:
+        type: string
+      UntilAt:
+        type: integer
+      UserID:
+        type: string
+    type: object
+  v1.SecurityOverviewResponse:
+    properties:
+      counts:
+        additionalProperties:
+          format: int64
+          type: integer
+        type: object
+      ip:
+        type: string
+      memory:
+        type: boolean
+      proxy:
+        type: boolean
+    type: object
+  v1.SecurityPolicy:
+    properties:
+      Account:
+        type: integer
+      Accounts:
+        type: integer
+      Days:
+        type: integer
+      IPs:
+        type: integer
+      LockMinutes:
+        type: integer
+      Pair:
+        type: integer
+      PairMinutes:
+        type: integer
+      Rates:
+        additionalProperties:
+          format: int64
+          type: integer
+        type: object
+      Repeat:
+        type: integer
+      RepeatMinutes:
+        type: integer
+      Source:
+        type: integer
+      SourceLock:
+        type: integer
+      SourceMinutes:
+        type: integer
+      SourceRepeat:
+        type: integer
+      Version:
+        type: integer
+    type: object
+  v1.SessionResponse:
+    properties:
+      auth_time:
+        type: integer
+      current:
+        type: boolean
+      device:
+        type: string
+      expires_at:
+        type: integer
+      id:
+        type: string
+      ip:
+        type: string
+      last_seen_at:
+        type: integer
+    type: object
+  v1.SessionTokenResponse:
+    properties:
+      csrf_token:
+        type: string
     type: object
   v1.SetUsernameRequest:
     properties:
@@ -1289,6 +1578,104 @@ definitions:
       url:
         type: string
     type: object
+  v1.SummaryRequest:
+    properties:
+      Body:
+        type: string
+      Title:
+        type: string
+    type: object
+  v1.TermRequest:
+    properties:
+      color:
+        type: string
+      icon:
+        type: string
+      name:
+        type: string
+      priority:
+        type: integer
+    type: object
+  v1.TermResponse:
+    properties:
+      color:
+        type: string
+      icon:
+        type: string
+      kind:
+        type: string
+      name:
+        type: string
+      priority:
+        type: integer
+      slug:
+        type: string
+    type: object
+  v1.Totals:
+    properties:
+      AI:
+        type: integer
+      Active:
+        type: integer
+      Failures:
+        type: integer
+      MCP:
+        type: integer
+      Measured:
+        type: integer
+      Reported:
+        type: integer
+      TimeMS:
+        type: integer
+      Tokens:
+        type: integer
+    type: object
+  v1.UpdateJobResponse:
+    properties:
+      actor:
+        type: string
+      backup:
+        type: string
+      failed_at:
+        type: string
+      finished:
+        type: string
+      from:
+        type: string
+      id:
+        type: string
+      manifest_sha256:
+        type: string
+      phase:
+        type: string
+      started:
+        type: string
+      version:
+        type: string
+    type: object
+  v1.UpdateStatusResponse:
+    properties:
+      checked_at:
+        type: string
+      checking:
+        type: boolean
+      combined:
+        type: boolean
+      current:
+        $ref: '#/definitions/v1.VersionResponse'
+      jobs:
+        items:
+          $ref: '#/definitions/v1.UpdateJobResponse'
+        type: array
+      latest:
+        $ref: '#/definitions/v1.ReleaseResponse'
+      managed:
+        type: boolean
+      state:
+        type: string
+      verified_at:
+        type: string
+    type: object
   v1.UploadBatchRequest:
     properties:
       files:
@@ -1373,115 +1760,6 @@ definitions:
       version:
         type: string
     type: object
-  version.Info:
-    properties:
-      build_date:
-        type: string
-      commit:
-        type: string
-      go_version:
-        type: string
-      name:
-        type: string
-      version:
-        type: string
-    type: object
-  version.Job:
-    properties:
-      actor:
-        type: string
-      backup:
-        type: string
-      failed_at:
-        type: string
-      finished:
-        type: string
-      from:
-        type: string
-      id:
-        type: string
-      manifest_sha256:
-        type: string
-      phase:
-        type: string
-      started:
-        type: string
-      version:
-        type: string
-    type: object
-  version.Release:
-    properties:
-      archive:
-        type: string
-      commit:
-        type: string
-      manifest_sha256:
-        type: string
-      migrations:
-        properties:
-          sqlite:
-            items:
-              properties:
-                name:
-                  type: string
-                sha256:
-                  type: string
-              type: object
-            type: array
-        type: object
-      min_launcher:
-        type: integer
-      min_version:
-        type: string
-      notes:
-        type: string
-      platform:
-        type: string
-      published_at:
-        type: string
-      rollback_compatible:
-        type: boolean
-      runtime:
-        type: string
-      sha256:
-        type: string
-      size:
-        type: integer
-      source_branch:
-        type: string
-      version:
-        type: string
-    type: object
-  version.Target:
-    properties:
-      manifest_sha256:
-        type: string
-      version:
-        type: string
-    type: object
-  version.UpdateStatus:
-    properties:
-      checked_at:
-        type: string
-      checking:
-        type: boolean
-      combined:
-        type: boolean
-      current:
-        $ref: '#/definitions/version.Info'
-      jobs:
-        items:
-          $ref: '#/definitions/version.Job'
-        type: array
-      latest:
-        $ref: '#/definitions/version.Release'
-      managed:
-        type: boolean
-      state:
-        type: string
-      verified_at:
-        type: string
-    type: object
 info:
   contact: {}
   description: |-
@@ -1509,7 +1787,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/agent.callPage-application_Call'
+                  $ref: '#/definitions/v1.AICallsResponse'
               type: object
       security:
       - SessionCookie: []
@@ -1526,7 +1804,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/application.View'
+                  $ref: '#/definitions/v1.AISettingsResponse'
               type: object
       security:
       - SessionCookie: []
@@ -1547,7 +1825,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/application.Input'
+          $ref: '#/definitions/v1.AISettingsRequest'
       responses:
         "200":
           description: OK
@@ -1573,7 +1851,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/application.Draft'
+          $ref: '#/definitions/v1.SummaryRequest'
       responses:
         "200":
           description: OK
@@ -1604,7 +1882,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/application.Input'
+          $ref: '#/definitions/v1.AISettingsRequest'
       responses:
         "200":
           description: OK
@@ -1631,7 +1909,7 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/application.Usage'
+                    $ref: '#/definitions/v1.AIUsageResponse'
                   type: array
               type: object
       security:
@@ -1641,6 +1919,8 @@ paths:
       - agent
   /api/v1/admin/articles:
     get:
+      description: 默认 data 为数组。传 page=1 时 data 为 v1.ArticlePageResponse，包含 rows 数组和
+        total 总数。
       parameters:
       - description: Offset
         in: query
@@ -2189,13 +2469,20 @@ paths:
       - content
   /api/v1/admin/articles/batch:
     post:
+      consumes:
+      - application/json
       parameters:
       - description: 操作、文章标识及预期版本
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/content.BatchRequest'
+          $ref: '#/definitions/v1.ArticleBatchRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
@@ -2205,7 +2492,7 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/content.BatchResult'
+                    $ref: '#/definitions/v1.ArticleBatchResult'
                   type: array
               type: object
       security:
@@ -2287,7 +2574,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/application.Report'
+                  $ref: '#/definitions/v1.CallReportResponse'
               type: object
       security:
       - SessionCookie: []
@@ -2296,6 +2583,8 @@ paths:
       - agent
   /api/v1/admin/comments:
     get:
+      description: 默认 data 为数组。传 page=1 时 data 为 v1.CommentPageResponse，包含 rows 数组和
+        total 总数。
       parameters:
       - description: Offset
         in: query
@@ -2322,7 +2611,7 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/application.Comment'
+                    $ref: '#/definitions/v1.CommentResponse'
                   type: array
               type: object
       security:
@@ -2338,6 +2627,11 @@ paths:
         name: id
         required: true
         type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
@@ -2349,6 +2643,8 @@ paths:
       tags:
       - content
     patch:
+      consumes:
+      - application/json
       parameters:
       - description: id
         in: path
@@ -2360,7 +2656,12 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/application.Comment'
+          $ref: '#/definitions/v1.ModerateCommentRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
@@ -2381,7 +2682,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/application.Dashboard'
+                  $ref: '#/definitions/v1.DashboardResponse'
               type: object
       security:
       - SessionCookie: []
@@ -2792,7 +3093,7 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/application.FriendLink'
+                    $ref: '#/definitions/v1.FriendResponse'
                   type: array
               type: object
       security:
@@ -2801,13 +3102,20 @@ paths:
       tags:
       - content
     post:
+      consumes:
+      - application/json
       parameters:
       - description: 新增友链
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/content.FriendCreate'
+          $ref: '#/definitions/v1.FriendCreateRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
@@ -2816,7 +3124,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/application.FriendLink'
+                  $ref: '#/definitions/v1.FriendResponse'
               type: object
       security:
       - SessionCookie: []
@@ -2825,6 +3133,8 @@ paths:
       - content
   /api/v1/admin/links/{id}:
     delete:
+      consumes:
+      - application/json
       parameters:
       - description: 友链标识
         in: path
@@ -2836,7 +3146,12 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/content.FriendDelete'
+          $ref: '#/definitions/v1.FriendDeleteRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
@@ -2848,6 +3163,8 @@ paths:
       tags:
       - content
     patch:
+      consumes:
+      - application/json
       parameters:
       - description: 友链标识
         in: path
@@ -2859,7 +3176,12 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/application.FriendPatch'
+          $ref: '#/definitions/v1.FriendPatchRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
@@ -2868,7 +3190,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/application.FriendLink'
+                  $ref: '#/definitions/v1.FriendResponse'
               type: object
       security:
       - SessionCookie: []
@@ -2890,7 +3212,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/agent.Switch'
+          $ref: '#/definitions/v1.MCPSwitchRequest'
       responses:
         "200":
           description: OK
@@ -2924,7 +3246,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/agent.callPage-application_MCPLog'
+                  $ref: '#/definitions/v1.MCPCallsResponse'
               type: object
       security:
       - SessionCookie: []
@@ -2948,7 +3270,7 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/application.MCPChange'
+                    $ref: '#/definitions/v1.MCPChange'
                   type: array
               type: object
       security:
@@ -2967,7 +3289,7 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/application.MCPLog'
+                    $ref: '#/definitions/v1.MCPLog'
                   type: array
               type: object
       security:
@@ -2981,7 +3303,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.MCPTokensResponse'
+              type: object
       security:
       - SessionCookie: []
       summary: 列出访问令牌和权限
@@ -3001,7 +3328,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/application.Grant'
+          $ref: '#/definitions/v1.MCPGrantRequest'
       responses:
         "200":
           description: OK
@@ -3059,7 +3386,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/application.Grant'
+          $ref: '#/definitions/v1.MCPGrantRequest'
       responses:
         "200":
           description: OK
@@ -3091,7 +3418,7 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/application.MCPUsage'
+                    $ref: '#/definitions/v1.MCPUsage'
                   type: array
               type: object
       security:
@@ -3110,7 +3437,7 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/application.PageView'
+                    $ref: '#/definitions/v1.PageResponse'
                   type: array
               type: object
       security:
@@ -3119,13 +3446,20 @@ paths:
       tags:
       - content
     post:
+      consumes:
+      - application/json
       parameters:
       - description: 创建页面草稿
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/content.PageSave'
+          $ref: '#/definitions/v1.PageSaveRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
@@ -3134,7 +3468,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/application.PageView'
+                  $ref: '#/definitions/v1.PageResponse'
               type: object
       security:
       - SessionCookie: []
@@ -3143,6 +3477,8 @@ paths:
       - content
   /api/v1/admin/pages/{id}:
     delete:
+      consumes:
+      - application/json
       parameters:
       - description: 页面标识
         in: path
@@ -3154,7 +3490,12 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/content.PageAction'
+          $ref: '#/definitions/v1.PageActionRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
@@ -3163,7 +3504,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/application.PageView'
+                  $ref: '#/definitions/v1.PageResponse'
               type: object
       security:
       - SessionCookie: []
@@ -3189,7 +3530,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/application.PageView'
+                  $ref: '#/definitions/v1.PageResponse'
               type: object
       security:
       - SessionCookie: []
@@ -3197,6 +3538,8 @@ paths:
       tags:
       - content
     put:
+      consumes:
+      - application/json
       parameters:
       - description: 页面标识
         in: path
@@ -3208,7 +3551,12 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/content.PageSave'
+          $ref: '#/definitions/v1.PageSaveRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
@@ -3217,7 +3565,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/application.PageView'
+                  $ref: '#/definitions/v1.PageResponse'
               type: object
       security:
       - SessionCookie: []
@@ -3226,6 +3574,8 @@ paths:
       - content
   /api/v1/admin/pages/{id}/publish:
     post:
+      consumes:
+      - application/json
       parameters:
       - description: 页面标识
         in: path
@@ -3237,7 +3587,12 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/content.PageAction'
+          $ref: '#/definitions/v1.PageActionRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
@@ -3246,7 +3601,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/application.PageView'
+                  $ref: '#/definitions/v1.PageResponse'
               type: object
       security:
       - SessionCookie: []
@@ -3255,6 +3610,8 @@ paths:
       - content
   /api/v1/admin/pages/{id}/reset:
     post:
+      consumes:
+      - application/json
       parameters:
       - description: 内置页面标识
         in: path
@@ -3266,7 +3623,12 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/content.PageAction'
+          $ref: '#/definitions/v1.PageActionRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
@@ -3275,7 +3637,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/application.PageView'
+                  $ref: '#/definitions/v1.PageResponse'
               type: object
       security:
       - SessionCookie: []
@@ -3284,6 +3646,8 @@ paths:
       - content
   /api/v1/admin/pages/{id}/restore:
     post:
+      consumes:
+      - application/json
       parameters:
       - description: 页面标识
         in: path
@@ -3295,7 +3659,12 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/content.PageAction'
+          $ref: '#/definitions/v1.PageActionRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
@@ -3304,7 +3673,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/application.PageView'
+                  $ref: '#/definitions/v1.PageResponse'
               type: object
       security:
       - SessionCookie: []
@@ -3328,7 +3697,7 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/application.PageView'
+                    $ref: '#/definitions/v1.PageResponse'
                   type: array
               type: object
       security:
@@ -3338,6 +3707,8 @@ paths:
       - content
   /api/v1/admin/pages/{id}/unpublish:
     post:
+      consumes:
+      - application/json
       parameters:
       - description: 页面标识
         in: path
@@ -3349,7 +3720,12 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/content.PageAction'
+          $ref: '#/definitions/v1.PageActionRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
@@ -3358,7 +3734,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/application.PageView'
+                  $ref: '#/definitions/v1.PageResponse'
               type: object
       security:
       - SessionCookie: []
@@ -3386,7 +3762,16 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.SecurityEventResponse'
+                  type: array
+              type: object
+      security:
+      - SessionCookie: []
       summary: 分页查看安全事件
       tags:
       - identity
@@ -3398,7 +3783,14 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.SecurityOverviewResponse'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 查询安全概览
       tags:
       - identity
@@ -3410,7 +3802,14 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.SecurityPolicy'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 查询安全策略
       tags:
       - identity
@@ -3428,14 +3827,21 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/application.Policy'
+          $ref: '#/definitions/v1.SecurityPolicy'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.AffectedResponse'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 保存安全策略
       tags:
       - identity
@@ -3460,7 +3866,16 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.SecurityEventResponse'
+                  type: array
+              type: object
+      security:
+      - SessionCookie: []
       summary: 查询生效中的限制
       tags:
       - identity
@@ -3478,7 +3893,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/user.restrictionRequest'
+          $ref: '#/definitions/v1.RestrictionRequest'
       produces:
       - application/json
       responses:
@@ -3486,6 +3901,8 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
       summary: 临时封禁来源地址
       tags:
       - identity
@@ -3509,6 +3926,8 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
       summary: 解除指定限制
       tags:
       - identity
@@ -3532,6 +3951,8 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
       summary: 解除账号登录限制
       tags:
       - identity
@@ -3543,7 +3964,14 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.AuthSettings'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 读取第三方登录配置
       tags:
       - identity
@@ -3561,14 +3989,21 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/application.AuthSettings'
+          $ref: '#/definitions/v1.AuthSettings'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.AffectedResponse'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 保存第三方登录配置
       tags:
       - identity
@@ -3580,7 +4015,14 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.MailSettings'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 读取邮件服务配置
       tags:
       - identity
@@ -3598,14 +4040,21 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/contracts.MailSettings'
+          $ref: '#/definitions/v1.MailSettings'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.AffectedResponse'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 保存邮件服务配置
       tags:
       - identity
@@ -3624,7 +4073,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/user.mailTest'
+          $ref: '#/definitions/v1.MailTestRequest'
       produces:
       - application/json
       responses:
@@ -3632,6 +4081,8 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
       summary: 发送测试邮件
       tags:
       - identity
@@ -3712,6 +4163,11 @@ paths:
         name: slug
         required: true
         type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
@@ -3723,6 +4179,8 @@ paths:
       tags:
       - content
     patch:
+      consumes:
+      - application/json
       parameters:
       - description: kind
         in: path
@@ -3739,7 +4197,12 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/application.Term'
+          $ref: '#/definitions/v1.TermRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
@@ -3751,6 +4214,8 @@ paths:
       tags:
       - content
     post:
+      consumes:
+      - application/json
       parameters:
       - description: kind
         in: path
@@ -3767,7 +4232,12 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/application.Term'
+          $ref: '#/definitions/v1.TermRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
@@ -3788,7 +4258,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/version.UpdateStatus'
+                  $ref: '#/definitions/v1.UpdateStatusResponse'
               type: object
       security:
       - SessionCookie: []
@@ -3811,7 +4281,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/version.UpdateStatus'
+                  $ref: '#/definitions/v1.UpdateStatusResponse'
               type: object
       security:
       - SessionCookie: []
@@ -3833,7 +4303,7 @@ paths:
         name: target
         required: true
         schema:
-          $ref: '#/definitions/version.Target'
+          $ref: '#/definitions/v1.InstallRequest'
       responses:
         "202":
           description: Accepted
@@ -3842,7 +4312,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/version.Job'
+                  $ref: '#/definitions/v1.UpdateJobResponse'
               type: object
         "409":
           description: Conflict
@@ -3869,7 +4339,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/version.Job'
+                  $ref: '#/definitions/v1.UpdateJobResponse'
               type: object
       security:
       - SessionCookie: []
@@ -4122,7 +4592,14 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ReadersResponse'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 查询注册读者
       tags:
       - identity
@@ -4138,28 +4615,49 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ReaderResponse'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 查看读者
       tags:
       - identity
     patch:
+      consumes:
+      - application/json
       parameters:
       - description: 请求参数
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/application.ReaderEdit'
+          $ref: '#/definitions/v1.ReaderEditRequest'
       - description: 用户标识
         in: path
         name: id
+        required: true
+        type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
         required: true
         type: string
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ReaderActionResponse'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 编辑读者
       tags:
       - identity
@@ -4171,11 +4669,23 @@ paths:
         name: id
         required: true
         type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ReaderActionResponse'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 禁用账号
       tags:
       - identity
@@ -4187,11 +4697,23 @@ paths:
         name: id
         required: true
         type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ReaderActionResponse'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 启用账号
       tags:
       - identity
@@ -4203,11 +4725,23 @@ paths:
         name: id
         required: true
         type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ReaderActionResponse'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 注销读者会话
       tags:
       - identity
@@ -4219,11 +4753,23 @@ paths:
         name: id
         required: true
         type: string
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ReaderActionResponse'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 生成重置链接
       tags:
       - identity
@@ -4235,7 +4781,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.CSRFResponse'
+              type: object
         "408":
           description: Request was canceled
           schema:
@@ -4262,7 +4813,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/v1.EmailConfirmation'
+          $ref: '#/definitions/v1.EmailConfirmationRequest'
       produces:
       - application/json
       responses:
@@ -4295,7 +4846,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.LoginResponse'
+              type: object
         "408":
           description: Request was canceled
           schema:
@@ -4329,7 +4885,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.MessageResponse'
+              type: object
         "408":
           description: Request was canceled
           schema:
@@ -4357,7 +4918,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.MessageResponse'
+              type: object
         "408":
           description: Request was canceled
           schema:
@@ -4392,7 +4958,10 @@ paths:
       - description: code
         in: query
         name: code
-        required: true
+        type: string
+      - description: 平台返回的授权错误
+        in: query
+        name: error
         type: string
       produces:
       - application/json
@@ -4426,7 +4995,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.OAuthStartResponse'
+              type: object
       summary: 开始第三方登录
       tags:
       - identity
@@ -4438,7 +5012,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.AuthOptionsResponse'
+              type: object
       summary: 查询可用登录方式
       tags:
       - identity
@@ -4464,7 +5043,12 @@ paths:
         "202":
           description: Accepted
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.MessageResponse'
+              type: object
         "408":
           description: Request was canceled
           schema:
@@ -4502,7 +5086,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.MessageResponse'
+              type: object
         "408":
           description: Request was canceled
           schema:
@@ -4540,7 +5129,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.SessionTokenResponse'
+              type: object
         "408":
           description: Request was canceled
           schema:
@@ -4569,13 +5163,32 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/v1.ReaderRegistrationRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       produces:
       - application/json
       responses:
+        "200":
+          description: 待邮件验证
+          schema:
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.MessageResponse'
+              type: object
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.MessageResponse'
+              type: object
       summary: 注册普通读者
       tags:
       - identity
@@ -4594,14 +5207,14 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/application.Question'
+          $ref: '#/definitions/v1.ChatRequest'
       produces:
       - text/event-stream
       responses:
         "200":
-          description: SSE
+          description: SSE 每条 data 的 JSON 内容，依次为文本片段、最终来源或中断错误
           schema:
-            type: string
+            $ref: '#/definitions/v1.ChatEvent'
       summary: 流式站内问答，返回文本片段和文章出处
       tags:
       - agent
@@ -4611,7 +5224,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ChatConfigResponse'
+              type: object
       summary: 公开问答开关
       tags:
       - agent
@@ -4660,7 +5278,14 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.ArticleResponse'
+                  type: array
+              type: object
         "400":
           description: Bad Request
           schema:
@@ -4690,7 +5315,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ArticleResponse'
+              type: object
         "400":
           description: Bad Request
           schema:
@@ -4727,25 +5357,32 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/application.Comment'
+                    $ref: '#/definitions/v1.CommentResponse'
                   type: array
               type: object
       summary: 读取已审核评论
       tags:
       - content
     post:
+      consumes:
+      - application/json
       parameters:
       - description: slug
         in: path
         name: slug
         required: true
         type: string
-      - description: 提交待审评论
+      - description: 提交待审评论，访客需填写昵称，登录用户使用账号昵称
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/application.Comment'
+          $ref: '#/definitions/v1.CommentRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
@@ -4765,7 +5402,7 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/application.FriendLink'
+                    $ref: '#/definitions/v1.FriendResponse'
                   type: array
               type: object
       summary: 公开友链
@@ -4773,13 +5410,20 @@ paths:
       - content
   /api/v1/blog/links/applications:
     post:
+      consumes:
+      - application/json
       parameters:
       - description: 申请友链
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/application.FriendInput'
+          $ref: '#/definitions/v1.FriendRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
@@ -4799,7 +5443,7 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/application.PageView'
+                    $ref: '#/definitions/v1.PageResponse'
                   type: array
               type: object
       summary: 公开页面目录
@@ -4821,7 +5465,7 @@ paths:
             - $ref: '#/definitions/common.BaseResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/application.PageView'
+                  $ref: '#/definitions/v1.PageResponse'
               type: object
       summary: 公开页面内容
       tags:
@@ -4866,7 +5510,7 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/application.Term'
+                    $ref: '#/definitions/v1.TermResponse'
                   type: array
               type: object
       summary: 读取分类与标签
@@ -4888,7 +5532,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.PublicProfileResponse'
+              type: object
       summary: 查看个人主页
       tags:
       - identity
@@ -4900,11 +5549,15 @@ paths:
         name: name
         required: true
         type: string
+      produces:
+      - image/jpeg
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            type: file
+        "404":
+          description: 头像不存在
       summary: 查看头像
       tags:
       - identity
@@ -4961,6 +5614,17 @@ paths:
       tags:
       - media
   /api/v1/mcp:
+    get:
+      responses:
+        "405":
+          description: Method Not Allowed
+          schema:
+            type: string
+      security:
+      - MCPBearer: []
+      summary: 无状态 MCP 不提供独立事件流
+      tags:
+      - agent
     post:
       consumes:
       - application/json
@@ -4996,11 +5660,22 @@ paths:
         name: X-Upload-Proof
         required: true
         type: string
+      - description: 原始文件字节
+        in: body
+        name: body
+        required: true
+        schema:
+          type: string
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.MCPAssetResponse'
+              type: object
       security:
       - MCPBearer: []
       summary: 上传 MCP 文件原始字节
@@ -5014,7 +5689,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.UserResponse'
+              type: object
         "408":
           description: Request was canceled
           schema:
@@ -5038,30 +5718,51 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/v1.ProfileRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.MessageResponse'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 修改个人昵称
       tags:
       - identity
   /api/v1/users/me/avatar:
     post:
+      consumes:
+      - application/json
       parameters:
       - description: 请求参数
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/user.avatarRequest'
+          $ref: '#/definitions/v1.AvatarRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
           schema:
             $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
       summary: 更新头像
       tags:
       - identity
@@ -5088,6 +5789,8 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
       summary: 发送邮箱验证邮件
       tags:
       - identity
@@ -5099,7 +5802,14 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.IdentitiesResponse'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 查询登录凭据状态
       tags:
       - identity
@@ -5127,7 +5837,14 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.SessionTokenResponse'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 解除第三方绑定
       tags:
       - identity
@@ -5155,7 +5872,14 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.OAuthStartResponse'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 绑定第三方账号
       tags:
       - identity
@@ -5183,7 +5907,14 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.OAuthStartResponse'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 通过已绑定平台验证身份
       tags:
       - identity
@@ -5209,7 +5940,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.SessionTokenResponse'
+              type: object
         "408":
           description: Request was canceled
           schema:
@@ -5249,7 +5985,14 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.SessionTokenResponse'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 设置首次密码
       tags:
       - identity
@@ -5259,23 +6002,39 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ReaderResponse'
+              type: object
+      security:
+      - SessionCookie: []
       summary: 查看本人资料
       tags:
       - identity
     put:
+      consumes:
+      - application/json
       parameters:
       - description: 请求参数
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/application.ProfileUpdate'
+          $ref: '#/definitions/v1.ProfileUpdateRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK
           schema:
             $ref: '#/definitions/common.BaseResponse'
+      security:
+      - SessionCookie: []
       summary: 设置资料与可见性
       tags:
       - identity
@@ -5287,7 +6046,16 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.SecurityEventResponse'
+                  type: array
+              type: object
+      security:
+      - SessionCookie: []
       summary: 查看个人安全记录
       tags:
       - identity
@@ -5299,7 +6067,14 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1.SessionResponse'
+                  type: array
+              type: object
         "408":
           description: Request was canceled
           schema:
@@ -5332,7 +6107,12 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.BaseResponse'
+            allOf:
+            - $ref: '#/definitions/common.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.MessageResponse'
+              type: object
         "408":
           description: Request was canceled
           schema:
@@ -5348,6 +6128,8 @@ paths:
       - identity
   /api/v1/users/me/username:
     post:
+      consumes:
+      - application/json
       parameters:
       - description: 用户名和版本
         in: body
@@ -5355,6 +6137,11 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/v1.SetUsernameRequest'
+      - description: CSRF token
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
       responses:
         "200":
           description: OK

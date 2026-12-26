@@ -49,13 +49,6 @@ func principal(c *gin.Context) id.Session {
 	p, _ := mw.CurrentPrincipal(c)
 	return id.Session{ID: p.SessionID, UserID: p.UserID, AuthTime: p.AuthTime}
 }
-func reply(c *gin.Context, v any, e error) {
-	if e != nil {
-		fail(c, e)
-		return
-	}
-	common.Success(c, v)
-}
 func accessRoutes(public, auth *gin.RouterGroup, s *id.Service, owners *org.Service, l *mw.IdentityLimiter, cfg config.IdentityConfig) {
 	if !s.AccessEnabled() {
 		return
@@ -78,11 +71,11 @@ func accessRoutes(public, auth *gin.RouterGroup, s *id.Service, owners *org.Serv
 				enabled = append(enabled, key)
 			}
 		}
-		common.Success(c, gin.H{"providers": enabled, "mail": m.Enabled, "recovery": m.Enabled && m.Recovery, "verify": m.Enabled && m.Verify})
+		common.Success(c, v1.AuthOptionsResponse{Providers: enabled, Mail: m.Enabled, Recovery: m.Enabled && m.Recovery, Verify: m.Enabled && m.Verify})
 	})
 	auth.GET("/users/me/identities", func(c *gin.Context) {
 		b, p, v, e := s.Identities(c.Request.Context(), principal(c).UserID)
-		reply(c, gin.H{"bound": b, "password": p, "verified": v}, e)
+		common.Result(c, fail, v1.IdentitiesResponse{Bound: b, Password: p, Verified: v}, e)
 	})
 	auth.POST("/users/me/email/verify", l.Limit("identity-verify", 10, 5, time.Hour, time.Hour, time.Minute), func(c *gin.Context) {
 		var in v1.EmailRequest
@@ -99,15 +92,15 @@ func accessRoutes(public, auth *gin.RouterGroup, s *id.Service, owners *org.Serv
 			fail(c, id.ErrReauthenticationRequired)
 			return
 		}
-		reply(c, nil, s.VerifyAddress(c.Request.Context(), current.UserID, in.Email, "", ""))
+		common.Result(c, fail, nil, s.VerifyAddress(c.Request.Context(), current.UserID, in.Email, "", ""))
 	})
 	public.POST("/auth/email/confirm", l.RateLimit("identity-reset-complete", 20, time.Hour, nil), func(c *gin.Context) {
-		var in v1.EmailConfirmation
+		var in v1.EmailConfirmationRequest
 		if !common.DecodeJSON(c, &in) {
 			return
 		}
 		u, _, _ := s.InspectSession(c.Request.Context(), optionalCookie(c, mw.SessionCookie))
-		reply(c, nil, s.ConfirmAddress(c.Request.Context(), in.Token, u.ID, in.Password))
+		common.Result(c, fail, nil, s.ConfirmAddress(c.Request.Context(), in.Token, u.ID, in.Password))
 	})
 	finish := func(c *gin.Context, r id.AuthenticationResult, e error, kind string) {
 		if e != nil {
@@ -116,7 +109,7 @@ func accessRoutes(public, auth *gin.RouterGroup, s *id.Service, owners *org.Serv
 		}
 		trackSession(c, s, r, kind, "")
 		setSessionCookies(c, cfg, r)
-		common.Success(c, gin.H{"csrf_token": r.CSRFToken})
+		common.Success(c, v1.SessionTokenResponse{CSRFToken: r.CSRFToken})
 	}
 	auth.POST("/users/me/password/set", l.RateLimit("identity-password-change", 20, 15*time.Minute, nil), l.RateLimit("user-password", 10, 15*time.Minute, func(c *gin.Context) string { return principal(c).UserID }), func(c *gin.Context) {
 		var in v1.ReauthenticateRequest
@@ -140,7 +133,7 @@ func accessRoutes(public, auth *gin.RouterGroup, s *id.Service, owners *org.Serv
 				return
 			}
 			setCookie(c, cfg, mw.OAuthFlowCookie, browser, int(id.OAuthFlowTTL.Seconds()), true)
-			common.Success(c, gin.H{"url": url})
+			common.Success(c, v1.OAuthStartResponse{URL: url})
 		}
 	}
 	public.POST("/auth/oauth/:provider/start", l.RateLimit("oauth-start", 30, time.Minute, nil), begin(id.OAuthLogin))
@@ -181,7 +174,7 @@ func accessRoutes(public, auth *gin.RouterGroup, s *id.Service, owners *org.Serv
 	})
 	auth.GET("/users/me/security-events", func(c *gin.Context) {
 		rows, e := s.Events(c.Request.Context(), id.EventFilter{User: principal(c).UserID}, true)
-		reply(c, rows, e)
+		common.Result(c, fail, common.MapSlice(rows, eventResponse), e)
 	})
 	admin := auth.Group("/admin", mw.SiteOwner(owners), func(c *gin.Context) {
 		if c.Request.Method != "GET" && !s.Recent(c.Request.Context(), principal(c), true) {
@@ -191,53 +184,67 @@ func accessRoutes(public, auth *gin.RouterGroup, s *id.Service, owners *org.Serv
 		}
 		c.Next()
 	})
-	admin.GET("/settings/mail", func(c *gin.Context) { v, e := s.Mail().Settings(c.Request.Context()); reply(c, v, e) })
+	admin.GET("/settings/mail", func(c *gin.Context) {
+		v, e := s.Mail().Settings(c.Request.Context())
+		v.Password = ""
+		common.Result(c, fail, v1.MailSettings(v), e)
+	})
 	admin.PUT("/settings/mail", func(c *gin.Context) {
-		var v n.MailSettings
+		var v v1.MailSettings
 		if !common.DecodeJSON(c, &v) {
 			return
 		}
-		if e := s.Mail().Save(c.Request.Context(), v); e != nil {
+		if e := s.Mail().Save(c.Request.Context(), n.MailSettings(v)); e != nil {
 			fail(c, id.ErrConflict)
 			return
 		}
 		auditConfig(c, s, "mail")
 	})
 	admin.POST("/settings/mail/test", l.RateLimit("mail-test", 5, time.Hour, nil), func(c *gin.Context) {
-		var in mailTest
+		var in v1.MailTestRequest
 		if !common.DecodeJSON(c, &in) {
 			return
 		}
-		if e := s.Mail().Test(c.Request.Context(), in.Settings, in.To); e != nil {
+		if e := s.Mail().Test(c.Request.Context(), n.MailSettings(in.Settings), in.To); e != nil {
 			common.Fail(c, common.NewBadRequest("SMTP test failed", nil))
 			return
 		}
 		common.Success(c, nil)
 	})
-	admin.GET("/settings/auth", func(c *gin.Context) { v, e := s.AuthSettings(c.Request.Context()); reply(c, v, e) })
+	admin.GET("/settings/auth", func(c *gin.Context) {
+		v, e := s.AuthSettings(c.Request.Context())
+		common.Result(c, fail, authResponse(v), e)
+	})
 	admin.PUT("/settings/auth", func(c *gin.Context) {
-		var v id.AuthSettings
+		var v v1.AuthSettings
 		if !common.DecodeJSON(c, &v) {
 			return
 		}
-		num, e := s.SaveAuth(c.Request.Context(), v)
+		settings := id.AuthSettings{Version: v.Version, Ready: v.Ready, Force: v.Force, Channels: make(map[string]id.Channel, len(v.Channels))}
+		for key, ch := range v.Channels {
+			settings.Channels[key] = id.Channel(ch)
+		}
+		num, e := s.SaveAuth(c.Request.Context(), settings)
 		if e != nil {
 			fail(c, e)
 			return
 		}
 		if num > 0 {
-			common.Success(c, gin.H{"affected": num})
+			common.Success(c, v1.AffectedResponse{Affected: num})
 			return
 		}
 		auditConfig(c, s, "oauth")
 	})
-	admin.GET("/security/policy", func(c *gin.Context) { p, e := s.Policy(c.Request.Context()); reply(c, p, e) })
+	admin.GET("/security/policy", func(c *gin.Context) {
+		p, e := s.Policy(c.Request.Context())
+		common.Result(c, fail, v1.SecurityPolicy(p), e)
+	})
 	admin.PUT("/security/policy", func(c *gin.Context) {
-		var p id.Policy
+		var p v1.SecurityPolicy
 		if !common.DecodeJSON(c, &p) {
 			return
 		}
-		if e := s.SavePolicy(c.Request.Context(), p); e != nil {
+		if e := s.SavePolicy(c.Request.Context(), id.Policy(p)); e != nil {
 			fail(c, e)
 			return
 		}
@@ -246,7 +253,7 @@ func accessRoutes(public, auth *gin.RouterGroup, s *id.Service, owners *org.Serv
 	admin.GET("/security/overview", func(c *gin.Context) {
 		v, e := s.Overview(c.Request.Context())
 		memory, proxy := s.Deployment()
-		reply(c, gin.H{"counts": v, "memory": memory, "proxy": proxy, "ip": mw.SourceIP(c)}, e)
+		common.Result(c, fail, v1.SecurityOverviewResponse{Counts: v, Memory: memory, Proxy: proxy, IP: mw.SourceIP(c)}, e)
 	})
 	for _, path := range []string{"events", "restrictions"} {
 		admin.GET("/security/"+path, func(c *gin.Context) {
@@ -256,35 +263,36 @@ func accessRoutes(public, auth *gin.RouterGroup, s *id.Service, owners *org.Serv
 				return
 			}
 			rows, e := s.Events(c.Request.Context(), id.EventFilter{Active: path == "restrictions", Query: c.Query("q"), Kind: c.Query("kind"), Offset: offset}, false)
-			reply(c, rows, e)
+			common.Result(c, fail, common.MapSlice(rows, eventResponse), e)
 		})
 	}
 	admin.POST("/security/restrictions", func(c *gin.Context) {
-		var in restrictionRequest
+		var in v1.RestrictionRequest
 		if !common.DecodeJSON(c, &in) {
 			return
 		}
-		reply(c, nil, s.Ban(c.Request.Context(), principal(c).UserID, source(c), in.IP, in.Reason, in.Minutes))
+		common.Result(c, fail, nil, s.Ban(c.Request.Context(), principal(c).UserID, source(c), in.IP, in.Reason, in.Minutes))
 	})
 	admin.DELETE("/security/restrictions/:id", func(c *gin.Context) {
-		reply(c, nil, s.Unlock(c.Request.Context(), principal(c).UserID, source(c), c.Param("id"), ""))
+		common.Result(c, fail, nil, s.Unlock(c.Request.Context(), principal(c).UserID, source(c), c.Param("id"), ""))
 	})
 	admin.POST("/security/users/:id/unlock", func(c *gin.Context) {
-		reply(c, nil, s.Unlock(c.Request.Context(), principal(c).UserID, source(c), "", c.Param("id")))
+		common.Result(c, fail, nil, s.Unlock(c.Request.Context(), principal(c).UserID, source(c), "", c.Param("id")))
 	})
 }
 func auditConfig(c *gin.Context, s *id.Service, kind string) {
 	s.Track(c.Request.Context(), source(c), id.SecurityEvent{Actor: principal(c).UserID, Kind: "configuration", Detail: kind})
-	common.Success(c, gin.H{"affected": 0})
+	common.Success(c, v1.AffectedResponse{})
 }
 
-type mailTest struct {
-	Settings n.MailSettings `json:"Settings"`
-	To       string         `json:"To"`
+func authResponse(v id.AuthSettings) v1.AuthSettings {
+	out := v1.AuthSettings{Version: v.Version, Ready: v.Ready, Force: v.Force, Channels: make(map[string]v1.AuthChannel, len(v.Channels))}
+	for key, ch := range v.Channels {
+		out.Channels[key] = v1.AuthChannel{Enabled: ch.Enabled, HasSecret: ch.HasSecret, ClientID: ch.ClientID, Callback: ch.Callback}
+	}
+	return out
 }
 
-type restrictionRequest struct {
-	IP      string `json:"IP"`
-	Reason  string `json:"Reason"`
-	Minutes int    `json:"Minutes"`
+func eventResponse(v id.SecurityEvent) v1.SecurityEventResponse {
+	return v1.SecurityEventResponse{ID: v.ID, UserID: v.UserID, IP: v.IP, Device: v.Device, Kind: v.Kind, Level: v.Level, Detail: v.Detail, Actor: v.Actor, Created: v.Created, UntilAt: v.UntilAt}
 }

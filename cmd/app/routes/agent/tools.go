@@ -247,9 +247,16 @@ func (a *access) server() *mcp.Server {
 		})
 	}
 	add(s, a, "read", "terms", "查询标签和分类", func(ctx context.Context, _ struct{}) (any, error) { return c.Terms(ctx) })
-	for _, op := range []struct{ scope, name, method, desc string }{{"write", "create_term", "POST", "创建"}, {"write", "update_term", "PATCH", "修改"}, {"delete", "delete_term", "DELETE", "删除"}} {
+	for _, op := range []struct {
+		scope, name, desc string
+		action            content.TermAction
+	}{
+		{"write", "create_term", "创建", content.CreateTerm},
+		{"write", "update_term", "修改", content.UpdateTerm},
+		{"delete", "delete_term", "删除", content.DeleteTerm},
+	} {
 		add(s, a, op.scope, op.name, op.desc+"分类 categories 或标签 tags，保留已有 slug", func(ctx context.Context, p content.Term) (any, error) {
-			return toolResult{nil, p}, c.SaveTerm(ctx, p, op.method)
+			return toolResult{nil, p}, c.SaveTerm(ctx, p, op.action)
 		})
 	}
 	add(s, a, "read", "comments", "分页查询评论和审核状态", func(ctx context.Context, p struct {

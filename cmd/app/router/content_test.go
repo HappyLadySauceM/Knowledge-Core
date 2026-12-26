@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -58,6 +59,63 @@ func TestContentOwnerAndVersionHTTPContracts(t *testing.T) {
 		routes.Engine.ServeHTTP(response, req)
 		return response
 	}
+	t.Run("term actions", func(t *testing.T) {
+		const path = "/api/v1/admin/terms/tags/notes"
+		for _, step := range []struct{ method, body string }{
+			{"POST", `{"name":"Notes"}`},
+			{"PATCH", `{"name":"Edited","priority":1}`},
+		} {
+			if rec := call(step.method, path, step.body); rec.Code != 200 {
+				t.Fatal(step.method, rec.Code, rec.Body)
+			}
+		}
+		rec := call("GET", "/api/v1/blog/terms", "")
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"slug":"notes"`) || !strings.Contains(rec.Body.String(), `"name":"Edited"`) {
+			t.Fatal(rec.Code, rec.Body)
+		}
+		if rec = call("DELETE", path, ""); rec.Code != 200 {
+			t.Fatal(rec.Code, rec.Body)
+		}
+		if rec = call("GET", "/api/v1/blog/terms", ""); rec.Code != 200 || strings.Contains(rec.Body.String(), `"slug":"notes"`) {
+			t.Fatal(rec.Code, rec.Body)
+		}
+	})
+	t.Run("comment contract", func(t *testing.T) {
+		article, err := service.Content.Create(context.Background(), content.ArticleCommand{ActorID: owner.UserID, OrganizationID: owner.OrganizationID, Title: "Discussion", Slug: "discussion", Visibility: "private"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rec := call("POST", "/api/v1/admin/articles/"+article.ID+"/publish", `{"expected_revision":1}`); rec.Code != 200 {
+			t.Fatal(rec.Code, rec.Body)
+		}
+		const path = "/api/v1/blog/articles/discussion/comments"
+		if rec := call("POST", path, `{"nickname":"other","body":"hello"}`); rec.Code != 200 {
+			t.Fatal(rec.Code, rec.Body)
+		}
+		rec := call("GET", "/api/v1/admin/comments?page=1&status=pending", "")
+		var page struct {
+			Data struct {
+				Rows  []map[string]any `json:"rows"`
+				Total int              `json:"total"`
+			}
+		}
+		if err = json.Unmarshal(rec.Body.Bytes(), &page); err != nil || rec.Code != 200 || page.Data.Total != 1 || len(page.Data.Rows) != 1 {
+			t.Fatal(err, rec.Body)
+		}
+		row := page.Data.Rows[0]
+		id, ok := row["id"].(string)
+		if !ok || row["nickname"] != "Owner" || row["body"] != "hello" || row["title"] != "Discussion" || row["status"] != "pending" {
+			t.Fatal(row)
+		}
+		if rec = call("PATCH", "/api/v1/admin/comments/"+id, `{"status":"approved","reply":"thanks"}`); rec.Code != 200 {
+			t.Fatal(rec.Code, rec.Body)
+		}
+		rec = call("GET", path, "")
+		var public struct{ Data []map[string]any }
+		if err = json.Unmarshal(rec.Body.Bytes(), &public); err != nil || rec.Code != 200 || len(public.Data) != 1 || public.Data[0]["reply"] != "thanks" || public.Data[0]["status"] != "approved" || strings.Contains(rec.Body.String(), owner.UserID) {
+			t.Fatal(err, rec.Body)
+		}
+	})
 	sitePath := "/api/v1/admin/site"
 	for _, bad := range []string{`{"ga_enabled":true}`, `{"measurement_id":"<script>"}`, `{"same_as":["javascript:alert(1)"]}`, `{"google_verification":"<meta>"}`, `{"title_template":"{unknown}"}`} {
 		if r := call("PUT", sitePath, `{"title":"KnowledgeCore","expected_version":1,"discovery":`+bad+`}`); r.Code != 400 {

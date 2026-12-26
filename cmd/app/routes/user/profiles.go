@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/middleware"
+	v1 "github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/api/v1"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
 	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
@@ -14,13 +15,6 @@ import (
 	"time"
 )
 
-type avatarRequest struct {
-	Version int64  `json:"version"`
-	Image   string `json:"image"`
-}
-
-// cleanAvatar bounds decoding and strips embedded metadata.
-// cleanAvatar 限制解码尺寸，重新编码以移除附带元数据。
 func cleanAvatar(raw string) (string, bool) {
 	if raw == "" {
 		return "", true
@@ -49,34 +43,29 @@ func cleanAvatar(raw string) (string, bool) {
 }
 
 func profiles(api, auth *gin.RouterGroup, s *identity.Service, owners *organization.Service, limit *middleware.IdentityLimiter) {
-	reply := func(c *gin.Context, v any, e error) {
-		if e != nil {
-			fail(c, e)
-			return
-		}
-		common.Success(c, v)
-	}
 	invalid := func(c *gin.Context) { common.Fail(c, common.NewBadRequest("invalid profile", nil)) }
 	auth.GET("/users/me/profile", func(c *gin.Context) {
 		p, _ := middleware.CurrentPrincipal(c)
 		r, e := s.Reader(c.Request.Context(), p.UserID, false)
-		reply(c, r, e)
+		common.Result(c, fail, readerResponse(r), e)
 	})
 	auth.PUT("/users/me/profile", limit.RateLimit("profile-write", 30, time.Minute, nil), func(c *gin.Context) {
 		p, _ := middleware.CurrentPrincipal(c)
-		var in identity.ProfileUpdate
+		var in v1.ProfileUpdateRequest
 		if !common.DecodeJSON(c, &in) {
 			return
 		}
-		if !in.Info.Validate() {
+		info := identity.Profile{Bio: in.Info.Bio, BioVisibility: in.Info.BioVisibility, Website: in.Info.Website, WebsiteName: in.Info.WebsiteName, WebsiteVisibility: in.Info.WebsiteVisibility,
+			Links: common.MapSlice(in.Info.Links, func(v v1.ProfileLink) identity.Social { return identity.Social(v) })}
+		if !info.Validate() {
 			invalid(c)
 			return
 		}
-		reply(c, nil, s.SaveProfile(c.Request.Context(), p.UserID, in.Version, &in.Info, nil, in.DisplayName))
+		common.Result(c, fail, nil, s.SaveProfile(c.Request.Context(), p.UserID, in.Version, &info, nil, in.DisplayName))
 	})
 	auth.POST("/users/me/avatar", limit.RateLimit("avatar-write", 10, time.Minute, nil), func(c *gin.Context) {
 		p, _ := middleware.CurrentPrincipal(c)
-		var in avatarRequest
+		var in v1.AvatarRequest
 		if !common.DecodeJSON(c, &in) {
 			return
 		}
@@ -85,7 +74,7 @@ func profiles(api, auth *gin.RouterGroup, s *identity.Service, owners *organizat
 			invalid(c)
 			return
 		}
-		reply(c, nil, s.SaveProfile(c.Request.Context(), p.UserID, in.Version, nil, &avatar, nil))
+		common.Result(c, fail, nil, s.SaveProfile(c.Request.Context(), p.UserID, in.Version, nil, &avatar, nil))
 	})
 	pub := api.Group("/blog/users", middleware.NoStore())
 	pub.GET("/:name", func(c *gin.Context) {
@@ -96,7 +85,7 @@ func profiles(api, auth *gin.RouterGroup, s *identity.Service, owners *organizat
 			}
 		}
 		r, e := s.PublicProfile(c.Request.Context(), c.Param("name"), viewer)
-		reply(c, r, e)
+		common.Result(c, fail, v1.PublicProfileResponse{Username: r.Username, DisplayName: r.DisplayName, Avatar: r.Avatar, Bio: r.Bio, Website: r.Website, WebsiteName: r.WebsiteName, Links: common.MapSlice(r.Links, profileLink)}, e)
 	})
 	pub.GET("/:name/avatar", func(c *gin.Context) {
 		r, e := s.PublicProfile(c.Request.Context(), c.Param("name"), "")
@@ -120,9 +109,12 @@ func profiles(api, auth *gin.RouterGroup, s *identity.Service, owners *organizat
 			return
 		}
 		result, e := s.Readers(c.Request.Context(), c.Query("q"), status, c.Query("sort") == "oldest", offset)
-		reply(c, result, e)
+		common.Result(c, fail, v1.ReadersResponse{Rows: common.MapSlice(result.Rows, readerResponse), Total: result.Total, Registered: result.Registered, Disabled: result.Disabled}, e)
 	})
-	admin.GET("/:id", func(c *gin.Context) { r, e := s.Reader(c.Request.Context(), c.Param("id"), true); reply(c, r, e) })
+	admin.GET("/:id", func(c *gin.Context) {
+		r, e := s.Reader(c.Request.Context(), c.Param("id"), true)
+		common.Result(c, fail, readerResponse(r), e)
+	})
 	for _, action := range []string{"edit", "disable", "enable", "logout-all", "reset-password"} {
 		method, path := "POST", "/:id/"+action
 		if action == "edit" {
@@ -130,12 +122,20 @@ func profiles(api, auth *gin.RouterGroup, s *identity.Service, owners *organizat
 		}
 		admin.Handle(method, path, limit.RateLimit("admin-reader-"+action, 30, time.Minute, nil), func(c *gin.Context) {
 			p, _ := middleware.CurrentPrincipal(c)
-			var in identity.ReaderEdit
+			var in v1.ReaderEditRequest
 			if action == "edit" && !common.DecodeJSON(c, &in) {
 				return
 			}
-			link, e := s.ManageReader(c.Request.Context(), p.UserID, c.Param("id"), action, in)
-			reply(c, gin.H{"link": link}, e)
+			link, e := s.ManageReader(c.Request.Context(), p.UserID, c.Param("id"), action, identity.ReaderEdit(in))
+			common.Result(c, fail, v1.ReaderActionResponse{Link: link}, e)
 		})
 	}
+}
+
+func profileLink(v identity.Social) v1.ProfileLink { return v1.ProfileLink(v) }
+
+func readerResponse(r identity.Reader) v1.ReaderResponse {
+	p := r.Info
+	return v1.ReaderResponse{ID: r.ID, Username: r.Username, Email: r.Email, DisplayName: r.DisplayName, Status: r.Status, CreatedAt: r.CreatedAt, LastLogin: r.LastLogin, Avatar: r.Avatar, Version: r.Version,
+		Info: v1.ProfileFields{Bio: p.Bio, BioVisibility: p.BioVisibility, Website: p.Website, WebsiteName: p.WebsiteName, WebsiteVisibility: p.WebsiteVisibility, Links: common.MapSlice(p.Links, profileLink)}}
 }

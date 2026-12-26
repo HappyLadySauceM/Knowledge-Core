@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	v1 "github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/api/v1"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
 	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 
@@ -300,10 +301,7 @@ func RateLimitIdentity(cache ephemeral.Store, prefix string, ipLimit, accountLim
 			return
 		}
 		c.Request.Body = io.NopCloser(bytes.NewReader(body))
-		var request struct {
-			Email      string `json:"email"`
-			Identifier string `json:"identifier"`
-		}
+		var request v1.IdentityRateFields
 		if err := json.Unmarshal(body, &request); err != nil {
 			common.Fail(c, common.NewBadRequest("invalid request body", err))
 			c.Abort()

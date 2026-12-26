@@ -9,6 +9,14 @@ import (
 	"unicode/utf8"
 )
 
+type TermAction uint8
+
+const (
+	CreateTerm TermAction = iota + 1
+	UpdateTerm
+	DeleteTerm
+)
+
 type Term struct {
 	Color    string `json:"color"`
 	Icon     string `json:"icon"`
@@ -19,7 +27,7 @@ type Term struct {
 }
 type Comment struct {
 	AuthorID  string    `json:"-"`
-	Title     string    `json:"title,omitempty" gorm:"->"`
+	Title     string    `json:"title,omitempty"`
 	ID        string    `json:"id"`
 	ArticleID string    `json:"article_id"`
 	Nickname  string    `json:"nickname"`
@@ -35,22 +43,25 @@ type BlogRepository interface {
 	DeleteFriend(context.Context, string, int64) error
 	Friend(context.Context, string) (FriendLink, error)
 	Terms(context.Context) ([]Term, error)
-	SaveTerm(context.Context, Term, string) error
+	SaveTerm(context.Context, Term, TermAction) error
 	Comments(context.Context, string, int) ([]Comment, error)
 	AddComment(context.Context, string, Comment) error
 	Moderate(context.Context, string, string, string) error
 }
 
 func (s *Service) Terms(ctx context.Context) ([]Term, error) { return s.public.Terms(ctx) }
-func (s *Service) SaveTerm(ctx context.Context, v Term, method string) error {
+func (s *Service) SaveTerm(ctx context.Context, v Term, action TermAction) error {
+	if action != CreateTerm && action != UpdateTerm && action != DeleteTerm {
+		return ErrInvalid
+	}
 	v.Name = strings.TrimSpace(v.Name)
 	if !domain.ValidTermStyle(v.Color, v.Icon, v.Priority) {
 		return ErrInvalid
 	}
-	if (v.Kind != "tags" && v.Kind != "categories") || !domain.TermSlug(v.Slug) || (method != "DELETE" && (v.Name == "" || utf8.RuneCountInString(v.Name) > 40)) {
+	if (v.Kind != "tags" && v.Kind != "categories") || !domain.TermSlug(v.Slug) || (action != DeleteTerm && (v.Name == "" || utf8.RuneCountInString(v.Name) > 40)) {
 		return ErrInvalid
 	}
-	return s.public.SaveTerm(ctx, v, method)
+	return s.public.SaveTerm(ctx, v, action)
 }
 func (s *Service) Comments(ctx context.Context, slug string, offset int) ([]Comment, error) {
 	if offset < 0 {

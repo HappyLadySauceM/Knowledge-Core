@@ -2,6 +2,7 @@ package system
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/HappyLadySauceM/Knowledge-Core/pkg/version"
 	"github.com/gin-gonic/gin"
 )
 
@@ -78,4 +80,23 @@ func serveReady(engine *gin.Engine) *httptest.ResponseRecorder {
 	recorder := httptest.NewRecorder()
 	engine.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	return recorder
+}
+
+func TestReleaseResponsePreservesMigrationList(t *testing.T) {
+	if releaseResponse(nil) != nil {
+		t.Fatal("missing release must stay absent")
+	}
+	for _, rows := range []string{`null`, `[]`, `[{"name":"001.sql","sha256":"digest"}]`} {
+		var release version.Release
+		if err := json.Unmarshal([]byte(`{"version":"v1.2.3","migrations":{"sqlite":`+rows+`}}`), &release); err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(releaseResponse(&release))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), `"migrations":{"sqlite":`+rows+`}`) || !strings.Contains(string(data), `"version":"v1.2.3"`) {
+			t.Fatalf("unexpected release: %s", data)
+		}
+	}
 }

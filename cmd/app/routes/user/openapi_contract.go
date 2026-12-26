@@ -3,7 +3,6 @@ package user
 import (
 	v1 "github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/api/v1"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
-	identity "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
 )
 
 var _ common.BaseResponse
@@ -15,7 +14,7 @@ var _ common.BaseResponse
 // @Summary 获取 CSRF 令牌
 // @Tags identity
 // @Produce json
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=v1.CSRFResponse}
 // @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
 // @Router /api/v1/auth/csrf [get]
@@ -28,7 +27,7 @@ func csrfContract() {}
 // @Produce json
 // @Param request body v1.LoginRequest true "Verified account credentials"
 // @Param X-CSRF-Token header string true "Token returned by GET /auth/csrf"
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=v1.LoginResponse}
 // @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
 // @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
@@ -41,7 +40,7 @@ func loginContract(_ v1.LoginRequest) {}
 // @Tags identity
 // @Produce json
 // @Param X-CSRF-Token header string true "Current CSRF token"
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=v1.MessageResponse}
 // @Security SessionCookie
 // @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
@@ -53,7 +52,7 @@ func logoutContract() {}
 // @Tags identity
 // @Produce json
 // @Param X-CSRF-Token header string true "Current CSRF token"
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=v1.MessageResponse}
 // @Security SessionCookie
 // @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
@@ -67,7 +66,7 @@ func logoutAllContract() {}
 // @Produce json
 // @Param request body v1.EmailRequest true "Account email address"
 // @Param X-CSRF-Token header string true "Token returned by GET /auth/csrf"
-// @Success 202 {object} common.BaseResponse
+// @Success 202 {object} common.BaseResponse{data=v1.MessageResponse}
 // @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
 // @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
@@ -81,7 +80,7 @@ func forgotPasswordContract(_ v1.EmailRequest) {}
 // @Produce json
 // @Param request body v1.PasswordResetRequest true "Reset token and new password"
 // @Param X-CSRF-Token header string true "Token returned by GET /auth/csrf"
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=v1.MessageResponse}
 // @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
 // @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
@@ -95,7 +94,7 @@ func resetPasswordContract(_ v1.PasswordResetRequest) {}
 // @Produce json
 // @Param request body v1.ChangePasswordRequest true "Current and new password"
 // @Param X-CSRF-Token header string true "Current CSRF token"
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=v1.SessionTokenResponse}
 // @Security SessionCookie
 // @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
 // @Failure 408 {object} common.BaseResponse "Request was canceled"
@@ -107,7 +106,7 @@ func changePasswordContract(_ v1.ChangePasswordRequest) {}
 // @Summary 获取当前用户
 // @Tags identity
 // @Produce json
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=v1.UserResponse}
 // @Security SessionCookie
 // @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
@@ -118,7 +117,7 @@ func currentUserContract() {}
 // @Summary 列出有效浏览器会话
 // @Tags identity
 // @Produce json
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=[]v1.SessionResponse}
 // @Security SessionCookie
 // @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
@@ -131,7 +130,7 @@ func listSessionsContract() {}
 // @Produce json
 // @Param id path string true "Session ID"
 // @Param X-CSRF-Token header string true "Current CSRF token"
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=v1.MessageResponse}
 // @Security SessionCookie
 // @Failure 408 {object} common.BaseResponse "Request was canceled"
 // @Failure 504 {object} common.BaseResponse "Request deadline exceeded"
@@ -145,7 +144,7 @@ func revokeSessionContract() {}
 // @Produce json
 // @Param request body v1.ReauthenticateRequest true "Current password"
 // @Param X-CSRF-Token header string true "Current CSRF token"
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=v1.SessionTokenResponse}
 // @Security SessionCookie
 // @Failure 413 {object} common.BaseResponse "Request body exceeds the allowed limit"
 // @Failure 408 {object} common.BaseResponse "Request was canceled"
@@ -157,6 +156,8 @@ func reauthenticateContract(_ v1.ReauthenticateRequest) {}
 // @Tags identity
 // @Security SessionCookie
 // @Param body body v1.SetUsernameRequest true "用户名和版本"
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
 // @Success 200 {object} common.BaseResponse{data=v1.UserResponse}
 // @Router /api/v1/users/me/username [post]
 func setUsernameContract(_ v1.SetUsernameRequest) {}
@@ -166,7 +167,9 @@ func setUsernameContract(_ v1.SetUsernameRequest) {}
 // @Accept json
 // @Produce json
 // @Param body body v1.ReaderRegistrationRequest true "注册信息"
-// @Success 201 {object} common.BaseResponse
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Success 200 {object} common.BaseResponse{data=v1.MessageResponse} "待邮件验证"
+// @Success 201 {object} common.BaseResponse{data=v1.MessageResponse}
 // @Router /api/v1/auth/register [post]
 func registerReaderContract() {}
 
@@ -175,11 +178,11 @@ func registerReaderContract() {}
 // @Accept json
 // @Produce json
 // @Param body body v1.ProfileRequest true "昵称"
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Success 200 {object} common.BaseResponse{data=v1.MessageResponse}
 // @Router /api/v1/users/me [patch]
 func profileContract() {}
-
-var _ identity.ProfileUpdate
 
 // @Summary 查询注册读者
 // @Tags identity
@@ -187,41 +190,53 @@ var _ identity.ProfileUpdate
 // @Param status query string false "active 或 disabled"
 // @Param sort query string false "oldest 或 newest"
 // @Param offset query int false "偏移量"
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=v1.ReadersResponse}
 // @Router /api/v1/admin/users [get]
 func profileOperation0() {}
 
 // @Summary 查看读者
 // @Tags identity
 // @Param id path string true "用户标识"
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=v1.ReaderResponse}
 // @Router /api/v1/admin/users/{id} [get]
 func profileOperation1() {}
 
 // @Summary 编辑读者
 // @Tags identity
-// @Param body body identity.ReaderEdit true "请求参数"
+// @Param body body v1.ReaderEditRequest true "请求参数"
 // @Param id path string true "用户标识"
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Success 200 {object} common.BaseResponse{data=v1.ReaderActionResponse}
 // @Router /api/v1/admin/users/{id} [patch]
 func profileOperation2() {}
 
 // @Summary 查看本人资料
 // @Tags identity
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=v1.ReaderResponse}
 // @Router /api/v1/users/me/profile [get]
 func profileOperation3() {}
 
 // @Summary 设置资料与可见性
 // @Tags identity
-// @Param body body identity.ProfileUpdate true "请求参数"
+// @Param body body v1.ProfileUpdateRequest true "请求参数"
+// @Security SessionCookie
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
 // @Success 200 {object} common.BaseResponse
 // @Router /api/v1/users/me/profile [put]
 func profileOperation4() {}
 
 // @Summary 更新头像
 // @Tags identity
-// @Param body body avatarRequest true "请求参数"
+// @Param body body v1.AvatarRequest true "请求参数"
+// @Security SessionCookie
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
 // @Success 200 {object} common.BaseResponse
 // @Router /api/v1/users/me/avatar [post]
 func profileOperation5() {}
@@ -230,49 +245,59 @@ func profileOperation5() {}
 // @Param view query string false "public 仅返回公开资料"
 // @Tags identity
 // @Param name path string true "用户标识"
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=v1.PublicProfileResponse}
 // @Router /api/v1/blog/users/{name} [get]
 func profileOperation6() {}
 
 // @Summary 查看头像
 // @Tags identity
 // @Param name path string true "用户标识"
-// @Success 200 {object} common.BaseResponse
+// @Produce image/jpeg
+// @Success 200 {file} binary
+// @Failure 404 "头像不存在"
 // @Router /api/v1/blog/users/{name}/avatar [get]
 func profileOperation7() {}
 
 // @Summary 禁用账号
 // @Tags identity
 // @Param id path string true "用户标识"
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Success 200 {object} common.BaseResponse{data=v1.ReaderActionResponse}
 // @Router /api/v1/admin/users/{id}/disable [post]
 func profileOperation8() {}
 
 // @Summary 启用账号
 // @Tags identity
 // @Param id path string true "用户标识"
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Success 200 {object} common.BaseResponse{data=v1.ReaderActionResponse}
 // @Router /api/v1/admin/users/{id}/enable [post]
 func profileOperation9() {}
 
 // @Summary 注销读者会话
 // @Tags identity
 // @Param id path string true "用户标识"
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Success 200 {object} common.BaseResponse{data=v1.ReaderActionResponse}
 // @Router /api/v1/admin/users/{id}/logout-all [post]
 func profileOperation10() {}
 
 // @Summary 生成重置链接
 // @Tags identity
 // @Param id path string true "用户标识"
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Success 200 {object} common.BaseResponse{data=v1.ReaderActionResponse}
 // @Router /api/v1/admin/users/{id}/reset-password [post]
 func profileOperation11() {}
 
 // @Summary 查询可用登录方式
 // @Tags identity
 // @Produce json
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=v1.AuthOptionsResponse}
 // @Router /api/v1/auth/options [get]
 func publicOptionsContract() {}
 
@@ -281,7 +306,7 @@ func publicOptionsContract() {}
 // @Produce json
 // @Param provider path string true "登录平台" Enums(github, google, qq, wechat)
 // @Param X-CSRF-Token header string true "CSRF token"
-// @Success 200 {object} common.BaseResponse
+// @Success 200 {object} common.BaseResponse{data=v1.OAuthStartResponse}
 // @Router /api/v1/auth/oauth/{provider}/start [post]
 func startOAuthContract() {}
 
@@ -290,7 +315,8 @@ func startOAuthContract() {}
 // @Produce json
 // @Param provider path string true "登录平台" Enums(github, google, qq, wechat)
 // @Param state query string true "state"
-// @Param code query string true "code"
+// @Param code query string false "code"
+// @Param error query string false "平台返回的授权错误"
 // @Success 303 "返回站内页面"
 // @Router /api/v1/auth/oauth/{provider}/callback [get]
 func finishOAuthContract() {}
@@ -298,7 +324,8 @@ func finishOAuthContract() {}
 // @Summary 查询登录凭据状态
 // @Tags identity
 // @Produce json
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=v1.IdentitiesResponse}
 // @Router /api/v1/users/me/identities [get]
 func listIdentitiesContract() {}
 
@@ -307,7 +334,8 @@ func listIdentitiesContract() {}
 // @Produce json
 // @Param provider path string true "登录平台" Enums(github, google, qq, wechat)
 // @Param X-CSRF-Token header string true "CSRF token"
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=v1.OAuthStartResponse}
 // @Router /api/v1/users/me/identities/{provider}/bind [post]
 func bindIdentityContract() {}
 
@@ -316,7 +344,8 @@ func bindIdentityContract() {}
 // @Produce json
 // @Param provider path string true "登录平台" Enums(github, google, qq, wechat)
 // @Param X-CSRF-Token header string true "CSRF token"
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=v1.OAuthStartResponse}
 // @Router /api/v1/users/me/identities/{provider}/reauthenticate [post]
 func recheckIdentityContract() {}
 
@@ -325,7 +354,8 @@ func recheckIdentityContract() {}
 // @Produce json
 // @Param provider path string true "登录平台" Enums(github, google, qq, wechat)
 // @Param X-CSRF-Token header string true "CSRF token"
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=v1.SessionTokenResponse}
 // @Router /api/v1/users/me/identities/{provider} [delete]
 func unbindIdentityContract() {}
 
@@ -335,6 +365,7 @@ func unbindIdentityContract() {}
 // @Param X-CSRF-Token header string true "CSRF token"
 // @Accept json
 // @Param request body v1.EmailRequest true "请求参数"
+// @Security SessionCookie
 // @Success 200 {object} common.BaseResponse
 // @Router /api/v1/users/me/email/verify [post]
 func requestVerificationContract() {}
@@ -344,7 +375,7 @@ func requestVerificationContract() {}
 // @Produce json
 // @Param X-CSRF-Token header string true "CSRF token"
 // @Accept json
-// @Param request body v1.EmailConfirmation true "请求参数"
+// @Param request body v1.EmailConfirmationRequest true "请求参数"
 // @Success 200 {object} common.BaseResponse
 // @Router /api/v1/auth/email/confirm [post]
 func confirmEmailContract() {}
@@ -355,21 +386,24 @@ func confirmEmailContract() {}
 // @Param X-CSRF-Token header string true "CSRF token"
 // @Accept json
 // @Param request body v1.ReauthenticateRequest true "请求参数"
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=v1.SessionTokenResponse}
 // @Router /api/v1/users/me/password/set [post]
 func setPasswordContract() {}
 
 // @Summary 查看个人安全记录
 // @Tags identity
 // @Produce json
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=[]v1.SecurityEventResponse}
 // @Router /api/v1/users/me/security-events [get]
 func mySecurityEventsContract() {}
 
 // @Summary 读取邮件服务配置
 // @Tags identity
 // @Produce json
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=v1.MailSettings}
 // @Router /api/v1/admin/settings/mail [get]
 func readMailContract() {}
 
@@ -378,8 +412,9 @@ func readMailContract() {}
 // @Produce json
 // @Param X-CSRF-Token header string true "CSRF token"
 // @Accept json
-// @Param request body contracts.MailSettings true "请求参数"
-// @Success 200 {object} common.BaseResponse
+// @Param request body v1.MailSettings true "请求参数"
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=v1.AffectedResponse}
 // @Router /api/v1/admin/settings/mail [put]
 func saveMailContract() {}
 
@@ -388,7 +423,8 @@ func saveMailContract() {}
 // @Produce json
 // @Param X-CSRF-Token header string true "CSRF token"
 // @Accept json
-// @Param request body mailTest true "请求参数"
+// @Param request body v1.MailTestRequest true "请求参数"
+// @Security SessionCookie
 // @Success 200 {object} common.BaseResponse
 // @Router /api/v1/admin/settings/mail/test [post]
 func testMailContract() {}
@@ -396,7 +432,8 @@ func testMailContract() {}
 // @Summary 读取第三方登录配置
 // @Tags identity
 // @Produce json
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=v1.AuthSettings}
 // @Router /api/v1/admin/settings/auth [get]
 func readAuthContract() {}
 
@@ -405,15 +442,17 @@ func readAuthContract() {}
 // @Produce json
 // @Param X-CSRF-Token header string true "CSRF token"
 // @Accept json
-// @Param request body identity.AuthSettings true "请求参数"
-// @Success 200 {object} common.BaseResponse
+// @Param request body v1.AuthSettings true "请求参数"
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=v1.AffectedResponse}
 // @Router /api/v1/admin/settings/auth [put]
 func saveAuthContract() {}
 
 // @Summary 查询安全策略
 // @Tags identity
 // @Produce json
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=v1.SecurityPolicy}
 // @Router /api/v1/admin/security/policy [get]
 func readPolicyContract() {}
 
@@ -422,15 +461,17 @@ func readPolicyContract() {}
 // @Produce json
 // @Param X-CSRF-Token header string true "CSRF token"
 // @Accept json
-// @Param request body identity.Policy true "请求参数"
-// @Success 200 {object} common.BaseResponse
+// @Param request body v1.SecurityPolicy true "请求参数"
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=v1.AffectedResponse}
 // @Router /api/v1/admin/security/policy [put]
 func savePolicyContract() {}
 
 // @Summary 查询安全概览
 // @Tags identity
 // @Produce json
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=v1.SecurityOverviewResponse}
 // @Router /api/v1/admin/security/overview [get]
 func securityOverviewContract() {}
 
@@ -440,7 +481,8 @@ func securityOverviewContract() {}
 // @Param q query string false "用户名、用户 ID 或 IP"
 // @Param kind query string false "事件类型"
 // @Param offset query int false "偏移量"
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=[]v1.SecurityEventResponse}
 // @Router /api/v1/admin/security/events [get]
 func listSecurityEventsContract() {}
 
@@ -450,7 +492,8 @@ func listSecurityEventsContract() {}
 // @Param q query string false "用户名、用户 ID 或 IP"
 // @Param kind query string false "事件类型"
 // @Param offset query int false "偏移量"
-// @Success 200 {object} common.BaseResponse
+// @Security SessionCookie
+// @Success 200 {object} common.BaseResponse{data=[]v1.SecurityEventResponse}
 // @Router /api/v1/admin/security/restrictions [get]
 func listRestrictionsContract() {}
 
@@ -459,7 +502,8 @@ func listRestrictionsContract() {}
 // @Produce json
 // @Param X-CSRF-Token header string true "CSRF token"
 // @Accept json
-// @Param request body restrictionRequest true "请求参数"
+// @Param request body v1.RestrictionRequest true "请求参数"
+// @Security SessionCookie
 // @Success 200 {object} common.BaseResponse
 // @Router /api/v1/admin/security/restrictions [post]
 func banIPContract() {}
@@ -469,6 +513,7 @@ func banIPContract() {}
 // @Produce json
 // @Param id path string true "标识"
 // @Param X-CSRF-Token header string true "CSRF token"
+// @Security SessionCookie
 // @Success 200 {object} common.BaseResponse
 // @Router /api/v1/admin/security/restrictions/{id} [delete]
 func releaseRestrictionContract() {}
@@ -478,6 +523,7 @@ func releaseRestrictionContract() {}
 // @Produce json
 // @Param id path string true "标识"
 // @Param X-CSRF-Token header string true "CSRF token"
+// @Security SessionCookie
 // @Success 200 {object} common.BaseResponse
 // @Router /api/v1/admin/security/users/{id}/unlock [post]
 func unlockUserContract() {}

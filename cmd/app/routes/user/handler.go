@@ -79,7 +79,7 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		out.IsOwner = len(sites) == 1 && sites[0].Role == "owner"
 		if session != nil {
 			setSessionCookies(c, cfg, *session)
-			common.Success(c, gin.H{"user": out, "csrf_token": session.CSRFToken})
+			common.Success(c, v1.LoginResponse{User: out, CSRFToken: session.CSRFToken})
 			return
 		}
 		common.Success(c, out)
@@ -240,7 +240,7 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		trackSession(c, service, result, "password", "")
 		setSessionCookies(c, cfg, result)
 
-		common.Success(c, gin.H{"csrf_token": result.CSRFToken})
+		common.Success(c, v1.SessionTokenResponse{CSRFToken: result.CSRFToken})
 	})
 	auth.POST("/auth/reauthenticate", limiter.RateLimit("identity-reauthenticate", 20, 15*time.Minute, nil), passwordQuota, func(c *gin.Context) {
 		p, ok := middleware.RequirePrincipal(c)
@@ -260,7 +260,7 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		trackSession(c, service, result, "reauth", "")
 		setSessionCookies(c, cfg, result)
 
-		common.Success(c, gin.H{"csrf_token": result.CSRFToken})
+		common.Success(c, v1.SessionTokenResponse{CSRFToken: result.CSRFToken})
 	})
 }
 

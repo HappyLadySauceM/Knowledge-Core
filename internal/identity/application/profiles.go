@@ -226,9 +226,3 @@ func (s *Service) ManageReader(ctx context.Context, actor, id, action string, in
 	}
 	return link, nil
 }
-
-type ProfileUpdate struct {
-	DisplayName *string `json:"display_name"`
-	Version     int64   `json:"version"`
-	Info        Profile `json:"info"`
-}

@@ -1,32 +1,17 @@
 package content
 
 import (
+	v1 "github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/api/v1"
 	"github.com/HappyLadySauceM/Knowledge-Core/cmd/app/types/common"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/content/application"
 	"github.com/gin-gonic/gin"
 	"strconv"
 )
 
-type PageSave struct {
-	application.PageInput
-	Version int64 `json:"version,omitempty"`
-}
-type PageAction struct {
-	Version  int64 `json:"version"`
-	Revision int64 `json:"revision,omitempty"`
-}
-
 func pageRoutes(public, admin *gin.RouterGroup, s *application.Service) {
-	respond := func(c *gin.Context, v any, e error) {
-		if e != nil {
-			fail(c, e)
-			return
-		}
-		common.Success(c, v)
-	}
 	public.GET("/pages", func(c *gin.Context) {
 		v, e := s.PublicPages(c.Request.Context(), "")
-		respond(c, v, e)
+		common.Result(c, fail, common.MapSlice(v, pageResponse), e)
 	})
 	public.GET("/pages/:slug", func(c *gin.Context) {
 		v, e := s.PublicPages(c.Request.Context(), c.Param("slug"))
@@ -34,7 +19,7 @@ func pageRoutes(public, admin *gin.RouterGroup, s *application.Service) {
 			fail(c, e)
 			return
 		}
-		common.Success(c, v[0])
+		common.Success(c, pageResponse(v[0]))
 	})
 	if admin == nil {
 		return
@@ -44,7 +29,7 @@ func pageRoutes(public, admin *gin.RouterGroup, s *application.Service) {
 	}
 	list := func(c *gin.Context) {
 		v, e := s.Pages(c.Request.Context(), owner(c), c.Param("id"))
-		respond(c, v, e)
+		common.Result(c, fail, common.MapSlice(v, pageResponse), e)
 	}
 	admin.GET("/pages", list)
 	admin.GET("/pages/:id/revisions", list)
@@ -55,12 +40,12 @@ func pageRoutes(public, admin *gin.RouterGroup, s *application.Service) {
 			return
 		}
 		v, e := s.Page(c.Request.Context(), owner(c), c.Param("id"), rev)
-		respond(c, v, e)
+		common.Result(c, fail, pageResponse(v), e)
 	})
 	handle := func(action string) gin.HandlerFunc {
 		return func(c *gin.Context) {
-			var in PageSave
-			var op PageAction
+			var in v1.PageSaveRequest
+			var op v1.PageActionRequest
 			if action == "create" || action == "update" {
 				if !common.DecodeBoundedJSON(c, &in, 1<<20) {
 					return
@@ -69,8 +54,8 @@ func pageRoutes(public, admin *gin.RouterGroup, s *application.Service) {
 			} else if !common.DecodeJSON(c, &op) {
 				return
 			}
-			v, e := s.ChangePage(c.Request.Context(), owner(c), action, application.PageChange{ID: c.Param("id"), Version: op.Version, Revision: op.Revision}, in.PageInput)
-			respond(c, v, e)
+			v, e := s.ChangePage(c.Request.Context(), owner(c), action, application.PageChange{ID: c.Param("id"), Version: op.Version, Revision: op.Revision}, application.PageInput(in.PageFields))
+			common.Result(c, fail, pageResponse(v), e)
 		}
 	}
 	admin.POST("/pages", handle("create"))
@@ -83,21 +68,21 @@ func pageRoutes(public, admin *gin.RouterGroup, s *application.Service) {
 
 // @Summary 公开页面目录
 // @Tags content
-// @Success 200 {object} common.BaseResponse{data=[]application.PageView}
+// @Success 200 {object} common.BaseResponse{data=[]v1.PageResponse}
 // @Router /api/v1/blog/pages [get]
 func publishedPagesContract() {}
 
 // @Summary 公开页面内容
 // @Tags content
 // @Param slug path string true "页面标识"
-// @Success 200 {object} common.BaseResponse{data=application.PageView}
+// @Success 200 {object} common.BaseResponse{data=v1.PageResponse}
 // @Router /api/v1/blog/pages/{slug} [get]
 func publishedPageContract() {}
 
 // @Summary 页面管理列表
 // @Tags content
 // @Security SessionCookie
-// @Success 200 {object} common.BaseResponse{data=[]application.PageView}
+// @Success 200 {object} common.BaseResponse{data=[]v1.PageResponse}
 // @Router /api/v1/admin/pages [get]
 func pagesContract() {}
 
@@ -106,7 +91,7 @@ func pagesContract() {}
 // @Security SessionCookie
 // @Param id path string true "页面标识"
 // @Param revision query int false "修订号"
-// @Success 200 {object} common.BaseResponse{data=application.PageView}
+// @Success 200 {object} common.BaseResponse{data=v1.PageResponse}
 // @Router /api/v1/admin/pages/{id} [get]
 func pageContract() {}
 
@@ -114,15 +99,17 @@ func pageContract() {}
 // @Tags content
 // @Security SessionCookie
 // @Param id path string true "页面标识"
-// @Success 200 {object} common.BaseResponse{data=[]application.PageView}
+// @Success 200 {object} common.BaseResponse{data=[]v1.PageResponse}
 // @Router /api/v1/admin/pages/{id}/revisions [get]
 func pageHistoryContract() {}
 
 // @Summary 创建页面草稿
 // @Tags content
 // @Security SessionCookie
-// @Param body body PageSave true "创建页面草稿"
-// @Success 200 {object} common.BaseResponse{data=application.PageView}
+// @Param body body v1.PageSaveRequest true "创建页面草稿"
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Success 200 {object} common.BaseResponse{data=v1.PageResponse}
 // @Router /api/v1/admin/pages [post]
 func createPageContract() {}
 
@@ -130,8 +117,10 @@ func createPageContract() {}
 // @Tags content
 // @Security SessionCookie
 // @Param id path string true "页面标识"
-// @Param body body PageSave true "保存页面草稿"
-// @Success 200 {object} common.BaseResponse{data=application.PageView}
+// @Param body body v1.PageSaveRequest true "保存页面草稿"
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Success 200 {object} common.BaseResponse{data=v1.PageResponse}
 // @Router /api/v1/admin/pages/{id} [put]
 func updatePageContract() {}
 
@@ -139,8 +128,10 @@ func updatePageContract() {}
 // @Tags content
 // @Security SessionCookie
 // @Param id path string true "页面标识"
-// @Param body body PageAction true "删除已解绑的未发布页面"
-// @Success 200 {object} common.BaseResponse{data=application.PageView}
+// @Param body body v1.PageActionRequest true "删除已解绑的未发布页面"
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Success 200 {object} common.BaseResponse{data=v1.PageResponse}
 // @Router /api/v1/admin/pages/{id} [delete]
 func deletePageContract() {}
 
@@ -148,8 +139,10 @@ func deletePageContract() {}
 // @Tags content
 // @Security SessionCookie
 // @Param id path string true "页面标识"
-// @Param body body PageAction true "发布页面"
-// @Success 200 {object} common.BaseResponse{data=application.PageView}
+// @Param body body v1.PageActionRequest true "发布页面"
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Success 200 {object} common.BaseResponse{data=v1.PageResponse}
 // @Router /api/v1/admin/pages/{id}/publish [post]
 func publishPageContract() {}
 
@@ -157,8 +150,10 @@ func publishPageContract() {}
 // @Tags content
 // @Security SessionCookie
 // @Param id path string true "页面标识"
-// @Param body body PageAction true "撤回页面"
-// @Success 200 {object} common.BaseResponse{data=application.PageView}
+// @Param body body v1.PageActionRequest true "撤回页面"
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Success 200 {object} common.BaseResponse{data=v1.PageResponse}
 // @Router /api/v1/admin/pages/{id}/unpublish [post]
 func unpublishPageContract() {}
 
@@ -166,8 +161,10 @@ func unpublishPageContract() {}
 // @Tags content
 // @Security SessionCookie
 // @Param id path string true "页面标识"
-// @Param body body PageAction true "恢复页面"
-// @Success 200 {object} common.BaseResponse{data=application.PageView}
+// @Param body body v1.PageActionRequest true "恢复页面"
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Success 200 {object} common.BaseResponse{data=v1.PageResponse}
 // @Router /api/v1/admin/pages/{id}/restore [post]
 func restorePageContract() {}
 
@@ -175,7 +172,13 @@ func restorePageContract() {}
 // @Tags content
 // @Security SessionCookie
 // @Param id path string true "内置页面标识"
-// @Param body body PageAction true "当前版本"
-// @Success 200 {object} common.BaseResponse{data=application.PageView}
+// @Param body body v1.PageActionRequest true "当前版本"
+// @Param X-CSRF-Token header string true "CSRF token"
+// @Accept json
+// @Success 200 {object} common.BaseResponse{data=v1.PageResponse}
 // @Router /api/v1/admin/pages/{id}/reset [post]
 func resetPageContract() {}
+
+func pageResponse(v application.PageView) v1.PageResponse {
+	return v1.PageResponse{PageFields: v1.PageFields(v.PageInput), ID: v.ID, Revision: v.Revision, PublishedRevision: v.PublishedRevision, Version: v.Version, CreatedAt: v.CreatedAt}
+}
