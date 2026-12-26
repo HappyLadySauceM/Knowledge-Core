@@ -1,5 +1,5 @@
-// Package domain defines notification templates, delivery commands, and retry policy.
-// Package domain 定义通知模板、投递命令与重试策略。
+// Package domain defines delivery commands, and retry policy.
+// Package domain 定义投递命令与重试策略。
 package domain
 
 import (
@@ -10,25 +10,9 @@ import (
 	"time"
 )
 
-// TemplateID identifies one notification template owned by this context.
-// TemplateID 标识由本上下文管理的通知模板。
-type TemplateID string
-
-const (
-	// TemplateEmailVerification identifies the mailbox verification message.
-	// TemplateEmailVerification 标识邮箱验证邮件。
-	TemplateEmailVerification TemplateID = "email-verification"
-	// TemplatePasswordReset identifies the password recovery message.
-	// TemplatePasswordReset 标识密码找回邮件。
-	TemplatePasswordReset TemplateID = "password-reset"
-	// TemplateOrganizationInvite identifies the organization invitation message.
-	// TemplateOrganizationInvite 标识组织邀请邮件。
-	TemplateOrganizationInvite TemplateID = "organization-invitation"
-
-	// MaxDeliveryAttempts includes the initial send and all retries.
-	// MaxDeliveryAttempts 包含首次发送和后续重试的总尝试次数。
-	MaxDeliveryAttempts = 6
-)
+// MaxDeliveryAttempts includes the initial send and all retries.
+// MaxDeliveryAttempts 包含首次发送和后续重试的总尝试次数。
+const MaxDeliveryAttempts = 6
 
 var (
 	// ErrInvalidEmailCommand indicates malformed recipient, timing, or template data.
@@ -44,7 +28,6 @@ var retryDelays = [...]time.Duration{30 * time.Second, 2 * time.Minute, 5 * time
 // EmailCommand contains business data required to render a fixed email template.
 // EmailCommand 包含渲染固定邮件模板所需的业务数据。
 type EmailCommand struct {
-	Template    TemplateID
 	Recipient   string
 	Variables   map[string]string
 	AvailableAt time.Time

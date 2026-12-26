@@ -8,7 +8,7 @@ import (
 
 func TestEmailCommandValidatesTrustedDeliveryShape(t *testing.T) {
 	now := time.Now().UTC()
-	valid := EmailCommand{Template: TemplateEmailVerification, Recipient: "user@example.com", Variables: map[string]string{"action_url": "https://app.example.com/verify?token=secret"}, AvailableAt: now, ExpiresAt: now.Add(time.Hour)}
+	valid := EmailCommand{Recipient: "user@example.com", Variables: map[string]string{"action_url": "https://app.example.com/verify?token=secret"}, AvailableAt: now, ExpiresAt: now.Add(time.Hour)}
 	if err := valid.Validate(now); err != nil {
 		t.Fatalf("valid email command rejected: %v", err)
 	}
@@ -26,7 +26,7 @@ func TestEmailCommandValidatesTrustedDeliveryShape(t *testing.T) {
 
 func TestEmailCommandRejectsCallerOwnedTemplateVariables(t *testing.T) {
 	now := time.Now().UTC()
-	base := EmailCommand{Template: TemplateEmailVerification, Recipient: "user@example.com", AvailableAt: now, ExpiresAt: now.Add(time.Hour)}
+	base := EmailCommand{Recipient: "user@example.com", AvailableAt: now, ExpiresAt: now.Add(time.Hour)}
 	for name, variables := range map[string]map[string]string{
 		"caller supplied ttl": {
 			"action_url": "https://app.example.com/verify?token=secret",

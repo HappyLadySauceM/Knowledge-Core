@@ -31,9 +31,6 @@ var (
 	// ErrUnavailable indicates a notification storage dependency failure.
 	// ErrUnavailable 表示通知存储依赖失败。
 	ErrUnavailable = errors.New("notification dependency unavailable")
-	// ErrLeaseLost identifies a stale delivery attempt.
-	// ErrLeaseLost 标识已失效的投递尝试。
-	ErrLeaseLost = domain.ErrLeaseLost
 	// ErrInvalidCommand indicates malformed recipient, timing, or template data.
 	// ErrInvalidCommand 表示收件人、时间或模板数据无效。
 	ErrInvalidCommand = domain.ErrInvalidEmailCommand
@@ -101,7 +98,7 @@ func (s *Service) Prepare(ctx context.Context, command EmailCommand) (result Pre
 	if !ok {
 		return PreparedEmail{}, ErrUnknownTemplate
 	}
-	if err := (domain.EmailCommand{Template: domain.TemplateID(command.Template), Recipient: command.Recipient, Variables: command.Variables, AvailableAt: command.AvailableAt, ExpiresAt: command.ExpiresAt}).Validate(time.Now()); err != nil {
+	if err := (domain.EmailCommand{Recipient: command.Recipient, Variables: command.Variables, AvailableAt: command.AvailableAt, ExpiresAt: command.ExpiresAt}).Validate(time.Now()); err != nil {
 		return PreparedEmail{}, err
 	}
 	variables := command.Variables
@@ -361,7 +358,6 @@ func loadTemplates() (map[TemplateID]templateDefinition, error) {
 		{"security-alert", "KnowledgeCore security alert", "security-alert.tmpl", false},
 		{TemplateEmailVerification, "Verify your email address", "email-verification.tmpl", true},
 		{TemplatePasswordReset, "Reset your password", "password-reset.tmpl", true},
-		{TemplateOrganizationInvite, "Organization invitation", "organization-invitation.tmpl", false},
 	}
 	loaded := make(map[TemplateID]templateDefinition, len(files))
 	for _, file := range files {

@@ -36,33 +36,33 @@ func TestRateLimitUsesIPFallbackAndHashedRedisKeys(t *testing.T) {
 	assertRateKeysHideValues(t, client, prefix, "192.0.2.51")
 }
 
-func TestOrganizationInvitationLimitsIncludeOrganizationDimension(t *testing.T) {
+func TestRateLimitCombinesRequestsByResourceAcrossIPs(t *testing.T) {
 	client := redisTestClient(t)
 	prefix := testRatePrefix()
 	engine := gin.New()
-	engine.POST("/api/v1/organizations/:organization_id/invitations",
+	engine.POST("/resources/:id",
 		RateLimit(ephemeral.NewRedis(client), prefix+"-ip", 10, time.Hour, nil),
-		RateLimit(ephemeral.NewRedis(client), prefix+"-org", 1, time.Hour, func(c *gin.Context) string { return c.Param("organization_id") }),
+		RateLimit(ephemeral.NewRedis(client), prefix+"-resource", 1, time.Hour, func(c *gin.Context) string { return c.Param("id") }),
 		func(c *gin.Context) { c.Status(http.StatusAccepted) },
 	)
-	call := func(orgID, ip string) int {
+	call := func(id, ip string) int {
 		t.Helper()
-		request := httptest.NewRequest(http.MethodPost, "/api/v1/organizations/"+orgID+"/invitations", nil)
+		request := httptest.NewRequest(http.MethodPost, "/resources/"+id, nil)
 		request.RemoteAddr = ip + ":12345"
 		response := httptest.NewRecorder()
 		engine.ServeHTTP(response, request)
 		return response.Code
 	}
-	if got := call("org-a", "192.0.2.10"); got != http.StatusAccepted {
-		t.Fatalf("first organization invitation status = %d", got)
+	if got := call("resource-a", "192.0.2.10"); got != http.StatusAccepted {
+		t.Fatalf("first resource request status = %d", got)
 	}
-	if got := call("org-a", "192.0.2.11"); got != http.StatusTooManyRequests {
-		t.Fatalf("organization limit did not combine different source IPs: status = %d", got)
+	if got := call("resource-a", "192.0.2.11"); got != http.StatusTooManyRequests {
+		t.Fatalf("resource limit did not combine different source IPs: status = %d", got)
 	}
-	if got := call("org-b", "192.0.2.12"); got != http.StatusAccepted {
-		t.Fatalf("separate organization shared an invitation bucket: status = %d", got)
+	if got := call("resource-b", "192.0.2.12"); got != http.StatusAccepted {
+		t.Fatalf("separate resources shared a bucket: status = %d", got)
 	}
-	assertRateKeysHideValues(t, client, prefix+"-org", "org-a", "org-b")
+	assertRateKeysHideValues(t, client, prefix+"-resource", "resource-a", "resource-b")
 }
 
 func TestIdentityRateLimitsUseOperationNamespacesAndShareRegistrationBucket(t *testing.T) {

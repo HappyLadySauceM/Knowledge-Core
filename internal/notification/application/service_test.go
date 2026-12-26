@@ -214,18 +214,18 @@ func TestPrepareReportsInvalidRenderedBodySeparatelyFromCommandErrors(t *testing
 	}
 	now := time.Now().UTC()
 	command := EmailCommand{
-		Template: TemplateOrganizationInvite, Recipient: "user@example.com",
-		Variables:   map[string]string{"action_url": "https://app.example.com/invite?token=x"},
+		Template: "security-alert", Recipient: "user@example.com",
+		Variables:   map[string]string{"action_url": "https://app.example.com/account?event=login"},
 		AvailableAt: now, ExpiresAt: now.Add(time.Hour),
 	}
-	definition := service.templates[TemplateOrganizationInvite]
+	definition := service.templates[command.Template]
 	definition.body = template.Must(template.New("empty").Parse(""))
-	service.templates[TemplateOrganizationInvite] = definition
+	service.templates[command.Template] = definition
 	if _, err := service.Prepare(context.Background(), command); !errors.Is(err, ErrInvalidRenderedBody) {
 		t.Fatalf("empty rendered body error = %v, want %v", err, ErrInvalidRenderedBody)
 	}
 	definition.body = template.Must(template.New("oversized").Parse(strings.Repeat("x", maxEmailBodyBytes+1)))
-	service.templates[TemplateOrganizationInvite] = definition
+	service.templates[command.Template] = definition
 	if _, err := service.Prepare(context.Background(), command); !errors.Is(err, ErrInvalidRenderedBody) {
 		t.Fatalf("oversized rendered body error = %v, want %v", err, ErrInvalidRenderedBody)
 	}
@@ -461,28 +461,28 @@ func TestSweepRecordsAllTerminalFailures(t *testing.T) {
 	}
 }
 
-func TestPrepareLeavesInvitationTemplateUnchanged(t *testing.T) {
+func TestPrepareSecurityAlertIncludesLinkWithoutExpiry(t *testing.T) {
 	service, err := newTestService(&outboxStub{}, transportStub(func(context.Context, string, string, string) error { return nil }), make([]byte, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
 	prepared, err := service.Prepare(context.Background(), EmailCommand{
-		Template:    TemplateOrganizationInvite,
+		Template:    "security-alert",
 		Recipient:   "user@example.com",
-		Variables:   map[string]string{"action_url": "https://app.example.com/invite?token=secret"},
+		Variables:   map[string]string{"action_url": "https://app.example.com/account?event=login"},
 		AvailableAt: now,
-		ExpiresAt:   now.Add(7 * 24 * time.Hour),
+		ExpiresAt:   now.Add(time.Hour),
 	})
 	if err != nil {
-		t.Fatalf("prepare invitation: %v", err)
+		t.Fatalf("prepare security alert: %v", err)
 	}
 	body, err := cryptoutil.NewCrypto(make([]byte, 32)).Open(prepared.Ciphertext)
 	if err != nil {
-		t.Fatalf("decrypt invitation: %v", err)
+		t.Fatalf("decrypt security alert: %v", err)
 	}
-	if strings.Contains(body, "expires in") || !strings.Contains(body, "https://app.example.com/invite?token=secret") {
-		t.Fatalf("invitation body changed unexpectedly: %q", body)
+	if strings.Contains(body, "expires in") || !strings.Contains(body, "https://app.example.com/account?event=login") {
+		t.Fatalf("unexpected security alert body: %q", body)
 	}
 }
 
@@ -498,6 +498,7 @@ func TestPrepareRejectsUnknownTemplateAndUnsafeCommand(t *testing.T) {
 		command EmailCommand
 		want    error
 	}{
+		{name: "retired invitation", command: func() EmailCommand { c := base; c.Template = "organization-invitation"; return c }(), want: ErrUnknownTemplate},
 		{name: "unknown template", command: EmailCommand{Template: "custom", Recipient: base.Recipient, Variables: base.Variables, AvailableAt: now, ExpiresAt: now.Add(time.Hour)}, want: ErrUnknownTemplate},
 		{name: "header injection in recipient", command: func() EmailCommand { c := base; c.Recipient = "user@example.com\r\nBcc: victim@example.com"; return c }(), want: ErrInvalidCommand},
 		{name: "missing template variable", command: func() EmailCommand { c := base; c.Variables = nil; return c }(), want: ErrInvalidCommand},
