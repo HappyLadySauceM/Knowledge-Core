@@ -146,6 +146,14 @@ window.addEventListener("message", function start(event) {
     document.querySelector("meta[http-equiv]").cloneNode(),
     map,
   );
+  // document.open clears the bootstrap listeners. Install gestures in the final document.
+  // document.open 会清除引导页的监听器，翻页手势要装在最终文档里。
+  const input = document.getElementById("hero-input");
+  if (input) {
+    const gestures = page.createElement("script");
+    gestures.textContent = input.textContent;
+    map.after(gestures);
+  }
   document.open();
   document.write("<!doctype html>" + page.documentElement.outerHTML);
   document.close();

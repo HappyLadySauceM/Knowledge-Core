@@ -12,11 +12,13 @@ export function ProjectFrame({
   source,
   title,
   height,
+  heroInput,
   preview,
 }: {
   source: string;
   title: string;
   height: string;
+  heroInput: string;
   preview: boolean;
 }) {
   const [result, setResult] = useState<Map<string, Uint8Array> | string>();
@@ -52,7 +54,12 @@ export function ProjectFrame({
       referrerPolicy="no-referrer"
       style={{ height }}
       className="block w-full border-0 bg-white"
-      srcDoc={boot}
+      srcDoc={
+        heroInput
+          ? boot +
+            `<script type="text/plain" id="hero-input">${heroInput}</script>`
+          : boot
+      }
       onLoad={(event) => {
         const frame = event.currentTarget;
         if (frame.dataset.started) return;

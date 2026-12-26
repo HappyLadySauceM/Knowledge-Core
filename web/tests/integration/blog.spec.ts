@@ -9,6 +9,225 @@ async function login(p: Page, identifier = "owner@example.com") {
   await p.getByRole("button", { name: "登录", exact: true }).click();
   await expect(p).toHaveURL(/admin\/posts\/new/);
 }
+
+test("首页脚本加载前后 Hero 与正文位置保持稳定", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const scripts = Promise.withResolvers<void>();
+  await page.route("**/_next/static/**/*.js*", async (route) => {
+    await scripts.promise;
+    await route.continue();
+  });
+  const stage = page.locator(".home-stage");
+  const content = page.locator(".with-hero");
+  const hero = page.locator(".home-hero");
+  try {
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(hero).toBeVisible();
+    await expect(content).toBeAttached();
+    await expect(stage).not.toHaveAttribute("data-ready", "");
+    await expect(hero).toHaveCSS("position", "fixed");
+    expect(await content.evaluate((el) => el.getBoundingClientRect().top)).toBe(
+      0,
+    );
+  } finally {
+    scripts.resolve();
+  }
+  await expect(stage).toHaveAttribute("data-ready", "");
+  await expect(hero).toBeVisible();
+  expect(await content.evaluate((el) => el.getBoundingClientRect().top)).toBe(
+    0,
+  );
+});
+
+test("首页整屏翻页与文章滚动互不占位", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 680 });
+  await page.goto("/");
+  const hero = page.locator(".home-hero");
+  const feed = page.locator("#feed");
+  const stage = page.locator(".home-stage[data-ready]");
+  await expect(stage).toBeVisible();
+  await expect(hero).toBeVisible();
+  await expect(feed).toHaveJSProperty("inert", true);
+  await page.mouse.move(520, 360);
+  await page.mouse.wheel(0, 96);
+  await expect(stage.locator(".home-fragments")).toBeVisible();
+  const [welcome, featured] = await stage
+    .locator(".mosaic > *")
+    .evaluateAll((items) =>
+      items.map(
+        (item) => item.getAnimations()[0]?.effect?.getTiming().delay ?? 0,
+      ),
+    );
+  expect(featured - welcome).toBeGreaterThanOrEqual(90);
+  await page.keyboard.press("Shift");
+  await expect(hero).toBeHidden();
+  await expect(feed).toHaveJSProperty("inert", false);
+  await expect(page.locator("html")).toHaveCSS("overscroll-behavior-y", "auto");
+  await expect(stage.locator("header")).toHaveCSS("opacity", "1");
+  await expect(stage.locator("canvas, [data-forming]")).toHaveCount(0);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  expect(await feed.evaluate((el) => el.getBoundingClientRect().top)).toBe(
+    await stage
+      .locator("header")
+      .evaluate((el) => el.getBoundingClientRect().height),
+  );
+
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  await page.mouse.wheel(0, -900);
+  await page.waitForFunction(() => scrollY === 0);
+  await page.mouse.wheel(0, -40);
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  await expect(stage).not.toHaveAttribute("data-turning", "");
+  await expect(hero).toBeHidden();
+  await page.keyboard.press("PageUp");
+  await expect(hero).toBeVisible();
+  await expect(stage).not.toHaveAttribute("data-turning", "");
+  await expect(feed).toHaveJSProperty("inert", true);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.keyboard.press("PageDown");
+  await expect(hero).toBeHidden();
+  await expect(stage.locator("canvas")).toHaveCount(0);
+  await page.reload();
+  await expect(stage).toBeVisible();
+  await expect(hero).toBeVisible();
+  await page.locator(".wordmark").click();
+  await expect(hero).toBeHidden();
+});
+
+test("首页侧栏统计进入视口时聚合标签和数值", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 320 });
+  await page.goto("/");
+  const stage = page.locator(".home-stage[data-ready]");
+  await stage.locator(".hero-down").click();
+  await expect(stage.locator(".home-hero")).toBeHidden();
+  const stats = stage.locator('section[aria-label="站点统计"]');
+  const fields = stats.locator("dt, dd");
+  const rows = stats.locator(".site-counts > div");
+  const original = await fields.allTextContents();
+  await stats.evaluate((el) =>
+    scrollBy(0, el.getBoundingClientRect().top - innerHeight + 11),
+  );
+  await expect(stats.locator(":scope > canvas")).toBeVisible();
+  await expect(stats.locator(":scope > canvas")).toHaveCount(0);
+  await expect(stats.locator(".site-counts > [data-queued]")).toHaveCount(3);
+
+  for (let index = 0; index < 3; index++) {
+    const row = rows.nth(index);
+    await row.evaluate((el) =>
+      scrollBy(0, el.getBoundingClientRect().bottom - innerHeight + 4),
+    );
+    await expect(row.locator("canvas")).toBeVisible();
+    await expect(row.locator("dt")).toHaveCSS("clip-path", /inset/);
+    await expect(row.locator("dd")).toHaveCSS("clip-path", /inset/);
+    await expect(stats.locator(".site-counts > [data-queued]")).toHaveCount(
+      2 - index,
+    );
+  }
+  await expect(stats.locator("canvas, [data-forming]")).toHaveCount(0);
+  await expect(fields).toHaveText(original);
+  await expect(fields.last()).toHaveCSS("clip-path", "none");
+
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.waitForFunction(() => scrollY === 0);
+  await page.keyboard.press("PageUp");
+  await expect(stage).not.toHaveAttribute("data-docked", "");
+  await expect(stage).not.toHaveAttribute("data-turning", "");
+  await stage.locator(".hero-down").click();
+  await expect(stage.locator(".home-hero")).toBeHidden();
+  await expect(stats).toHaveAttribute("data-queued", "");
+  await expect(stats.locator(".site-counts > [data-queued]")).toHaveCount(3);
+  await stats.scrollIntoViewIfNeeded();
+  await expect(stats.locator(".site-counts canvas")).toHaveCount(3);
+  await expect(stats.locator("canvas, [data-forming]")).toHaveCount(0);
+  await expect(fields).toHaveText(original);
+});
+
+test("首页侧栏统计随 Hero 下滑依次聚合卡片与三行数值", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1800 });
+  await page.goto("/");
+  const stage = page.locator(".home-stage[data-ready]");
+  const stats = stage.locator('section[aria-label="站点统计"]');
+  await expect(stage).toBeVisible();
+  await page.mouse.move(420, 240);
+  await page.mouse.wheel(0, 96);
+  await expect(stage.locator(".home-fragments")).toBeVisible();
+  await expect(stats).toBeInViewport({ ratio: 1 });
+  await expect(stats.locator(":scope > canvas")).toHaveCount(1);
+  await expect(stats.locator(".site-counts canvas")).toHaveCount(3);
+  const delays = await stats.evaluate((panel) =>
+    [panel, ...panel.querySelectorAll(".site-counts > div")].map(
+      (item) => item.getAnimations()[0]?.effect?.getTiming().delay ?? 0,
+    ),
+  );
+  for (let i = 1; i < delays.length; i++)
+    expect(delays[i]).toBeGreaterThan(delays[i - 1]);
+  await expect(stage.locator(".home-hero")).toBeHidden();
+  await expect(stats.locator("dt").first()).toHaveCSS("clip-path", /inset/);
+  await expect(stats.locator("dd").last()).toHaveCSS("clip-path", /inset/);
+  await expect(
+    stats.locator("canvas, [data-queued], [data-forming]"),
+  ).toHaveCount(0);
+  await expect(stats.locator("dd").last()).toHaveCSS("clip-path", "none");
+});
+
+test("正文中段连续滚动和反向滚动均由浏览器处理", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 400 });
+  await page.goto("/");
+  await page.mouse.move(420, 240);
+  await expect(page.locator(".home-stage[data-ready]")).toBeVisible();
+  await page.mouse.wheel(0, 96);
+  await expect(page.locator(".home-hero")).toBeHidden();
+  const position = () => page.evaluate(() => scrollY);
+  for (const x of [420, 1040, 8]) {
+    await page.mouse.move(x, 240);
+    const start = await position();
+    await page.mouse.wheel(0, 90);
+    await expect.poll(position).toBeGreaterThan(start);
+    const middle = await position();
+    await page.mouse.wheel(0, -60);
+    await expect.poll(position).toBeLessThan(middle);
+    expect(await position()).toBeGreaterThan(0);
+    await expect(page.locator(".home-hero")).toBeHidden();
+  }
+});
+
+test("内容页到顶后需要两次独立上滚，离开顶部后重新计数", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 680 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install();
+  await page.goto("/");
+  await page.locator(".home-stage[data-ready] .hero-down").click();
+  const hero = page.locator(".home-hero");
+  const up = () =>
+    page.locator("#feed").dispatchEvent("wheel", { deltaY: -90 });
+  await up();
+  await up();
+  await expect(hero).toBeHidden();
+  await page.mouse.wheel(0, 200);
+  await page.waitForFunction(() => scrollY > 0);
+  await page.mouse.wheel(0, -600);
+  await page.waitForFunction(() => scrollY === 0);
+  await page.clock.fastForward(250);
+  await up();
+  await expect(hero).toBeHidden();
+  await page.clock.fastForward(80);
+  await up();
+  await expect(hero).toBeVisible();
+  await page.locator(".hero-down").click();
+  const tick = () =>
+    page.locator("#feed").dispatchEvent("wheel", { deltaMode: 1, deltaY: -3 });
+  await tick();
+  await expect(hero).toBeHidden();
+  await tick();
+  await expect(hero).toBeVisible();
+});
+
 test("站主发布、读者留言、审核与撤回", async ({ page: p, browser }) => {
   p.on("pageerror", (e) => console.log(e.message));
   p.on("response", async (r) => {
@@ -51,6 +270,7 @@ test("站主发布、读者留言、审核与撤回", async ({ page: p, browser 
     viewport: { width: 390, height: 844 },
   });
   await guest.goto("/");
+  await guest.getByRole("link", { name: "向下浏览文章" }).click();
   await expect(guest.locator(".features h2")).toHaveText("测试文章");
   await guest.locator(".features a").first().click();
   await expect(guest.locator(".reading").getByText("第一版")).toBeVisible();
@@ -546,6 +766,75 @@ test("Obsidian 笔记附件往返及发布", async ({ page: p }) => {
         .evaluate((i: HTMLImageElement) => i.naturalWidth),
     )
     .toBeGreaterThan(0);
+  await test.step("封面和说明在字符聚合结束后同时出现", async () => {
+    await p.setViewportSize({ width: 1200, height: 320 });
+    await p.goto("/#feed");
+    const card = p.locator('.issue[href="/posts/notebook-demo"]');
+    await expect(card).toHaveAttribute("data-queued", "");
+    await expect(card).toHaveCSS("opacity", "0");
+    const layout = () =>
+      card.evaluate((el) => [
+        el.getBoundingClientRect().height,
+        document.documentElement.scrollHeight,
+      ]);
+    const before = await layout();
+    await card.scrollIntoViewIfNeeded();
+    const particles = card.locator(".cover > .issue-fragments");
+    await expect(particles).toBeVisible();
+    await expect(card.locator(".cover")).toHaveCSS("background-image", "none");
+    await expect(card.locator(".cover")).toHaveCSS(
+      "background-color",
+      /^rgba\(0, 0, 0, 0\./,
+    );
+    expect(
+      await particles.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const cover = el.parentElement!.getBoundingClientRect();
+        return (
+          box.x === cover.x &&
+          box.y === cover.y &&
+          box.width === cover.width &&
+          box.height === cover.height
+        );
+      }),
+    ).toBe(true);
+    expect(await layout()).toEqual(before);
+    const cover = card.locator(".cover-layer");
+    const description = card.locator(".cover + div > p");
+    const title = card.locator("h2");
+    await expect(cover).toHaveCSS("opacity", "0");
+    await expect(description).toHaveCSS("opacity", "0");
+    await expect(title).toHaveCSS("opacity", "1");
+    await expect(title).toHaveCSS("clip-path", /inset/);
+    await expect(
+      card.locator(":scope > canvas[aria-hidden=true]"),
+    ).toBeVisible();
+    await p.waitForFunction(
+      (el) => {
+        const opacity = (selector: string) =>
+          Number(getComputedStyle(el.querySelector(selector)!).opacity);
+        if (!el.querySelector(".issue-fragments")) return false;
+        const image = opacity(".cover-layer");
+        return (
+          image > 0 &&
+          image < 1 &&
+          Math.abs(image - opacity(".cover + div > p")) < 0.01 &&
+          opacity(".issue-fragments") < 1 &&
+          opacity("h2") === 1 &&
+          getComputedStyle(el.querySelector("h2")!).clipPath !== "none"
+        );
+      },
+      await card.elementHandle(),
+      { timeout: 3000 },
+    );
+    await expect(card.locator("canvas")).toHaveCount(0);
+    await expect(particles).toHaveCount(0);
+    expect(await layout()).toEqual(before);
+    await expect(cover).toHaveCSS("opacity", "1");
+    await expect(description).toHaveCSS("opacity", "1");
+    await expect(title).toHaveCSS("clip-path", "none");
+    await expect(title).toHaveText("笔记往返");
+  });
 });
 
 test("站主改名、注销和重新登录", async ({ page: p }) => {

@@ -33,7 +33,7 @@ export function defaultHero(title: string, subtitle = ""): PageInput {
   p { margin: 10px 0 0; font-size: clamp(17px, 1.65vw, 24px); min-height: 1.6em; }
   @media (prefers-reduced-motion: no-preference) {
     .valley.ready { animation: resolve 680ms ease-out; }
-    @keyframes resolve { from { opacity: .3; filter: blur(18px); } }
+    @keyframes resolve { from { opacity: .3; } }
     p::after { content: "|"; animation: blink 1s steps(2) 5; }
     @keyframes blink { 50% { opacity: 0; } }
   }

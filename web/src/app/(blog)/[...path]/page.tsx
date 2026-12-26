@@ -17,7 +17,7 @@ import {
   ChevronsRight,
 } from "lucide-react";
 import { colorFor, headings } from "@/lib/headings";
-import { Markdown } from "@/components/markdown";
+import { Markdown } from "@/components/page-renderers";
 import { Discussion } from "@/components/discussion";
 import {
   publicSite,
