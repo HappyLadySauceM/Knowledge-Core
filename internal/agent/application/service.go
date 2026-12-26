@@ -6,20 +6,72 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 )
 
+// Only predefined diagnostics and numeric HTTP statuses may enter call reports.
+// 调用报表只接收预定义诊断和数字 HTTP 状态码。
+type providerFailure string
+
+func (e providerFailure) Error() string { return string(e) }
+
+const (
+	ErrProviderKey              providerFailure = "模型密钥解密失败"
+	ErrProviderDNSNotFound      providerFailure = "DNS 解析失败，未找到主机记录"
+	ErrProviderDNS              providerFailure = "DNS 解析失败"
+	ErrProviderDNSTimeout       providerFailure = "DNS 解析超时"
+	ErrProviderTCP              providerFailure = "TCP 连接失败"
+	ErrProviderTCPRefused       providerFailure = "TCP 连接失败，目标拒绝连接"
+	ErrProviderTCPTimeout       providerFailure = "TCP 连接超时"
+	ErrProviderTLS              providerFailure = "TLS 证书验证失败"
+	ErrProviderNetwork          providerFailure = "模型服务网络请求失败"
+	ErrProviderResponse         providerFailure = "模型 JSON 响应格式错误"
+	ErrProviderJSONError        providerFailure = "模型 JSON 响应包含错误"
+	ErrProviderStreamError      providerFailure = "上游 SSE 返回错误事件"
+	ErrProviderStreamNoData     providerFailure = "SSE 响应未收到数据帧"
+	ErrProviderStreamFormat     providerFailure = "SSE 数据帧格式错误"
+	ErrProviderStreamIncomplete providerFailure = "SSE 响应中断，缺少结束标记"
+	ErrProviderStreamRead       providerFailure = "SSE 响应读取失败"
+	ErrProviderEmpty            providerFailure = "模型未返回回答内容"
+	ErrProviderOutputLimit      providerFailure = "模型回答超过长度限制"
+	ErrProviderBodyLimit        providerFailure = "模型响应超过读取上限"
+	ErrAnswerWrite              providerFailure = "向访客写入回答失败"
+)
+
+// ProviderHTTPError records only the status code, never the upstream status text or body.
+// ProviderHTTPError 仅记录状态码，不保留上游状态文本或正文。
+func ProviderHTTPError(status int) error {
+	reason := "上游返回异常状态"
+	switch status {
+	case 301, 302, 303, 307, 308:
+		reason = "上游重定向，未跟随"
+	case 400, 422:
+		reason = "模型请求参数无效"
+	case 401, 403:
+		reason = "模型服务认证或授权失败"
+	case 404:
+		reason = "模型接口或模型不存在"
+	case 408, 504:
+		reason = "模型请求超时"
+	case 429:
+		reason = "模型服务限流"
+	case 500:
+		reason = "上游内部错误"
+	case 502:
+		reason = "上游网关错误"
+	case 503:
+		reason = "上游服务不可用"
+	}
+	return providerFailure(fmt.Sprintf("HTTP %d · %s", status, reason))
+}
+
 var (
-	ErrProviderKey      = errors.New("provider key unavailable")
-	ErrProviderNetwork  = errors.New("provider connection failed")
-	ErrProviderEndpoint = errors.New("provider endpoint or model not found")
-	ErrProviderAuth     = errors.New("provider authentication failed")
-	ErrProviderResponse = errors.New("invalid provider response")
-	Invalid             = errors.New("invalid configuration or input")
-	Conflict            = errors.New("configuration changed")
-	Limited             = errors.New("quota exceeded")
-	Unavailable         = errors.New("model unavailable")
+	Invalid     = errors.New("invalid configuration or input")
+	Conflict    = errors.New("configuration changed")
+	Limited     = errors.New("quota exceeded")
+	Unavailable = errors.New("model unavailable")
 )
 
 type Settings struct {
@@ -169,6 +221,7 @@ func (s *Service) call(ctx context.Context, c Settings, key, kind, visitor, mode
 	defer cancel()
 	call := Call{ID: rand.Text(), Created: now.Unix(), Kind: kind, Model: model, Tokens: tokens.Total, InputTokens: tokens.Input, OutputTokens: tokens.Output, Success: e == nil, DurationMS: time.Since(start).Milliseconds()}
 	if e != nil {
+		var failure providerFailure
 		switch {
 		case errors.Is(ctx.Err(), context.Canceled):
 			call.Failure = "请求已取消"
@@ -178,16 +231,8 @@ func (s *Service) call(ctx context.Context, c Settings, key, kind, visitor, mode
 			call.Failure = "模型服务限流"
 		case errors.Is(e, Invalid):
 			call.Failure = "模型请求参数无效"
-		case errors.Is(e, ErrProviderKey):
-			call.Failure = "模型密钥解密失败"
-		case errors.Is(e, ErrProviderNetwork):
-			call.Failure = "模型服务连接失败，请检查 DNS、网络和 TLS"
-		case errors.Is(e, ErrProviderEndpoint):
-			call.Failure = "模型接口或模型不存在"
-		case errors.Is(e, ErrProviderAuth):
-			call.Failure = "模型服务认证失败"
-		case errors.Is(e, ErrProviderResponse):
-			call.Failure = "模型返回格式错误或响应不完整"
+		case errors.As(e, &failure):
+			call.Failure = string(failure)
 		default:
 			call.Failure = "模型服务不可用"
 		}
