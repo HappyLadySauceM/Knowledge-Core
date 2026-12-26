@@ -101,6 +101,7 @@ type OpenPreferences = (page: Preferences) => void;
 function Commands({ show }: { show: OpenPreferences }) {
   const [open, set] = useState(false),
     [q, search] = useState("");
+  const client = useQueryClient();
   const results = useData<{ rows: Article[] }>(
     "/admin/articles?page=1&compact=1&limit=5&q=" + encodeURIComponent(q),
     open,
@@ -155,6 +156,7 @@ function Commands({ show }: { show: OpenPreferences }) {
                   }
                 }}
                 key={path}
+                onNavigate={() => prefetchSection(client, path)}
                 href={"/admin/" + path}
               >
                 <Icon size={16} />

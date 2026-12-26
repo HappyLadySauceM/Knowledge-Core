@@ -1,7 +1,8 @@
 "use client";
 import { SettingSwitch } from "./ui/setting-switch";
 
-import { useState, useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { memo, useMemo, useState, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   FileCode2,
@@ -25,7 +26,15 @@ import type { Site, Friend, Asset } from "@/lib/api/types";
 import { api, message } from "@/lib/api/client";
 import type { ManagedPage, PageInput, PageSummary } from "@/lib/api/types";
 import { SafeLink as Link, useGuard } from "./providers";
-import { useData, useAction, ask, LoadingRows } from "./desk-data";
+import {
+  prefetchSection,
+  loadPageForEdit,
+  invalidateMedia,
+  useData,
+  useAction,
+  ask,
+  LoadingRows,
+} from "./desk-data";
 import { Button } from "./ui/button";
 import { PageContent } from "./page-content";
 import dynamic from "next/dynamic";
@@ -34,7 +43,7 @@ const MarkdownEditor = dynamic(() => import("./markdown-editor"), {
   loading: () => <p role="status">正在加载编辑器…</p>,
 });
 
-function PagePreview({ page }: { page: PageInput }) {
+const PagePreview = memo(function PagePreview({ page }: { page: PageInput }) {
   const pages = useData<PageSummary[]>(
     "/blog/pages",
     page.format === "hero-link",
@@ -80,7 +89,7 @@ function PagePreview({ page }: { page: PageInput }) {
       }
     />
   );
-}
+});
 const path = "/admin/pages";
 const tabIcons = { navigation: Menu, footer: PanelBottom, social: Share2 };
 const blank: PageInput = {
@@ -154,6 +163,7 @@ export function PageAdmin({
 
 function Directory({ layout }: { layout: (tab: LayoutTab) => void }) {
   const query = useData<ManagedPage[]>(path);
+  const client = useQueryClient();
   const [q, set] = useState("");
   const matches = (s: string) =>
     s.toLowerCase().includes(q.trim().toLowerCase());
@@ -228,6 +238,9 @@ function Directory({ layout }: { layout: (tab: LayoutTab) => void }) {
                 <div className="flex items-center gap-3 text-sm text-primary">
                   {url === "/" && query.data && (
                     <Link
+                      onNavigate={() => {
+                        if (hero) loadPageForEdit(client, hero.id);
+                      }}
                       href={
                         path + "/" + (hero?.id ?? "new?template=" + heroSlug)
                       }
@@ -237,8 +250,18 @@ function Directory({ layout }: { layout: (tab: LayoutTab) => void }) {
                   )}
                   {url === "/links" && (
                     <>
-                      <Link href={path + "/new?copy=" + linksPageID}>复制</Link>
-                      <Link href={path + "/" + linksPageID}>编辑示例</Link>
+                      <Link
+                        onNavigate={() => loadPageForEdit(client, linksPageID)}
+                        href={path + "/new?copy=" + linksPageID}
+                      >
+                        复制
+                      </Link>
+                      <Link
+                        onNavigate={() => loadPageForEdit(client, linksPageID)}
+                        href={path + "/" + linksPageID}
+                      >
+                        编辑示例
+                      </Link>
                     </>
                   )}
                   <a href={url} target="_blank" rel="noopener">
@@ -269,6 +292,7 @@ function Directory({ layout }: { layout: (tab: LayoutTab) => void }) {
                 <FileCode2 size={20} />
               </span>
               <Link
+                onNavigate={() => loadPageForEdit(client, p.id)}
                 href={path + "/" + p.id}
                 className="grid min-w-0 flex-1 basis-44 gap-1 wrap-anywhere"
               >
@@ -300,11 +324,19 @@ function Directory({ layout }: { layout: (tab: LayoutTab) => void }) {
                   </a>
                 )}
                 {p.format !== "hero-link" && (
-                  <Link href={path + "/new?copy=" + p.id}>
+                  <Link
+                    onNavigate={() => loadPageForEdit(client, p.id)}
+                    href={path + "/new?copy=" + p.id}
+                  >
                     <Copy size={14} className="inline" /> 复制
                   </Link>
                 )}
-                <Link href={path + "/" + p.id}>编辑</Link>
+                <Link
+                  onNavigate={() => loadPageForEdit(client, p.id)}
+                  href={path + "/" + p.id}
+                >
+                  编辑
+                </Link>
               </div>
             </div>
           ))}
@@ -343,10 +375,41 @@ function Editor({
     v.format === "bundle" && !!v.source,
   );
   const sources = useRef({ code: "", bundle: "", "hero-link": "" });
-  const { run, busy, notice } = useAction();
+  const { run, busy, notice } = useAction(false);
+  const client = useQueryClient();
+  const bytes = useMemo(() => new Blob([v.source]).size, [v.source]);
+  function syncPage(row: ManagedPage, action: string) {
+    const detail = path + "/" + row.id;
+    const removed = action === "delete";
+    const key = [detail];
+    void client.cancelQueries({ queryKey: key });
+    if (removed) client.removeQueries({ queryKey: key });
+    else client.setQueryData(key, row);
+    void client.cancelQueries({ queryKey: [path] });
+    client.setQueryData<ManagedPage[]>([path], (old) => {
+      if (!old) return old;
+      const rest = old.filter((item) => item.id !== row.id);
+      return removed ? rest : [{ ...row, source: "" }, ...rest];
+    });
+    const published = action === "publish" || action === "unpublish" || removed;
+    void client.invalidateQueries({
+      predicate: ({ queryKey }) => {
+        const url = String(queryKey[0]);
+        return (
+          url === path ||
+          url.startsWith(detail + "/") ||
+          (published &&
+            (url === "/blog/pages" || url.startsWith("/blog/pages/")))
+        );
+      },
+    });
+  }
   const form = useRef<HTMLFormElement>(null);
-  const dirty =
-    JSON.stringify(fields(v)) !== JSON.stringify(fields(saved ?? blank));
+  const current = fields(v);
+  const original = fields(saved ?? blank);
+  const dirty = (Object.keys(current) as (keyof PageInput)[]).some(
+    (key) => current[key] !== original[key],
+  );
   const base = path + "/" + saved?.id;
   const revisions = useData<PageSummary[]>(
     base + "/revisions",
@@ -370,6 +433,7 @@ function Editor({
         method: saved ? "PUT" : "POST",
         body: { ...fields(v), version: saved?.version },
       });
+      syncPage(row, "save");
       guard.setDirty(false);
       if (!saved) {
         router.replace(path + "/" + row.id);
@@ -423,6 +487,10 @@ function Editor({
             expected_generation: bundle.data.generation,
           },
         });
+        void invalidateMedia(client);
+        void client.invalidateQueries({
+          queryKey: ["/admin/files/" + bundle.data.id],
+        });
       }
       const row = await api<ManagedPage>(
         name === "delete" ? base : base + "/" + name,
@@ -431,6 +499,7 @@ function Editor({
           body: { version: saved.version, revision },
         },
       );
+      syncPage(row, name);
       if (name === "delete") {
         router.replace(path);
         return;
@@ -443,7 +512,11 @@ function Editor({
     <>
       <div className="row flex-wrap gap-3">
         <div className="flex items-center gap-3">
-          <Link href={path} aria-label="返回页面管理">
+          <Link
+            href={path}
+            onNavigate={() => prefetchSection(client, "pages")}
+            aria-label="返回页面管理"
+          >
             <ArrowLeft size={20} />
           </Link>
           <h1>{saved ? "编辑页面" : "新建页面"}</h1>
@@ -649,6 +722,7 @@ function Editor({
                       await projectFiles(file);
                       const asset = await uploadNoteAsset(file);
                       change({ source: "asset:" + asset.id });
+                      void invalidateMedia(client);
                     });
                   }}
                 />
@@ -689,9 +763,7 @@ function Editor({
             <>
               <div className="row">
                 <h2>页面源码</h2>
-                <small>
-                  {new Blob([v.source]).size.toLocaleString()} / 524,288 字节
-                </small>
+                <small>{bytes.toLocaleString()} / 524,288 字节</small>
               </div>
               <p className="my-3 text-sm text-muted-foreground">
                 {v.format === "html"
