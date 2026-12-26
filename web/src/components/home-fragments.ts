@@ -142,7 +142,8 @@ export function homeFragments(stage: HTMLElement, hero: HTMLElement) {
     const width = stage.clientWidth;
     const height = innerHeight;
     const stageTop = stage.getBoundingClientRect().top;
-    const edge = hero.offsetHeight * (1 - progress);
+    const heroHeight = hero.offsetHeight;
+    const edge = heroHeight * (1 - progress);
     const flow = fromFeed
       ? 0
       : smooth(progress / 0.32) * smooth((1 - progress) / 0.35);
@@ -156,13 +157,17 @@ export function homeFragments(stage: HTMLElement, hero: HTMLElement) {
       index,
       article: card.classList.contains("issue"),
       rect: card.getBoundingClientRect(),
-      image: card.querySelector<HTMLImageElement>(".cover-layer img"),
-      box: card.querySelector(".cover-layer")?.getBoundingClientRect(),
-    })).filter(
-      ({ rect, article }) =>
-        rect.top < height + (article ? (fromFeed ? 0 : edge) : 180) &&
-        rect.bottom > 0,
-    );
+    }))
+      .filter(
+        ({ rect, article }) =>
+          rect.top < height + (article ? (fromFeed ? 0 : edge) : 180) &&
+          rect.bottom > 0,
+      )
+      .map((item) => ({
+        ...item,
+        image: item.card.querySelector<HTMLImageElement>(".cover-layer img"),
+        box: item.card.querySelector(".cover-layer")?.getBoundingClientRect(),
+      }));
     for (const card of forming.keys()) {
       if (!cards.some((entry) => entry.card === card)) {
         pending.delete(card);
@@ -235,7 +240,7 @@ export function homeFragments(stage: HTMLElement, hero: HTMLElement) {
       return;
     }
 
-    const source = artwork(backdrop, width, hero.offsetHeight);
+    const source = artwork(backdrop, width, heroHeight);
     // Let native scrolling carry the last painted frame with the covers between redraws.
     // 两次重绘之间，让浏览器带着上一帧粒子和封面一起滚动。
     canvas.style.top = `${-stageTop}px`;
@@ -263,14 +268,14 @@ export function homeFragments(stage: HTMLElement, hero: HTMLElement) {
       const veil = smooth((0.86 - progress) / 0.36) * smooth(progress / 0.17);
       // Align the live hero with its character grid before the image becomes visible.
       // 在原图显现之前将大屏与字符网格对齐。
-      hero.style.translate = `0 ${(hero.offsetHeight - edge) * smooth((0.5 - progress) / 0.23)}px`;
+      hero.style.translate = `0 ${(heroHeight - edge) * smooth((0.5 - progress) / 0.23)}px`;
       ctx.globalAlpha = veil;
       ctx.fillStyle = "#09192a";
       ctx.fillRect(0, 0, width, height);
       const settle = smooth((0.59 - progress) / 0.3);
       if (source) {
         ctx.globalAlpha = veil * settle;
-        ctx.drawImage(source.canvas, 0, 0, width, hero.offsetHeight);
+        ctx.drawImage(source.canvas, 0, 0, width, heroHeight);
       }
       if (settle === 1 && source) {
         ctx.globalAlpha = 1;
@@ -330,7 +335,7 @@ export function homeFragments(stage: HTMLElement, hero: HTMLElement) {
           ty = (Math.floor(i / columns) + 0.5) / rows;
         const originY = 0.72 + v * 0.28;
         const x0 = u * width;
-        const y0 = edge + (originY - 1) * hero.offsetHeight;
+        const y0 = edge + (originY - 1) * heroHeight;
         const x1 = target.left + tx * target.width;
         const y1 = target.top + ty * target.height;
         const swirl = Math.sin(t * Math.PI);

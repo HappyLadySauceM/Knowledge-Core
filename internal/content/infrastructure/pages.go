@@ -63,7 +63,7 @@ func (s *Store) PageList(ctx context.Context, org, id string) ([]application.Pag
 	err := q.Find(&rows).Error
 	return rows, err
 }
-func (s *Store) PublicPages(ctx context.Context, slug string) ([]application.PageView, error) {
+func (s *Store) publicPages(ctx context.Context, slug string) ([]application.PageView, error) {
 	rows := []application.PageView{}
 	q := s.pageQuery(ctx).Where("p.published_revision=r.revision").Select(pageSummary).Order("r.title,p.id")
 	if slug != "" {

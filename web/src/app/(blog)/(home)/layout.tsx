@@ -25,7 +25,7 @@ export default async function HomeLayout({
   const [config, directory, all, names, jar] = await Promise.all([
     publicSite(),
     pages(),
-    catalog(),
+    catalog("",true),
     terms(),
     cookies(),
   ]);

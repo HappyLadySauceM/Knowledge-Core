@@ -21,7 +21,23 @@ export const publicArticle = (slug: string) =>
   read<Article>("/articles/" + encodeURIComponent(slug));
 import type { Term } from "./types";
 export const terms = () => read<Term[]>("/terms");
-export const catalog = cache(async (search = "") => {
+export const articleCards = (
+  offset: number,
+  limit: number,
+  category = "",
+  tag = "",
+) =>
+  read<Article[]>(
+    "/articles?" +
+      new URLSearchParams({
+        offset: String(offset),
+        limit: String(limit),
+        category,
+        tag,
+        compact: "1",
+      }),
+  );
+export const catalog = cache(async (search = "", directory = false) => {
   const all: Article[] = [];
   for (;;) {
     const rows = await read<Article[]>(
@@ -30,11 +46,11 @@ export const catalog = cache(async (search = "") => {
           q: search,
           limit: "100",
           offset: String(all.length),
-          compact: "1",
+          ...(directory ? { directory: "1" } : { compact: "1" }),
         }),
     );
     all.push(...rows);
-    if (rows.length < 100) return all;
+    if (rows.length < (directory ? 1000 : 100)) return all;
   }
 });
 export const origin = () =>

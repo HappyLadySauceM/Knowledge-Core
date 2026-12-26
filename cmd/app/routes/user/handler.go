@@ -137,12 +137,7 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		if !ok {
 			return
 		}
-		u, err := service.Me(c.Request.Context(), p.UserID)
-		if err != nil {
-			fail(c, err)
-			return
-		}
-		respondUser(c, u, nil)
+		respondUser(c, p.AuthenticatedUser, nil)
 	})
 	auth.PATCH("/users/me", limiter.RateLimit("identity-profile", 20, time.Minute, nil), func(c *gin.Context) {
 		p, ok := middleware.RequirePrincipal(c)

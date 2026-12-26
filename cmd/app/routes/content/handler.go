@@ -108,7 +108,11 @@ func (h handler) published(c *gin.Context) {
 		fail(c, application.ErrInvalid)
 		return
 	}
-	rows, err := h.service.Browse(c.Request.Context(), application.ArticleQuery{Search: c.Query("q"), Category: c.Query("category"), Tag: c.Query("tag"), Offset: offset, Limit: limit}, c.Query("featured") == "1", c.Query("exclude"))
+	directory := c.Query("directory") == "1"
+	if directory {
+		limit = 1000
+	}
+	rows, err := h.service.Browse(c.Request.Context(), application.ArticleQuery{Directory: directory, Compact: c.Query("compact") == "1", Search: c.Query("q"), Category: c.Query("category"), Tag: c.Query("tag"), Offset: offset, Limit: limit}, c.Query("featured") == "1", c.Query("exclude"))
 	if err != nil {
 		fail(c, err)
 		return
@@ -116,14 +120,6 @@ func (h handler) published(c *gin.Context) {
 	out := articles(rows)
 	for i := range out {
 		out[i].Properties = ""
-	}
-	if c.Query("compact") == "1" {
-		for i := range rows {
-			r := []rune(rows[i].Body)
-			if len(r) > 100 {
-				out[i].Body = string(r[:100])
-			}
-		}
 	}
 	common.Success(c, out)
 }

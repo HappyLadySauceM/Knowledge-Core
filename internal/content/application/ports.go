@@ -54,6 +54,7 @@ type ArticleCommand struct {
 	ExpectedRevision                                                     int64
 }
 type ArticleQuery struct {
+	Directory                         bool
 	Compact                           bool
 	Revision                          int64
 	Sort                              string

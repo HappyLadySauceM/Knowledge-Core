@@ -60,9 +60,29 @@ const lists = new Set(Object.values(initialQueries).flat());
 function deskQuery<T>(path: string) {
   return {
     queryKey: [path],
-    staleTime: lists.has(path) ? 15_000 : 0,
+    staleTime: lists.has(path)
+      ? 15_000
+      : /^\/admin\/pages\/[^/?]+$/.test(path)
+        ? 2000
+        : 0,
     queryFn: ({ signal }: { signal: AbortSignal }) => api<T>(path, { signal }),
   };
+}
+export function loadPageForEdit(client: QueryClient, id: string) {
+  const query = deskQuery("/admin/pages/" + id);
+  // An editor takes its initial state once. Discard expired drafts before navigation.
+  // 编辑器仅在挂载时读取初值，导航前移除过期草稿。
+  const state = client.getQueryState(query.queryKey);
+  if (
+    state?.fetchStatus === "idle" &&
+    (state.isInvalidated || Date.now() - state.dataUpdatedAt >= query.staleTime)
+  )
+    client.removeQueries({
+      queryKey: query.queryKey,
+      exact: true,
+      type: "inactive",
+    });
+  void client.prefetchQuery(query);
 }
 export function prefetchSection(client: QueryClient, section: string) {
   for (const path of initialQueries[section] ?? [])
@@ -104,7 +124,7 @@ export function useStats() {
     tags: Record<string, number>;
   }>("/admin/dashboard");
 }
-export function useAction() {
+export function useAction(refreshAll = true) {
   const [hint, set] = useState(""),
     [busy, wait] = useState(false),
     client = useQueryClient();
@@ -119,7 +139,7 @@ export function useAction() {
     set("");
     try {
       await fn();
-      await client.invalidateQueries();
+      if (refreshAll) await client.invalidateQueries();
       set("已保存");
     } catch (e) {
       set(message(e));

@@ -123,7 +123,11 @@ func (s *Service) ArticlePage(ctx context.Context, in ArticleQuery) (rows []Arti
 	return
 }
 func (s *Service) Browse(ctx context.Context, in ArticleQuery, featured bool, exclude string) ([]ArticleView, error) {
-	if in.Limit < 1 || in.Limit > 100 || in.Offset < 0 || len(in.Search) > 400 {
+	maximum := 100
+	if in.Directory {
+		maximum = 1000
+	}
+	if in.Limit < 1 || in.Limit > maximum || in.Offset < 0 || len(in.Search) > 400 {
 		return nil, ErrInvalid
 	}
 	return s.public.Browse(ctx, in, featured, exclude)

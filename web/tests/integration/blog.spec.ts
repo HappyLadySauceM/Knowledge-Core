@@ -1205,6 +1205,16 @@ test("切换管理页复用短期列表缓存", async ({ page }) => {
     const path = new URL(request.url()).pathname;
     if (path === "/api/v1/admin/users") requests.push(path);
   });
+  const users = nav.getByRole("link", { name: "用户管理" });
+  await users.hover();
+  await users.focus();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  expect(requests).toHaveLength(0);
   for (const name of ["用户管理", "页面管理", "用户管理"]) {
     await nav.getByRole("link", { name }).click();
     await expect(
@@ -1340,4 +1350,58 @@ test("文章与媒体库切页复用缩略图，私有副本重新鉴权", async
     expect(await page.evaluate(() => performance.timeOrigin)).toBe(start);
   }
   expect(preloads).toEqual([]);
+});
+
+test("点击页面后并行取数，保存后只刷新关联数据", async ({ page }) => {
+  await login(page);
+  await page.goto("/admin/pages/new");
+  await page.getByLabel("页面标题").fill("导航样本");
+  await page.getByLabel("访问别名").fill("nav-sample");
+  await page.locator(".cm-content").fill("导航正文");
+  const save = page.getByRole("button", { name: "保存草稿", exact: true });
+  await save.click();
+  await expect(page).toHaveURL(/admin\/pages\/[a-f0-9-]{36}$/);
+  const path = new URL(page.url()).pathname;
+  await page.goto("/admin/pages");
+  const edit = page.getByRole("link", { name: /导航样本/ });
+  await edit.waitFor();
+  const reads: string[] = [];
+  page.on("request", (req) => {
+    const url = new URL(req.url()).pathname;
+    if (req.method() === "GET" && url.startsWith("/api/v1/")) reads.push(url);
+  });
+  await edit.hover();
+  await edit.focus();
+  expect(reads).not.toContain("/api/v1" + path);
+  let release!: () => void;
+  const allowRoute = new Promise<void>((r) => {
+    release = r;
+  });
+  await page.route(
+    (url) => url.pathname === path,
+    async (route) => {
+      await allowRoute;
+      await route.continue();
+    },
+  );
+  const detail = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === "/api/v1" + path,
+    { timeout: 5000 },
+  );
+  try {
+    await edit.click();
+    expect((await detail).ok()).toBeTruthy();
+  } finally {
+    release();
+  }
+  await expect(page.getByLabel("页面标题")).toHaveValue("导航样本");
+  expect(reads.filter((u) => u === "/api/v1" + path)).toHaveLength(1);
+  reads.length = 0;
+  await page.getByLabel("页面标题").fill("导航更新");
+  await save.click();
+  await expect(page.getByText("已保存", { exact: true })).toBeVisible();
+  expect(reads).not.toContain("/api/v1/users/me");
+  expect(reads).not.toContain("/api/v1/blog/site");
+  await page.getByRole("link", { name: "返回页面管理" }).click();
+  await expect(page.getByRole("link", { name: /导航更新/ })).toBeVisible();
 });
