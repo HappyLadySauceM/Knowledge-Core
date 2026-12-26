@@ -62,8 +62,13 @@ export function PageIcon({
 let feedTarget = "";
 
 function showFeed() {
-  const hero = document.querySelector<HTMLElement>(".home-hero");
-  if (hero) window.scrollTo(0, hero.offsetHeight);
+  const stage = document.querySelector(".home-stage");
+  if (!stage) return;
+  // A child layout effect can run before the Hero subscribes.
+  // 子组件的布局副作用可能早于大屏的事件订阅。
+  stage.setAttribute("data-docked", "");
+  stage.dispatchEvent(new Event("show-feed"));
+  window.scrollTo(0, 0);
 }
 
 export function NavigationLink({

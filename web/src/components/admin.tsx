@@ -784,6 +784,17 @@ function Settings({
                           <option value="dark">深色</option>
                         </select>
                       </label>
+                      <label>
+                        <SettingSwitch
+                          name="home_animations"
+                          checked={v.home_animations ?? true}
+                          onCheckedChange={(on) => change({ home_animations: on })}
+                        />
+                        首页动效
+                      </label>
+                      <small>
+                        开启后，首页翻页时显示字符粉碎效果，文章卡片和侧栏组件依次聚合。关闭后仍可上下翻页。
+                      </small>
                       <ImageField
                         set={(logo_asset_id) => change({ logo_asset_id })}
                         name="logo_asset_id"

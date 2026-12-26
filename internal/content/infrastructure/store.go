@@ -68,6 +68,7 @@ func (revisionRow) TableName() string { return "content_revisions" }
 type siteRow struct {
 	Discovery          *application.Discovery    `gorm:"serializer:json"`
 	FoundedOn          string                    `json:"founded_on"`
+	HomeAnimations     *bool                     `json:"home_animations"`
 	RegistrationClosed bool                      `json:"registration_closed"`
 	IcpNumber          string                    `json:"icp_number"`
 	PoliceNumber       string                    `json:"police_number"`
@@ -358,10 +359,11 @@ func (s *Store) Site(ctx context.Context) (application.Site, error) {
 	var r siteRow
 	err := s.db.WithContext(ctx).First(&r, "id=1").Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return application.Site{Discovery: &application.Discovery{}, Title: "KnowledgeCore", BrandColor: "#425aef", Theme: "system", Version: 1}, nil
+		return application.Site{HomeAnimations: new(true), Discovery: &application.Discovery{}, Title: "KnowledgeCore", BrandColor: "#425aef", Theme: "system", Version: 1}, nil
 	}
 	return application.Site{
 		Discovery: r.Discovery, FoundedOn: r.FoundedOn,
+		HomeAnimations:     r.HomeAnimations,
 		RegistrationClosed: r.RegistrationClosed,
 		IcpNumber:          r.IcpNumber,
 		PoliceNumber:       r.PoliceNumber,
@@ -375,8 +377,9 @@ func (s *Store) SaveSite(ctx context.Context, in application.Site) error {
 	if in.FooterLinks == nil {
 		in.FooterLinks = []application.FooterLink{}
 	}
-	r := s.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"discovery", "registration_closed", "founded_on", "icp_number", "police_number", "copyright", "sidebar", "navigation", "bottom_links", "footer_links", "social_links", "avatar", "nickname", "bio", "slogan", "subtitle", "announcement", "github", "website", "closed", "icon", "title", "description", "logo_asset_id", "brand_color", "theme", "seo_title", "seo_description", "share_image_asset_id", "version"}), Where: clause.Where{Exprs: []clause.Expression{clause.Eq{Column: clause.Column{Table: "content_site", Name: "version"}, Value: in.Version}}}}).Create(&siteRow{
+	r := s.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"discovery", "home_animations", "registration_closed", "founded_on", "icp_number", "police_number", "copyright", "sidebar", "navigation", "bottom_links", "footer_links", "social_links", "avatar", "nickname", "bio", "slogan", "subtitle", "announcement", "github", "website", "closed", "icon", "title", "description", "logo_asset_id", "brand_color", "theme", "seo_title", "seo_description", "share_image_asset_id", "version"}), Where: clause.Where{Exprs: []clause.Expression{clause.Eq{Column: clause.Column{Table: "content_site", Name: "version"}, Value: in.Version}}}}).Create(&siteRow{
 		Discovery: in.Discovery, FoundedOn: in.FoundedOn,
+		HomeAnimations:     in.HomeAnimations,
 		RegistrationClosed: in.RegistrationClosed,
 		IcpNumber:          in.IcpNumber,
 		PoliceNumber:       in.PoliceNumber,

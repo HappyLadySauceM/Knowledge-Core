@@ -183,6 +183,7 @@ func (h handler) site(c *gin.Context) {
 	}
 	common.Success(c, v1.SiteResponse{Discovery: (*v1.Discovery)(v.Discovery),
 		FoundedOn:          v.FoundedOn,
+		HomeAnimations:     v.HomeAnimations,
 		RegistrationClosed: v.RegistrationClosed,
 		IcpNumber:          v.IcpNumber,
 		PoliceNumber:       v.PoliceNumber,
@@ -230,6 +231,7 @@ func (h handler) saveSite(c *gin.Context) {
 	}
 	err := h.service.SaveSite(c.Request.Context(), actor(c), c.GetString("site"), application.Site{Discovery: (*application.Discovery)(in.Discovery),
 		FoundedOn:          in.FoundedOn,
+		HomeAnimations:     in.HomeAnimations,
 		RegistrationClosed: in.RegistrationClosed,
 		IcpNumber:          in.IcpNumber,
 		PoliceNumber:       in.PoliceNumber,

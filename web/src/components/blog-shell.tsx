@@ -3,7 +3,7 @@ import { Layers } from "lucide-react";
 import type { Article, Site, Term, PageSummary, Friend } from "@/lib/api/types";
 import { HomeHeader } from "./home-hero";
 import { NavigationLink, SiteNavigation } from "./site-navigation";
-import { ReaderMenu } from "./reader";
+import { ReaderMenu } from "./reader-menu";
 import { ThemeToggle } from "./theme-toggle";
 import { SiteFooter } from "./site-footer";
 import { Chat } from "./chat";

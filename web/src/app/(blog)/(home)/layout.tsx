@@ -55,6 +55,7 @@ export default async function HomeLayout({
   const markdown = page.format === "markdown";
   return (
     <HomeHero
+      animations={site.home_animations ?? true}
       intro={
         <PageContent
           page={page}

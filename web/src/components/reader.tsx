@@ -1,11 +1,10 @@
 "use client";
-import { usePublicProfile } from "./profile-hover";
 import { Avatar, type Reader } from "./profile-card";
 import { useData } from "./desk-data";
 import { ProfileEditor, Devices } from "./profile-editor";
 import { useState, useEffect, type ReactElement } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { LogOut, LayoutDashboard } from "lucide-react";
 import { api, APIError, message } from "@/lib/api/client";
 import { useSession } from "@/lib/api/queries";
@@ -34,46 +33,6 @@ function useLogout() {
     }
   }
   return { logout, error };
-}
-
-export function ReaderMenu({ signedIn }: { signedIn: boolean }) {
-  const { data: user, isPending, isFetched } = useSession(signedIn);
-  const pathname = usePathname();
-  const profile = usePublicProfile(signedIn ? user?.username : undefined).data;
-  if (signedIn && isPending && !isFetched) return <span className="size-9" />;
-  if (!signedIn || !user)
-    return (
-      <Button variant="ghost" size="sm" asChild>
-        <Link
-          href={authPath("/login", pathname)}
-          onClick={(e) => {
-            if (!e.ctrlKey && !e.metaKey && !e.shiftKey) {
-              e.preventDefault();
-              window.location.assign(
-                authPath(
-                  "/login",
-                  location.pathname + location.search + location.hash,
-                ),
-              );
-            }
-          }}
-        >
-          登录
-        </Link>
-      </Button>
-    );
-  return (
-    <AccountDrawer showAdmin={user.is_owner}>
-      <Button
-        className="account-portrait"
-        variant="ghost"
-        size="icon"
-        aria-label={"个人中心 · " + user.display_name}
-      >
-        <Avatar src={profile?.avatar} name={user.display_name} size={32} />
-      </Button>
-    </AccountDrawer>
-  );
 }
 
 export function AccountDrawer({

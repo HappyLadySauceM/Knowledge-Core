@@ -9763,6 +9763,9 @@ const docTemplate = `{
                 "github": {
                     "type": "string"
                 },
+                "home_animations": {
+                    "type": "boolean"
+                },
                 "icon": {
                     "type": "string"
                 },
@@ -9870,6 +9873,9 @@ const docTemplate = `{
                 },
                 "github": {
                     "type": "string"
+                },
+                "home_animations": {
+                    "type": "boolean"
                 },
                 "icon": {
                     "type": "string"
