@@ -215,10 +215,15 @@ func (s Services) chat(c *gin.Context) {
 	}
 	refs, e := s.AI.Chat(c.Request.Context(), q, visitor, func(t string) error { return send(gin.H{"text": t}) })
 	if e != nil {
-		if !c.Writer.Written() {
-			respond(c, nil, e)
-		} else {
+		switch {
+		case c.Writer.Written():
 			_ = send(gin.H{"error": "回答中断，请重试"})
+		case errors.Is(e, ai.Invalid):
+			common.Fail(c, common.NewBadRequest("请缩短问题或新建对话后重试。", nil))
+		case errors.Is(e, ai.Limited):
+			respond(c, nil, e)
+		default:
+			common.Fail(c, common.NewUnavailable("站内问答暂时不可用，请稍后重试。", nil))
 		}
 		return
 	}

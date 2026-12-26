@@ -3,6 +3,7 @@ package infrastructure
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -87,4 +88,54 @@ func TestCancelStream(t *testing.T) {
 		t.Fatal("unexpected stream result", e)
 	}
 	<-finished
+}
+
+func TestCompatibleChatStream(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		requests   int32
+		tokens     int
+		want       error
+	}{
+		{"usage", "data: {\"choices\":[],\"usage\":{\"total_tokens\":12}}\n\ndata: [DONE]\n\n", 1, 12, nil},
+		{"unsupported options", "data: [DONE]\n\n", 2, 0, nil},
+		{"explicit stop", "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n", 1, 0, nil},
+		{"truncated", "", 1, 0, app.ErrProviderResponse},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				n := calls.Add(1)
+				var payload struct {
+					Model   string
+					Stream  bool
+					Options *struct {
+						Usage bool `json:"include_usage"`
+					} `json:"stream_options"`
+				}
+				if json.NewDecoder(r.Body).Decode(&payload) != nil || r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer fixture" || payload.Model != "group/hy4-flash" || !payload.Stream {
+					t.Error("invalid chat request")
+				}
+				if n == 1 && (payload.Options == nil || !payload.Options.Usage) || n > 1 && payload.Options != nil {
+					t.Error("unexpected usage options")
+				}
+				if tc.requests == 2 && n == 1 {
+					w.WriteHeader(400)
+					io.WriteString(w, `{"error":{"param":"stream_options","code":"unsupported_parameter"}}`)
+					return
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Go 入门\"}}]}\n\n"+tc.body)
+			}))
+			defer server.Close()
+			p := NewProvider(base64.StdEncoding.EncodeToString(make([]byte, 32)))
+			c := app.Settings{URL: server.URL + "/v1/", Output: 256}
+			key, _ := p.Seal(c.URL, "fixture")
+			var answer string
+			usage, err := p.Generate(t.Context(), c, key, "group/hy4-flash", nil, true, func(s string) error { answer += s; return nil })
+			if err != tc.want || answer != "Go 入门" || calls.Load() != tc.requests || usage.Total != tc.tokens {
+				t.Fatalf("answer %q, calls %d, usage %v, error %v", answer, calls.Load(), usage, err)
+			}
+		})
+	}
 }

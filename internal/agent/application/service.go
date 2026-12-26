@@ -11,6 +11,9 @@ import (
 )
 
 var (
+	ErrProviderKey      = errors.New("provider key unavailable")
+	ErrProviderNetwork  = errors.New("provider connection failed")
+	ErrProviderEndpoint = errors.New("provider endpoint or model not found")
 	ErrProviderAuth     = errors.New("provider authentication failed")
 	ErrProviderResponse = errors.New("invalid provider response")
 	Invalid             = errors.New("invalid configuration or input")
@@ -160,7 +163,8 @@ func (s *Service) call(ctx context.Context, c Settings, key, kind, visitor, mode
 	if e := s.store.Reserve(ctx, kind, visitor, c, now); e != nil {
 		return e
 	}
-	tokens, e := s.provider.Generate(ctx, c, key, model, msg, kind == "chat", emit)
+	stream := kind == "chat" || (kind == "test" && c.Chat)
+	tokens, e := s.provider.Generate(ctx, c, key, model, msg, stream, emit)
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
 	call := Call{ID: rand.Text(), Created: now.Unix(), Kind: kind, Model: model, Tokens: tokens.Total, InputTokens: tokens.Input, OutputTokens: tokens.Output, Success: e == nil, DurationMS: time.Since(start).Milliseconds()}
@@ -174,6 +178,12 @@ func (s *Service) call(ctx context.Context, c Settings, key, kind, visitor, mode
 			call.Failure = "模型服务限流"
 		case errors.Is(e, Invalid):
 			call.Failure = "模型请求参数无效"
+		case errors.Is(e, ErrProviderKey):
+			call.Failure = "模型密钥解密失败"
+		case errors.Is(e, ErrProviderNetwork):
+			call.Failure = "模型服务连接失败，请检查 DNS、网络和 TLS"
+		case errors.Is(e, ErrProviderEndpoint):
+			call.Failure = "模型接口或模型不存在"
 		case errors.Is(e, ErrProviderAuth):
 			call.Failure = "模型服务认证失败"
 		case errors.Is(e, ErrProviderResponse):

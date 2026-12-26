@@ -44,8 +44,8 @@ export function Chat({ slug }: { slug?: string }) {
     [copied, copy] = useState(-1);
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => {
-    if (busy) end.current?.scrollIntoView({ block: "nearest" });
-  }, [items, busy]);
+    if (busy || error) end.current?.scrollIntoView({ block: "nearest" });
+  }, [items, busy, error]);
   async function send(text: string) {
     if (!text.trim() || busy) return;
     const history = items
@@ -188,7 +188,7 @@ export function Chat({ slug }: { slug?: string }) {
               )}
             </div>
           ))}
-          {error && <p role="status">{error}</p>}
+          {error && <p role="alert">{error}</p>}
           <div ref={end} />
         </div>
         <div className="chat-bottom">
