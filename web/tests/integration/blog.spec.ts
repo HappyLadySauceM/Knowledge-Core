@@ -1810,3 +1810,40 @@ test("侧栏管理按页面和设备展示已保存的卡片", async ({ page: p 
   await p.goto("/");
   await expect(p.locator(".rail .profile")).toHaveCount(1);
 });
+
+test("站主关闭首页动效后直接翻页并可重新开启", async ({ page }) => {
+  await login(page);
+  const stage = page.locator(".home-stage[data-ready]");
+  for (const enabled of [false, true]) {
+    await page.goto("/admin/settings");
+    await page.getByRole("button", { name: "外观", exact: true }).click();
+    const toggle = page.getByRole("switch", { name: "首页动效" });
+    await expect(toggle).toBeChecked({ checked: !enabled });
+    await toggle.click();
+    await page.getByRole("button", { name: "保存设置" }).click();
+    await expect(page.getByText("已保存")).toBeVisible();
+    await page.goto("/");
+    await expect(stage.locator(".home-hero")).toBeVisible();
+    const instant = await stage.evaluate((root) => {
+      root.querySelector<HTMLElement>(".hero-down")!.click();
+      return (
+        root.hasAttribute("data-docked") && !root.hasAttribute("data-turning")
+      );
+    });
+    expect(instant).toBe(!enabled);
+    if (enabled) {
+      await expect(stage.locator(".home-fragments")).toBeVisible();
+      await expect(
+        stage.locator(".rail-item > section > canvas").first(),
+      ).toBeAttached();
+    } else {
+      await expect(stage.locator("#feed")).toHaveJSProperty("inert", false);
+      await expect(
+        stage.locator("canvas, [data-queued], [data-forming]"),
+      ).toHaveCount(0);
+      await page.keyboard.press("PageUp");
+      await expect(stage.locator(".home-hero")).toBeVisible();
+      await expect(stage.locator("canvas")).toHaveCount(0);
+    }
+  }
+});

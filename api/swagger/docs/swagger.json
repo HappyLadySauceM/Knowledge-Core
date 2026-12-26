@@ -9760,6 +9760,9 @@
                 "github": {
                     "type": "string"
                 },
+                "home_animations": {
+                    "type": "boolean"
+                },
                 "icon": {
                     "type": "string"
                 },
@@ -9867,6 +9870,9 @@
                 },
                 "github": {
                     "type": "string"
+                },
+                "home_animations": {
+                    "type": "boolean"
                 },
                 "icon": {
                     "type": "string"

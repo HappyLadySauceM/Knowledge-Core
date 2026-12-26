@@ -1535,6 +1535,8 @@ definitions:
         type: string
       github:
         type: string
+      home_animations:
+        type: boolean
       icon:
         type: string
       icp_number:
@@ -1610,6 +1612,8 @@ definitions:
         type: string
       github:
         type: string
+      home_animations:
+        type: boolean
       icon:
         type: string
       icp_number:

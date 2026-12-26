@@ -104,9 +104,11 @@ function navigationParticles(stage: HTMLElement, header: HTMLElement) {
 }
 
 export function HomeHero({
+  animations,
   intro,
   children,
 }: {
+  animations: boolean;
   intro: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -129,7 +131,7 @@ export function HomeHero({
     const down = element.querySelector<HTMLAnchorElement>(".hero-down")!;
     const restoration = history.scrollRestoration;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    const fragments = homeFragments(container, element);
+    const fragments = animations ? homeFragments(container, element) : null;
     let feed =
       container.hasAttribute("data-docked") ||
       location.pathname !== "/" ||
@@ -151,7 +153,7 @@ export function HomeHero({
       frame = 0;
       particles?.hide();
       particles = undefined;
-      fragments.clear(keepEntrances);
+      fragments?.clear(keepEntrances);
       container.removeAttribute("data-turning");
       container.toggleAttribute("data-docked", feed);
       element.inert = feed;
@@ -160,7 +162,7 @@ export function HomeHero({
         item.inert = !feed;
       });
       history.scrollRestoration = feed ? restoration : "manual";
-      if (!reduced.matches) {
+      if (fragments && !reduced.matches) {
         if (feed) fragments.enterFeed();
         else fragments.prewarm();
       }
@@ -179,7 +181,7 @@ export function HomeHero({
       window.scrollTo(0, 0);
       touch = undefined;
       distance = -Infinity;
-      if (reduced.matches) {
+      if (!fragments || reduced.matches) {
         finish();
         return;
       }
@@ -376,9 +378,10 @@ export function HomeHero({
       const next = container.querySelector(".issues > .issue");
       if (next === firstArticle) return;
       firstArticle = next;
-      if (feed && !frame && !reduced.matches) fragments.enterFeed(true);
+      if (feed && !frame && !reduced.matches) fragments?.enterFeed(true);
     });
-    articles.observe(container, { childList: true, subtree: true });
+    if (fragments)
+      articles.observe(container, { childList: true, subtree: true });
     container.setAttribute("data-ready", "");
     if (!feed) window.scrollTo(0, 0);
     finish();
@@ -386,7 +389,8 @@ export function HomeHero({
     const { signal } = listeners;
     reduced.addEventListener("change", interrupt, { signal });
     container.addEventListener("show-feed", showFeed, { signal });
-    container.addEventListener("focusin", fragments.focus, { signal });
+    if (fragments)
+      container.addEventListener("focusin", fragments.focus, { signal });
     down.addEventListener("click", enter, { signal });
     window.addEventListener("hashchange", hash, { signal });
     window.addEventListener("resize", interrupt, { signal });
@@ -405,7 +409,7 @@ export function HomeHero({
       history.scrollRestoration = restoration;
       cancelAnimationFrame(frame);
       articles.disconnect();
-      fragments.dispose();
+      fragments?.dispose();
       particles?.hide();
       header.inert = element.inert = false;
       content.forEach((item) => {
@@ -414,7 +418,7 @@ export function HomeHero({
       container.removeAttribute("data-ready");
       container.removeAttribute("data-turning");
     };
-  }, [enabled]);
+  }, [enabled, animations]);
 
   return (
     <div

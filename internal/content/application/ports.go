@@ -127,6 +127,7 @@ type FooterLink struct {
 type Site struct {
 	Discovery          *Discovery    `json:"discovery,omitempty"`
 	FoundedOn          string        `json:"founded_on"`
+	HomeAnimations     *bool         `json:"home_animations"`
 	RegistrationClosed bool          `json:"registration_closed"`
 	IcpNumber          string        `json:"icp_number"`
 	PoliceNumber       string        `json:"police_number"`

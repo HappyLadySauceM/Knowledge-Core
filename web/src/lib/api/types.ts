@@ -61,6 +61,7 @@ export type Site = {
   police_number: string;
   copyright: string;
   footer_links: SiteLink[];
+  home_animations?: boolean;
   sidebar?: SidebarItem[] | null;
   navigation: SiteLink[] | null;
   bottom_links?: SiteLink[] | null;

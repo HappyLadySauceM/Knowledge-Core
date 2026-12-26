@@ -365,6 +365,9 @@ func (s *Service) SaveSite(ctx context.Context, actor, org string, in Site) erro
 		if err != nil {
 			return err
 		}
+		if in.HomeAnimations == nil {
+			in.HomeAnimations = current.HomeAnimations
+		}
 		if in.Sidebar == nil {
 			in.Sidebar = current.Sidebar
 		}
