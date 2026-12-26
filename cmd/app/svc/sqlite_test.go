@@ -117,9 +117,9 @@ func TestSQLiteDefaultWorkflow(t *testing.T) {
 	if err != nil || user.ID != result.UserID || session.ID != auth.Session.ID {
 		t.Fatal(user, err)
 	}
-	organizations, err := service.Organization.List(ctx, result.UserID)
-	if err != nil || len(organizations) != 1 || organizations[0].Role != "owner" {
-		t.Fatal(organizations, err)
+	siteID, err := service.Organization.OwnedSiteID(ctx, result.UserID)
+	if err != nil || siteID != result.OrganizationID {
+		t.Fatal(siteID, err)
 	}
 	if err = service.Identity.Register(ctx, "new@example.com"); !errors.Is(err, identity.ErrUnavailable) {
 		t.Fatal("disabled mail accepted registration", err)
@@ -224,9 +224,9 @@ func TestSQLiteSnapshotRestoresIdentityAndMigrationGuards(t *testing.T) {
 	if err != nil || user.ID != initialized.UserID {
 		t.Fatal(user, err)
 	}
-	organizations, err := restored.Organization.List(ctx, user.ID)
-	if err != nil || len(organizations) != 1 || organizations[0].ID != initialized.OrganizationID {
-		t.Fatal(organizations, err)
+	siteID, err := restored.Organization.OwnedSiteID(ctx, user.ID)
+	if err != nil || siteID != initialized.OrganizationID {
+		t.Fatal(siteID, err)
 	}
 	post, err := restored.Content.PublishedBySlug(ctx, "saved")
 	if err != nil || post.Body != "Published snapshot" || post.Revision != 1 {

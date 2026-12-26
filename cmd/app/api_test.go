@@ -103,9 +103,13 @@ func TestAPIStartupDefaultOwner(t *testing.T) {
 				if mode == "existing" && auth.User.ID != existing.UserID {
 					t.Fatal("existing owner replaced")
 				}
-				orgs, err := service.Organization.List(context.Background(), auth.User.ID)
-				if err != nil || len(orgs) != 1 || orgs[0].Name != name {
-					t.Fatal("startup organization changed", orgs, err)
+				siteID, err := service.Organization.OwnedSiteID(context.Background(), auth.User.ID)
+				if err != nil || siteID == "" {
+					t.Fatal("startup owner not found", err)
+				}
+				var storedName string
+				if err := service.DB.Table("organizations").Select("name").Where("id = ?", siteID).Row().Scan(&storedName); err != nil || storedName != name {
+					t.Fatal("startup organization changed", storedName, err)
 				}
 			}
 		})

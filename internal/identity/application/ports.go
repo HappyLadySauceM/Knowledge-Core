@@ -59,10 +59,6 @@ type BeginGitHubCommand struct {
 	AuthTime                  int64
 }
 type CompleteGitHubCommand struct{ Code, State, Browser, Cookie string }
-type UnlinkGitHubCommand struct {
-	UserID   string
-	AuthTime int64
-}
 type OAuthFlow struct {
 	Provider                                         string
 	Version                                          int64

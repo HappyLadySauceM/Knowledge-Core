@@ -74,7 +74,7 @@ func TestMediaReferencesCASRollbackAndBytes(t *testing.T) {
 				f := organizationFixture(t, backend)
 				org, owner := organizationOwner(t, f)
 				blobs := mediaBytes(t, storage)
-				work := assembly.NewMediaWork(f.db, nil)
+				work := assembly.NewMediaWork(f.db)
 				service, e := media.New(work, blobs, media.Limits{MaxFileBytes: 200, QuotaBytes: 1000, UploadTimeout: time.Minute})
 				if e != nil {
 					t.Fatal(e)
@@ -95,7 +95,7 @@ func TestMediaReferencesCASRollbackAndBytes(t *testing.T) {
 				if _, _, e = service.Open(f.ctx, "", "", a.ID, true); !errors.Is(e, media.ErrNotFound) {
 					t.Fatal("private public access", e)
 				}
-				articles := content.New(assembly.NewContentWork(f.db, nil), contentinfra.NewStore(f.db))
+				articles := content.New(assembly.NewContentWork(f.db), contentinfra.NewStore(f.db))
 				article, e := articles.Create(f.ctx, content.ArticleCommand{ActorID: owner, OrganizationID: org, Title: "With file", Slug: "with-file", Body: "[note](asset:" + a.ID + ")", Visibility: "organization"})
 				if e != nil {
 					t.Fatal(e)
@@ -170,7 +170,7 @@ func TestMediaReferencesCASRollbackAndBytes(t *testing.T) {
 					t.Fatal("missing history/published references", refs, e)
 				}
 				other := upload("free")
-				badContent := content.New(failedContentWork{assembly.NewContentWork(f.db, nil)}, contentinfra.NewStore(f.db))
+				badContent := content.New(failedContentWork{assembly.NewContentWork(f.db)}, contentinfra.NewStore(f.db))
 				if _, e = badContent.Create(f.ctx, content.ArticleCommand{ActorID: owner, OrganizationID: org, Title: "Rollback", Slug: "rollback", Body: "[free](asset:" + other.ID + ")", Visibility: "organization"}); e == nil {
 					t.Fatal("audit failure accepted article")
 				}
@@ -234,7 +234,7 @@ func TestMediaReferencesCASRollbackAndBytes(t *testing.T) {
 func TestMediaAdmissionIsAtomicAndCancellationReleasesLogicalQuota(t *testing.T) {
 	f := organizationFixture(t, "sqlite")
 	org, owner := organizationOwner(t, f)
-	service, e := media.New(assembly.NewMediaWork(f.db, nil), mediaBytes(t, "local"), media.Limits{MaxFileBytes: 10, QuotaBytes: 10, UploadTimeout: time.Minute})
+	service, e := media.New(assembly.NewMediaWork(f.db), mediaBytes(t, "local"), media.Limits{MaxFileBytes: 10, QuotaBytes: 10, UploadTimeout: time.Minute})
 	if e != nil {
 		t.Fatal(e)
 	}

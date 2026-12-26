@@ -2,7 +2,7 @@ package contracts
 
 import "context"
 
-type InitialOrganization struct{ ID, Name string }
+type InitialOrganization struct{ ID string }
 type InitializationCommand struct{ UserID, Name string }
 
 // Initializer creates the initial organization in the caller's transaction.

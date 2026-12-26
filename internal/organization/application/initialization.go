@@ -60,5 +60,5 @@ func InitializeOrganization(ctx context.Context, in contracts.InitializationComm
 	if err = auditEvents(ctx, tx, org.Events()); err != nil {
 		return contracts.InitialOrganization{}, err
 	}
-	return contracts.InitialOrganization{ID: id, Name: org.Snapshot().Name}, nil
+	return contracts.InitialOrganization{ID: id}, nil
 }

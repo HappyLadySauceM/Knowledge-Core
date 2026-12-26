@@ -9,23 +9,24 @@ import (
 	contracts "github.com/HappyLadySauceM/Knowledge-Core/internal/media/contracts"
 	infrastructure "github.com/HappyLadySauceM/Knowledge-Core/internal/media/infrastructure"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/audit"
-	"github.com/HappyLadySauceM/Knowledge-Core/pkg/observability"
 	"gorm.io/gorm"
 )
 
-type MediaWork struct {
-	db        *gorm.DB
-	telemetry *observability.Runtime
+type MediaWork struct{ db *gorm.DB }
+
+func NewMediaWork(db *gorm.DB) *MediaWork { return &MediaWork{db} }
+
+func mediaPorts(tx *gorm.DB, memberships membershipReader) media.Transaction {
+	return media.Transaction{
+		Store:       infrastructure.NewStore(tx),
+		Memberships: memberships,
+		Audit:       mediaAudit{audit.NewStore(tx)},
+		Content:     contentReferenceReader{content.Transaction{Articles: contentinfra.NewStore(tx), Memberships: memberships}},
+	}
 }
 
-func NewMediaWork(db *gorm.DB, telemetry *observability.Runtime) *MediaWork {
-	return &MediaWork{db, telemetry}
-}
-func (w *MediaWork) ports(tx *gorm.DB) media.Transaction {
-	return media.Transaction{Store: infrastructure.NewStore(tx), Memberships: membershipReader{NewOrganizationWork(tx, w.telemetry).ports(tx)}, Audit: mediaAudit{audit.NewStore(tx)}, Content: contentReferenceReader{content.Transaction{Articles: contentinfra.NewStore(tx), Memberships: membershipReader{NewOrganizationWork(tx, w.telemetry).ports(tx)}}}}
-}
 func (w *MediaWork) Within(ctx context.Context, fn func(media.Transaction) error) error {
-	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return fn(w.ports(tx)) })
+	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return fn(mediaPorts(tx, membershipReader{organizationPorts(tx)})) })
 }
 
 type mediaAudit struct{ store *audit.Store }

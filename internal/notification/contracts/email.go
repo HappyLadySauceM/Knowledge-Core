@@ -10,9 +10,8 @@ import (
 type TemplateID string
 
 const (
-	TemplateEmailVerification  TemplateID = "email-verification"
-	TemplatePasswordReset      TemplateID = "password-reset"
-	TemplateOrganizationInvite TemplateID = "organization-invitation"
+	TemplateEmailVerification TemplateID = "email-verification"
+	TemplatePasswordReset     TemplateID = "password-reset"
 )
 
 type EmailCommand struct {

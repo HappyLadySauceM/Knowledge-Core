@@ -87,7 +87,6 @@ type Repository interface {
 	Load(context.Context, string, string) (domain.Asset, error)
 	Count(context.Context, Query) (int64, error)
 	List(context.Context, Query) ([]domain.Asset, error)
-	Insert(context.Context, domain.Asset) error
 	Save(context.Context, domain.Asset, int64) error
 	Delete(context.Context, string, string, int64) error
 	Reserve(context.Context, Upload, int64, int64) error

@@ -124,7 +124,6 @@ type Repository interface {
 	List(context.Context, ArticleQuery) ([]ArticleView, error)
 	DeleteRevisions(context.Context, string, string, []int64) error
 	Revisions(context.Context, ArticleQuery) ([]ArticleView, error)
-	Revision(context.Context, string, string, int64) (ArticleView, error)
 	SaveSite(context.Context, Site) error
 	Site(context.Context) (Site, error)
 }

@@ -57,7 +57,6 @@ func (o *Options) AddFlags(cmd *cobra.Command) {
 	o.Cache.AddFlags(fs)
 	o.Identity.AddFlags(fs)
 	o.Notification.AddFlags(fs)
-	o.Media.AddFlags(fs)
 	o.Logging.AddFlags(fs)
 	o.Swagger.AddFlags(fs)
 }

@@ -30,10 +30,6 @@ func (a authStub) Authenticate(_ context.Context, token string) (identity.User, 
 	sum := sha256.Sum256([]byte("csrf-value"))
 	return identity.User{ID: "user-id", Email: "user@example.com", MustChangePassword: a.mustChangePassword}, identity.Session{ID: "session-id", CSRFHash: hex.EncodeToString(sum[:])}, nil
 }
-func (authStub) VerifyCSRF(session identity.Session, token string) bool {
-	sum := sha256.Sum256([]byte(token))
-	return session.CSRFHash == hex.EncodeToString(sum[:])
-}
 
 func TestIdentityAuthAndOriginBoundCSRF(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -76,7 +72,7 @@ func TestIdentityAuthEnforcesForcedPasswordChange(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	service := authStub{token: "opaque-session", mustChangePassword: true}
 	engine := gin.New()
-	engine.POST("/api/v1/organizations/org/tasks", IdentityAuth(service), func(c *gin.Context) { common.Success(c, nil) })
+	engine.POST("/api/v1/admin/articles", IdentityAuth(service), func(c *gin.Context) { common.Success(c, nil) })
 	engine.GET("/api/v1/users/me", IdentityAuth(service), func(c *gin.Context) { common.Success(c, nil) })
 	engine.POST("/api/v1/users/me/password", IdentityAuth(service), func(c *gin.Context) { common.Success(c, nil) })
 	engine.POST("/api/v1/auth/logout", IdentityAuth(service), func(c *gin.Context) { common.Success(c, nil) })
@@ -87,7 +83,7 @@ func TestIdentityAuthEnforcesForcedPasswordChange(t *testing.T) {
 		engine.ServeHTTP(response, r)
 		return response.Code
 	}
-	if code := request(http.MethodPost, "/api/v1/organizations/org/tasks"); code != http.StatusForbidden {
+	if code := request(http.MethodPost, "/api/v1/admin/articles"); code != http.StatusForbidden {
 		t.Fatal("forced password change did not block a business endpoint", code)
 	}
 	for _, probe := range []struct{ method, path string }{

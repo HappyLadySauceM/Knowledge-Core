@@ -12,16 +12,17 @@ func ReadMembership(ctx context.Context, in contracts.MembershipRequest, tx Tran
 	if !domain.ValidID(in.UserID) || !domain.ValidID(in.OrganizationID) {
 		return contracts.MembershipInfo{}, domain.ErrInvalid
 	}
-	org, err := tx.Organizations.LoadOrganization(ctx, in.OrganizationID, SharedLock)
+	org, err := tx.Organizations.LoadOrganization(ctx, in.OrganizationID)
 	if err != nil {
 		return contracts.MembershipInfo{}, err
 	}
-	member, err := tx.Memberships.MemberByUser(ctx, in.OrganizationID, in.UserID, SharedLock)
+	member, err := tx.Memberships.MemberByUser(ctx, in.OrganizationID, in.UserID)
 	if err != nil {
 		return contracts.MembershipInfo{}, err
 	}
-	if err = domain.OrganizationAccessPolicy(org, member, domain.Read); err != nil {
+	role, err := org.EffectiveRole(member)
+	if err != nil {
 		return contracts.MembershipInfo{}, err
 	}
-	return contracts.MembershipInfo{ID: string(member.Snapshot().ID), Role: string(org.EffectiveRole(member))}, nil
+	return contracts.MembershipInfo{Role: string(role)}, nil
 }

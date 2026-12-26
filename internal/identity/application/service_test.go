@@ -490,7 +490,7 @@ func (s *registrationStoreStub) Within(ctx context.Context, fn func(Transaction)
 type organizationInitializerStub struct{}
 
 func (organizationInitializerStub) Initialize(context.Context, organization.InitializationCommand) (organization.InitialOrganization, error) {
-	return organization.InitialOrganization{ID: "org-id", Name: "Blog"}, nil
+	return organization.InitialOrganization{ID: "org-id"}, nil
 }
 
 type testPasswords struct{}

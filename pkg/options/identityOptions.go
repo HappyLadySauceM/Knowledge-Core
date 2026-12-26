@@ -32,7 +32,7 @@ func NewIdentityOptions() IdentityOptions {
 
 func (o *IdentityOptions) bindings() []optionBinding {
 	return []optionBinding{
-		{key: "identity.enabled", env: "KNOWLEDGE_CORE_IDENTITY_ENABLED", flag: "identity-enabled", usage: "Enable identity and organization routes", value: o.Enabled, target: &o.Enabled},
+		{key: "identity.enabled", env: "KNOWLEDGE_CORE_IDENTITY_ENABLED", flag: "identity-enabled", usage: "Enable identity and owner-only routes", value: o.Enabled, target: &o.Enabled},
 		{key: "identity.cookie-secure", env: "KNOWLEDGE_CORE_IDENTITY_COOKIE_SECURE", flag: "identity-cookie-secure", usage: "Require Secure authentication cookies", value: o.CookieSecure, target: &o.CookieSecure},
 		{key: "identity.session-idle-ttl", env: "KNOWLEDGE_CORE_IDENTITY_SESSION_IDLE_TTL", flag: "identity-session-idle-ttl", usage: "Idle session lifetime", value: o.SessionIdleTTL, target: &o.SessionIdleTTL},
 		{key: "identity.session-max-ttl", env: "KNOWLEDGE_CORE_IDENTITY_SESSION_MAX_TTL", flag: "identity-session-max-ttl", usage: "Absolute session lifetime", value: o.SessionMaxTTL, target: &o.SessionMaxTTL},

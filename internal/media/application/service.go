@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"errors"
 	media "github.com/HappyLadySauceM/Knowledge-Core/internal/media/contracts"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/media/domain"
 	org "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/contracts"
@@ -485,10 +484,6 @@ func (s *Service) Sweep(ctx context.Context) error {
 	}
 	return nil
 }
-func IsClientError(err error) bool {
-	return errors.Is(err, ErrInvalid) || errors.Is(err, ErrConflict) || errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) || errors.Is(err, ErrQuota) || errors.Is(err, ErrReferenced)
-}
-func NormalizeSearch(s string) string { return strings.TrimSpace(s) }
 func (s *Service) Count(ctx context.Context, q Query) (n int64, err error) {
 	err = s.readable(ctx, q, func(tx Transaction, scope Query, _ string) error { n, err = tx.Store.Count(ctx, scope); return err })
 	return

@@ -70,13 +70,13 @@ func Register(engine *gin.Engine, service *identity.Service, limiter *middleware
 		common.Response(c, http.StatusCreated, "registered", v1.MessageResponse{Status: "registered"})
 	})
 	respondUser := func(c *gin.Context, u identity.User, session *identity.AuthenticationResult) {
-		sites, err := owners.List(c.Request.Context(), u.ID)
+		siteID, err := owners.OwnedSiteID(c.Request.Context(), u.ID)
 		if err != nil {
 			fail(c, identity.ErrUnavailable)
 			return
 		}
 		out := userResponse(u)
-		out.IsOwner = len(sites) == 1 && sites[0].Role == "owner"
+		out.IsOwner = siteID != ""
 		if session != nil {
 			setSessionCookies(c, cfg, *session)
 			common.Success(c, v1.LoginResponse{User: out, CSRFToken: session.CSRFToken})

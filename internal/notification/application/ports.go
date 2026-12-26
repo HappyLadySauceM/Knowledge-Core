@@ -66,16 +66,9 @@ type WorkerObserver interface {
 }
 
 const (
-	TemplateEmailVerification  = contracts.TemplateEmailVerification
-	TemplatePasswordReset      = contracts.TemplatePasswordReset
-	TemplateOrganizationInvite = contracts.TemplateOrganizationInvite
+	TemplateEmailVerification = contracts.TemplateEmailVerification
+	TemplatePasswordReset     = contracts.TemplatePasswordReset
 )
-
-// EmailPreparer renders an allow-listed template and protects its body for storage.
-// EmailPreparer 渲染白名单模板并加密正文以供持久化。
-type EmailPreparer interface {
-	Prepare(context.Context, EmailCommand) (PreparedEmail, error)
-}
 
 // OutboxStore provides atomic queue state transitions for delivery workers.
 // OutboxStore 为投递 worker 提供原子队列状态转换。

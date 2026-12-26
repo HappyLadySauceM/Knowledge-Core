@@ -199,19 +199,6 @@ func (a *Account) BindGitHub(subject, email string) error {
 	return nil
 }
 
-// UnbindGitHub rejects removal of the last credential without changing account state.
-// UnbindGitHub 拒绝删除最后一种凭据，失败时不改变账号状态。
-func (a *Account) UnbindGitHub() error {
-	if !a.CanAuthenticate() || a.state.GitHubSubject == "" || a.state.PasswordHash == "" {
-		return ErrConflict
-	}
-	if err := a.bumpVersion(); err != nil {
-		return err
-	}
-	a.state.GitHubSubject, a.state.GitHubEmail = "", ""
-	return nil
-}
-
 type SessionState struct {
 	ID                                                          SessionID
 	UserID                                                      AccountID

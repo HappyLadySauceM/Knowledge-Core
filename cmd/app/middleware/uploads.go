@@ -14,5 +14,5 @@ type UploadPolicy struct {
 }
 
 func isUpload(c *gin.Context) bool {
-	return c.Request.Method == http.MethodPut && (c.FullPath() == "/api/v1/organizations/:organization_id/uploads/:upload_id/bytes" || c.FullPath() == "/api/v1/mcp/uploads/:id/bytes" || c.FullPath() == "/api/v1/admin/uploads/:upload_id/bytes")
+	return c.Request.Method == http.MethodPut && (c.FullPath() == "/api/v1/mcp/uploads/:id/bytes" || c.FullPath() == "/api/v1/admin/uploads/:upload_id/bytes")
 }

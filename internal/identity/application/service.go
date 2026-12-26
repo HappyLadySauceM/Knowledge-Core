@@ -964,24 +964,6 @@ func (s *Service) registerGitHubAccount(ctx context.Context, p GitHubProfile, se
 	}
 	return result, nil
 }
-func (s *Service) UnlinkGitHub(ctx context.Context, in UnlinkGitHubCommand) (retErr error) {
-	ctx, finish := s.startTrace(ctx, "UnlinkGitHub")
-	defer func() { finish(retErr) }()
-	id, authTime := in.UserID, in.AuthTime
-	if !recentAuthentication(authTime, time.Now()) {
-		return domain.ErrReauthenticationRequired
-	}
-	return dependencyError("unlink external identity", s.deps.Work.Within(ctx, func(tx Transaction) error {
-		a, err := tx.Accounts.Account(ctx, id, true)
-		if err != nil {
-			return err
-		}
-		if err := a.UnbindGitHub(); err != nil {
-			return err
-		}
-		return tx.Accounts.SaveAccount(ctx, a)
-	}))
-}
 func recentAuthentication(authTime int64, now time.Time) bool {
 	at := time.Unix(authTime, 0)
 	return authTime > 0 && !at.After(now) && now.Sub(at) <= recentAuthWindow

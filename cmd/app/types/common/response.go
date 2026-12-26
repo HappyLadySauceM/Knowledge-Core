@@ -181,8 +181,8 @@ func publicError(err error) (int, string) {
 	return http.StatusInternalServerError, "internal server error"
 }
 
-// IdentityBodyLimit bounds identity and organization JSON commands in bytes.
-// IdentityBodyLimit 以字节为单位限制身份和组织 JSON 命令的大小。
+// IdentityBodyLimit bounds the default JSON request size in bytes.
+// IdentityBodyLimit 以字节为单位限制默认 JSON 请求体的大小。
 const IdentityBodyLimit int64 = 64 << 10
 
 // DecodeJSON reads exactly one JSON command, rejecting unknown fields and oversized bodies.

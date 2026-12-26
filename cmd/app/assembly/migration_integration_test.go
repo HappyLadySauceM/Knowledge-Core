@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	idinfra "github.com/HappyLadySauceM/Knowledge-Core/internal/identity/infrastructure"
-	organization "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/application"
 	orginfra "github.com/HappyLadySauceM/Knowledge-Core/internal/organization/infrastructure"
 	"gorm.io/gorm"
 )
@@ -46,7 +45,7 @@ func TestMigrationConvertsSingleOwnerAndRemovesCrossContextForeignKeys(t *testin
 		t.Fatal(e)
 	}
 	store := orginfra.NewStore(db)
-	o, e := store.LoadOrganization(ctx, legacyOrg, organization.NoLock)
+	o, e := store.LoadOrganization(ctx, legacyOrg)
 	if e != nil {
 		t.Fatal(e)
 	}

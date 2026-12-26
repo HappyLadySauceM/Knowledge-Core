@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/application"
-	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/contracts"
 	"github.com/HappyLadySauceM/Knowledge-Core/internal/identity/domain"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/ephemeral"
 	"github.com/HappyLadySauceM/Knowledge-Core/pkg/security/cryptoutil"
@@ -363,47 +362,6 @@ func (s *Store) InvalidateTokens(ctx context.Context, target string, p domain.To
 		q = q.Where("email=?", target)
 	}
 	return q.Updates(map[string]any{"consumed_at": now, "pending": ""}).Error
-}
-func (s *Store) AccountProfile(ctx context.Context, id string) (contracts.AccountProfile, error) {
-	var r userRow
-	if err := s.db.WithContext(ctx).First(&r, "id=?", id).Error; err != nil {
-		return contracts.AccountProfile{}, missing(err)
-	}
-	return profile(r), nil
-}
-
-// EligibleAccount holds the account lock until the bound transaction ends and returns only qualification data.
-// EligibleAccount 持有账号锁直至绑定事务结束，仅返回资格资料。
-func (s *Store) EligibleAccount(ctx context.Context, id string) (contracts.AccountProfile, error) {
-	a, err := s.Account(ctx, id, true)
-	if err != nil {
-		return contracts.AccountProfile{}, err
-	}
-	v := a.Snapshot()
-	return contracts.AccountProfile{ID: string(v.ID), Email: string(v.Email), DisplayName: v.DisplayName, Active: v.Status == domain.AccountActive, EmailVerified: v.VerifiedAt != nil}, nil
-}
-func (s *Store) AccountProfiles(ctx context.Context, ids []string) (map[string]contracts.AccountProfile, error) {
-	if len(ids) > 100 {
-		return nil, domain.ErrConflict
-	}
-	out := make(map[string]contracts.AccountProfile, len(ids))
-	if len(ids) == 0 {
-		return out, nil
-	}
-	var rows []userRow
-	if err := s.db.WithContext(ctx).Where("id IN ?", ids).Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	for _, r := range rows {
-		out[r.ID] = profile(r)
-	}
-	if len(out) != len(ids) {
-		return nil, domain.ErrNotFound
-	}
-	return out, nil
-}
-func profile(r userRow) contracts.AccountProfile {
-	return contracts.AccountProfile{ID: r.ID, Email: r.NormalizedEmail, DisplayName: r.DisplayName, Active: r.Status == "active", EmailVerified: r.EmailVerifiedAt != nil}
 }
 func (s *Store) SaveOAuthFlow(ctx context.Context, key string, f application.OAuthFlow) error {
 	if s.cache == nil {
