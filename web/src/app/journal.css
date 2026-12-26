@@ -1229,11 +1229,17 @@
   max-height: none;
   max-width: none;
   background: var(--card);
-  color: inherit;
+  color: var(--card-foreground);
+  text-shadow: none;
+  pointer-events: auto;
+  --chat-accent: var(--site-text-light, #2563eb);
   box-shadow: 0 18px 75px #17274933;
   overflow: hidden;
   font-size: 14px;
   line-height: 1.75;
+}
+.dark .chat-window[open] {
+  --chat-accent: var(--site-text-dark, #60a5fa);
 }
 .chat-window::backdrop {
   background: #14203a24;
@@ -1245,14 +1251,19 @@
   align-items: center;
   gap: 8px;
 }
+.chat-window button,
+.chat-window textarea,
+.chat-window .chat-links a {
+  color: inherit;
+}
 .chat-window button {
   border-radius: 10px;
   padding: 7px 9px;
 }
 .chat-window button:hover,
-.chat-links a:hover {
+.chat-window .chat-links a:hover {
   background: var(--soft);
-  color: var(--primary);
+  color: var(--chat-accent);
 }
 .chat-top {
   border-bottom: 1px solid var(--edge);
@@ -1261,7 +1272,7 @@
 .chat-top > svg,
 .chat-links svg,
 .chat-welcome > svg {
-  color: var(--primary);
+  color: var(--chat-accent);
   flex-shrink: 0;
 }
 .chat-top strong {
@@ -1329,11 +1340,9 @@
   border-radius: 12px;
   overflow: auto;
 }
-.chat-answer .hljs-keyword {
-  color: var(--primary);
-}
+.chat-answer .hljs-keyword,
 .chat-answer .hljs-string {
-  color: #11967b;
+  color: var(--chat-accent);
 }
 .chat-bottom {
   padding: 12px 18px 18px;
@@ -1358,9 +1367,20 @@
   background: none;
   min-width: 0;
 }
-.chat-bottom button {
+.chat-bottom textarea::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+.chat-window .chat-bottom button {
   background: var(--primary);
   color: var(--primary-foreground);
+}
+.chat-log [role="alert"] {
+  color: var(--destructive);
+  background: var(--soft);
+  border-left: 3px solid currentColor;
+  padding: 10px 12px;
+  margin-top: 12px;
 }
 .chat-window small,
 .chat-window .chat-copy {

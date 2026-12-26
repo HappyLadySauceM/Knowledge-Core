@@ -52,9 +52,21 @@ func (p *Provider) Validate(endpoint string) error {
 type completion struct {
 	Choices []struct {
 		Message, Delta app.Message
+		FinishReason   string `json:"finish_reason"`
 	}
 	Usage app.TokenUsage
 	Error json.RawMessage
+}
+
+func rejectsStreamOptions(body io.Reader) bool {
+	var v struct {
+		Error struct{ Param, Message string }
+	}
+	if json.NewDecoder(io.LimitReader(body, 8192)).Decode(&v) != nil {
+		return false
+	}
+	return v.Error.Param == "stream_options" || v.Error.Param == "stream_options.include_usage" ||
+		strings.Contains(strings.ToLower(v.Error.Message), "stream_options")
 }
 
 func (p *Provider) Generate(ctx context.Context, c app.Settings, secret, model string, msg []app.Message, stream bool, emit func(string) error) (app.TokenUsage, error) {
@@ -64,36 +76,51 @@ func (p *Provider) Generate(ctx context.Context, c app.Settings, secret, model s
 	}
 	b, e := base64.StdEncoding.DecodeString(secret)
 	if e != nil {
-		return usage, app.Unavailable
+		return usage, app.ErrProviderKey
 	}
 	key, e := p.box.Open(nil, nil, b, []byte(c.URL))
 	if e != nil {
-		return usage, app.Unavailable
+		return usage, app.ErrProviderKey
 	}
 	payload := map[string]any{"messages": msg, "model": model, "max_tokens": c.Output, "stream": stream}
 	if stream {
 		payload["stream_options"] = map[string]bool{"include_usage": true}
 	}
-	data, _ := json.Marshal(payload)
-	req, e := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(c.URL, "/")+"/chat/completions", bytes.NewReader(data))
-	if e != nil {
-		return usage, app.Invalid
-	}
-	req.Header.Set("Authorization", "Bearer "+string(key))
-	req.Header.Set("Content-Type", "application/json")
 	t := &http.Transport{DisableKeepAlives: true, ResponseHeaderTimeout: 40 * time.Second, TLSHandshakeTimeout: 10 * time.Second}
 	client := http.Client{Transport: t, Timeout: 85 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, e := client.Do(req)
+	request := func() (*http.Response, error) {
+		data, _ := json.Marshal(payload)
+		req, e := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(c.URL, "/")+"/chat/completions", bytes.NewReader(data))
+		if e != nil {
+			return nil, app.Invalid
+		}
+		req.Header.Set("Authorization", "Bearer "+string(key))
+		req.Header.Set("Content-Type", "application/json")
+		if stream {
+			req.Header.Set("Accept", "text/event-stream, application/json")
+		}
+		return client.Do(req)
+	}
+	resp, e := request()
+	// Retry only an explicit rejection of the optional usage field, before any generation.
+	// 仅在生成前明确拒绝可选用量字段时重试一次。
+	if e == nil && stream && (resp.StatusCode == 400 || resp.StatusCode == 422) && rejectsStreamOptions(resp.Body) {
+		resp.Body.Close()
+		delete(payload, "stream_options")
+		resp, e = request()
+	}
 	if e != nil {
 		if errors.Is(e, context.DeadlineExceeded) {
 			return usage, context.DeadlineExceeded
 		}
-		return usage, app.Unavailable
+		return usage, app.ErrProviderNetwork
 	}
 	defer resp.Body.Close()
 	switch resp.StatusCode {
 	case 401, 403:
 		return usage, app.ErrProviderAuth
+	case 404:
+		return usage, app.ErrProviderEndpoint
 	case 400, 422:
 		return usage, app.Invalid
 	case 429:
@@ -104,8 +131,9 @@ func (p *Provider) Generate(ctx context.Context, c app.Settings, secret, model s
 	if resp.StatusCode != 200 {
 		return usage, app.Unavailable
 	}
-	body := io.LimitReader(resp.Body, 4<<20)
+	body := &io.LimitedReader{R: resp.Body, N: 4 << 20}
 	var size int
+	var stopped bool
 	read := func(v completion) error {
 		if len(v.Error) > 0 && string(v.Error) != "null" {
 			return app.Unavailable
@@ -123,6 +151,7 @@ func (p *Provider) Generate(ctx context.Context, c app.Settings, secret, model s
 		if len(v.Choices) == 0 {
 			return nil
 		}
+		stopped = v.Choices[0].FinishReason == "stop"
 		text := v.Choices[0].Delta.Content
 		if text == "" {
 			text = v.Choices[0].Message.Content
@@ -151,6 +180,9 @@ func (p *Provider) Generate(ctx context.Context, c app.Settings, secret, model s
 			continue
 		}
 		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
 		if value == "[DONE]" && size > 0 {
 			return usage, nil
 		}
@@ -161,6 +193,12 @@ func (p *Provider) Generate(ctx context.Context, c app.Settings, secret, model s
 		if e := read(v); e != nil {
 			return usage, e
 		}
+	}
+	if errors.Is(scan.Err(), context.DeadlineExceeded) {
+		return usage, context.DeadlineExceeded
+	}
+	if scan.Err() == nil && body.N > 0 && stopped && size > 0 {
+		return usage, nil
 	}
 	return usage, app.ErrProviderResponse
 }
