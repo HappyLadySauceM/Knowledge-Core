@@ -1,0 +1,4 @@
+interface:
+  display_name: "字符聚合动效"
+  short_description: "为组件接入字符聚合入场效果，验证首次展示、翻页和滚动表现"
+  default_prompt: "使用 $character-assembly 为首页侧栏组件添加字符聚合动画，验证 Hero 下滑会播放、文章分页不重播。"
